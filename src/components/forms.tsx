@@ -1,0 +1,83 @@
+"use client";
+import { useFormState, useFormStatus } from "react-dom";
+import { useTransition, type ReactNode } from "react";
+import type { ActionResult } from "@/app/console/actions";
+
+export function Submit({ children, className = "btn-primary", pending }: { children: ReactNode; className?: string; pending?: string }) {
+  const { pending: p } = useFormStatus();
+  return (
+    <button className={className} disabled={p}>
+      {p ? pending ?? "Saving…" : children}
+    </button>
+  );
+}
+
+export function Notice({ state }: { state: ActionResult }) {
+  if (!state) return null;
+  if (state.error) return <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{state.error}</p>;
+  if (state.message) return <p role="status" className="whitespace-pre-wrap break-all rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{state.message}</p>;
+  return null;
+}
+
+/** A form bound to a `(prev, formData) => ActionResult` server action, with inline feedback. */
+export function ActionForm({
+  action,
+  children,
+  className,
+  render,
+  encType,
+}: {
+  action: (s: ActionResult, f: FormData) => Promise<ActionResult>;
+  children: ReactNode;
+  className?: string;
+  render?: (s: ActionResult) => ReactNode;
+  encType?: string;
+}) {
+  const [state, formAction] = useFormState(action, undefined);
+  return (
+    <form action={formAction} className={className} encType={encType}>
+      {children}
+      <div className="mt-4 space-y-3">
+        <Notice state={state} />
+        {render?.(state)}
+      </div>
+    </form>
+  );
+}
+
+/** Calls a bound server action with optional confirm(). */
+export function ActionButton({
+  action,
+  children,
+  className = "btn-outline btn-sm",
+  confirm: confirmText,
+  onResult,
+}: {
+  action: () => Promise<unknown>;
+  children: ReactNode;
+  className?: string;
+  confirm?: string;
+  onResult?: (r: unknown) => void;
+}) {
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      className={className}
+      disabled={pending}
+      onClick={() => {
+        if (confirmText && !window.confirm(confirmText)) return;
+        start(async () => {
+          try {
+            const r = await action();
+            onResult?.(r);
+          } catch (e) {
+            alert(e instanceof Error ? e.message : "Action failed");
+          }
+        });
+      }}
+    >
+      {pending ? "…" : children}
+    </button>
+  );
+}

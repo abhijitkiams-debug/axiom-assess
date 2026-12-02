@@ -1,0 +1,232 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  SUPER_ADMIN
+  COLLEGE_ADMIN
+  CANDIDATE
+}
+
+enum QuestionCategory {
+  NUMERICAL_SERIES
+  ARITHMETIC_REASONING
+  LOGICAL_DEDUCTION
+  ABSTRACT_MATRIX
+  VERBAL_REASONING
+  CODING_DECODING
+  SPATIAL_REASONING
+  PATTERN_RECOGNITION
+}
+
+enum QuestionSource {
+  GENERATED
+  AI_DRAFT
+  MANUAL
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  AUTO_SUBMITTED
+  TERMINATED
+  INVALIDATED
+}
+
+enum Severity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ReviewStatus {
+  PENDING
+  CONFIRMED
+  DISMISSED
+}
+
+model College {
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique
+  city        String?
+  departments String[]
+  batches     String[]
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  users       User[]
+  assessments Assessment[]           @relation("CollegeOwnedAssessments")
+  assignments AssessmentAssignment[]
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  passwordHash       String
+  name               String
+  role               Role
+  collegeId          String?
+  college            College?  @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  department         String?
+  batch              String?
+  rollNumber         String?
+  active             Boolean   @default(true)
+  mustChangePassword Boolean   @default(false)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+
+  attempts            Attempt[]
+  createdAssessments  Assessment[] @relation("AssessmentCreator")
+  reviewedEvents      ProctorEvent[] @relation("EventReviewer")
+
+  @@index([role, collegeId])
+  @@index([collegeId, department, batch])
+}
+
+model Question {
+  id           String           @id @default(cuid())
+  code         String           @unique
+  category     QuestionCategory
+  difficulty   Int // 1 (easiest) .. 5 (hardest)
+  stem         String           @db.Text
+  figure       Json? // renderable figure spec (matrix / spatial items)
+  options      Json // [{ id, text?, figure? }]
+  answer       String // option id
+  explanation  String           @db.Text
+  tags         String[]
+  source       QuestionSource   @default(GENERATED)
+  active       Boolean          @default(true)
+  timesServed  Int              @default(0)
+  timesCorrect Int              @default(0)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([category, difficulty, active])
+}
+
+model Assessment {
+  id                 String   @id @default(cuid())
+  title              String
+  description        String   @default("") @db.Text
+  instructions       String   @default("") @db.Text
+  collegeId          String? // null = platform-wide assessment owned by Super Admin
+  college            College? @relation("CollegeOwnedAssessments", fields: [collegeId], references: [id], onDelete: Cascade)
+  createdById        String
+  createdBy          User     @relation("AssessmentCreator", fields: [createdById], references: [id])
+  durationMinutes    Int
+  questionCount      Int
+  categoryMix        Json // { CATEGORY: weight }
+  difficultyMix      Json // { "1": weight, ... "5": weight }
+  startsAt           DateTime
+  endsAt             DateTime
+  published          Boolean  @default(false) // visible to candidates within window
+  resultsPublished   Boolean  @default(false)
+  certificateEnabled Boolean  @default(true)
+  showReview         Boolean  @default(false) // allow candidates to see correct answers after results publish
+  negativeMarking    Float    @default(0)
+  proctoring         Json // ProctoringConfig
+  archived           Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  assignments AssessmentAssignment[]
+  attempts    Attempt[]
+
+  @@index([startsAt, endsAt])
+}
+
+model AssessmentAssignment {
+  id           String     @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  collegeId    String
+  college      College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  department   String     @default("") // "" = all departments
+  batch        String     @default("") // "" = all batches
+  createdAt    DateTime   @default(now())
+
+  @@unique([assessmentId, collegeId, department, batch])
+  @@index([collegeId])
+}
+
+model Attempt {
+  id                String        @id @default(cuid())
+  assessmentId      String
+  assessment        Assessment    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  candidateId       String
+  candidate         User          @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  status            AttemptStatus @default(IN_PROGRESS)
+  startedAt         DateTime      @default(now())
+  deadlineAt        DateTime
+  submittedAt       DateTime?
+  lastHeartbeatAt   DateTime      @default(now())
+  items             Json // [{ q: questionId, o: [optionIds in display order] }]
+  answers           Json          @default("{}") // { questionId: { a: optionId|null, f: flagged, t: msSpent } }
+  currentIndex      Int           @default(0)
+  // scoring
+  correctCount      Int?
+  accuracy          Float?
+  ability           Float? // EAP theta estimate (logits)
+  iq                Int?
+  normPercentile    Float?
+  categoryScores    Json?
+  // proctoring
+  integrityScore    Int           @default(100)
+  violationCount    Int           @default(0)
+  identityPhoto     String?       @db.Text
+  identityConfirmed Boolean       @default(false)
+  systemCheck       Json?
+  ipAddress         String?
+  userAgent         String?
+  aiProfile         String?       @db.Text
+  aiProctorSummary  String?       @db.Text
+  certificateCode   String?       @unique
+  terminationReason String?
+
+  events ProctorEvent[]
+
+  @@unique([assessmentId, candidateId])
+  @@index([status, assessmentId])
+}
+
+model ProctorEvent {
+  id           String       @id @default(cuid())
+  attemptId    String
+  attempt      Attempt      @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  type         String
+  severity     Severity
+  message      String
+  snapshot     String?      @db.Text
+  reviewStatus ReviewStatus @default(PENDING)
+  reviewedById String?
+  reviewedBy   User?        @relation("EventReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime     @default(now())
+
+  @@index([attemptId, createdAt])
+  @@index([severity, reviewStatus])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

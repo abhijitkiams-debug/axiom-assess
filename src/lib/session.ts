@@ -1,0 +1,49 @@
+/** Edge-safe session token helpers (used by middleware and server code). */
+import { SignJWT, jwtVerify } from "jose";
+
+export type Role = "SUPER_ADMIN" | "COLLEGE_ADMIN" | "CANDIDATE";
+export interface SessionUser {
+  id: string;
+  role: Role;
+  name: string;
+  email: string;
+  collegeId: string | null;
+}
+
+export const SESSION_COOKIE = "iqp_session";
+export const SESSION_TTL_SECONDS = 60 * 60 * 10;
+
+function secret() {
+  const s = process.env.AUTH_SECRET;
+  if (!s || s.length < 32) throw new Error("AUTH_SECRET must be set to at least 32 characters");
+  return new TextEncoder().encode(s);
+}
+
+export async function signSession(u: SessionUser): Promise<string> {
+  return new SignJWT({ role: u.role, name: u.name, email: u.email, collegeId: u.collegeId })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(u.id)
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
+    .sign(secret());
+}
+
+export async function verifySession(token: string | undefined): Promise<SessionUser | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+    return {
+      id: payload.sub!,
+      role: payload.role as Role,
+      name: payload.name as string,
+      email: payload.email as string,
+      collegeId: (payload.collegeId as string | null) ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function homeFor(role: Role) {
+  return role === "CANDIDATE" ? "/me" : "/console";
+}

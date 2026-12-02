@@ -1,0 +1,263 @@
+/* eslint-disable no-console */
+import { PrismaClient, type Prisma } from "@prisma/client";
+import bcrypt from "bcryptjs";
+import { randomBytes } from "crypto";
+import { buildBank, CATEGORIES } from "../src/lib/bank";
+import { BALANCED_MIX, DEFAULT_DIFFICULTY_MIX, DEFAULT_PROCTORING } from "../src/lib/engine/config";
+import { categoryBreakdown, estimateAbility, normCdf, thetaToIq, type ScoredItem } from "../src/lib/engine/scoring";
+import { apportion } from "../src/lib/engine/select";
+
+const prisma = new PrismaClient();
+const DEMO_PASSWORD = process.env.SEED_PASSWORD || "Passw0rd!";
+
+const FIRST = ["Aarav", "Diya", "Vihaan", "Ananya", "Ishaan", "Saanvi", "Kabir", "Myra", "Reyansh", "Aadhya", "Arjun", "Kiara", "Rohan", "Anika", "Dhruv", "Meera", "Aditya", "Riya", "Kunal", "Sneha", "Nikhil", "Pooja", "Siddharth", "Tanvi", "Yash", "Zara", "Farhan", "Isha", "Manav", "Naina"];
+const LAST = ["Sharma", "Iyer", "Patel", "Reddy", "Khan", "Das", "Menon", "Gupta", "Nair", "Singh", "Bose", "Kulkarni", "Joshi", "Rao", "Chopra"];
+
+async function main() {
+  const reset = process.argv.includes("--reset");
+  if (reset) {
+    console.log("Resetting database…");
+    await prisma.$transaction([
+      prisma.proctorEvent.deleteMany(),
+      prisma.attempt.deleteMany(),
+      prisma.assessmentAssignment.deleteMany(),
+      prisma.assessment.deleteMany(),
+      prisma.question.deleteMany(),
+      prisma.user.deleteMany(),
+      prisma.college.deleteMany(),
+      prisma.auditLog.deleteMany(),
+      prisma.setting.deleteMany(),
+    ]);
+  }
+
+  /* ---------------- Question bank ---------------- */
+  const existing = await prisma.question.count();
+  if (existing === 0) {
+    console.log("Generating 3,000-question bank…");
+    const bank = buildBank(undefined, (c, n) => console.log(`  ${c.padEnd(22)} ${n}`));
+    for (let i = 0; i < bank.length; i += 500) {
+      await prisma.question.createMany({
+        data: bank.slice(i, i + 500).map((q) => ({
+          code: q.code,
+          category: q.category,
+          difficulty: q.difficulty,
+          stem: q.stem,
+          figure: (q.figure ?? undefined) as Prisma.InputJsonValue | undefined,
+          options: q.options as unknown as Prisma.InputJsonValue,
+          answer: q.answer,
+          explanation: q.explanation,
+          tags: q.tags,
+          source: "GENERATED",
+        })),
+      });
+    }
+    console.log(`Inserted ${bank.length} questions.`);
+  } else console.log(`Question bank already has ${existing} questions — skipping.`);
+
+  if ((await prisma.user.count()) > 0) {
+    console.log("Users already exist — skipping demo data. Run with --reset to rebuild everything.");
+    return;
+  }
+
+  /* ---------------- Settings ---------------- */
+  await prisma.setting.createMany({
+    data: [
+      { key: "platform", value: { name: "Axiom Assess", supportEmail: "support@example.com", certificateSignatory: "Director of Assessments" } },
+      { key: "defaults", value: { proctoring: { ...DEFAULT_PROCTORING }, difficultyMix: DEFAULT_DIFFICULTY_MIX } as unknown as Prisma.InputJsonValue },
+    ],
+  });
+
+  const hash = await bcrypt.hash(DEMO_PASSWORD, 10);
+
+  /* ---------------- Colleges & admins ---------------- */
+  const colleges = await Promise.all(
+    [
+      { name: "Northfield Institute of Technology", code: "NIT", city: "Pune", departments: ["CSE", "ECE", "MECH", "CIVIL"], batches: ["2025", "2026", "2027"] },
+      { name: "Westbrook College of Arts & Science", code: "WCAS", city: "Bengaluru", departments: ["Physics", "Economics", "English", "Mathematics"], batches: ["2026", "2027"] },
+      { name: "Riverside University", code: "RVU", city: "Chennai", departments: ["BBA", "BCA", "B.Com"], batches: ["2025", "2026"] },
+    ].map((c) => prisma.college.create({ data: c })),
+  );
+
+  const superAdmin = await prisma.user.create({ data: { email: "admin@axiom.test", name: "Platform Administrator", role: "SUPER_ADMIN", passwordHash: hash } });
+  for (const c of colleges) {
+    await prisma.user.create({ data: { email: `admin@${c.code.toLowerCase()}.test`, name: `${c.code} Placement Cell`, role: "COLLEGE_ADMIN", collegeId: c.id, passwordHash: hash } });
+  }
+
+  /* ---------------- Candidates ---------------- */
+  const candidates: { id: string; collegeId: string; skill: number }[] = [];
+  let k = 0;
+  for (const c of colleges) {
+    for (let i = 0; i < 24; i++) {
+      const name = `${FIRST[(k * 7) % FIRST.length]} ${LAST[(k * 11) % LAST.length]}`;
+      const u = await prisma.user.create({
+        data: {
+          email: i === 0 ? `student@${c.code.toLowerCase()}.test` : `${name.toLowerCase().replace(/\s+/g, ".")}.${k}@${c.code.toLowerCase()}.test`,
+          name,
+          role: "CANDIDATE",
+          collegeId: c.id,
+          department: c.departments[i % c.departments.length],
+          batch: c.batches[i % c.batches.length],
+          rollNumber: `${c.code}${String(1000 + i)}`,
+          passwordHash: hash,
+        },
+      });
+      // demo "true ability" for simulated historic results
+      const z = Math.sqrt(-2 * Math.log(Math.random() + 1e-9)) * Math.cos(2 * Math.PI * Math.random());
+      candidates.push({ id: u.id, collegeId: c.id, skill: z });
+      k++;
+    }
+  }
+
+  /* ---------------- Assessments ---------------- */
+  const now = Date.now();
+  const day = 86_400_000;
+  const live = await prisma.assessment.create({
+    data: {
+      title: "National Reasoning Aptitude Test — Winter 2026",
+      description: "A 40-question, multi-domain assessment of fluid and crystallised reasoning.",
+      instructions:
+        "Answer every question; there is no negative marking. You may move freely between questions and flag items to revisit. The timer cannot be paused. Keep your face visible to the camera and stay in full-screen mode throughout.",
+      createdById: superAdmin.id,
+      durationMinutes: 45,
+      questionCount: 40,
+      categoryMix: BALANCED_MIX as Prisma.InputJsonValue,
+      difficultyMix: DEFAULT_DIFFICULTY_MIX,
+      startsAt: new Date(now - day),
+      endsAt: new Date(now + 14 * day),
+      published: true,
+      resultsPublished: true,
+      proctoring: DEFAULT_PROCTORING as unknown as Prisma.InputJsonValue,
+    },
+  });
+  const quick = await prisma.assessment.create({
+    data: {
+      title: "Quick Cognitive Screener",
+      description: "A short 20-question screener with lighter proctoring — ideal for a first try.",
+      instructions: "20 questions, 20 minutes. Webcam is required; microphone monitoring is off.",
+      createdById: superAdmin.id,
+      durationMinutes: 20,
+      questionCount: 20,
+      categoryMix: BALANCED_MIX as Prisma.InputJsonValue,
+      difficultyMix: { "1": 20, "2": 30, "3": 30, "4": 15, "5": 5 },
+      startsAt: new Date(now - day),
+      endsAt: new Date(now + 30 * day),
+      published: true,
+      resultsPublished: true,
+      proctoring: { ...DEFAULT_PROCTORING, microphone: false, maxViolations: 0, fullscreen: false } as unknown as Prisma.InputJsonValue,
+    },
+  });
+  const upcoming = await prisma.assessment.create({
+    data: {
+      title: "Placement Readiness — Advanced Reasoning",
+      description: "High-difficulty assessment for final-year placement shortlisting.",
+      instructions: "Strict proctoring. Negative marking of 0.25 per wrong answer applies to the raw score.",
+      createdById: superAdmin.id,
+      durationMinutes: 60,
+      questionCount: 50,
+      categoryMix: { ...BALANCED_MIX, LOGICAL_DEDUCTION: 2, ABSTRACT_MATRIX: 2 } as Prisma.InputJsonValue,
+      difficultyMix: { "1": 0, "2": 10, "3": 30, "4": 35, "5": 25 },
+      startsAt: new Date(now + 7 * day),
+      endsAt: new Date(now + 8 * day),
+      published: true,
+      negativeMarking: 0.25,
+      proctoring: { ...DEFAULT_PROCTORING, maxViolations: 8, noiseSensitivity: 4 } as unknown as Prisma.InputJsonValue,
+    },
+  });
+  const pastAssessment = await prisma.assessment.create({
+    data: {
+      title: "Orientation Reasoning Benchmark — Autumn 2026",
+      description: "Completed benchmark used for cohort analytics.",
+      createdById: superAdmin.id,
+      durationMinutes: 40,
+      questionCount: 32,
+      categoryMix: BALANCED_MIX as Prisma.InputJsonValue,
+      difficultyMix: DEFAULT_DIFFICULTY_MIX,
+      startsAt: new Date(now - 40 * day),
+      endsAt: new Date(now - 30 * day),
+      published: true,
+      resultsPublished: true,
+      proctoring: DEFAULT_PROCTORING as unknown as Prisma.InputJsonValue,
+    },
+  });
+  for (const a of [live, quick, upcoming, pastAssessment])
+    for (const c of colleges) await prisma.assessmentAssignment.create({ data: { assessmentId: a.id, collegeId: c.id } });
+
+  /* ---------------- Simulated historical results (for analytics demo) ---------------- */
+  console.log("Simulating historical attempts for analytics…");
+  const qs = await prisma.question.findMany({ select: { id: true, category: true, difficulty: true, options: true, answer: true } });
+  const byCatLvl = new Map<string, typeof qs>();
+  for (const q of qs) byCatLvl.set(`${q.category}:${q.difficulty}`, [...(byCatLvl.get(`${q.category}:${q.difficulty}`) ?? []), q]);
+  const cats = apportion(32, BALANCED_MIX as Record<string, number>);
+  for (const cand of candidates.slice(0, 60)) {
+    const items: { q: string; o: string[] }[] = [];
+    const answers: Record<string, { a: string; f: boolean; t: number }> = {};
+    const scored: ScoredItem[] = [];
+    for (const cat of CATEGORIES) {
+      const per = apportion(cats[cat], DEFAULT_DIFFICULTY_MIX);
+      for (const [lvl, n] of Object.entries(per)) {
+        const pool = byCatLvl.get(`${cat}:${lvl}`) ?? [];
+        for (let i = 0; i < n; i++) {
+          const q = pool[Math.floor(Math.random() * pool.length)];
+          if (!q || items.some((x) => x.q === q.id)) continue;
+          const opts = (q.options as { id: string }[]).map((o) => o.id);
+          const b = Number(lvl) - 3;
+          const p = 0.2 + 0.8 / (1 + Math.exp(-1.2 * (cand.skill - b)));
+          const correct = Math.random() < p;
+          const pick = correct ? q.answer : opts.filter((o) => o !== q.answer)[Math.floor(Math.random() * (opts.length - 1))];
+          items.push({ q: q.id, o: opts });
+          answers[q.id] = { a: pick, f: false, t: 20000 + Math.floor(Math.random() * 60000) };
+          scored.push({ difficulty: q.difficulty, timesServed: 0, timesCorrect: 0, nOptions: opts.length, correct, category: q.category });
+        }
+      }
+    }
+    const { theta } = estimateAbility(scored);
+    const iq = thetaToIq(theta);
+    const correctCount = scored.filter((s) => s.correct).length;
+    const started = new Date(now - 35 * day + Math.random() * 3 * day);
+    const integrity = Math.random() < 0.85 ? 100 - Math.floor(Math.random() * 12) : 40 + Math.floor(Math.random() * 30);
+    const at = await prisma.attempt.create({
+      data: {
+        assessmentId: pastAssessment.id,
+        candidateId: cand.id,
+        status: "SUBMITTED",
+        startedAt: started,
+        deadlineAt: new Date(started.getTime() + 40 * 60_000),
+        submittedAt: new Date(started.getTime() + (25 + Math.random() * 14) * 60_000),
+        items,
+        answers,
+        correctCount,
+        accuracy: correctCount / items.length,
+        ability: theta,
+        iq,
+        normPercentile: Math.round(normCdf((iq - 100) / 15) * 1000) / 10,
+        categoryScores: categoryBreakdown(scored) as unknown as Prisma.InputJsonValue,
+        integrityScore: integrity,
+        violationCount: integrity < 80 ? Math.floor((100 - integrity) / 6) : 0,
+        identityConfirmed: true,
+        certificateCode: randomBytes(6).toString("hex").toUpperCase(),
+      },
+    });
+    if (integrity < 80) {
+      await prisma.proctorEvent.createMany({
+        data: [
+          { attemptId: at.id, type: "TAB_HIDDEN", severity: "MEDIUM", message: "Switched tab or minimised window", createdAt: new Date(started.getTime() + 8 * 60_000) },
+          { attemptId: at.id, type: "MULTIPLE_FACES", severity: "HIGH", message: "More than one face detected", createdAt: new Date(started.getTime() + 15 * 60_000) },
+          { attemptId: at.id, type: "NOISE", severity: "LOW", message: "Sustained speech or noise detected", createdAt: new Date(started.getTime() + 16 * 60_000) },
+        ],
+      });
+    }
+    for (const s of items) await prisma.question.update({ where: { id: s.q }, data: { timesServed: { increment: 1 }, timesCorrect: { increment: answers[s.q].a === qs.find((q) => q.id === s.q)!.answer ? 1 : 0 } } });
+  }
+
+  console.log("\nSeed complete. Demo accounts (password: %s)", DEMO_PASSWORD);
+  console.log("  Super Admin   admin@axiom.test");
+  for (const c of colleges) console.log(`  College Admin admin@${c.code.toLowerCase()}.test`);
+  for (const c of colleges) console.log(`  Candidate     student@${c.code.toLowerCase()}.test`);
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

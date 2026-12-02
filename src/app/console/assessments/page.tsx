@@ -1,0 +1,60 @@
+import Link from "next/link";
+import { prisma } from "@/lib/db";
+import { collegeScope, requireRole } from "@/lib/auth";
+import { windowState } from "@/lib/engine/attempt";
+import { Badge, Card, Empty, PageHeader, fmtDate, statusTone } from "@/components/ui";
+
+export const dynamic = "force-dynamic";
+
+export default async function Assessments({ searchParams }: { searchParams: { archived?: string } }) {
+  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const college = collegeScope(u);
+  const archived = searchParams.archived === "1";
+  const list = await prisma.assessment.findMany({
+    where: { archived, ...(college ? { OR: [{ collegeId: college }, { assignments: { some: { collegeId: college } } }] } : {}) },
+    orderBy: { startsAt: "desc" },
+    include: { college: { select: { code: true } }, _count: { select: { attempts: true, assignments: true } } },
+  });
+  return (
+    <>
+      <PageHeader
+        kicker="Assessments"
+        title="Assessments"
+        subtitle="Create, schedule and assign assessments. Each candidate receives a unique, stratified paper."
+        actions={
+          <>
+            <Link href={archived ? "/console/assessments" : "/console/assessments?archived=1"} className="btn-outline">{archived ? "Show active" : "Show archived"}</Link>
+            <Link href="/console/assessments/new" className="btn-primary">New assessment</Link>
+          </>
+        }
+      />
+      {list.length === 0 ? (
+        <Empty title="No assessments here" body="Create your first assessment to get started." action={<Link className="btn-primary" href="/console/assessments/new">New assessment</Link>} />
+      ) : (
+        <Card pad={false}>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>Title</th><th>Owner</th><th>Format</th><th>Window (IST)</th><th>Status</th><th>Results</th><th className="text-right">Attempts</th></tr></thead>
+              <tbody>
+                {list.map((a) => {
+                  const w = windowState(a);
+                  return (
+                    <tr key={a.id} className="hover:bg-ink-50/50">
+                      <td><Link href={`/console/assessments/${a.id}`} className="font-semibold hover:text-brand-600">{a.title}</Link><div className="text-xs text-ink-400">{a._count.assignments} assignment(s)</div></td>
+                      <td>{a.college ? <Badge>{a.college.code}</Badge> : <Badge tone="dark">Platform</Badge>}</td>
+                      <td className="text-xs text-ink-500">{a.questionCount} Q · {a.durationMinutes} min</td>
+                      <td className="text-xs text-ink-500">{fmtDate(a.startsAt)}<br />→ {fmtDate(a.endsAt)}</td>
+                      <td>{a.published ? <Badge tone={statusTone(w)}>{w}</Badge> : <Badge>draft</Badge>}</td>
+                      <td>{a.resultsPublished ? <Badge tone="green">published</Badge> : <Badge tone="amber">withheld</Badge>}</td>
+                      <td className="text-right tabular-nums">{a._count.attempts}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}

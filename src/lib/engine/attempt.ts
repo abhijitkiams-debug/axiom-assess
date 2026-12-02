@@ -1,0 +1,237 @@
+import "server-only";
+import { randomBytes } from "crypto";
+import type { Attempt, AttemptStatus, Prisma } from "@prisma/client";
+import { prisma } from "../db";
+import type { QOption } from "../bank/types";
+import { assemblePaper, type AttemptItem } from "./select";
+import { categoryBreakdown, estimateAbility, normCdf, thetaToIq, type ScoredItem } from "./scoring";
+import { EVENT_RULES, parseProctoring } from "./config";
+
+export const GRACE_MS = 15_000; // network grace after the deadline
+
+export type AnswerMap = Record<string, { a: string | null; f?: boolean; t?: number }>;
+
+export function windowState(a: { startsAt: Date; endsAt: Date }, now = new Date()): "upcoming" | "open" | "closed" {
+  if (now < a.startsAt) return "upcoming";
+  if (now > a.endsAt) return "closed";
+  return "open";
+}
+
+/** Assessments assigned to a candidate (published, not archived). */
+export async function assessmentsForCandidate(userId: string) {
+  const u = await prisma.user.findUnique({ where: { id: userId } });
+  if (!u?.collegeId) return [];
+  return prisma.assessment.findMany({
+    where: {
+      published: true,
+      archived: false,
+      assignments: {
+        some: {
+          collegeId: u.collegeId,
+          department: { in: ["", u.department ?? ""] },
+          batch: { in: ["", u.batch ?? ""] },
+        },
+      },
+    },
+    orderBy: { startsAt: "asc" },
+    include: { attempts: { where: { candidateId: userId } } },
+  });
+}
+
+export async function canTake(userId: string, assessmentId: string) {
+  const list = await assessmentsForCandidate(userId);
+  return list.find((a) => a.id === assessmentId) ?? null;
+}
+
+export async function startOrResume(
+  userId: string,
+  assessmentId: string,
+  ctx: { identityPhoto?: string | null; systemCheck?: unknown; ip?: string | null; ua?: string | null },
+): Promise<{ attempt: Attempt; resumed: boolean } | { error: string }> {
+  const a = await canTake(userId, assessmentId);
+  if (!a) return { error: "This assessment is not assigned to you." };
+  const existing = a.attempts[0];
+  if (existing) {
+    if (existing.status !== "IN_PROGRESS") return { error: "You have already completed this assessment." };
+    if (Date.now() > existing.deadlineAt.getTime() + GRACE_MS) {
+      await finalizeAttempt(existing.id, "AUTO_SUBMITTED");
+      return { error: "Your time for this assessment has ended. It was submitted automatically." };
+    }
+    await logEvent(existing.id, "RESUMED", "Candidate resumed the session");
+    return { attempt: existing, resumed: true };
+  }
+  if (windowState(a) !== "open") return { error: windowState(a) === "upcoming" ? "This assessment has not opened yet." : "This assessment window has closed." };
+  const proctoring = parseProctoring(a.proctoring);
+  if (proctoring.identityCheck && !ctx.identityPhoto) return { error: "Identity verification photo is required." };
+
+  const items = await assemblePaper(a.questionCount, a.categoryMix as Record<string, number>, a.difficultyMix as Record<string, number>);
+  const now = Date.now();
+  const deadline = new Date(Math.min(now + a.durationMinutes * 60_000, a.endsAt.getTime()));
+  try {
+    const attempt = await prisma.$transaction(async (tx) => {
+      const created = await tx.attempt.create({
+        data: {
+          assessmentId,
+          candidateId: userId,
+          deadlineAt: deadline,
+          items: items as unknown as Prisma.InputJsonValue,
+          identityPhoto: ctx.identityPhoto ?? null,
+          identityConfirmed: !!ctx.identityPhoto,
+          systemCheck: (ctx.systemCheck ?? undefined) as Prisma.InputJsonValue | undefined,
+          ipAddress: ctx.ip ?? null,
+          userAgent: ctx.ua?.slice(0, 300) ?? null,
+        },
+      });
+      await tx.question.updateMany({ where: { id: { in: items.map((i) => i.q) } }, data: { timesServed: { increment: 1 } } });
+      if (ctx.identityPhoto) {
+        await tx.proctorEvent.create({ data: { attemptId: created.id, type: "IDENTITY", severity: "INFO", message: EVENT_RULES.IDENTITY.label, snapshot: ctx.identityPhoto } });
+      }
+      return created;
+    });
+    return { attempt, resumed: false };
+  } catch (e) {
+    // unique(assessmentId, candidateId) — a concurrent start won the race
+    const again = await prisma.attempt.findUnique({ where: { assessmentId_candidateId: { assessmentId, candidateId: userId } } });
+    if (again) return { attempt: again, resumed: true };
+    throw e;
+  }
+}
+
+/** The paper as the candidate sees it — never includes answers or explanations. */
+export async function clientPaper(attempt: Attempt) {
+  const items = attempt.items as unknown as AttemptItem[];
+  const qs = await prisma.question.findMany({
+    where: { id: { in: items.map((i) => i.q) } },
+    select: { id: true, stem: true, figure: true, options: true, category: true },
+  });
+  const byId = new Map(qs.map((q) => [q.id, q]));
+  return items.map((it, idx) => {
+    const q = byId.get(it.q)!;
+    const opts = q.options as unknown as QOption[];
+    return {
+      n: idx + 1,
+      id: q.id,
+      category: q.category,
+      stem: q.stem,
+      figure: q.figure,
+      options: it.o.map((oid) => opts.find((o) => o.id === oid)!).filter(Boolean),
+    };
+  });
+}
+
+export function isLive(a: Attempt) {
+  return a.status === "IN_PROGRESS" && Date.now() <= a.deadlineAt.getTime() + GRACE_MS;
+}
+
+export async function saveAnswer(attempt: Attempt, qid: string, optionId: string | null, flagged: boolean | undefined, ms: number | undefined, currentIndex?: number) {
+  const items = attempt.items as unknown as AttemptItem[];
+  const item = items.find((i) => i.q === qid);
+  if (!item) throw new Error("Question not in this paper");
+  if (optionId !== null && !item.o.includes(optionId)) throw new Error("Invalid option");
+  // Atomic JSON merge in Postgres avoids lost updates from rapid concurrent saves.
+  const patch = JSON.stringify({ [qid]: { a: optionId, f: !!flagged, t: Math.max(0, Math.min(ms ?? 0, 3_600_000)) } });
+  await prisma.$executeRaw`UPDATE "Attempt" SET answers = answers || ${patch}::jsonb, "lastHeartbeatAt" = now(), "currentIndex" = COALESCE(${currentIndex ?? null}::int, "currentIndex") WHERE id = ${attempt.id} AND status = 'IN_PROGRESS'`;
+}
+
+export async function finalizeAttempt(attemptId: string, status: AttemptStatus, reason?: string) {
+  return prisma.$transaction(async (tx) => {
+    const attempt = await tx.attempt.findUnique({ where: { id: attemptId } });
+    if (!attempt || attempt.status !== "IN_PROGRESS") return attempt;
+    const items = attempt.items as unknown as AttemptItem[];
+    const answers = (attempt.answers ?? {}) as AnswerMap;
+    const qs = await tx.question.findMany({
+      where: { id: { in: items.map((i) => i.q) } },
+      select: { id: true, answer: true, difficulty: true, timesServed: true, timesCorrect: true, options: true, category: true },
+    });
+    const scored: ScoredItem[] = qs.map((q) => ({
+      difficulty: q.difficulty,
+      timesServed: q.timesServed,
+      timesCorrect: q.timesCorrect,
+      nOptions: (q.options as unknown[]).length,
+      correct: answers[q.id]?.a === q.answer,
+      category: q.category,
+    }));
+    const correctIds = qs.filter((q) => answers[q.id]?.a === q.answer).map((q) => q.id);
+    const { theta } = estimateAbility(scored);
+    const iq = thetaToIq(theta);
+    if (correctIds.length) await tx.question.updateMany({ where: { id: { in: correctIds } }, data: { timesCorrect: { increment: 1 } } });
+    return tx.attempt.update({
+      where: { id: attemptId },
+      data: {
+        status,
+        submittedAt: new Date(),
+        correctCount: correctIds.length,
+        accuracy: items.length ? correctIds.length / items.length : 0,
+        ability: theta,
+        iq,
+        normPercentile: Math.round(normCdf((iq - 100) / 15) * 1000) / 10,
+        categoryScores: categoryBreakdown(scored) as unknown as Prisma.InputJsonValue,
+        certificateCode: randomBytes(6).toString("hex").toUpperCase(),
+        terminationReason: reason ?? null,
+      },
+    });
+  });
+}
+
+/** Auto-submit every attempt whose deadline has passed. Cheap; called from monitor + candidate pages. */
+export async function sweepExpired() {
+  const stale = await prisma.attempt.findMany({
+    where: { status: "IN_PROGRESS", deadlineAt: { lt: new Date(Date.now() - GRACE_MS) } },
+    select: { id: true },
+    take: 200,
+  });
+  for (const s of stale) await finalizeAttempt(s.id, "AUTO_SUBMITTED", "Time expired");
+  return stale.length;
+}
+
+const lastEventAt = new Map<string, number>();
+
+export async function logEvent(attemptId: string, type: string, message?: string, snapshot?: string | null) {
+  const rule = EVENT_RULES[type];
+  if (!rule) throw new Error("Unknown event type");
+  // De-bounce repeated low-value events of the same type (10 s window, per process)
+  const k = `${attemptId}:${type}`;
+  const now = Date.now();
+  if (rule.severity !== "INFO" && rule.severity !== "HIGH" && now - (lastEventAt.get(k) ?? 0) < 10_000) return { ignored: true, terminated: false };
+  lastEventAt.set(k, now);
+
+  const counts = rule.severity === "MEDIUM" || rule.severity === "HIGH";
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.proctorEvent.create({ data: { attemptId, type, severity: rule.severity, message: message?.slice(0, 300) || rule.label, snapshot: snapshot ?? null } });
+    if (!rule.penalty && !counts) return tx.attempt.findUnique({ where: { id: attemptId }, include: { assessment: { select: { proctoring: true } } } });
+    return tx.attempt.update({
+      where: { id: attemptId },
+      data: {
+        integrityScore: { decrement: rule.penalty },
+        violationCount: counts ? { increment: 1 } : undefined,
+      },
+      include: { assessment: { select: { proctoring: true } } },
+    });
+  });
+  if (!updated) return { ignored: false, terminated: false };
+  if (updated.integrityScore < 0) await prisma.attempt.update({ where: { id: attemptId }, data: { integrityScore: 0 } });
+  const cfg = parseProctoring(updated.assessment.proctoring);
+  if (updated.status === "IN_PROGRESS" && cfg.maxViolations > 0 && updated.violationCount >= cfg.maxViolations) {
+    await finalizeAttempt(attemptId, "TERMINATED", `Exceeded ${cfg.maxViolations} proctoring violations`);
+    return { ignored: false, terminated: true };
+  }
+  return { ignored: false, terminated: false, violations: updated.violationCount, integrity: Math.max(0, updated.integrityScore) };
+}
+
+/** Rankings for an assessment (optionally scoped to a college). Ties share a rank. */
+export async function rankings(assessmentId: string, collegeId?: string) {
+  const rows = await prisma.attempt.findMany({
+    where: { assessmentId, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, ...(collegeId ? { candidate: { collegeId } } : {}) },
+    include: { candidate: { select: { id: true, name: true, email: true, rollNumber: true, department: true, batch: true, college: { select: { name: true, code: true } } } } },
+    orderBy: [{ ability: "desc" }, { correctCount: "desc" }, { submittedAt: "asc" }],
+  });
+  let rank = 0;
+  let prev: number | null = null;
+  return rows.map((r, i) => {
+    const key = Math.round((r.ability ?? -9) * 1000);
+    if (key !== prev) rank = i + 1;
+    prev = key;
+    const percentile = rows.length > 1 ? Math.round(((rows.length - rank) / (rows.length - 1)) * 1000) / 10 : 100;
+    return { ...r, rank, cohortPercentile: percentile, cohortSize: rows.length };
+  });
+}

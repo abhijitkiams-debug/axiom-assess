@@ -1,0 +1,134 @@
+import { prisma } from "@/lib/db";
+import { collegeScope, requireRole } from "@/lib/auth";
+import { CATEGORIES, CATEGORY_LABEL } from "@/lib/bank/types";
+import { itemB } from "@/lib/engine/scoring";
+import { Card, Empty, PageHeader, Stat } from "@/components/ui";
+
+export const dynamic = "force-dynamic";
+
+/** Single-series vertical histogram (one hue, magnitude only). Native <title> provides the hover tooltip. */
+function Histogram({ bins }: { bins: { label: string; n: number }[] }) {
+  const max = Math.max(1, ...bins.map((b) => b.n));
+  const W = 640, H = 220, pad = 28, bw = (W - pad) / bins.length;
+  return (
+    <figure>
+      <svg viewBox={`0 0 ${W} ${H + 28}`} className="w-full" role="img" aria-label="Distribution of IQ scores">
+        {[0.25, 0.5, 0.75, 1].map((f) => (
+          <g key={f}>
+            <line x1={pad} x2={W} y1={H - f * (H - 12)} y2={H - f * (H - 12)} stroke="#ECEEF5" />
+            <text x={pad - 6} y={H - f * (H - 12) + 4} textAnchor="end" fontSize="10" fill="#8A91AE">{Math.round(f * max)}</text>
+          </g>
+        ))}
+        {bins.map((b, i) => {
+          const h = (b.n / max) * (H - 12);
+          return (
+            <g key={b.label}>
+              <rect x={pad + i * bw + 1} y={H - h} width={bw - 2} height={Math.max(0, h)} rx={4} fill={b.label === "100–109" || b.label === "90–99" ? "#5144E4" : "#7F80FA"}>
+                <title>{`IQ ${b.label}: ${b.n} candidate(s)`}</title>
+              </rect>
+              {b.n > 0 && <text x={pad + i * bw + bw / 2} y={H - h - 5} textAnchor="middle" fontSize="10" fill="#3A4266">{b.n}</text>}
+              <text x={pad + i * bw + bw / 2} y={H + 16} textAnchor="middle" fontSize="10" fill="#5B6387">{b.label}</text>
+            </g>
+          );
+        })}
+        <line x1={pad} x2={W} y1={H} y2={H} stroke="#B7BCD1" />
+      </svg>
+      <figcaption className="mt-2 text-xs text-ink-500">Number of scored attempts per IQ band. Population norm: mean 100, SD 15.</figcaption>
+    </figure>
+  );
+}
+
+/** Horizontal single-series bars with value labels (doubles as the table view). */
+function HBars({ rows, unit = "%", max = 100 }: { rows: { label: string; value: number; sub?: string }[]; unit?: string; max?: number }) {
+  return (
+    <ul className="space-y-3">
+      {rows.map((r) => (
+        <li key={r.label} title={`${r.label}: ${r.value}${unit}`}>
+          <div className="mb-1 flex justify-between gap-3 text-xs">
+            <span className="font-medium text-ink-700">{r.label}</span>
+            <span className="tabular-nums text-ink-500">{r.value}{unit}{r.sub ? ` · ${r.sub}` : ""}</span>
+          </div>
+          <div className="h-2.5 w-full rounded-full bg-ink-100">
+            <div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.max(1, Math.min(100, (r.value / max) * 100))}%` }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default async function Analytics() {
+  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const scope = collegeScope(u);
+  const attempts = await prisma.attempt.findMany({
+    where: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) },
+    select: { iq: true, accuracy: true, integrityScore: true, categoryScores: true, candidate: { select: { department: true, college: { select: { code: true } } } } },
+  });
+  if (!attempts.length) {
+    return (
+      <>
+        <PageHeader kicker="Insights" title="Analytics" />
+        <Empty title="No scored attempts yet" body="Analytics appear once candidates complete assessments." />
+      </>
+    );
+  }
+  const iqs = attempts.map((a) => a.iq ?? 100);
+  const mean = iqs.reduce((a, b) => a + b, 0) / iqs.length;
+  const sd = Math.sqrt(iqs.reduce((a, b) => a + (b - mean) ** 2, 0) / iqs.length);
+  const edges = [70, 80, 90, 100, 110, 120, 130];
+  const bins = [{ label: "<70", n: 0 }, ...edges.slice(0, -1).map((e) => ({ label: `${e}–${e + 9}`, n: 0 })), { label: "130+", n: 0 }];
+  for (const iq of iqs) {
+    const idx = iq < 70 ? 0 : iq >= 130 ? bins.length - 1 : 1 + Math.floor((iq - 70) / 10);
+    bins[idx].n++;
+  }
+  const cat: Record<string, { c: number; t: number }> = {};
+  for (const a of attempts) for (const [k, v] of Object.entries((a.categoryScores ?? {}) as Record<string, { correct: number; total: number }>)) {
+    cat[k] ??= { c: 0, t: 0 };
+    cat[k].c += v.correct;
+    cat[k].t += v.total;
+  }
+  const group = (key: (a: (typeof attempts)[number]) => string | undefined) => {
+    const g: Record<string, number[]> = {};
+    for (const a of attempts) {
+      const k = key(a);
+      if (k) (g[k] ??= []).push(a.iq ?? 100);
+    }
+    return Object.entries(g).map(([label, v]) => ({ label, value: Math.round(v.reduce((x, y) => x + y, 0) / v.length), sub: `n=${v.length}` })).sort((a, b) => b.value - a.value);
+  };
+  const flaggedShare = Math.round((attempts.filter((a) => a.integrityScore < 80).length / attempts.length) * 100);
+
+  const calibration = u.role === "SUPER_ADMIN"
+    ? await prisma.question.groupBy({ by: ["difficulty"], where: { timesServed: { gt: 0 } }, _sum: { timesServed: true, timesCorrect: true }, _count: true })
+    : [];
+
+  return (
+    <>
+      <PageHeader kicker="Insights" title="Analytics" subtitle={scope ? "Your college's scored attempts." : "All scored attempts across the platform."} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Scored attempts" value={attempts.length} />
+        <Stat label="Mean IQ" value={Math.round(mean)} tone="ink" hint={`SD ${sd.toFixed(1)}`} />
+        <Stat label="Mean accuracy" value={`${Math.round((attempts.reduce((a, b) => a + (b.accuracy ?? 0), 0) / attempts.length) * 100)}%`} tone="mint" />
+        <Stat label="Integrity < 80" value={`${flaggedShare}%`} tone="amber" hint="share of scored attempts" />
+      </div>
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+        <Card title="IQ distribution"><Histogram bins={bins} /></Card>
+        <Card title="Accuracy by domain">
+          <HBars rows={CATEGORIES.filter((c) => cat[c]).map((c) => ({ label: CATEGORY_LABEL[c], value: Math.round((cat[c].c / cat[c].t) * 100), sub: `${cat[c].t} items` })).sort((a, b) => b.value - a.value)} />
+        </Card>
+        {!scope && <Card title="Mean IQ by college"><HBars rows={group((a) => a.candidate.college?.code)} unit="" max={145} /></Card>}
+        <Card title="Mean IQ by department"><HBars rows={group((a) => a.candidate.department ?? undefined)} unit="" max={145} /></Card>
+        {calibration.length > 0 && (
+          <Card title="Item calibration (question bank)">
+            <p className="mb-4 text-xs text-ink-500">Observed proportion correct per authored difficulty level. Levels should decline monotonically; empirical difficulty feeds back into IRT scoring once an item has 40+ exposures.</p>
+            <HBars
+              rows={calibration.sort((a, b) => a.difficulty - b.difficulty).map((c) => {
+                const p = (c._sum.timesCorrect ?? 0) / Math.max(1, c._sum.timesServed ?? 1);
+                return { label: `Level ${c.difficulty}`, value: Math.round(p * 100), sub: `b≈${itemB(c.difficulty, 0, 0).toFixed(1)} · ${c._count} items used` };
+              })}
+            />
+          </Card>
+        )}
+      </div>
+    </>
+  );
+}

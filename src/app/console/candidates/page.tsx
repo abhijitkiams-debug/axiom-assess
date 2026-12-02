@@ -1,0 +1,88 @@
+import Link from "next/link";
+import { prisma } from "@/lib/db";
+import { collegeScope, requireRole } from "@/lib/auth";
+import ImportCandidates from "@/components/ImportCandidates";
+import ResetPasswordButton from "@/components/ResetPasswordButton";
+import { ActionButton } from "@/components/forms";
+import { Badge, Card, Empty, PageHeader } from "@/components/ui";
+import { resetPassword, toggleUser } from "../actions";
+
+export const dynamic = "force-dynamic";
+const PAGE = 50;
+
+export default async function Candidates({ searchParams }: { searchParams: { q?: string; college?: string; dept?: string; batch?: string; page?: string } }) {
+  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const scope = collegeScope(u);
+  const page = Math.max(1, Number(searchParams.page) || 1);
+  const q = searchParams.q?.trim();
+  const where = {
+    role: "CANDIDATE" as const,
+    ...(scope ? { collegeId: scope } : searchParams.college ? { collegeId: searchParams.college } : {}),
+    ...(searchParams.dept ? { department: searchParams.dept } : {}),
+    ...(searchParams.batch ? { batch: searchParams.batch } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }, { rollNumber: { contains: q, mode: "insensitive" as const } }] } : {}),
+  };
+  const [total, rows, colleges] = await Promise.all([
+    prisma.user.count({ where }),
+    prisma.user.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * PAGE, take: PAGE, include: { college: { select: { code: true } }, _count: { select: { attempts: true } } } }),
+    prisma.college.findMany({ where: scope ? { id: scope } : {}, orderBy: { name: "asc" }, select: { id: true, name: true, departments: true, batches: true } }),
+  ]);
+  const depts = Array.from(new Set(colleges.flatMap((c) => c.departments)));
+  const batches = Array.from(new Set(colleges.flatMap((c) => c.batches)));
+  const qs = (p: number) => `?${new URLSearchParams({ ...(searchParams as Record<string, string>), page: String(p) })}`;
+  return (
+    <>
+      <PageHeader kicker="People" title="Candidates" subtitle={`${total.toLocaleString()} candidate(s)${scope ? " at your college" : " across all colleges"}.`} />
+      <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
+        <div className="space-y-4">
+          <form className="card flex flex-wrap items-end gap-3 p-4">
+            <div className="min-w-[200px] flex-1"><label className="label">Search</label><input name="q" defaultValue={q} className="input" placeholder="Name, email or roll number" /></div>
+            {!scope && <div><label className="label">College</label><select name="college" defaultValue={searchParams.college} className="input"><option value="">All</option>{colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}
+            <div><label className="label">Department</label><select name="dept" defaultValue={searchParams.dept} className="input"><option value="">All</option>{depts.map((d) => <option key={d}>{d}</option>)}</select></div>
+            <div><label className="label">Batch</label><select name="batch" defaultValue={searchParams.batch} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
+            <button className="btn-dark">Filter</button>
+          </form>
+          {rows.length === 0 ? <Empty title="No candidates match" body="Import a CSV to add candidates." /> : (
+            <Card pad={false}>
+              <div className="overflow-x-auto">
+                <table className="table">
+                  <thead><tr><th>Name</th><th>College</th><th>Dept · Batch</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
+                  <tbody>
+                    {rows.map((c) => (
+                      <tr key={c.id}>
+                        <td><div className="font-semibold">{c.name}</div><div className="text-xs text-ink-400">{c.email}</div></td>
+                        <td>{c.college?.code}</td>
+                        <td className="text-xs">{c.department ?? "—"} · {c.batch ?? "—"}</td>
+                        <td className="font-mono text-xs">{c.rollNumber ?? "—"}</td>
+                        <td className="text-right tabular-nums">{c._count.attempts}</td>
+                        <td>{c.active ? <Badge tone="green">active</Badge> : <Badge tone="red">disabled</Badge>}</td>
+                        <td className="whitespace-nowrap text-right">
+                          <span className="inline-flex gap-2">
+                            <ResetPasswordButton action={resetPassword.bind(null, c.id)} />
+                            <ActionButton action={toggleUser.bind(null, c.id)} confirm={c.active ? "Disable this candidate?" : "Re-enable this candidate?"}>{c.active ? "Disable" : "Enable"}</ActionButton>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
+          {total > PAGE && (
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink-500">Page {page} of {Math.ceil(total / PAGE)}</span>
+              <span className="flex gap-2">
+                {page > 1 && <Link className="btn-outline btn-sm" href={qs(page - 1)}>← Previous</Link>}
+                {page * PAGE < total && <Link className="btn-outline btn-sm" href={qs(page + 1)}>Next →</Link>}
+              </span>
+            </div>
+          )}
+        </div>
+        <Card title="Bulk import" className="h-fit">
+          <ImportCandidates colleges={scope ? null : colleges.map((c) => ({ id: c.id, name: c.name }))} />
+        </Card>
+      </div>
+    </>
+  );
+}

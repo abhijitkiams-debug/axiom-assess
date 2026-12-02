@@ -1,0 +1,37 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/db";
+import { requireRole } from "@/lib/auth";
+import { CATEGORY_LABEL, type QOption } from "@/lib/bank/types";
+import QuestionView from "@/components/QuestionView";
+import QuestionForm from "@/components/QuestionForm";
+import { ActionButton } from "@/components/forms";
+import { Badge, Card, PageHeader } from "@/components/ui";
+import { toggleQuestion } from "../../actions";
+
+export default async function QuestionPage({ params }: { params: { id: string } }) {
+  await requireRole("SUPER_ADMIN");
+  const q = await prisma.question.findUnique({ where: { id: params.id } });
+  if (!q) notFound();
+  const options = q.options as unknown as QOption[];
+  return (
+    <>
+      <PageHeader
+        kicker={<Link href="/console/questions" className="hover:underline">← Question bank</Link>}
+        title={q.code}
+        subtitle={<span className="flex flex-wrap gap-2"><Badge tone="brand">{CATEGORY_LABEL[q.category]}</Badge><Badge>Level {q.difficulty}</Badge><Badge>{q.source.toLowerCase().replace("_", " ")}</Badge>{q.active ? <Badge tone="green">active</Badge> : <Badge tone="red">inactive</Badge>}</span>}
+        actions={<ActionButton className="btn-outline" action={toggleQuestion.bind(null, q.id)}>{q.active ? "Retire question" : "Activate question"}</ActionButton>}
+      />
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Card title="Preview (answer highlighted)">
+          <QuestionView id={q.id} stem={q.stem} figure={q.figure} options={options} answer={q.answer} />
+          <p className="mt-4 rounded-xl bg-ink-50 p-3 text-sm text-ink-600"><b>Explanation.</b> {q.explanation}</p>
+          <p className="mt-3 text-xs text-ink-400">Served {q.timesServed}× · {q.timesServed ? Math.round((q.timesCorrect / q.timesServed) * 100) : 0}% correct · tags: {q.tags.join(", ") || "—"}</p>
+        </Card>
+        <Card title="Edit">
+          <QuestionForm q={{ id: q.id, category: q.category, difficulty: q.difficulty, stem: q.stem, options, answer: q.answer, explanation: q.explanation, tags: q.tags, active: q.active }} />
+        </Card>
+      </div>
+    </>
+  );
+}

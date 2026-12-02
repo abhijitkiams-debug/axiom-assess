@@ -1,0 +1,38 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE, verifySession, homeFor } from "@/lib/session";
+
+const PUBLIC_API = ["/api/auth/login", "/api/auth/logout"];
+
+export async function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  const method = req.method.toUpperCase();
+
+  // CSRF defence-in-depth: mutating API calls must come from our own origin.
+  if (pathname.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+    const origin = req.headers.get("origin");
+    if (origin && new URL(origin).host !== req.headers.get("host")) {
+      return NextResponse.json({ error: "Cross-origin request blocked" }, { status: 403 });
+    }
+  }
+
+  const user = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+
+  if (pathname === "/login" && user) return NextResponse.redirect(new URL(homeFor(user.role), req.url));
+
+  const needs = pathname.startsWith("/console") ? ["SUPER_ADMIN", "COLLEGE_ADMIN"] : pathname.startsWith("/me") ? ["CANDIDATE"] : null;
+  if (needs) {
+    if (!user) {
+      const url = new URL("/login", req.url);
+      url.searchParams.set("next", pathname);
+      return NextResponse.redirect(url);
+    }
+    if (!needs.includes(user.role)) return NextResponse.redirect(new URL(homeFor(user.role), req.url));
+  }
+
+  if (pathname.startsWith("/api/") && !PUBLIC_API.includes(pathname) && !user) {
+    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+  return NextResponse.next();
+}
+
+export const config = { matcher: ["/console/:path*", "/me/:path*", "/api/:path*", "/login"] };
