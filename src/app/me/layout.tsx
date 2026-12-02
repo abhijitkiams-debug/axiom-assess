@@ -16,6 +16,7 @@ export default async function CandidateLayout({ children }: { children: React.Re
               <div className="text-sm font-semibold">{u.name}</div>
               <div className="text-xs text-ink-400">{me?.college?.name} · {me?.department ?? ""} {me?.batch ?? ""}</div>
             </div>
+            <a href="/account/password" className="hidden text-xs text-ink-500 hover:text-ink-800 sm:block">Password</a>
             <form action="/api/auth/logout" method="post"><button className="btn-outline btn-sm">Sign out</button></form>
           </div>
         </div>

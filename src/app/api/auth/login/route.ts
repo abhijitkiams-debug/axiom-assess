@@ -24,5 +24,5 @@ export async function POST(req: Request) {
   await startSession({ id: user.id, role: user.role, name: user.name, email: user.email, collegeId: user.collegeId });
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await audit(user.id, "login", "user", user.id, { ip });
-  return NextResponse.json({ redirect: homeFor(user.role) });
+  return NextResponse.json({ redirect: user.mustChangePassword ? "/account/password" : homeFor(user.role) });
 }

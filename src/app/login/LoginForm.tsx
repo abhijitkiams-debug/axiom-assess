@@ -25,7 +25,7 @@ export default function LoginForm({ showDemo }: { showDemo: boolean }) {
     setBusy(false);
     if (!res.ok) return setError(data.error ?? "Sign-in failed.");
     const next = params.get("next");
-    router.replace(next && next.startsWith(data.redirect) ? next : data.redirect);
+    router.replace(next && data.redirect !== "/account/password" && next.startsWith(data.redirect) ? next : data.redirect);
     router.refresh();
   }
 

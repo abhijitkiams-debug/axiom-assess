@@ -22,22 +22,24 @@ export async function getSession(): Promise<SessionUser | null> {
   const token = cookies().get(SESSION_COOKIE)?.value;
   const s = await verifySession(token);
   if (!s) return null;
-  const u = await prisma.user.findUnique({ where: { id: s.id }, select: { id: true, role: true, name: true, email: true, collegeId: true, active: true } });
+  const u = await prisma.user.findUnique({ where: { id: s.id }, select: { id: true, role: true, name: true, email: true, collegeId: true, active: true, mustChangePassword: true } });
   if (!u || !u.active) return null;
-  return { id: u.id, role: u.role, name: u.name, email: u.email, collegeId: u.collegeId };
+  return { id: u.id, role: u.role, name: u.name, email: u.email, collegeId: u.collegeId, mustChangePassword: u.mustChangePassword };
 }
 
 export async function requireRole(...roles: Role[]): Promise<SessionUser> {
   const s = await getSession();
   if (!s) redirect("/login");
   if (!roles.includes(s.role)) redirect("/login?error=forbidden");
+  // Temporary passwords (CSV import, admin reset) must be replaced before anything else.
+  if (s.mustChangePassword) redirect("/account/password");
   return s;
 }
 
 /** For route handlers: returns user or null (caller responds 401/403). */
 export async function apiUser(...roles: Role[]): Promise<SessionUser | null> {
   const s = await getSession();
-  if (!s || (roles.length && !roles.includes(s.role))) return null;
+  if (!s || s.mustChangePassword || (roles.length && !roles.includes(s.role))) return null;
   return s;
 }
 

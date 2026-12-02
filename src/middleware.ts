@@ -19,7 +19,7 @@ export async function middleware(req: NextRequest) {
 
   if (pathname === "/login" && user) return NextResponse.redirect(new URL(homeFor(user.role), req.url));
 
-  const needs = pathname.startsWith("/console") ? ["SUPER_ADMIN", "COLLEGE_ADMIN"] : pathname.startsWith("/me") ? ["CANDIDATE"] : null;
+  const needs = pathname.startsWith("/account") ? ["SUPER_ADMIN", "COLLEGE_ADMIN", "CANDIDATE"] : pathname.startsWith("/console") ? ["SUPER_ADMIN", "COLLEGE_ADMIN"] : pathname.startsWith("/me") ? ["CANDIDATE"] : null;
   if (needs) {
     if (!user) {
       const url = new URL("/login", req.url);
@@ -35,4 +35,4 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/console/:path*", "/me/:path*", "/api/:path*", "/login"] };
+export const config = { matcher: ["/console/:path*", "/me/:path*", "/account/:path*", "/api/:path*", "/login"] };

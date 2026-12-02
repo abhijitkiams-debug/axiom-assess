@@ -8,6 +8,7 @@ export interface SessionUser {
   name: string;
   email: string;
   collegeId: string | null;
+  mustChangePassword?: boolean;
 }
 
 export const SESSION_COOKIE = "iqp_session";
