@@ -6,7 +6,24 @@ Built with **Next.js 14 (App Router) · TypeScript · PostgreSQL + Prisma · Tai
 
 ---
 
-## Quick start
+## Run locally with Docker (recommended)
+
+Needs only [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with Compose).
+
+```bash
+git clone <this repo> && cd <repo>/iq-platform
+git checkout claude/adoring-pasteur-icm58z
+docker compose up --build
+```
+
+Open **http://localhost:3100** once the log shows `Ready`. The first start takes a few minutes: it builds the image, creates the schema and seeds the 3,000-question bank and demo data. Later starts reuse the database volume and skip seeding.
+
+- Stop: `Ctrl+C`, or `docker compose down`. Wipe all data: `docker compose down -v`.
+- Enable AI features: `ANTHROPIC_API_KEY=sk-... docker compose up`.
+- Set your own session secret for anything beyond local use: `AUTH_SECRET=$(openssl rand -base64 48) docker compose up`.
+- Port 3100 is taken? Change the left side of `"3100:3100"` in `docker-compose.yml`.
+
+## Run without Docker
 
 ```bash
 cd iq-platform

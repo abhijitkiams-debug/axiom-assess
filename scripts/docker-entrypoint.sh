@@ -1,0 +1,9 @@
+#!/bin/sh
+# Prepares the database on every start (idempotent), then serves the app.
+set -e
+echo "[axiom] Applying database schema…"
+npx prisma db push --skip-generate
+echo "[axiom] Seeding (skipped automatically if data already exists)…"
+npx tsx prisma/seed.ts
+echo "[axiom] Starting on http://localhost:${PORT:-3100}"
+exec npx next start -p "${PORT:-3100}"

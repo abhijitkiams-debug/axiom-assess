@@ -1,0 +1,33 @@
+# Local deployment: `docker compose up --build`, then open http://localhost:3100
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: iq
+      POSTGRES_PASSWORD: iq
+      POSTGRES_DB: iqplatform
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iq -d iqplatform"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3100:3100"
+    environment:
+      DATABASE_URL: postgresql://iq:iq@db:5432/iqplatform?schema=public
+      # Change for anything beyond local use: openssl rand -base64 48
+      AUTH_SECRET: ${AUTH_SECRET:-local-only-secret-change-me-0123456789abcdef}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SHOW_DEMO_ACCOUNTS: "1"
+      COOKIE_SECURE: "false" # plain http://localhost; set to true behind HTTPS
+
+volumes:
+  pgdata:
