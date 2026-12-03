@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION
 
-Status: Approved
+Status: Done
 
 ## 1. Feature Name
 Assessment operations (campus hiring, phase 1 of 3): bulk student logins, credentials email, subject question banks, multi-provider AI.
