@@ -6,12 +6,12 @@ const label = (c: string) => c.replace(/\b\w/g, (m) => m.toUpperCase());
 
 const TEMPLATES = {
   "students.xlsx": {
-    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN"] as const,
+    roles: ["SUPER_ADMIN", "HR", "COLLEGE_ADMIN"] as const,
     columns: ["name", "roll number", "college code", "email", "department", "batch"],
     example: ["Asha Rao", "CSE101", "NIT", "asha@college.edu", "CSE", "2026"],
   },
   "questions.xlsx": {
-    roles: ["SUPER_ADMIN"] as const,
+    roles: ["SUPER_ADMIN", "HR"] as const,
     columns: ["question", "option a", "option b", "option c", "option d", "option e", "correct answer", "difficulty", "explanation"],
     example: ["What is 2 + 2?", "3", "4", "5", "6", "", "B", "", "Adding two and two gives four."],
   },

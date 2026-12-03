@@ -6,7 +6,7 @@ import { toIstInput } from "@/lib/time";
 import { activeSubjectsForForm } from "@/lib/engine/select";
 
 export default async function NewAssessment() {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   const start = new Date(Date.now() + 86_400_000);
   start.setUTCMinutes(0, 0, 0);
   return (

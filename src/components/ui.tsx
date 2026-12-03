@@ -5,7 +5,7 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
 }
 
-export function PageHeader({ kicker, title, subtitle, actions }: { kicker?: ReactNode; title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ kicker, title, subtitle, actions }: { kicker?: ReactNode; title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
       <div>

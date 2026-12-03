@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Prisma, QuestionCategory, QuestionSource } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { HIRING_ROLES } from "@/lib/access";
 import { CATEGORIES, CATEGORY_LABEL, type QOption } from "@/lib/bank/types";
 import QuestionView from "@/components/QuestionView";
 import { Badge, Card, Empty, PageHeader } from "@/components/ui";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 const PAGE = 20;
 
 export default async function Questions({ searchParams }: { searchParams: { cat?: string; subject?: string; d?: string; src?: string; status?: string; q?: string; page?: string } }) {
-  await requireRole("SUPER_ADMIN");
+  await requireRole(...HIRING_ROLES);
   const page = Math.max(1, Number(searchParams.page) || 1);
   const where: Prisma.QuestionWhereInput = {
     ...(searchParams.cat ? { category: searchParams.cat as QuestionCategory } : {}),

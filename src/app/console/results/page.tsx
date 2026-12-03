@@ -6,7 +6,7 @@ import { Badge, Card, Empty, PageHeader } from "@/components/ui";
 export const dynamic = "force-dynamic";
 
 export default async function Results() {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   const scope = collegeScope(u);
   const list = await prisma.assessment.findMany({
     where: { ...(scope ? { OR: [{ collegeId: scope }, { assignments: { some: { collegeId: scope } } }] } : {}) },

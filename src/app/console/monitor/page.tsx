@@ -8,7 +8,7 @@ import { Badge, Bar, Empty, PageHeader, integrityTone } from "@/components/ui";
 export const dynamic = "force-dynamic";
 
 export default async function Monitor() {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   await sweepExpired();
   const scope = collegeScope(u);
   const live = await prisma.attempt.findMany({

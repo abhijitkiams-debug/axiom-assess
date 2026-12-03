@@ -1,0 +1,67 @@
+/** Pure access rules (no auth/db imports, so node:test can load it). */
+import type { Role } from "./session";
+
+export const HIRING_ROLES = ["SUPER_ADMIN", "HR"] as const;
+export const TEAM_ROLES = ["INTERVIEWER", "VIEWER"] as const;
+export const CONSOLE_ROLES = ["SUPER_ADMIN", "HR", "COLLEGE_ADMIN", "INTERVIEWER", "VIEWER"] as const;
+
+/** Platform pages only the Super Admin may open. This list drives the nav only; each page gates itself with requireRole("SUPER_ADMIN"). */
+export const SUPER_ONLY_PAGES = ["/console/settings", "/console/colleges", "/console/admins"] as const;
+
+export const isHiringAdmin = (u: { role: Role }) => (HIRING_ROLES as readonly Role[]).includes(u.role);
+export const isTeamRole = (u: { role: Role }) => (TEAM_ROLES as readonly Role[]).includes(u.role);
+export const isSuperAdmin = (u: { role: Role }) => u.role === "SUPER_ADMIN";
+
+/** Server actions can be called with any serialisable value; ids must be non-empty bounded strings before they reach Prisma. */
+export const isId = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 64;
+
+/** Super Admin manages any user; every other console role manages candidates only. */
+export const canManageUser = (actor: { role: Role }, target: { role: Role }) => isSuperAdmin(actor) || target.role === "CANDIDATE";
+
+/** Returns a refusal message for a staff role/active change, or null when allowed. */
+export function staffChangeAllowed(
+  actor: { id: string },
+  target: { id: string; role: Role; active: boolean },
+  change: { role?: Role; active?: boolean },
+  activeSuperAdmins: number,
+): string | null {
+  if (target.role === "CANDIDATE" || change.role === "CANDIDATE") return "Candidates are managed on the Candidates page.";
+  if (actor.id === target.id && ((change.role !== undefined && change.role !== target.role) || change.active === false)) return "You cannot change your own role or deactivate yourself.";
+  const losesSuper = target.role === "SUPER_ADMIN" && target.active && ((change.role !== undefined && change.role !== "SUPER_ADMIN") || change.active === false);
+  if (losesSuper && activeSuperAdmins <= 1) return "There must be at least one active Super Admin.";
+  return null;
+}
+
+/** "" for department or batch means all. */
+export type Assignment = { collegeId: string; department: string; batch: string };
+
+export function matchesAssignment(
+  c: { collegeId: string | null; department: string | null; batch: string | null },
+  a: Assignment,
+): boolean {
+  return (
+    c.collegeId !== null &&
+    c.collegeId === a.collegeId &&
+    (a.department === "" || c.department === a.department) &&
+    (a.batch === "" || c.batch === a.batch)
+  );
+}
+
+export type CandidateFacts = {
+  candidateId: string;
+  collegeId: string | null;
+  department: string | null;
+  batch: string | null;
+  teamAssessments: { assignments: Assignment[]; hasAttempt: boolean }[];
+};
+export type CandidateView = "self" | "full" | "fields" | null;
+
+export function candidateView(u: { id: string; role: Role; collegeId: string | null }, f: CandidateFacts): CandidateView {
+  if (u.role === "CANDIDATE") return u.id === f.candidateId ? "self" : null;
+  if (isHiringAdmin(u)) return "full";
+  if (isTeamRole(u)) {
+    return f.teamAssessments.some((t) => t.hasAttempt || t.assignments.some((a) => matchesAssignment(f, a))) ? "full" : null;
+  }
+  if (u.role === "COLLEGE_ADMIN" && u.collegeId !== null && u.collegeId === f.collegeId) return "fields";
+  return null;
+}

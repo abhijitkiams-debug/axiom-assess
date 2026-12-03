@@ -11,6 +11,9 @@ enum Role {
   SUPER_ADMIN
   COLLEGE_ADMIN
   CANDIDATE
+  HR
+  INTERVIEWER
+  VIEWER
 }
 
 enum QuestionCategory {
@@ -94,6 +97,11 @@ model User {
   attempts            Attempt[]
   createdAssessments  Assessment[] @relation("AssessmentCreator")
   reviewedEvents      ProctorEvent[] @relation("EventReviewer")
+  teamMemberships     AssessmentMember[] @relation("TeamMember")
+  profile             CandidateProfile?
+  resume              ResumeFile?
+  commentsAbout       Comment[] @relation("CommentsAbout")
+  commentsBy          Comment[] @relation("CommentsBy")
 
   @@index([role, collegeId])
   @@index([collegeId, department, batch])
@@ -154,6 +162,7 @@ model Assessment {
 
   assignments AssessmentAssignment[]
   attempts    Attempt[]
+  members     AssessmentMember[]
 
   @@index([startsAt, endsAt])
 }
@@ -208,7 +217,8 @@ model Attempt {
   certificateCode   String?       @unique
   terminationReason String?
 
-  events ProctorEvent[]
+  events   ProctorEvent[]
+  comments Comment[]
 
   @@unique([assessmentId, candidateId])
   @@index([status, assessmentId])
@@ -276,4 +286,55 @@ model EmailLog {
   createdAt DateTime @default(now())
 
   @@index([batchKey])
+}
+
+model AssessmentMember {
+  id           String   @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation("TeamMember", fields: [userId], references: [id], onDelete: Cascade)
+  addedById    String?
+  createdAt    DateTime @default(now())
+  @@unique([assessmentId, userId])
+  @@index([userId])
+}
+
+model CandidateProfile {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone      String?
+  summary    String   @default("") @db.Text
+  links      Json     @default("[]")   // string[]
+  education  Json     @default("[]")   // validated by ProfileInput
+  experience Json     @default("[]")
+  skills     Json     @default("[]")
+  updatedAt  DateTime @updatedAt
+}
+
+model ResumeFile {                      // separate table so profile reads never load the bytes
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data       Bytes
+  kind       String   // pdf | docx
+  name       String   // original file name, sanitised, max 120
+  size       Int
+  sha256     String
+  uploadedAt DateTime @default(now())
+}
+
+model Comment {
+  id          String    @id @default(cuid())
+  candidateId String
+  candidate   User      @relation("CommentsAbout", fields: [candidateId], references: [id], onDelete: Cascade)
+  authorId    String?
+  author      User?     @relation("CommentsBy", fields: [authorId], references: [id], onDelete: SetNull) // "former user"
+  attemptId   String?
+  attempt     Attempt?  @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+  text        String    @db.Text
+  createdAt   DateTime  @default(now())
+  editedAt    DateTime?
+  deletedAt   DateTime?
+  @@index([candidateId, createdAt])
+  @@index([attemptId])
 }

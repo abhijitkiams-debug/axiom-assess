@@ -7,6 +7,10 @@ regressions. Remove an entry when it is fixed.
 |---|---|---|---|---|---|
 | | YYYY-MM-DD | | | | low / medium / high |
 
+## Sign-in (found in phase 2 Docker walk, pre-existing, open)
+- **Redirect loop for deactivated or deleted users:** a still-valid session cookie for such a user loops `/console` <-> `/login` (ERR_TOO_MANY_REDIRECTS); access is still denied. Fix idea: clear the cookie through `/api/auth/logout?next=/login` when the JWT is valid but `getSession` returns null.
+- **`/login` is statically prerendered:** `SHOW_DEMO_ACCOUNTS` has no effect in the Docker image. Fix idea: `export const dynamic = "force-dynamic"` on the login page.
+
 ## Login rate limiting (found in phase 1 security review, 2026-12-03)
 - **Client IP trust:** login and attempt-start routes take the leftmost `X-Forwarded-For` value, which the client controls behind proxies that append. Behind such a proxy the per-IP limit can be bypassed. Fix depends on the host: use the right-most trusted-proxy entry or the platform's client-IP header.
 - **No session revocation on password change:** a stolen session stays valid for up to 10 hours. Fix: `passwordChangedAt`/token version checked in `getSession`.

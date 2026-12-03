@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { isHiringAdmin } from "@/lib/access";
 import SubjectForm from "@/components/SubjectForm";
 import { ActionButton } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader } from "@/components/ui";
@@ -10,8 +11,8 @@ import { toggleSubject } from "../actions";
 export const dynamic = "force-dynamic";
 
 export default async function Subjects() {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
-  if (u.role !== "SUPER_ADMIN") notFound(); // BR-008
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  if (!isHiringAdmin(u)) notFound(); // BR-008
   const subjects = await prisma.subject.findMany({
     orderBy: { name: "asc" },
     include: { _count: { select: { questions: { where: { active: true } } } } },

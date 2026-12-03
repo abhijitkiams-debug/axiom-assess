@@ -4,7 +4,8 @@ import { prisma } from "@/lib/db";
 import { rankings } from "@/lib/engine/attempt";
 import type { AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
-import { CATEGORIES, CATEGORY_LABEL } from "@/lib/bank/types";
+import { CATEGORIES } from "@/lib/bank/types";
+import { exportHeader } from "@/lib/export-columns";
 import { neutralise } from "@/lib/sheets";
 
 const esc = (v: unknown) => {
@@ -15,8 +16,8 @@ const esc = (v: unknown) => {
 };
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
-  const u = await apiUser("SUPER_ADMIN", "COLLEGE_ADMIN");
-  if (!u) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const u = await apiUser("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  if (!u) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const a = await prisma.assessment.findUnique({ where: { id: params.id }, include: { assignments: { select: { collegeId: true } } } });
   const scope = collegeScope(u);
   if (!a || (scope && a.collegeId !== scope && !a.assignments.some((x) => x.collegeId === scope))) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -24,7 +25,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const rows = (await rankings(a.id, scope)).filter((r) => !dept || r.candidate.department === dept);
   const subjects = await prisma.subject.findMany({ where: { id: { in: Object.keys((a.subjectMix ?? {}) as object) } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   // "Rank" is the combined rank (FR-031a); "Correct"/"Total" count IQ questions only.
-  const header = ["Rank", "Name", "Login ID", "Email", "Roll number", "College", "Department", "Batch", "Correct", "Total", "Accuracy %", "IQ", "Norm percentile", "Cohort percentile", ...subjects.flatMap((s) => [`${s.name} score`, `${s.name} %`, `${s.name} pass`]), ...(subjects.length ? ["Overall"] : []), "Integrity", "Violations", "Status", "Started", "Submitted", "Certificate", ...CATEGORIES.map((c) => `${CATEGORY_LABEL[c]} %`)];
+  const header = exportHeader(subjects);
   const lines = rows.map((r) => {
     const cs = (r.categoryScores ?? {}) as Record<string, { accuracy: number }>;
     const ss = (r.subjectScores ?? {}) as Partial<SubjectScores>;

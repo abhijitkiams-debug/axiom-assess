@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, verifySession, type Role, type SessionUser } from "./session";
@@ -30,7 +30,7 @@ export async function getSession(): Promise<SessionUser | null> {
 export async function requireRole(...roles: Role[]): Promise<SessionUser> {
   const s = await getSession();
   if (!s) redirect("/login");
-  if (!roles.includes(s.role)) redirect("/login?error=forbidden");
+  if (!roles.includes(s.role)) notFound();
   // Temporary passwords (CSV import, admin reset) must be replaced before anything else.
   if (s.mustChangePassword) redirect("/account/password");
   return s;

@@ -12,7 +12,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 
 /** POST only, token in the JSON body: it must never appear in a URL, access log or Referer. Never log the payload. */
 export async function POST(req: Request) {
-  const u = await apiUser("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const u = await apiUser("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   if (!u) return fail("Not found", 404);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return fail("Request too large.", 413);
   const text = await req.text().catch(() => "");

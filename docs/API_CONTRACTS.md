@@ -29,6 +29,31 @@ Same origin, cookie session (httpOnly JWT), JSON errors as `{ "error": string }`
 ### Server actions (new, not HTTP routes)
 Student upload and reset, credentials send and retry, test email, college contact, subject save, subject question upload, AI draft and save for subjects, AI and SMTP settings and connection tests, assessment save with `subjectMix` and `iqWeight`. All re-check role and college scope on the server. See `src/app/console/actions.ts`.
 
+## People feature (phase 2)
+Role changes to the routes above: HR has the Super Admin's phase 1 access everywhere except settings, colleges and staff users. `POST /api/credentials/download` and `students.xlsx` allow Super Admin, HR and College Admin; `questions.xlsx` Super Admin and HR. `GET /api/export/assessment/[id]` allows Super Admin, HR and College Admin; every other role (including Interviewer and Viewer) gets 404 (was 403 before Task 10). Exports never contain comments, profiles or resumes.
+
+### POST /api/me/resume (new)
+- Auth: Candidate only (others 404).
+- Request: `multipart/form-data` with one `file` field. `Content-Length` is required (411 without it); bodies over 5 MB + 64 KB are refused before reading.
+- Checks: file 1 byte to 5 MB; type sniffed from content (`%PDF-` or a DOCX zip with `word/document.xml`, max 1,000 entries); the file name and client MIME are ignored. 5 uploads per 10 minutes per user (429).
+- Response 200: `{ resume: { name, kind, size, uploadedAt }, suggestions?: Profile, note?: string }`, `no-store`. The file is stored (replacing any earlier one) before any extraction. With AI off `note` is "AI suggestions are off; fill in your profile below."; unreadable text or an AI failure gives a note, never an error. Suggestions are never saved by this route.
+- Errors: 400 "Upload a PDF or Word (.docx) file." / "The file is too large. The limit is 5 MB."; 411; 429.
+- Implemented in: src/app/api/me/resume/route.ts, src/lib/resume.ts, src/lib/resume-extract.ts (worker), src/lib/ai.ts
+
+### GET /api/resume/[userId] (new)
+- Auth: the owner, Super Admin, HR, and Interviewers or Viewers on a team assessment the candidate is assigned to or has an attempt on (the "full" candidate view). Everyone else, including College Admins and users who must change their password, gets 404. No resume is also 404.
+- Response 200: the file with `content-type` from the stored kind, `content-disposition: attachment` (name re-sanitised), `cache-control: no-store`, `x-content-type-options: nosniff`, `content-security-policy: sandbox; default-src 'none'`. Audited as `resume.download` (ids only).
+- Implemented in: src/app/api/resume/[userId]/route.ts, src/lib/access-server.ts (`loadCandidateView`)
+
+### Server actions (new)
+All re-check role (and team or college scope) on the server and write an audit entry with ids only.
+- `src/app/console/people-actions.ts`:
+  - Super Admin: `createStaffUser`, `changeStaffRole` / `changeStaffRoleForm`, `setUserActive`. Guards (`staffChangeAllowed`): no self-demote or self-deactivate, the last active Super Admin cannot be demoted or deactivated, candidates are not managed here, staff roles have no college, College Admins need an active college.
+  - Super Admin and HR: `addTeamMember` / `addTeamMemberForm` (target must be an active Interviewer or Viewer), `removeTeamMember`.
+  - Super Admin, HR, Interviewer, Viewer with the "full" view of the candidate: `addComment` (1-2,000 chars, optional `attemptId` that must belong to the candidate and, for team roles, to a team assessment; 30 per minute per user), `editComment` (author only, within 15 minutes), `deleteComment` (author within 15 minutes, or Super Admin and HR any time; soft delete).
+- `src/app/me/profile/actions.ts`: `saveProfile` (Candidate; validated with `ProfileInput`).
+- Errors use `{ error }`; an unknown or out-of-scope candidate or comment returns "not found", never a reason.
+
 ## Events / Webhooks / Jobs
 None. Email is sent in process from the action (no queue); see TECH_DEBT.
 

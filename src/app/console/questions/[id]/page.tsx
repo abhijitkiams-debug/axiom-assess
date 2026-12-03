@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { HIRING_ROLES } from "@/lib/access";
 import { CATEGORY_LABEL, type QOption } from "@/lib/bank/types";
 import QuestionView from "@/components/QuestionView";
 import QuestionForm from "@/components/QuestionForm";
@@ -10,7 +11,7 @@ import { Badge, Card, PageHeader } from "@/components/ui";
 import { toggleQuestion } from "../../actions";
 
 export default async function QuestionPage({ params }: { params: { id: string } }) {
-  await requireRole("SUPER_ADMIN");
+  await requireRole(...HIRING_ROLES);
   const q = await prisma.question.findUnique({ where: { id: params.id }, include: { subject: { select: { name: true } } } });
   if (!q) notFound();
   const options = q.options as unknown as QOption[];

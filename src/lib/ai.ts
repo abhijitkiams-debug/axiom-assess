@@ -4,7 +4,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod/v4";
 import { CATEGORY_LABEL, CATEGORY_BLURB, type Category } from "./bank/types";
 import { iqBand } from "./engine/scoring";
-import { DraftItem, filterDrafts, isValidDraft, completeOpenAI, extractJson, resolveAi, rateWith, draftSubjectWith, type RateInput, type DraftQuestion, type CompleteArgs, type Resolved } from "./ai-provider";
+import { DraftItem, filterDrafts, isValidDraft, completeOpenAI, extractJson, resolveAi, rateWith, draftSubjectWith, suggestProfileWith, type RateInput, type DraftQuestion, type CompleteArgs, type Resolved } from "./ai-provider";
 import { getAiSettings } from "./settings";
 
 export { PROVIDER_DEFAULTS, extractJson } from "./ai-provider";
@@ -47,6 +47,9 @@ async function complete(a: CompleteArgs): Promise<string | null> {
 
 /** FR-020: null = fall back to the default. Never throws. */
 export const rateDifficulty = (qs: RateInput[]) => rateWith(complete, qs);
+
+/** FR-010: suggested profile fields from resume text; returned to the candidate, never stored. Never throws. */
+export const suggestProfile = (text: string) => suggestProfileWith(complete, text);
 
 /** Tiny request for the Settings "Test connection" button. */
 export async function testConnection(): Promise<{ ok: true } | { ok: false; error: string }> {

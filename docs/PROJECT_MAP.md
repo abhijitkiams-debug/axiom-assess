@@ -1,24 +1,46 @@
 # Project map
 
 Where things live, so work starts in the right module. Keep it short: one line
-per module. Last updated: YYYY-MM-DD
+per module. Last updated: 2026-12-03
 
 ## Stack
-- Language / framework:
-- Data store:
-- Run locally:
-- Test command:
-- Build command:
+- Language / framework: TypeScript, Next.js 14 (App Router, server actions), React 18, Tailwind
+- Data store: PostgreSQL 16 via Prisma 6 (`prisma db push`, no migration history; ADR-001)
+- Run locally: `docker compose up --build`, then http://localhost:3100 (dev: `npm run dev` with a local `DATABASE_URL`)
+- Test command: `npm test` (node:test + tsx), `npm run typecheck`, `npm run lint`
+- Build command: `npm run build`
 
 ## Modules
 | Path | What it does | Entry point |
 |---|---|---|
-| | | |
+| `src/middleware.ts` | Coarse role gate for /console, /me, /account, /api; same-origin check for mutating API calls | `middleware` |
+| `src/lib/session.ts`, `src/lib/auth.ts` | JWT session; `getSession` re-reads role and active from the DB; `requireRole`, `apiUser`, `audit`, `collegeScope` | `getSession` |
+| `src/lib/access.ts`, `src/lib/access-server.ts` | Role groups and access rules (ADR-003): hiring/team roles, staff-change guards, candidate view, team membership checks | `candidateView`, `loadCandidateView` |
+| `src/app/console/` | Staff console pages (assessments, questions, subjects, candidates, results, analytics, monitor, violations, settings, colleges, users) | `layout.tsx` |
+| `src/app/console/actions.ts` | Phase 1 server actions (students, subjects, questions, assessments, settings, proctoring) | |
+| `src/app/console/people-actions.ts` | Staff users, assessment teams, comments | |
+| `src/app/console/candidates/[id]` | Candidate page: profile, resume, comments, attempts, by candidate view | `page.tsx` |
+| `src/app/me/` | Candidate portal: assessments, test room, results, certificate, profile | `layout.tsx` |
+| `src/app/api/` | Auth, attempt APIs, exports, templates, credentials download, resume upload (`me/resume`) and download (`resume/[userId]`) | route handlers |
+| `src/lib/resume.ts`, `resume-extract.ts`, `resume-worker.mjs` | Resume sniffing and PDF/DOCX text extraction in a worker thread (ADR-004) | `extractTextIsolated` |
+| `src/lib/profile.ts` | Candidate profile schema and normalisation | `ProfileInput` |
+| `src/lib/comments.ts`, `comments-server.ts` | Comment edit/delete rules and loading | `canEditComment`, `loadComments` |
+| `src/lib/ai.ts`, `ai-provider.ts` | AI provider adapters (ADR-002): question drafting, difficulty rating, profile suggestions | `suggestProfile` |
+| `src/lib/engine/`, `src/lib/bank/` | Paper selection, scoring (IRT), generated question bank | |
+| `src/lib/mail.ts`, `credentials.ts`, `students.ts`, `sheets.ts` | Student import, credentials, email delivery, spreadsheets | |
+| `prisma/` | Schema and demo seed | `schema.prisma`, `seed.ts` |
+| `scripts/` | Container entrypoint, backfill, bank verification | `docker-entrypoint.sh` |
+| `tests/unit/` | Unit tests for pure logic | `*.test.ts` |
 
 ## Data flow
-<!-- One or two lines: request → module → store → response -->
+Browser -> middleware (coarse gate) -> page / server action / route handler -> `getSession` + `access.ts` checks -> Prisma -> Postgres. Resume upload: route -> sniff -> store -> (AI on) worker extraction -> AI suggestions returned, never saved.
 
 ## Where to change what
 | To change… | Look in |
 |---|---|
-| | |
+| Who can see or do what | `src/lib/access.ts`, `src/lib/access-server.ts`, then the page or action's `requireRole` / `apiUser` |
+| Staff users, teams, comments | `src/app/console/people-actions.ts`, `src/app/console/admins`, the Team tab in `src/app/console/assessments/[id]` |
+| Candidate profile fields | `src/lib/profile.ts`, `src/components/ProfileForm.tsx`, `src/app/me/profile` |
+| Resume limits and parsing | `src/lib/resume.ts`, `src/lib/resume-extract.ts`, `src/app/api/me/resume/route.ts` |
+| Demo data | `prisma/seed.ts` |
+| Schema | `prisma/schema.prisma` and docs/DATA_MODEL.md |

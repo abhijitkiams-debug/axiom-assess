@@ -6,6 +6,7 @@ import { randomBytes } from "crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { canManageUser, HIRING_ROLES, isHiringAdmin } from "@/lib/access";
 import { audit, collegeScope, hashPassword, requireRole, type SessionUser } from "@/lib/auth";
 import { CATEGORIES, type Category, type QOption } from "@/lib/bank/types";
 import { validateQuestion } from "@/lib/bank";
@@ -36,7 +37,11 @@ async function superOnly() {
   return requireRole("SUPER_ADMIN");
 }
 async function anyAdmin() {
-  return requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  return requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+}
+/** Platform-wide hiring work (question bank, subjects, AI drafting). */
+async function hiringOnly() {
+  return requireRole(...HIRING_ROLES);
 }
 
 /** College admins may only touch their own college's records. */
@@ -105,31 +110,11 @@ export async function toggleCollege(id: string) {
 
 /* ============================ Users ============================ */
 
-export async function createAdmin(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await superOnly();
-  const email = str(f, "email").toLowerCase();
-  const name = str(f, "name");
-  const role = str(f, "role") === "SUPER_ADMIN" ? "SUPER_ADMIN" : "COLLEGE_ADMIN";
-  const collegeId = role === "COLLEGE_ADMIN" ? str(f, "collegeId") : null;
-  if (!z.string().email().safeParse(email).success || name.length < 2) return { error: "Valid name and email are required." };
-  if (role === "COLLEGE_ADMIN" && !collegeId) return { error: "Choose the college this admin manages." };
-  const pw = str(f, "password") || generatePassword();
-  if (pw.length < 8) return { error: "Password must be at least 8 characters." };
-  try {
-    const created = await prisma.user.create({ data: { email, name, role, collegeId, passwordHash: await hashPassword(pw), mustChangePassword: !str(f, "password") } });
-    await audit(u.id, "create", "admin", created.id, { role, collegeId });
-  } catch {
-    return { error: "A user with that email already exists." };
-  }
-  revalidatePath("/console/admins");
-  return { ok: true, message: `Administrator created. Temporary password: ${pw}` };
-}
-
 export async function toggleUser(id: string) {
   const u = await anyAdmin();
   const target = await prisma.user.findUniqueOrThrow({ where: { id } });
   if (target.id === u.id) throw new Error("You cannot deactivate yourself");
-  if (u.role === "COLLEGE_ADMIN" && target.role !== "CANDIDATE") throw new Error("Forbidden");
+  if (target.role !== "CANDIDATE" || !canManageUser(u, target)) throw new Error("Forbidden"); // candidates only; staff go through setUserActive
   assertCollege(u, target.collegeId);
   await prisma.user.update({ where: { id }, data: { active: !target.active } });
   await audit(u.id, target.active ? "deactivate" : "activate", "user", id);
@@ -140,7 +125,7 @@ export async function toggleUser(id: string) {
 export async function resetPassword(id: string): Promise<ActionResult> {
   const u = await anyAdmin();
   const target = await prisma.user.findUniqueOrThrow({ where: { id } });
-  if (u.role === "COLLEGE_ADMIN" && target.role !== "CANDIDATE") return { error: "Forbidden" };
+  if (!canManageUser(u, target)) return { error: "Forbidden" };
   assertCollege(u, target.collegeId);
   const pw = generatePassword();
   await prisma.user.update({ where: { id }, data: { passwordHash: await hashPassword(pw), mustChangePassword: true } });
@@ -181,7 +166,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
     throw e;
   }
   for (const h of ["name", "roll number"]) if (!sheet.headers.includes(h)) return { error: `The sheet needs a "${h}" column.` };
-  if (u.role === "SUPER_ADMIN" && !sheet.headers.includes("college code")) return { error: 'The sheet needs a "college code" column.' };
+  if (isHiringAdmin(u) && !sheet.headers.includes("college code")) return { error: 'The sheet needs a "college code" column.' };
   if (!sheet.rows.length) return { error: "The sheet has no student rows." };
 
   const resetExisting = f.get("resetExisting") === "on";
@@ -209,7 +194,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   const byCollegeRoll = new Map<string, (typeof inColleges)[number]>();
   for (const x of inColleges) if (x.collegeId && x.rollNumber) { const k = collegeRollKey(x.collegeId, x.rollNumber); if (!byCollegeRoll.has(k)) byCollegeRoll.set(k, x); } // oldest wins on legacy duplicates
   const { valid, rejected } = validateStudentRows(sheet.rows, {
-    actorRole: u.role as "SUPER_ADMIN" | "COLLEGE_ADMIN",
+    actorRole: isHiringAdmin(u) ? "SUPER_ADMIN" : "COLLEGE_ADMIN",
     ownCollegeId: u.collegeId ?? undefined,
     colleges,
     byCollegeRoll,
@@ -589,7 +574,7 @@ export async function removeAssignment(id: string) {
 
 /** FR-016 / BR-008: only the Super Admin manages subjects. */
 export async function saveSubject(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await superOnly();
+  const u = await hiringOnly();
   const id = str(f, "id");
   const pass = str(f, "passPercent");
   const parsed = SubjectInput.safeParse({
@@ -613,7 +598,7 @@ export async function saveSubject(_: ActionResult, f: FormData): Promise<ActionR
 
 /** Deactivating never touches the subject's questions (spec edge case). */
 export async function toggleSubject(id: string) {
-  const u = await superOnly();
+  const u = await hiringOnly();
   const s = await prisma.subject.findUniqueOrThrow({ where: { id } });
   await prisma.subject.update({ where: { id }, data: { active: !s.active } });
   await audit(u.id, s.active ? "deactivate" : "activate", "subject", id);
@@ -624,7 +609,7 @@ export async function toggleSubject(id: string) {
 /* ============================ Questions ============================ */
 
 export async function saveQuestion(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await superOnly();
+  const u = await hiringOnly();
   const id = str(f, "id");
   const difficulty = Math.round(num(f, "difficulty", 3));
   const existing = id ? await prisma.question.findUnique({ where: { id } }) : null;
@@ -665,7 +650,7 @@ const questionImporting = new Set<string>(); // shortcut: per process, like the 
 
 /** FR-017..FR-021: Super Admin uploads a question sheet into a subject (BR-008). */
 export async function importQuestions(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await superOnly();
+  const u = await hiringOnly();
   if (questionImporting.has(u.id)) return { error: "An import is already running. Wait for it to finish." };
   if (!rateLimit(`qimport:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many imports. Try again in a few minutes." };
   questionImporting.add(u.id);
@@ -728,7 +713,7 @@ export async function importQuestions(_: ActionResult, f: FormData): Promise<Act
 }
 
 export async function toggleQuestion(id: string) {
-  const u = await superOnly();
+  const u = await hiringOnly();
   const q = await prisma.question.findUniqueOrThrow({ where: { id } });
   await prisma.question.update({ where: { id }, data: { active: !q.active } });
   await audit(u.id, q.active ? "retire" : "activate", "question", id);
@@ -737,7 +722,7 @@ export async function toggleQuestion(id: string) {
 }
 
 export async function aiDraft(_: ActionResult, f: FormData): Promise<ActionResult> {
-  await superOnly();
+  await hiringOnly();
   const category = str(f, "category") as Category;
   if (!CATEGORIES.includes(category)) return { error: "Choose a category." };
   const difficulty = Math.max(1, Math.min(5, Math.round(num(f, "difficulty", 3))));
@@ -748,7 +733,7 @@ export async function aiDraft(_: ActionResult, f: FormData): Promise<ActionResul
 }
 
 export async function saveAiDrafts(payload: { category: Category; difficulty: number; questions: { stem: string; options: string[]; correctIndex: number; explanation: string }[] }): Promise<ActionResult> {
-  const u = await superOnly();
+  const u = await hiringOnly();
   if (!CATEGORIES.includes(payload.category)) return { error: "Bad category" };
   const ids = ["a", "b", "c", "d", "e"];
   const count = await prisma.question.count({ where: { source: "AI_DRAFT" } });
@@ -769,7 +754,7 @@ export async function saveAiDrafts(payload: { category: Category; difficulty: nu
 
 /** FR-023: AI drafts for a subject. Super Admin only; audited with counts, never the prompt. */
 export async function aiDraftSubject(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await superOnly();
+  const u = await hiringOnly();
   const p = SubjectDraftRequest.safeParse({ subjectId: str(f, "subjectId"), count: num(f, "count", 5), difficulty: num(f, "difficulty", 3), requirements: str(f, "requirements") });
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Check the form." };
   if (!(await aiEnabled())) return { error: "AI is not configured. Set it up under Settings → AI." };
@@ -783,7 +768,7 @@ export async function aiDraftSubject(_: ActionResult, f: FormData): Promise<Acti
 }
 
 export async function saveSubjectDrafts(payload: { subjectId: string; difficulty: number; questions: { stem: string; options: string[]; correctIndex: number; explanation: string }[] }): Promise<ActionResult> {
-  const u = await superOnly();
+  const u = await hiringOnly();
   const subject = await prisma.subject.findUnique({ where: { id: String(payload.subjectId) } });
   const difficulty = Number(payload.difficulty);
   if (subject && !subject.active) return { error: "This subject is inactive. Activate it before saving drafts." };

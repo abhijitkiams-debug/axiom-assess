@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
+import { CONSOLE_ROLES, isTeamRole } from "@/lib/access";
+import { teamAssessmentIds } from "@/lib/access-server";
 import { windowState } from "@/lib/engine/attempt";
 import { questionBreakdown } from "@/lib/subjects";
 import { Badge, Card, Empty, PageHeader, fmtDate, statusTone } from "@/components/ui";
@@ -8,11 +10,13 @@ import { Badge, Card, Empty, PageHeader, fmtDate, statusTone } from "@/component
 export const dynamic = "force-dynamic";
 
 export default async function Assessments({ searchParams }: { searchParams: { archived?: string } }) {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
-  const college = collegeScope(u);
+  const u = await requireRole(...CONSOLE_ROLES);
+  const team = isTeamRole(u);
   const archived = searchParams.archived === "1";
+  // Team roles: their team assessments only; they never reach collegeScope, which is unscoped for them.
+  const college = team ? undefined : collegeScope(u);
   const list = await prisma.assessment.findMany({
-    where: { archived, ...(college ? { OR: [{ collegeId: college }, { assignments: { some: { collegeId: college } } }] } : {}) },
+    where: team ? { archived, id: { in: await teamAssessmentIds(u.id) } } : { archived, ...(college ? { OR: [{ collegeId: college }, { assignments: { some: { collegeId: college } } }] } : {}) },
     orderBy: { startsAt: "desc" },
     include: { college: { select: { code: true } }, _count: { select: { attempts: true, assignments: true } } },
   });
@@ -25,12 +29,12 @@ export default async function Assessments({ searchParams }: { searchParams: { ar
         actions={
           <>
             <Link href={archived ? "/console/assessments" : "/console/assessments?archived=1"} className="btn-outline">{archived ? "Show active" : "Show archived"}</Link>
-            <Link href="/console/assessments/new" className="btn-primary">New assessment</Link>
+            {!team && <Link href="/console/assessments/new" className="btn-primary">New assessment</Link>}
           </>
         }
       />
       {list.length === 0 ? (
-        <Empty title="No assessments here" body="Create your first assessment to get started." action={<Link className="btn-primary" href="/console/assessments/new">New assessment</Link>} />
+        team ? <Empty title="No assessments here" body="You are not on the team of any assessment yet." /> : <Empty title="No assessments here" body="Create your first assessment to get started." action={<Link className="btn-primary" href="/console/assessments/new">New assessment</Link>} />
       ) : (
         <Card pad={false}>
           <div className="overflow-x-auto">

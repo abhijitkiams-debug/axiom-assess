@@ -73,14 +73,70 @@ Index added: `(assessmentId, combinedScore)`. Items for subject questions carry 
 ### Setting (new keys)
 Rows in the existing `Setting` table hold SMTP, AI provider and base URL settings. Secrets (SMTP password, AI key) are stored sealed with AES-GCM using `SETTINGS_KEY`, bound to a purpose.
 
+### Added by the people feature (phase 2)
+
+#### Role enum (added values)
+`HR`, `INTERVIEWER`, `VIEWER` join `SUPER_ADMIN`, `COLLEGE_ADMIN`, `CANDIDATE`. Staff roles have no `collegeId` (BR-001). Access rules: ADR-003 and specs/features/people/DESIGN.md §3.
+
+#### AssessmentMember (new): the assessment "team"
+| Field | Type | Notes |
+|---|---|---|
+| id | String (cuid) | |
+| assessmentId | String | Cascade on assessment delete |
+| userId | String | A team-role user (INTERVIEWER or VIEWER), enforced when added. Memberships are removed when the user leaves a team role. Cascade on user delete |
+| addedById | String? | Who added them (no FK) |
+| createdAt | DateTime | |
+
+Unique `(assessmentId, userId)`; index `(userId)` for the per-request team check.
+
+#### CandidateProfile (new), 1:1 with User
+| Field | Type | Notes |
+|---|---|---|
+| userId | String (PK) | Cascade on user delete |
+| phone | String? | |
+| summary | Text | Default "", max 1,000 chars (app) |
+| links | Json | `string[]`, http(s) only, max 5 |
+| education | Json | max 5 `{ institution, degree, field, startYear?, endYear?, score }` |
+| experience | Json | max 10 `{ organisation, title, start, end, description }` |
+| skills | Json | `string[]`, max 50 |
+| updatedAt | DateTime | |
+
+JSON fields are validated by `ProfileInput` (src/lib/profile.ts) on every write.
+
+#### ResumeFile (new), 1:1 with User
+Separate table so profile reads never load the bytes (ADR-004). Stored in Postgres, so it survives container rebuilds with the `pgdata` volume.
+| Field | Type | Notes |
+|---|---|---|
+| userId | String (PK) | Cascade on user delete. One resume per candidate; an upload replaces it (upsert) |
+| data | Bytes | The file, max 5 MB |
+| kind | String | `pdf` or `docx`, from content sniffing |
+| name | String | Original name, sanitised, max 120 |
+| size | Int | |
+| sha256 | String | |
+| uploadedAt | DateTime | |
+
+#### Comment (new)
+| Field | Type | Notes |
+|---|---|---|
+| id | String (cuid) | |
+| candidateId | String | Cascade on candidate delete |
+| authorId | String? | SetNull on author delete: shown as "former user" |
+| attemptId | String? | Optional tag to one of the candidate's attempts. SetNull on attempt delete |
+| text | Text | 1-2,000 chars (app) |
+| createdAt | DateTime | |
+| editedAt | DateTime? | Set on edit; shows "edited" |
+| deletedAt | DateTime? | Soft delete |
+
+Indexes: `(candidateId, createdAt)`, `(attemptId)`.
+
 ## 3. Relationships Overview
-Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Other relationships unchanged.
+Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.
 
 ## 4. Data Lifecycle
 Students are created or updated by upload, matched on login ID. Temporary passwords exist only in the sealed credentials token and in the emails and downloads built from it; the password hash is stored. Subject questions can be deactivated; subjects are deactivated, not deleted.
 
 ## 5. Sensitive Data
-Plain passwords: never in the DB, logs, AuditLog or EmailLog (BR-004). SMTP and AI secrets: encrypted at rest, redacted in the UI. Student names and emails are personal data and are scoped per college.
+Plain passwords: never in the DB, logs, AuditLog or EmailLog (BR-004). SMTP and AI secrets: encrypted at rest, redacted in the UI. Student names and emails are personal data and are scoped per college. Resumes and profiles are personal data: resumes are served only through `GET /api/resume/[userId]` (never a public URL), and neither resume text nor comment text goes into AuditLog or server logs (people BR-006). Comments are never exported.
 
 ## 6. Change Rules
 Schema changes only through `prisma/schema.prisma`, recorded here and, when significant, as an ADR. Changing `SETTINGS_KEY` later makes saved secrets unreadable (re-enter them).

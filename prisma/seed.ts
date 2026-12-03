@@ -303,6 +303,31 @@ async function main() {
   console.log("  Super Admin   admin@axiom.test");
   for (const c of colleges) console.log(`  College Admin admin@${c.code.toLowerCase()}.test`);
   for (const c of colleges) console.log(`  Candidate     student@${c.code.toLowerCase()}.test`);
+  await seedStaff();
+}
+
+const DEMO_ASSESSMENT = "National Reasoning Aptitude Test — Winter 2026";
+
+/* Phase 2 staff demo users. Only runs with the rest of the demo data (never adds known-password accounts to a live database); upserts keep it idempotent. */
+async function seedStaff() {
+  const hash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  const staff = [
+    { email: "hr@axiom.test", name: "Hiring Team (HR)", role: "HR" as const },
+    { email: "interviewer@axiom.test", name: "Demo Interviewer", role: "INTERVIEWER" as const },
+    { email: "viewer@axiom.test", name: "Demo Viewer", role: "VIEWER" as const },
+  ];
+  const users = [];
+  for (const s of staff) users.push(await prisma.user.upsert({ where: { email: s.email }, update: {}, create: { ...s, passwordHash: hash } }));
+  const demo = await prisma.assessment.findFirst({ where: { title: DEMO_ASSESSMENT }, select: { id: true } });
+  if (demo) {
+    const interviewer = users[1];
+    await prisma.assessmentMember.upsert({
+      where: { assessmentId_userId: { assessmentId: demo.id, userId: interviewer.id } },
+      update: {},
+      create: { assessmentId: demo.id, userId: interviewer.id },
+    });
+  }
+  console.log("Staff demo accounts: hr@axiom.test, interviewer@axiom.test (team: %s), viewer@axiom.test", demo ? DEMO_ASSESSMENT : "none — demo assessment missing");
 }
 
 main()

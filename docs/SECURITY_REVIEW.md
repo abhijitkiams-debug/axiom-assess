@@ -106,6 +106,52 @@ Fix round 1 (Task 7 security review, "fix before ship"). Written from the review
 - Also: rate limit is counted after the SMTP config check; the transport is built once per send; backslashes and quotes are stripped from the from-name; the student email's test name only considers assignments whose department and batch match the student; FR-011 College Admins edit their own placement contact through `saveMyCollegeContact` (college from the session only, email validated, audited); the credentials sheets (download and college email) gain a Roll number column.
 Residual: in-flight guard and rate limit are per process (the daily cap is DB-backed); plain-text passwords in the college .xlsx are by design (FR-012); the daily-cap query filters EmailLog by collegeId and createdAt without an index (no schema change made).
 
+## 2026-12-03 — People (phase 2): permission model, resumes, comments (Task 10)
+
+Scope: specs/features/people. Decisions: docs/decisions/ADR-003-role-and-team-access.md, ADR-004-resume-storage-and-parsing.md. The final whole-branch code and security review is pending and will be recorded in specs/features/people/REVIEW.md; this entry records the design-level threats and what was verified on a fresh Docker stack.
+
+### Permission model change (ADR-003)
+New roles HR, INTERVIEWER, VIEWER. All checks are server-side in `src/lib/access.ts` (pure rules) and `src/lib/access-server.ts` (DB lookups); middleware only lets the five console roles into `/console` as a coarse gate.
+
+| Threat | Mitigation |
+|---|---|
+| HR reaching platform control (SMTP and AI keys, colleges, staff) | `/console/settings`, `/console/colleges`, `/console/admins` and their actions require SUPER_ADMIN; HR gets 404. Verified in the browser walk. |
+| Team role seeing other assessments or candidates | `isTeamMember` / `teamAssessmentIds` on every page and action; `loadCandidateView` returns "full" for a team role only when the candidate is assigned to (college/department/batch match) or has an attempt on one of the user's team assessments. Anything else is 404. |
+| Team role reading question text, proctor snapshots, identity photos or exporting | Team roles get a separate read-only assessment view and an attempt view with scores only (no answer review, no events, no images); question, subject, analytics, monitor, violations pages and the export route return 404. Verified: no `<img>` and no mutating button on the team attempt page. |
+| Stale access after removal or deactivation | `getSession` re-reads role and `active` from the DB on every request, and the team check is a live query, so removal applies on the next request (AC-004, verified). The JWT role in middleware can be stale for up to 10 h but is never the only check. |
+| Privilege escalation through staff management | `staffChangeAllowed`: no self-demote or self-deactivate, the last active Super Admin cannot be demoted or deactivated, candidates can't be managed from the staff page. Staff roles carry no college. |
+| Comment visibility (FR-016) | Comments load only for the "full" view (Super Admin, HR, team). Verified on the running stack: no comment text on the College Admin's candidate and attempt pages, the candidate's `/me` pages, or the CSV export. Edit and delete re-check visibility and the 15-minute author window on the server (`canEditComment`, `canDeleteComment`); client ids are never trusted. |
+| Audit hygiene (BR-006) | `staff.*`, `team.*`, `profile.save`, `resume.upload`, `resume.download`, `comment.*` audit entries hold ids, roles, kind and size only. Verified in the Docker walk: no comment, profile or resume text in `AuditLog.meta`. |
+
+### Resume handling (ADR-004)
+| Threat | Mitigation |
+|---|---|
+| Disguised or malicious file type | Type sniffed from content only: `%PDF-` magic, or a zip with `word/document.xml`. File name and client MIME ignored. A text file named `.pdf` is refused (verified). |
+| Oversized upload / memory | `Content-Length` required and checked (5 MB + 64 KB multipart overhead) before the body is read; file size checked again (5 MB, verified 400 over the server API, the UI also blocks it). |
+| Zip bomb (DOCX) | At most 1,000 zip entries; `document.xml` inflation refused on its declared size over 10 MB and again on the bytes actually produced (headers can lie). |
+| ReDoS in DOCX text extraction | One linear regex whose quantifiers all stop at `<`; output capped at 2x 20,000 chars, then trimmed to 20,000. |
+| Hostile PDF stalling the server | Extraction runs in a `worker_threads` worker (`src/lib/resume-worker.mjs`) with a 256 MB old-generation cap and a 20 s hard timeout (terminated on expiry); pdf.js itself also has a 15 s timeout. Logs carry only the failure class, never file content. Verified in the container: Node 22.23.5 runs the worker (type stripping needs >= 22.18), and text extraction from a PDF and a DOCX works with `unpdf` loaded from node_modules. |
+| Stored XSS / content sniffing on download | Served only by `GET /api/resume/[userId]` with `content-disposition: attachment`, a re-sanitised filename, `nosniff`, `no-store` and `content-security-policy: sandbox; default-src 'none'` (headers verified on the running stack). Never a public URL. |
+| Unauthorised download | Same "full" candidate view as the profile, or the owner. College Admins, other students and non-team staff get 404 (verified). |
+| Upload abuse | 5 uploads per 10 minutes per candidate (429 verified); one resume per candidate, replaced on upload (last write wins). |
+Residual (known, deferred; see specs/features/people/REVIEW.md): worker memory is not fully bounded (the transferred ArrayBuffer is outside the heap cap) and there is no global worker concurrency cap; with a slow AI provider an upload can take about 140 s end to end.
+
+### Prompt injection (BR-005)
+Resume text is untrusted. It goes only in the user message, between `<resume>` delimiters; any `<resume` or `</resume` inside the text is neutralised (`<` replaced) so it cannot close the delimiter early. The system prompt tells the model to treat the resume as data and ignore instructions in it. The model's output is parsed as JSON and validated field by field against `ProfileInput` (http(s) links only, length and count caps); invalid items are dropped. Suggestions are returned to the candidate only and saved only when the candidate submits the profile form. Resume text is never logged or audited. Not exercised against a live model in this task (no AI key configured; AC-005 NOT VERIFIED); covered by unit tests in tests/unit/suggest-profile.test.ts.
+
+### Dependency review: `unpdf` 2.2.3
+- Purpose: PDF text extraction (ADR-004). DOCX uses the existing `jszip`.
+- Licence: MIT. It bundles a serverless build of Mozilla PDF.js (Apache-2.0). `pdfjs-dist` and `@napi-rs/canvas` are optional peers and are not installed.
+- Maintenance: unjs project (github.com/unjs/unpdf), single maintainer listed on npm; releases 2.1.0 (2026-10-30) through 2.2.3 (2026-11-26), so actively maintained. No runtime dependencies.
+- Vulnerabilities: `npm audit` (2026-12-03) lists nothing for `unpdf`. The project total is 13 (3 moderate, 9 high, 1 critical) in next, zod, prisma/@prisma/config (effect, deepmerge-ts), eslint-config-next (glob, minimatch), postcss, exceljs (uuid). The same 13 are reported for the pre-feature lockfile (HEAD), so none were introduced by this feature. Fixing them needs breaking upgrades (Next 15+, zod 4); tracked separately.
+- Runtime note: PDF.js does not execute embedded scripts; resource limits are ours (worker, timeouts above).
+
+### Findings from the Docker walk (Task 10)
+| # | Severity | Status | Area | Finding |
+|---|---|---|---|---|
+| P2-1 | Low | Fixed | `GET /api/export/assessment/[id]` | Returned 403 to Interviewer and Viewer; the spec requires 404 for unauthorised routes. Now 404 (verified on a rebuilt container). |
+| P2-2 | Low | Open (pre-existing, phase 1) | `src/lib/auth.ts` `requireRole`, middleware | A signed session for a user that is deactivated or no longer exists loops `/console` -> `/login` -> `/console` (browser shows ERR_TOO_MANY_REDIRECTS). Access is still denied; it is a usability defect. Fix: clear the cookie when `getSession` finds no active user. |
+
 ## 2026-12-03 — Phase 1 summary and operator notes (Task 13a)
 
 Per-task reviews are listed above and in specs/features/assessment-operations/REVIEW.md. The final whole-branch security review is pending.

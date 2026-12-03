@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const PAGE = 50;
 
 export default async function Candidates({ searchParams }: { searchParams: { q?: string; college?: string; dept?: string; batch?: string; page?: string } }) {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   const scope = collegeScope(u);
   const page = Math.max(1, Number(searchParams.page) || 1);
   const q = searchParams.q?.trim();
@@ -53,7 +53,7 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
                     {rows.map((c) => (
                       <tr key={c.id}>
                         <td><input type="checkbox" name="sel" value={c.id} form="send-sel" aria-label={`Select ${c.name}`} /></td>
-                        <td><div className="font-semibold">{c.name}</div><div className="text-xs text-ink-400">{c.email ?? ""}</div></td>
+                        <td><Link href={`/console/candidates/${c.id}`} className="font-semibold hover:underline">{c.name}</Link><div className="text-xs text-ink-400">{c.email ?? ""}</div></td>
                         <td>{c.college?.code}</td>
                         <td className="text-xs">{c.department ?? "—"} · {c.batch ?? "—"}</td>
                         <td className="font-mono text-xs">{c.loginId ?? "—"}</td>

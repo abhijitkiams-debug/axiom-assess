@@ -2,6 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
+import { CONSOLE_ROLES, isTeamRole } from "@/lib/access";
+import { isTeamMember, loadCandidateView, teamAssessmentIds } from "@/lib/access-server";
+import { loadComments } from "@/lib/comments-server";
+import { CommentThread } from "@/components/CommentThread";
 import { EVENT_RULES } from "@/lib/engine/config";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
 import { aiEnabled } from "@/lib/ai";
@@ -15,20 +19,31 @@ import { extendAttempt, generateProctorSummary, invalidateAttempt, reviewEvent, 
 export const dynamic = "force-dynamic";
 
 export default async function AttemptReview({ params }: { params: { id: string } }) {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const u = await requireRole(...CONSOLE_ROLES);
+  // Team roles see scores and integrity only: no events, snapshots, identity photo, AI summary or actions (DESIGN §3).
+  const team = isTeamRole(u);
   const at = await prisma.attempt.findUnique({
     where: { id: params.id },
+    omit: { identityPhoto: team, aiProctorSummary: team, ipAddress: team, userAgent: team },
     include: {
       candidate: { include: { college: true } },
       assessment: { select: { id: true, title: true, durationMinutes: true } },
-      events: { orderBy: { createdAt: "asc" }, include: { reviewedBy: { select: { name: true } } } },
     },
   });
   if (!at) notFound();
-  const scope = collegeScope(u);
-  if (scope && at.candidate.collegeId !== scope) notFound();
-  const flags = at.events.filter((e) => e.severity !== "INFO");
-  const snapshots = at.events.filter((e) => e.snapshot);
+  if (team) {
+    if (!(await isTeamMember(u.id, at.assessmentId))) notFound();
+  } else {
+    const scope = collegeScope(u);
+    if (scope && at.candidate.collegeId !== scope) notFound();
+  }
+  // Comments: staff with the "full" candidate view only (never College Admins).
+  const showComments = (await loadCandidateView(u, at.candidateId)) === "full";
+  const thread = showComments ? await loadComments(u, { candidateId: at.candidateId, attemptId: at.id }, { take: 200 }, team ? await teamAssessmentIds(u.id) : undefined) : null;
+  // Never loaded for team roles (proctoring events and snapshots are admin-only).
+  const events = team ? [] : await prisma.proctorEvent.findMany({ where: { attemptId: at.id }, orderBy: { createdAt: "asc" }, include: { reviewedBy: { select: { name: true } } } });
+  const flags = events.filter((e) => e.severity !== "INFO");
+  const snapshots = events.filter((e) => e.snapshot);
   const cs = (at.categoryScores ?? {}) as Record<string, { correct: number; total: number; accuracy: number }>;
   const live = at.status === "IN_PROGRESS";
   const iqTotal = (at.items as unknown as AttemptItem[]).filter((i) => !i.s).length;
@@ -38,15 +53,17 @@ export default async function AttemptReview({ params }: { params: { id: string }
     <>
       <PageHeader
         kicker={<Link href={`/console/assessments/${at.assessment.id}?tab=results`} className="hover:underline">{at.assessment.title}</Link>}
-        title={at.candidate.name}
-        subtitle={`${at.candidate.email ?? "—"} · ${at.candidate.college?.name ?? ""} · ${at.candidate.department ?? "—"} · batch ${at.candidate.batch ?? "—"}`}
+        title={<Link href={`/console/candidates/${at.candidate.id}`} className="hover:underline">{at.candidate.name}</Link>}
+        subtitle={`${team ? "" : `${at.candidate.email ?? "—"} · `}${at.candidate.college?.name ?? ""} · ${at.candidate.department ?? "—"} · batch ${at.candidate.batch ?? "—"}`}
         actions={
           <>
             <Badge tone={statusTone(at.status)} className="text-xs">{at.status.replace("_", " ")}</Badge>
+            {!team && <>
             {live && <ActionButton className="btn-outline" action={extendAttempt.bind(null, at.id, 5)} confirm="Give this candidate 5 extra minutes?">+5 min</ActionButton>}
             {live && <ActionButton className="btn-danger" action={terminateAttempt.bind(null, at.id)} confirm="Terminate this live attempt now? It will be scored on answers so far.">Terminate</ActionButton>}
             {!live && at.status !== "INVALIDATED" && <ActionButton className="btn-danger" action={invalidateAttempt.bind(null, at.id, true)} confirm="Invalidate this result? It will be removed from rankings and hidden from the candidate.">Invalidate result</ActionButton>}
             {at.status === "INVALIDATED" && <ActionButton className="btn-outline" action={invalidateAttempt.bind(null, at.id, false)} confirm="Reinstate this result?">Reinstate</ActionButton>}
+            </>}
           </>
         }
       />
@@ -60,6 +77,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
 
       <div className="mt-8 grid gap-6 xl:grid-cols-[1fr_1.3fr]">
         <div className="space-y-6">
+          {!team && <>
           <Card title="Identity verification">
             {at.identityPhoto ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -73,6 +91,12 @@ export default async function AttemptReview({ params }: { params: { id: string }
             <p className="text-sm leading-relaxed text-ink-700">{at.aiProctorSummary ?? "Generate a neutral summary of the proctoring timeline to speed up review."}</p>
             {!(await aiEnabled()) && <p className="mt-2 text-xs text-ink-400">AI key not configured — a rule-based summary is used.</p>}
           </Card>
+          </>}
+          {thread && (
+            <Card title="Comments on this attempt" pad={false}>
+              <CommentThread candidateId={at.candidateId} fixedAttemptId={at.id} comments={thread.rows} />
+            </Card>
+          )}
           {ss.length > 0 && (
             <Card title="Subject scores">
               <ul className="space-y-3">
@@ -98,7 +122,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
             </Card>
           )}
         </div>
-        <div className="space-y-6">
+        {!team && <div className="space-y-6">
           <Card title={`Proctoring flags (${flags.length})`} pad={false}>
             {flags.length === 0 ? (
               <p className="p-5 text-sm text-ink-500">No flags raised. 🎉</p>
@@ -146,9 +170,9 @@ export default async function AttemptReview({ params }: { params: { id: string }
               </div>
             )}
           </Card>
-        </div>
+        </div>}
       </div>
-      <p className="mt-6 text-xs text-ink-400">Integrity flags come from automated signals and may include false positives. Confirm or dismiss each flag after reviewing snapshots, then decide whether to invalidate the result.</p>
+      {!team && <p className="mt-6 text-xs text-ink-400">Integrity flags come from automated signals and may include false positives. Confirm or dismiss each flag after reviewing snapshots, then decide whether to invalidate the result.</p>}
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
+import { isHiringAdmin } from "@/lib/access";
 import { CATEGORIES, CATEGORY_LABEL } from "@/lib/bank/types";
 import { itemB } from "@/lib/engine/scoring";
 import { Card, Empty, PageHeader, Stat } from "@/components/ui";
@@ -58,7 +59,7 @@ function HBars({ rows, unit = "%", max = 100 }: { rows: { label: string; value: 
 }
 
 export default async function Analytics() {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   const scope = collegeScope(u);
   const attempts = await prisma.attempt.findMany({
     where: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, iq: { not: null }, ...(scope ? { candidate: { collegeId: scope } } : {}) },
@@ -97,7 +98,7 @@ export default async function Analytics() {
   };
   const flaggedShare = Math.round((attempts.filter((a) => a.integrityScore < 80).length / attempts.length) * 100);
 
-  const calibration = u.role === "SUPER_ADMIN"
+  const calibration = isHiringAdmin(u)
     ? await prisma.question.groupBy({ by: ["difficulty"], where: { timesServed: { gt: 0 }, category: { not: null } }, _sum: { timesServed: true, timesCorrect: true }, _count: true })
     : [];
 

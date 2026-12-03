@@ -4,6 +4,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 const DEMO = [
   { label: "Super Admin", email: "admin@axiom.test" },
+  { label: "HR", email: "hr@axiom.test" },
+  { label: "Interviewer", email: "interviewer@axiom.test" },
+  { label: "Viewer", email: "viewer@axiom.test" },
   { label: "College Admin", email: "admin@nit.test" },
   { label: "Candidate", email: "student@nit.test" },
 ];
@@ -13,7 +16,7 @@ export default function LoginForm({ showDemo }: { showDemo: boolean }) {
   const params = useSearchParams();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState(params.get("error") === "forbidden" ? "You don't have access to that page." : "");
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {

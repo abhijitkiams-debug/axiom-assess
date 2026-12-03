@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession, homeFor } from "@/lib/session";
+import { CONSOLE_ROLES } from "@/lib/access";
 
 const PUBLIC_API = ["/api/auth/login", "/api/auth/logout"];
 
@@ -19,7 +20,7 @@ export async function middleware(req: NextRequest) {
 
   if (pathname === "/login" && user) return NextResponse.redirect(new URL(homeFor(user.role), req.url));
 
-  const needs = pathname.startsWith("/account") ? ["SUPER_ADMIN", "COLLEGE_ADMIN", "CANDIDATE"] : pathname.startsWith("/console") ? ["SUPER_ADMIN", "COLLEGE_ADMIN"] : pathname.startsWith("/me") ? ["CANDIDATE"] : null;
+  const needs: readonly string[] | null = pathname.startsWith("/account") ? [...CONSOLE_ROLES, "CANDIDATE"] : pathname.startsWith("/console") ? CONSOLE_ROLES : pathname.startsWith("/me") ? ["CANDIDATE"] : null;
   if (needs) {
     if (!user) {
       const url = new URL("/login", req.url);

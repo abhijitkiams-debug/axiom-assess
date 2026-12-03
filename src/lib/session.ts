@@ -1,7 +1,7 @@
 /** Edge-safe session token helpers (used by middleware and server code). */
 import { SignJWT, jwtVerify } from "jose";
 
-export type Role = "SUPER_ADMIN" | "COLLEGE_ADMIN" | "CANDIDATE";
+export type Role = "SUPER_ADMIN" | "COLLEGE_ADMIN" | "CANDIDATE" | "HR" | "INTERVIEWER" | "VIEWER";
 export interface SessionUser {
   id: string;
   role: Role;

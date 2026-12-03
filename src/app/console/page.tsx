@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
+import { CONSOLE_ROLES, isHiringAdmin, isTeamRole } from "@/lib/access";
+import { teamAssessmentIds } from "@/lib/access-server";
 import { sweepExpired, windowState } from "@/lib/engine/attempt";
 import { questionBreakdown } from "@/lib/subjects";
 import { Badge, Card, Empty, PageHeader, Stat, fmtDate, integrityTone, statusTone } from "@/components/ui";
@@ -8,7 +10,9 @@ import { Badge, Card, Empty, PageHeader, Stat, fmtDate, integrityTone, statusTon
 export const dynamic = "force-dynamic";
 
 export default async function Overview() {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const u = await requireRole(...CONSOLE_ROLES);
+  // Team roles get their team assessments only, never the platform stats below (collegeScope is unscoped for them).
+  if (isTeamRole(u)) return <TeamOverview userId={u.id} firstName={u.name.split(" ")[0]} />;
   await sweepExpired();
   const college = collegeScope(u);
   const candWhere = { role: "CANDIDATE" as const, ...(college ? { collegeId: college } : {}) };
@@ -24,19 +28,19 @@ export default async function Overview() {
     prisma.attempt.count({ where: { ...attemptWhere, integrityScore: { lt: 80 }, status: { in: ["SUBMITTED", "AUTO_SUBMITTED", "TERMINATED"] } } }),
     prisma.assessment.findMany({ where: { ...assessmentWhere, archived: false }, orderBy: { startsAt: "asc" }, include: { _count: { select: { attempts: true } } }, take: 8 }),
     prisma.attempt.findMany({ where: { ...attemptWhere, status: { not: "IN_PROGRESS" } }, orderBy: { submittedAt: "desc" }, take: 8, include: { candidate: { select: { name: true, college: { select: { code: true } } } }, assessment: { select: { title: true } } } }),
-    u.role === "SUPER_ADMIN" ? prisma.question.count({ where: { active: true, category: { not: null } } }) : Promise.resolve(0),
+    isHiringAdmin(u) ? prisma.question.count({ where: { active: true, category: { not: null } } }) : Promise.resolve(0),
   ]);
 
   return (
     <>
       <PageHeader
-        kicker={u.role === "SUPER_ADMIN" ? "Platform overview" : "Institution overview"}
+        kicker={isHiringAdmin(u) ? "Platform overview" : "Institution overview"}
         title={`Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${u.name.split(" ")[0]}`}
         subtitle="Live participation, results and integrity signals across your assessments."
         actions={<Link href="/console/assessments/new" className="btn-primary">New assessment</Link>}
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Candidates" value={candidates.toLocaleString()} hint={u.role === "SUPER_ADMIN" ? `${questions.toLocaleString()} active IQ questions in bank` : "registered at your college"} />
+        <Stat label="Candidates" value={candidates.toLocaleString()} hint={isHiringAdmin(u) ? `${questions.toLocaleString()} active IQ questions in bank` : "registered at your college"} />
         <Stat label="Live now" value={live} tone="mint" hint={<Link className="text-brand-600 hover:underline" href="/console/monitor">Open live monitor →</Link>} />
         <Stat label="Completed (7 days)" value={doneWeek} tone="ink" hint={`${iqAgg._count} scored attempts in total`} />
         <Stat label="Mean IQ" value={iqAgg._avg.iq ? Math.round(iqAgg._avg.iq) : "—"} tone="amber" hint={<Link className="text-brand-600 hover:underline" href="/console/violations">{flagged} attempt(s) with integrity &lt; 80 →</Link>} />
@@ -86,6 +90,37 @@ export default async function Overview() {
           )}
         </Card>
       </div>
+    </>
+  );
+}
+
+async function TeamOverview({ userId, firstName }: { userId: string; firstName: string }) {
+  const list = await prisma.assessment.findMany({
+    where: { id: { in: await teamAssessmentIds(userId) }, archived: false },
+    orderBy: { startsAt: "desc" },
+    select: { id: true, title: true, startsAt: true, endsAt: true, _count: { select: { attempts: true } } },
+  });
+  return (
+    <>
+      <PageHeader kicker="Your assessments" title={`Hello, ${firstName}`} subtitle="Read-only results for the assessments you are on the team of." />
+      <Card title="Your assessments" pad={false}>
+        {list.length === 0 ? (
+          <div className="p-5"><Empty title="You are not on any assessment team yet" body="HR adds Interviewers and Viewers to an assessment's team. Its results appear here once you are added." /></div>
+        ) : (
+          <table className="table">
+            <thead><tr><th>Assessment</th><th>Window</th><th className="text-right">Attempts</th></tr></thead>
+            <tbody>
+              {list.map((a) => (
+                <tr key={a.id}>
+                  <td><Link href={`/console/assessments/${a.id}?tab=results`} className="font-semibold text-ink-800 hover:text-brand-600">{a.title}</Link></td>
+                  <td className="text-xs text-ink-500">{fmtDate(a.startsAt)}<br />→ {fmtDate(a.endsAt)}</td>
+                  <td className="text-right tabular-nums">{a._count.attempts}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
     </>
   );
 }

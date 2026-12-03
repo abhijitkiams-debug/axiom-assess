@@ -6,7 +6,7 @@ import { Badge, Card, Empty, PageHeader, fmtDate, integrityTone, statusTone } fr
 export const dynamic = "force-dynamic";
 
 export default async function Violations({ searchParams }: { searchParams: { all?: string } }) {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   const scope = collegeScope(u);
   const onlyPending = searchParams.all !== "1";
   const attempts = await prisma.attempt.findMany({

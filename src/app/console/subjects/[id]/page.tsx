@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { isHiringAdmin } from "@/lib/access";
 import SubjectForm from "@/components/SubjectForm";
 import ImportQuestions from "@/components/ImportQuestions";
 import { aiEnabled } from "@/lib/ai";
@@ -12,8 +13,8 @@ import { toggleSubject } from "../../actions";
 export const dynamic = "force-dynamic";
 
 export default async function SubjectPage({ params }: { params: { id: string } }) {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
-  if (u.role !== "SUPER_ADMIN") notFound(); // BR-008
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  if (!isHiringAdmin(u)) notFound(); // BR-008
   const s = await prisma.subject.findUnique({ where: { id: params.id } });
   if (!s) notFound();
   const byLevel = await prisma.question.groupBy({ by: ["difficulty"], where: { subjectId: s.id, active: true }, _count: true });

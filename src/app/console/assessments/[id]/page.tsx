@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
+import { CONSOLE_ROLES, isHiringAdmin, isTeamRole, TEAM_ROLES } from "@/lib/access";
+import { isTeamMember } from "@/lib/access-server";
 import { rankings, windowState } from "@/lib/engine/attempt";
 import { activeSubjectsForForm, type AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
@@ -13,11 +15,24 @@ import AssessmentForm from "@/components/AssessmentForm";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader, Stat, Tabs, fmtDate, integrityTone, statusTone } from "@/components/ui";
 import { addAssignment, removeAssignment, setAssessmentFlag } from "../../actions";
+import { addTeamMemberForm, removeTeamMember } from "../../people-actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function AssessmentDetail({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string; dept?: string; sort?: string } }) {
-  const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
+  const u = await requireRole(...CONSOLE_ROLES);
+  // Team roles: membership or 404, then the read-only results only. They never reach collegeScope (unscoped for them).
+  if (isTeamRole(u)) {
+    if (!(await isTeamMember(u.id, params.id))) notFound();
+    const t = await prisma.assessment.findUnique({ where: { id: params.id }, select: { id: true, title: true, description: true, negativeMarking: true, startsAt: true, endsAt: true } });
+    if (!t) notFound();
+    return (
+      <>
+        <PageHeader kicker="Team assessment" title={t.title} subtitle={<>{t.description || "No description."} <span className="text-ink-400">{fmtDate(t.startsAt)} → {fmtDate(t.endsAt)}</span></>} actions={<Badge tone="dark">Read-only</Badge>} />
+        <Results assessmentId={t.id} negative={t.negativeMarking} dept={searchParams.dept} sort={searchParams.sort} readOnly />
+      </>
+    );
+  }
   const scope = collegeScope(u);
   const a = await prisma.assessment.findUnique({
     where: { id: params.id },
@@ -25,7 +40,7 @@ export default async function AssessmentDetail({ params, searchParams }: { param
   });
   if (!a) notFound();
   if (scope && a.collegeId !== scope && !a.assignments.some((x) => x.collegeId === scope)) notFound();
-  const canEdit = u.role === "SUPER_ADMIN" || a.collegeId === scope;
+  const canEdit = isHiringAdmin(u) || a.collegeId === scope;
   const tab = searchParams.tab ?? "overview";
   const base = `/console/assessments/${a.id}`;
   const w = windowState(a);
@@ -57,12 +72,13 @@ export default async function AssessmentDetail({ params, searchParams }: { param
         }
       />
       <Tabs
-        active={{ overview: "Overview", settings: "Settings", assignments: "Assignments", results: "Results & Rankings" }[tab] ?? "Overview"}
+        active={{ overview: "Overview", settings: "Settings", assignments: "Assignments", results: "Results & Rankings", ...(isHiringAdmin(u) ? { team: "Team" } : {}) }[tab] ?? "Overview"}
         items={[
           { href: base, label: "Overview" },
           ...(canEdit ? [{ href: `${base}?tab=settings`, label: "Settings" }] : []),
           { href: `${base}?tab=assignments`, label: "Assignments" },
           { href: `${base}?tab=results`, label: "Results & Rankings" },
+          ...(isHiringAdmin(u) ? [{ href: `${base}?tab=team`, label: "Team" }] : []),
         ]}
       />
 
@@ -129,9 +145,58 @@ export default async function AssessmentDetail({ params, searchParams }: { param
         </Card>
       )}
 
-      {tab === "assignments" && <Assignments a={a} scope={scope} isSuper={u.role === "SUPER_ADMIN"} />}
+      {tab === "assignments" && <Assignments a={a} scope={scope} isSuper={isHiringAdmin(u)} />}
       {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} dept={searchParams.dept} sort={searchParams.sort} />}
+      {tab === "team" && isHiringAdmin(u) && <Team assessmentId={a.id} />}
     </>
+  );
+}
+
+async function Team({ assessmentId }: { assessmentId: string }) {
+  const [members, eligible] = await Promise.all([
+    prisma.assessmentMember.findMany({ where: { assessmentId }, orderBy: { createdAt: "asc" }, include: { user: { select: { id: true, name: true, email: true, role: true } } } }),
+    prisma.user.findMany({ where: { active: true, role: { in: [...TEAM_ROLES] }, teamMemberships: { none: { assessmentId } } }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true, role: true } }),
+  ]);
+  const roleLabel = (r: string) => (r === "INTERVIEWER" ? "Interviewer" : r === "VIEWER" ? "Viewer" : r);
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+      <Card title="Assessment team" pad={false}>
+        {members.length === 0 ? (
+          <div className="p-5"><Empty title="No team members yet" body="Interviewers and Viewers on the team get a read-only view of this assessment's results." /></div>
+        ) : (
+          <table className="table">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Added</th><th /></tr></thead>
+            <tbody>
+              {members.map((m) => (
+                <tr key={m.id}>
+                  <td className="font-semibold">{m.user.name}</td>
+                  <td className="text-xs text-ink-500">{m.user.email ?? "—"}</td>
+                  <td><Badge>{roleLabel(m.user.role)}</Badge></td>
+                  <td className="text-xs text-ink-500">{fmtDate(m.createdAt, false)}</td>
+                  <td className="text-right"><ActionButton className="btn-ghost btn-sm text-rose-600" action={removeTeamMember.bind(null, assessmentId, m.user.id)} confirm={`Remove ${m.user.name} from this team?`}>Remove</ActionButton></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      <Card title="Add to team">
+        {eligible.length === 0 ? (
+          <p className="text-sm text-ink-500">No active Interviewers or Viewers left to add.</p>
+        ) : (
+          <ActionForm action={addTeamMemberForm} className="space-y-4">
+            <input type="hidden" name="assessmentId" value={assessmentId} />
+            <div>
+              <label className="label" htmlFor="team-user">Person</label>
+              <select id="team-user" name="userId" className="input" required>
+                {eligible.map((p) => <option key={p.id} value={p.id}>{p.name} ({roleLabel(p.role)}{p.email ? ` · ${p.email}` : ""})</option>)}
+              </select>
+            </div>
+            <Submit>Add to team</Submit>
+          </ActionForm>
+        )}
+      </Card>
+    </div>
   );
 }
 
@@ -188,7 +253,7 @@ async function Assignments({ a, scope, isSuper }: { a: { id: string; assignments
   );
 }
 
-async function Results({ assessmentId, scope, negative, dept, sort }: { assessmentId: string; scope?: string; negative: number; dept?: string; sort?: string }) {
+async function Results({ assessmentId, scope, negative, dept, sort, readOnly = false }: { assessmentId: string; scope?: string; negative: number; dept?: string; sort?: string; readOnly?: boolean }) {
   const rows = (await rankings(assessmentId, scope)).filter((r) => !dept || r.candidate.department === dept);
   // Subject columns: names and scores only, never question text (BR-008).
   const asm = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, questionCount: true } });
@@ -203,7 +268,7 @@ async function Results({ assessmentId, scope, negative, dept, sort }: { assessme
   }
   const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", dept, sort: sortKey === "overall" ? undefined : sortKey, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
   const iqIds = (r: (typeof rows)[number]) => (r.items as unknown as AttemptItem[]).filter((i) => !i.s).map((i) => i.q);
-  const others = await prisma.attempt.findMany({ where: { assessmentId, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) }, include: { candidate: { select: { name: true, college: { select: { code: true } } } } } });
+  const others = await prisma.attempt.findMany({ where: { assessmentId, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) }, include: { candidate: { select: { id: true, name: true, college: { select: { code: true } } } } } });
   const depts = Array.from(new Set(rows.map((r) => r.candidate.department).filter(Boolean))) as string[];
   const exportHref = `/api/export/assessment/${assessmentId}${dept ? `?dept=${encodeURIComponent(dept)}` : ""}`;
   return (
@@ -221,7 +286,7 @@ async function Results({ assessmentId, scope, negative, dept, sort }: { assessme
             {subjects.map((s) => <Link key={s.id} href={q({ sort: s.id })} className={sortKey === s.id ? "btn-dark btn-sm" : "btn-outline btn-sm"}>{s.name}</Link>)}
           </div>
         )}
-        <a href={exportHref} className="btn-primary btn-sm">Export CSV</a>
+        {!readOnly && <a href={exportHref} className="btn-primary btn-sm">Export CSV</a>}
       </div>
       <Card pad={false}>
         {rows.length === 0 ? (
@@ -240,7 +305,7 @@ async function Results({ assessmentId, scope, negative, dept, sort }: { assessme
                   return (
                     <tr key={r.id}>
                       <td className="font-display text-lg font-semibold">{r.rank}</td>
-                      <td><div className="font-semibold">{r.candidate.name}</div><div className="text-xs text-ink-400">{r.candidate.rollNumber ?? r.candidate.email}</div></td>
+                      <td><Link href={`/console/candidates/${r.candidate.id}`} className="font-semibold hover:underline">{r.candidate.name}</Link><div className="text-xs text-ink-400">{readOnly ? r.candidate.rollNumber : (r.candidate.rollNumber ?? r.candidate.email)}</div></td>
                       <td>{r.candidate.college?.code}</td>
                       <td className="text-xs text-ink-500">{r.candidate.department ?? "—"} · {r.candidate.batch ?? "—"}</td>
                       <td className="text-right tabular-nums">{r.correctCount}/{total}</td>
@@ -267,7 +332,7 @@ async function Results({ assessmentId, scope, negative, dept, sort }: { assessme
           <ul className="divide-y divide-ink-100 text-sm">
             {others.map((o) => (
               <li key={o.id} className="flex items-center justify-between py-2">
-                <span>{o.candidate.name} <span className="text-ink-400">· {o.candidate.college?.code}</span></span>
+                <span><Link href={`/console/candidates/${o.candidate.id}`} className="hover:underline">{o.candidate.name}</Link> <span className="text-ink-400">· {o.candidate.college?.code}</span></span>
                 <span className="flex items-center gap-3"><Badge tone={statusTone(o.status)}>{o.status.replace("_", " ").toLowerCase()}</Badge><Link href={`/console/attempts/${o.id}`} className="text-xs font-semibold text-brand-600">Review →</Link></span>
               </li>
             ))}
