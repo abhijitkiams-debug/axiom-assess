@@ -2,9 +2,17 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { assessmentsForCandidate, sweepExpired, windowState } from "@/lib/engine/attempt";
 import { parseProctoring } from "@/lib/engine/config";
+import { overallSubjectPct } from "@/lib/engine/subjects";
+import { totalQuestions } from "@/lib/subjects";
 import { Badge, Empty, fmtDate, statusTone } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
+
+/** Subject-only tests have no IQ; show the overall subject percentage instead. */
+function headlinePct(scores: unknown) {
+  const p = overallSubjectPct(scores as Record<string, { score: number; max: number }> | null);
+  return p === null ? "—" : `${Math.round(p)}%`;
+}
 
 export default async function CandidateHome() {
   const u = await requireRole("CANDIDATE");
@@ -35,7 +43,7 @@ export default async function CandidateHome() {
                 </div>
                 <p className="mt-2 text-sm text-ink-500">{a.description}</p>
                 <dl className="mt-5 grid grid-cols-3 gap-3 rounded-xl bg-ink-50 p-4 text-center">
-                  <div><dt className="text-[11px] uppercase tracking-wider text-ink-400">Questions</dt><dd className="font-display text-xl font-semibold">{a.questionCount}</dd></div>
+                  <div><dt className="text-[11px] uppercase tracking-wider text-ink-400">Questions</dt><dd className="font-display text-xl font-semibold">{totalQuestions(a.questionCount, a.subjectMix)}</dd></div>
                   <div><dt className="text-[11px] uppercase tracking-wider text-ink-400">Minutes</dt><dd className="font-display text-xl font-semibold">{a.durationMinutes}</dd></div>
                   <div><dt className="text-[11px] uppercase tracking-wider text-ink-400">Proctoring</dt><dd className="mt-1 text-xs font-semibold">{[p.webcam && "Cam", p.microphone && "Mic", p.fullscreen && "Full-screen"].filter(Boolean).join(" · ") || "Light"}</dd></div>
                 </dl>
@@ -74,7 +82,7 @@ export default async function CandidateHome() {
                     <Badge tone="red">{at.status.toLowerCase()}</Badge>
                   ) : visible ? (
                     <>
-                      <span className="font-display text-2xl font-semibold">{at.iq}</span>
+                      <span className="font-display text-2xl font-semibold">{at.iq ?? headlinePct(at.subjectScores)}</span>
                       <Link className="btn-dark btn-sm" href={`/me/results/${at.id}`}>View results</Link>
                     </>
                   ) : (

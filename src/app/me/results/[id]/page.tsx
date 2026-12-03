@@ -6,6 +6,7 @@ import { rankings, type AnswerMap } from "@/lib/engine/attempt";
 import { iqBand } from "@/lib/engine/scoring";
 import { CATEGORY_LABEL, type Category, type QOption } from "@/lib/bank/types";
 import type { AttemptItem } from "@/lib/engine/select";
+import { overallSubjectPct, type SubjectScores } from "@/lib/engine/subjects";
 import ProfileCard from "@/components/ProfileCard";
 import QuestionView from "@/components/QuestionView";
 import { Bar, Badge } from "@/components/ui";
@@ -74,17 +75,22 @@ export default async function ResultPage({ params, searchParams }: { params: { i
   const iq = at.iq ?? 100;
   const band = iqBand(iq);
   const cs = (at.categoryScores ?? {}) as Record<string, { correct: number; total: number; accuracy: number }>;
-  const total = (at.items as unknown[]).length;
+  const total = (at.items as unknown as AttemptItem[]).filter((i) => !i.s).length;
+  const hasIq = at.iq !== null; // null on subject-only tests
+  const subjectList = Object.values((at.subjectScores ?? {}) as Partial<SubjectScores>) as SubjectScores[string][]; // absent on older attempts
+  const overall = overallSubjectPct(at.subjectScores as SubjectScores | null);
 
   let review: { id: string; stem: string; figure: unknown; options: QOption[]; answer: string; explanation: string; mine: string | null }[] = [];
+  // BR-008: subject questions (items with `s`) never reach candidates, not even in review; only IQ items are reviewed.
+  const hiddenSubject = at.assessment.showReview && (at.items as unknown as AttemptItem[]).some((i) => i.s);
   if (at.assessment.showReview) {
-    const items = at.items as unknown as AttemptItem[];
+    const items = (at.items as unknown as AttemptItem[]).filter((i) => !i.s);
     const qs = await prisma.question.findMany({ where: { id: { in: items.map((i) => i.q) } } });
     const answers = (at.answers ?? {}) as AnswerMap;
     review = items.map((it) => {
       const q = qs.find((x) => x.id === it.q)!;
       const opts = q.options as unknown as QOption[];
-      return { id: q.id, stem: q.stem, figure: q.figure, options: it.o.map((o) => opts.find((x) => x.id === o)!), answer: q.answer, explanation: q.explanation, mine: answers[q.id]?.a ?? null };
+      return { id: q.id, stem: q.stem, figure: q.figure, options: it.o.map((o) => opts.find((x) => x.id === o)!), answer: it.k ?? q.answer, explanation: q.explanation, mine: answers[q.id]?.a ?? null };
     });
   }
 
@@ -96,27 +102,37 @@ export default async function ResultPage({ params, searchParams }: { params: { i
           <div className="relative bg-ink-900 p-8 text-white">
             <div className="grain absolute inset-0" />
             <div className="relative">
-              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-300">Estimated IQ</div>
-              <div className="mt-2 font-display text-8xl font-semibold leading-none tracking-tight">{iq}</div>
-              <div className="mt-3 inline-flex rounded-full bg-white/10 px-3 py-1 text-sm font-semibold">{band.label}</div>
+              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-300">{hasIq ? "Estimated IQ" : "Overall score"}</div>
+              <div className="mt-2 font-display text-8xl font-semibold leading-none tracking-tight">{hasIq ? iq : overall === null ? "—" : `${Math.round(overall)}%`}</div>
+              {hasIq && <div className="mt-3 inline-flex rounded-full bg-white/10 px-3 py-1 text-sm font-semibold">{band.label}</div>}
               <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
-                <div><dt className="text-ink-400">Population percentile</dt><dd className="mt-1 font-display text-2xl font-semibold">{at.normPercentile}</dd></div>
-                <div><dt className="text-ink-400">Correct</dt><dd className="mt-1 font-display text-2xl font-semibold">{at.correctCount}/{total}</dd></div>
+                {hasIq && <div><dt className="text-ink-400">Population percentile</dt><dd className="mt-1 font-display text-2xl font-semibold">{at.normPercentile}</dd></div>}
+                {hasIq && <div><dt className="text-ink-400">Correct</dt><dd className="mt-1 font-display text-2xl font-semibold">{at.correctCount}/{total}</dd></div>}
                 {mine && <div><dt className="text-ink-400">Overall rank</dt><dd className="mt-1 font-display text-2xl font-semibold">{mine.rank}<span className="text-base text-ink-400"> / {mine.cohortSize}</span></dd></div>}
                 {myCollegeRank && <div><dt className="text-ink-400">College rank</dt><dd className="mt-1 font-display text-2xl font-semibold">{myCollegeRank.rank}<span className="text-base text-ink-400"> / {myCollegeRank.cohortSize}</span></dd></div>}
               </dl>
             </div>
           </div>
           <div className="p-8">
-            <BellCurve iq={iq} />
-            <p className="mt-4 text-xs leading-relaxed text-ink-500">Your score is estimated from the pattern of correct answers weighted by item difficulty (item response theory). It is reported on the standard IQ scale (mean 100, SD 15) and carries a margin of error of roughly ±6 points. It reflects this sitting only and is not a clinical assessment.</p>
+            {hasIq && <BellCurve iq={iq} />}
+            {hasIq && <p className="mt-4 text-xs leading-relaxed text-ink-500">Your score is estimated from the pattern of correct answers weighted by item difficulty (item response theory). It is reported on the standard IQ scale (mean 100, SD 15) and carries a margin of error of roughly ±6 points. It reflects this sitting only and is not a clinical assessment.</p>}
+            {subjectList.length > 0 && (
+              <ul className="space-y-4">
+                {subjectList.map((v) => (
+                  <li key={v.name}>
+                    <div className="mb-1 flex items-center justify-between text-sm"><span className="font-medium">{v.name}</span><span className="tabular-nums text-ink-500">{v.score}/{v.max} · {Math.round(v.percent)}%{v.passed !== null && (v.passed ? " · pass" : " · fail")}</span></div>
+                    <Bar value={v.percent} tone={v.passed === false ? "amber" : "mint"} />
+                  </li>
+                ))}
+              </ul>
+            )}
             {at.assessment.certificateEnabled && <Link href={`/me/certificate/${at.id}`} className="btn-dark mt-6">Download certificate</Link>}
           </div>
         </div>
       </section>
 
       <div className="mt-6 grid gap-6 md:grid-cols-[1.2fr_1fr]">
-        <div className="card p-6">
+        {Object.keys(cs).length > 0 && <div className="card p-6">
           <div className="kicker mb-4">Domain performance</div>
           <ul className="space-y-4">
             {Object.entries(cs).sort((a, b) => b[1].accuracy - a[1].accuracy).map(([c, v]) => (
@@ -126,13 +142,14 @@ export default async function ResultPage({ params, searchParams }: { params: { i
               </li>
             ))}
           </ul>
-        </div>
-        <ProfileCard attemptId={at.id} initial={at.aiProfile} />
+        </div>}
+        {hasIq && <ProfileCard attemptId={at.id} initial={at.aiProfile} />}
       </div>
 
-      {review.length > 0 && (
+      {(review.length > 0 || hiddenSubject) && (
         <section className="mt-10">
           <h2 className="mb-4 font-display text-2xl font-semibold">Answer review</h2>
+          {hiddenSubject && <p className="mb-4 text-sm text-ink-500">Subject questions aren&apos;t shown in review.</p>}
           <div className="space-y-4">
             {review.map((r, i) => (
               <div key={r.id} className="card p-6">

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
 import { windowState } from "@/lib/engine/attempt";
+import { questionBreakdown } from "@/lib/subjects";
 import { Badge, Card, Empty, PageHeader, fmtDate, statusTone } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ export default async function Assessments({ searchParams }: { searchParams: { ar
                     <tr key={a.id} className="hover:bg-ink-50/50">
                       <td><Link href={`/console/assessments/${a.id}`} className="font-semibold hover:text-brand-600">{a.title}</Link><div className="text-xs text-ink-400">{a._count.assignments} assignment(s)</div></td>
                       <td>{a.college ? <Badge>{a.college.code}</Badge> : <Badge tone="dark">Platform</Badge>}</td>
-                      <td className="text-xs text-ink-500">{a.questionCount} Q · {a.durationMinutes} min</td>
+                      <td className="text-xs text-ink-500">{questionBreakdown(a.questionCount, a.subjectMix)} Q · {a.durationMinutes} min</td>
                       <td className="text-xs text-ink-500">{fmtDate(a.startsAt)}<br />→ {fmtDate(a.endsAt)}</td>
                       <td>{a.published ? <Badge tone={statusTone(w)}>{w}</Badge> : <Badge>draft</Badge>}</td>
                       <td>{a.resultsPublished ? <Badge tone="green">published</Badge> : <Badge tone="amber">withheld</Badge>}</td>

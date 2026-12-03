@@ -6,6 +6,7 @@ import { buildBank, CATEGORIES } from "../src/lib/bank";
 import { BALANCED_MIX, DEFAULT_DIFFICULTY_MIX, DEFAULT_PROCTORING } from "../src/lib/engine/config";
 import { categoryBreakdown, estimateAbility, normCdf, thetaToIq, type ScoredItem } from "../src/lib/engine/scoring";
 import { apportion } from "../src/lib/engine/select";
+import { makeLoginId } from "../src/lib/students";
 
 const prisma = new PrismaClient();
 const DEMO_PASSWORD = process.env.SEED_PASSWORD || "Passw0rd!";
@@ -23,6 +24,8 @@ async function main() {
       prisma.assessmentAssignment.deleteMany(),
       prisma.assessment.deleteMany(),
       prisma.question.deleteMany(),
+      prisma.subject.deleteMany(),
+      prisma.emailLog.deleteMany(),
       prisma.user.deleteMany(),
       prisma.college.deleteMany(),
       prisma.auditLog.deleteMany(),
@@ -53,6 +56,51 @@ async function main() {
     }
     console.log(`Inserted ${bank.length} questions.`);
   } else console.log(`Question bank already has ${existing} questions — skipping.`);
+
+  /* ---------------- Demo subject "Aptitude" (idempotent: upsert + skipDuplicates on code) ---------------- */
+  const aptitude = await prisma.subject.upsert({
+    where: { name: "Aptitude" },
+    update: {},
+    create: { name: "Aptitude", description: "Demo subject: 20 quick aptitude questions.", marksCorrect: 1, marksWrong: 0.25, passPercent: 40 },
+  });
+  const APT: [string, string[], number, number][] = [
+    ["What is 15% of 200?", ["20", "25", "30", "35", "40"], 2, 1],
+    ["Next number: 2, 4, 8, 16, ?", ["24", "30", "32", "36", "64"], 2, 1],
+    ["A train covers 120 km in 2 hours. Its speed in km/h is", ["40", "50", "60", "70", "80"], 2, 1],
+    ["If 3x + 5 = 20, then x =", ["3", "4", "5", "6", "7"], 2, 1],
+    ["The average of 10, 20 and 30 is", ["15", "20", "25", "30", "60"], 1, 1],
+    ["A shirt costs 800 after a 20% discount. Its marked price is", ["900", "960", "1000", "1050", "1200"], 2, 2],
+    ["Simple interest on 5000 at 10% per year for 2 years is", ["500", "750", "1000", "1100", "1500"], 2, 2],
+    ["The ratio 3:5 expressed as a percentage of the second term is", ["40%", "50%", "60%", "70%", "80%"], 2, 2],
+    ["Two pipes fill a tank in 6 and 12 hours. Together they fill it in", ["3 h", "4 h", "5 h", "6 h", "9 h"], 1, 3],
+    ["If A is twice as old as B and their ages total 36, B is", ["10", "12", "14", "16", "18"], 1, 2],
+    ["Next number: 1, 1, 2, 3, 5, 8, ?", ["11", "12", "13", "14", "15"], 2, 2],
+    ["The LCM of 12 and 18 is", ["6", "24", "36", "72", "216"], 2, 3],
+    ["A man walks 3 km north then 4 km east. Distance from the start is", ["5 km", "6 km", "7 km", "8 km", "12 km"], 0, 3],
+    ["If 5 workers finish a job in 12 days, 10 workers finish it in", ["4", "5", "6", "8", "24"], 2, 3],
+    ["The probability of getting a head in one fair coin toss is", ["1/4", "1/3", "1/2", "2/3", "1"], 2, 2],
+    ["What is the square root of 1764?", ["32", "38", "42", "48", "52"], 2, 4],
+    ["A sum doubles in 5 years at simple interest. The rate per year is", ["5%", "10%", "15%", "20%", "25%"], 3, 4],
+    ["How many ways can 4 people stand in a line?", ["12", "16", "20", "24", "64"], 3, 4],
+    ["A boat goes 15 km/h in still water; the stream is 5 km/h. Upstream speed is", ["5", "10", "15", "20", "25"], 1, 4],
+    ["The sum of the first 20 natural numbers is", ["190", "200", "210", "220", "420"], 2, 5],
+  ];
+  const aptRes = await prisma.question.createMany({
+    skipDuplicates: true,
+    data: APT.map(([stem, opts, ans, difficulty], i) => ({
+      code: `APT-${String(i + 1).padStart(3, "0")}`,
+      subjectId: aptitude.id,
+      difficulty,
+      difficultySource: "AUTHOR" as const,
+      stem,
+      options: opts.map((text, j) => ({ id: "abcde"[j], text })) as unknown as Prisma.InputJsonValue,
+      answer: "abcde"[ans],
+      explanation: "",
+      tags: ["demo"],
+      source: "MANUAL" as const,
+    })),
+  });
+  console.log(`Aptitude subject: ${aptRes.count} new questions (${APT.length} total in demo set).`);
 
   if ((await prisma.user.count()) > 0) {
     console.log("Users already exist — skipping demo data. Run with --reset to rebuild everything.");
@@ -89,15 +137,17 @@ async function main() {
   for (const c of colleges) {
     for (let i = 0; i < 24; i++) {
       const name = `${FIRST[(k * 7) % FIRST.length]} ${LAST[(k * 11) % LAST.length]}`;
+      const rollNumber = `${c.code}${String(1000 + i)}`;
       const u = await prisma.user.create({
         data: {
+          loginId: makeLoginId(c.code, rollNumber),
           email: i === 0 ? `student@${c.code.toLowerCase()}.test` : `${name.toLowerCase().replace(/\s+/g, ".")}.${k}@${c.code.toLowerCase()}.test`,
           name,
           role: "CANDIDATE",
           collegeId: c.id,
           department: c.departments[i % c.departments.length],
           batch: c.batches[i % c.batches.length],
-          rollNumber: `${c.code}${String(1000 + i)}`,
+          rollNumber,
           passwordHash: hash,
         },
       });

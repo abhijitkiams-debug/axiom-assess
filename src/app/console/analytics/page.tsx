@@ -61,7 +61,7 @@ export default async function Analytics() {
   const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
   const scope = collegeScope(u);
   const attempts = await prisma.attempt.findMany({
-    where: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) },
+    where: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, iq: { not: null }, ...(scope ? { candidate: { collegeId: scope } } : {}) },
     select: { iq: true, accuracy: true, integrityScore: true, categoryScores: true, candidate: { select: { department: true, college: { select: { code: true } } } } },
   });
   if (!attempts.length) {
@@ -98,7 +98,7 @@ export default async function Analytics() {
   const flaggedShare = Math.round((attempts.filter((a) => a.integrityScore < 80).length / attempts.length) * 100);
 
   const calibration = u.role === "SUPER_ADMIN"
-    ? await prisma.question.groupBy({ by: ["difficulty"], where: { timesServed: { gt: 0 } }, _sum: { timesServed: true, timesCorrect: true }, _count: true })
+    ? await prisma.question.groupBy({ by: ["difficulty"], where: { timesServed: { gt: 0 }, category: { not: null } }, _sum: { timesServed: true, timesCorrect: true }, _count: true })
     : [];
 
   return (

@@ -16,7 +16,7 @@ export default async function ChangePassword() {
         <Logo />
         <h1 className="mt-10 font-display text-3xl font-semibold tracking-tight">{s.mustChangePassword ? "Set your password" : "Change password"}</h1>
         <p className="mb-8 mt-2 text-sm text-ink-500">
-          {s.mustChangePassword ? "You signed in with a temporary password. Choose a new one to continue." : `Signed in as ${s.email}.`}
+          {s.mustChangePassword ? "You signed in with a temporary password. Choose a new one to continue." : `Signed in as ${s.email ?? s.name}.`}
         </p>
         <ActionForm action={changePassword} className="space-y-4">
           <div><label className="label" htmlFor="current">{s.mustChangePassword ? "Temporary password" : "Current password"}</label><input id="current" name="current" type="password" autoComplete="current-password" className="input" required /></div>

@@ -1,0 +1,142 @@
+import { randomInt } from "crypto";
+
+/** Candidate login ID: COLLEGECODE-ROLL, upper-cased, whitespace removed. */
+export function makeLoginId(collegeCode: string, roll: string): string {
+  const code = collegeCode.replace(/\s+/g, "").toUpperCase();
+  const r = roll.replace(/\s+/g, "").toUpperCase();
+  if (!code || !r) throw new Error("College code and roll number are required");
+  const id = `${code}-${r}`;
+  if (id.includes("@")) throw new Error("Login ID cannot contain @"); // "@" would be parsed as an email at sign-in
+  return id;
+}
+
+/**
+ * Backfill login ID for a legacy candidate: CODE-ROLL when possible, else CODE-<first 8 of user id> ("NA" with no college).
+ * Fully upper-cased, because sign-in upper-cases what is typed and the lookup is exact.
+ */
+export function backfillLoginId(collegeCode: string | null | undefined, roll: string | null | undefined, userId: string): { id: string; fallback: boolean } {
+  const code = collegeCode?.trim() ?? "";
+  try {
+    return { id: makeLoginId(code, roll?.trim() ?? ""), fallback: false };
+  } catch {
+    return { id: `${code || "NA"}-${userId.slice(0, 8)}`.replace(/[\s@]+/g, "").toUpperCase(), fallback: true };
+  }
+}
+
+// No "-"/"_" (base64url): a leading "-" is rewritten by the sheet formula-injection guard and would corrupt the password.
+const PW_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+export function generatePassword(): string {
+  return Array.from({ length: 10 }, () => PW_ALPHABET[randomInt(PW_ALPHABET.length)]).join("");
+}
+
+/** No "-": login IDs are CODE-ROLL, so a hyphen in a code would let two colleges produce the same ID. */
+export const COLLEGE_CODE_RE = /^[A-Z0-9]{2,12}$/;
+
+/** New or changed codes must match COLLEGE_CODE_RE; a legacy code left unchanged (even with a hyphen) is kept, so contact edits need no rename. */
+export const collegeCodeOk = (code: string, current?: string): boolean => (current !== undefined && code === current.toUpperCase()) || COLLEGE_CODE_RE.test(code);
+
+/** Roll numbers compare case-insensitively with whitespace removed, as makeLoginId does (SPEC §14 re-upload matching). */
+export const normRoll = (roll: string | null | undefined): string => (roll ?? "").replace(/\s+/g, "").toUpperCase();
+
+export type ExistingStudent = { id: string; role: string; collegeId: string | null; rollNumber: string | null; loginId: string | null };
+/**
+ * SPEC §14: a row is an existing student only when a CANDIDATE in the same college has the same stored roll number.
+ * Login IDs are fixed once issued and are never used to match. If the computed login ID belongs to anyone else, the row is rejected.
+ */
+export function matchStudent(
+  row: { collegeId: string; rollNumber: string; loginId: string },
+  byCollegeRoll: ExistingStudent | undefined,
+  byLoginId: ExistingStudent | undefined,
+): { userId?: string; conflict?: true } {
+  const same = byCollegeRoll && byCollegeRoll.role === "CANDIDATE" && byCollegeRoll.collegeId === row.collegeId && normRoll(byCollegeRoll.rollNumber) === normRoll(row.rollNumber) ? byCollegeRoll : undefined;
+  if (byLoginId && byLoginId.id !== same?.id) return { conflict: true };
+  return same ? { userId: same.id } : {};
+}
+
+export const isUniqueViolation = (e: unknown): boolean => typeof e === "object" && e !== null && (e as { code?: unknown }).code === "P2002";
+
+/** Download-counter key: the token's 12-byte IV. Lenient base64url decoding means the token text can be altered without changing it. */
+export function tokenCounterKey(token: string): string | null {
+  const b = Buffer.from(token, "base64url");
+  return b.length < 30 || b[0] !== 1 ? null : b.subarray(1, 13).toString("hex");
+}
+
+export type StudentRow = {
+  row: number; name: string; rollNumber: string; collegeId: string; collegeCode: string; loginId: string;
+  email?: string; department?: string; batch?: string;
+  userId?: string; // set when the row updates an existing student (same college + roll number)
+};
+type CollegeInfo = { id: string; code: string; departments: string[] };
+export type StudentCtx = {
+  actorRole: "SUPER_ADMIN" | "COLLEGE_ADMIN";
+  ownCollegeId?: string;
+  colleges: Map<string, CollegeInfo>; // keyed by upper-case code
+  byCollegeRoll: Map<string, ExistingStudent>; // key: collegeRollKey(collegeId, roll); candidates only
+  byLoginId: Map<string, ExistingStudent>; // every user holding one of the sheet's computed login IDs, any role or college
+  emailsInUse: Map<string, string>; // lower-case email -> owner's user id
+};
+export const collegeRollKey = (collegeId: string, roll: string | null | undefined) => `${collegeId}|${normRoll(roll)}`;
+/** Neutral: says nothing about who holds the ID (same wording as the write-time unique-violation message). */
+export const ID_IN_USE = "This login ID or email is already in use.";
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Names go into emails from the platform, so a name carrying a web address could turn the mailer into a phishing relay. */
+export const looksLikeUrl = (name: string) => /:\/\/|www\./i.test(name);
+
+/**
+ * Who may have their password reset for a send: never someone mid-attempt, never a name that looks like a URL,
+ * and (when the college is not emailed) only students who actually have an email to receive it.
+ */
+export function splitResetEligible<U extends { name: string; email: string | null; inProgress: boolean }>(
+  users: U[], o: { toCollege: boolean },
+): { eligible: U[]; skipped: { inProgress: number; noEmail: number; badName: number } } {
+  const skipped = { inProgress: 0, noEmail: 0, badName: 0 };
+  const eligible = users.filter((x) => {
+    if (x.inProgress) { skipped.inProgress++; return false; }
+    if (looksLikeUrl(x.name)) { skipped.badName++; return false; }
+    if (!o.toCollege && !x.email) { skipped.noEmail++; return false; }
+    return true;
+  });
+  return { eligible, skipped };
+}
+
+/** Pure row validation. College Admin rows always land in the admin's own college; the sheet's code is ignored. */
+export function validateStudentRows(
+  rows: { row: number; cells: Record<string, string> }[],
+  ctx: StudentCtx,
+): { valid: StudentRow[]; rejected: { row: number; reason: string }[] } {
+  const valid: StudentRow[] = [];
+  const rejected: { row: number; reason: string }[] = [];
+  const own = ctx.actorRole === "COLLEGE_ADMIN" ? [...ctx.colleges.values()].find((c) => c.id === ctx.ownCollegeId) : undefined;
+  const seenIds = new Set<string>();
+  const seenEmails = new Set<string>();
+  for (const { row, cells } of rows) {
+    const no = (reason: string) => void rejected.push({ row, reason });
+    const name = (cells["name"] ?? "").trim();
+    const roll = (cells["roll number"] ?? "").trim();
+    if (name.length < 2 || name.length > 120) { no("Name is required (2-120 characters)."); continue; }
+    if (looksLikeUrl(name)) { no("Name can't contain a web address."); continue; }
+    if (!roll || roll.length > 40) { no("Roll number is required (up to 40 characters)."); continue; }
+    const college = ctx.actorRole === "COLLEGE_ADMIN" ? own : ctx.colleges.get((cells["college code"] ?? "").replace(/\s+/g, "").toUpperCase());
+    if (!college) { no(ctx.actorRole === "COLLEGE_ADMIN" ? "Your college was not found." : `Unknown college code "${cells["college code"] ?? ""}".`); continue; }
+    let loginId: string;
+    try { loginId = makeLoginId(college.code, roll); } catch (e) { no((e as Error).message + "."); continue; }
+    if (seenIds.has(loginId)) { no(`Duplicate roll number ${roll} in this file.`); continue; }
+    const m = matchStudent({ collegeId: college.id, rollNumber: roll, loginId }, ctx.byCollegeRoll.get(collegeRollKey(college.id, roll)), ctx.byLoginId.get(loginId));
+    if (m.conflict) { no(ID_IN_USE); continue; }
+    const email = (cells["email"] ?? "").trim().toLowerCase() || undefined;
+    if (email) {
+      if (email.length > 200 || !EMAIL.test(email)) { no("Email address is not valid."); continue; }
+      if (seenEmails.has(email)) { no("Duplicate email in this file."); continue; }
+      const owner = ctx.emailsInUse.get(email);
+      if (owner !== undefined && owner !== m.userId) { no(ctx.actorRole === "COLLEGE_ADMIN" ? "This email can't be used." : "Email is already used by another account."); continue; }
+    }
+    const department = (cells["department"] ?? "").trim() || undefined;
+    if (department && college.departments.length && !college.departments.includes(department)) { no(`Unknown department "${department}".`); continue; }
+    seenIds.add(loginId);
+    if (email) seenEmails.add(email);
+    valid.push({ row, name, rollNumber: roll, collegeId: college.id, collegeCode: college.code, loginId, email, department, batch: (cells["batch"] ?? "").trim() || undefined, userId: m.userId });
+  }
+  return { valid, rejected };
+}

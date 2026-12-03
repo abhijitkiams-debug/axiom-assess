@@ -19,7 +19,8 @@ export default async function Verify({ params }: { params: { code: string } }) {
               <div className="flex justify-between"><dt className="text-ink-500">Name</dt><dd className="font-semibold">{d.name}</dd></div>
               <div className="flex justify-between"><dt className="text-ink-500">Institution</dt><dd>{d.college}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-ink-500">Assessment</dt><dd className="text-right">{d.title}</dd></div>
-              <div className="flex justify-between"><dt className="text-ink-500">Estimated IQ</dt><dd className="font-semibold">{d.iq}</dd></div>
+              {d.iq !== null && <div className="flex justify-between"><dt className="text-ink-500">Estimated IQ</dt><dd className="font-semibold">{d.iq}</dd></div>}
+              {d.subjects.map((s) => <div key={s.name} className="flex justify-between"><dt className="text-ink-500">{s.name}</dt><dd className="font-semibold">{Math.round(s.percent)}%{s.passed !== null && (s.passed ? " · pass" : " · not passed")}</dd></div>)}
               <div className="flex justify-between"><dt className="text-ink-500">Issued</dt><dd>{d.date.toLocaleDateString("en-IN")}</dd></div>
               <div className="flex justify-between"><dt className="text-ink-500">Certificate no.</dt><dd className="font-mono">{d.code}</dd></div>
             </dl>

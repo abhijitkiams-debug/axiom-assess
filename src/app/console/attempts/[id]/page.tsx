@@ -6,6 +6,8 @@ import { EVENT_RULES } from "@/lib/engine/config";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
 import { aiEnabled } from "@/lib/ai";
 import { iqBand } from "@/lib/engine/scoring";
+import type { AttemptItem } from "@/lib/engine/select";
+import type { SubjectScores } from "@/lib/engine/subjects";
 import { ActionButton } from "@/components/forms";
 import { Badge, Bar, Card, PageHeader, Stat, fmtDate, statusTone } from "@/components/ui";
 import { extendAttempt, generateProctorSummary, invalidateAttempt, reviewEvent, terminateAttempt } from "../../actions";
@@ -29,13 +31,15 @@ export default async function AttemptReview({ params }: { params: { id: string }
   const snapshots = at.events.filter((e) => e.snapshot);
   const cs = (at.categoryScores ?? {}) as Record<string, { correct: number; total: number; accuracy: number }>;
   const live = at.status === "IN_PROGRESS";
+  const iqTotal = (at.items as unknown as AttemptItem[]).filter((i) => !i.s).length;
+  const ss = Object.values((at.subjectScores ?? {}) as Partial<SubjectScores>) as SubjectScores[string][]; // absent on attempts finalized before subjects
 
   return (
     <>
       <PageHeader
         kicker={<Link href={`/console/assessments/${at.assessment.id}?tab=results`} className="hover:underline">{at.assessment.title}</Link>}
         title={at.candidate.name}
-        subtitle={`${at.candidate.email} · ${at.candidate.college?.name ?? ""} · ${at.candidate.department ?? "—"} · batch ${at.candidate.batch ?? "—"}`}
+        subtitle={`${at.candidate.email ?? "—"} · ${at.candidate.college?.name ?? ""} · ${at.candidate.department ?? "—"} · batch ${at.candidate.batch ?? "—"}`}
         actions={
           <>
             <Badge tone={statusTone(at.status)} className="text-xs">{at.status.replace("_", " ")}</Badge>
@@ -47,8 +51,8 @@ export default async function AttemptReview({ params }: { params: { id: string }
         }
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Estimated IQ" value={at.iq ?? "—"} hint={at.iq ? `${iqBand(at.iq).label} · norm percentile ${at.normPercentile}` : "Not yet scored"} />
-        <Stat label="Correct" value={at.correctCount !== null ? `${at.correctCount}/${(at.items as unknown[]).length}` : "—"} tone="ink" hint={at.accuracy !== null ? `${Math.round((at.accuracy ?? 0) * 100)}% accuracy` : ""} />
+        <Stat label="Estimated IQ" value={at.iq ?? "—"} hint={at.iq ? `${iqBand(at.iq).label} · norm percentile ${at.normPercentile}` : iqTotal === 0 ? "No IQ questions in this test" : "Not yet scored"} />
+        <Stat label="Correct" value={at.correctCount !== null && iqTotal > 0 ? `${at.correctCount}/${iqTotal}` : "—"} tone="ink" hint={at.accuracy !== null && iqTotal > 0 ? `${Math.round((at.accuracy ?? 0) * 100)}% accuracy` : ""} />
         <Stat label="Integrity" value={at.integrityScore} tone={at.integrityScore >= 80 ? "mint" : at.integrityScore >= 55 ? "amber" : "rose"} hint={`${at.violationCount} counted violation(s)`} />
         <Stat label="Timing" value={<span className="text-xl">{at.submittedAt ? `${Math.round((at.submittedAt.getTime() - at.startedAt.getTime()) / 60000)} min` : "in progress"}</span>} tone="ink" hint={`Started ${fmtDate(at.startedAt)} · deadline ${fmtDate(at.deadlineAt)}`} />
       </div>
@@ -67,8 +71,20 @@ export default async function AttemptReview({ params }: { params: { id: string }
           </Card>
           <Card title="AI proctoring summary" action={<ActionButton action={generateProctorSummary.bind(null, at.id)}>{at.aiProctorSummary ? "Regenerate" : "Generate"}</ActionButton>}>
             <p className="text-sm leading-relaxed text-ink-700">{at.aiProctorSummary ?? "Generate a neutral summary of the proctoring timeline to speed up review."}</p>
-            {!aiEnabled() && <p className="mt-2 text-xs text-ink-400">AI key not configured — a rule-based summary is used.</p>}
+            {!(await aiEnabled()) && <p className="mt-2 text-xs text-ink-400">AI key not configured — a rule-based summary is used.</p>}
           </Card>
+          {ss.length > 0 && (
+            <Card title="Subject scores">
+              <ul className="space-y-3">
+                {ss.map((v) => (
+                  <li key={v.name}>
+                    <div className="mb-1 flex items-center justify-between text-xs"><span className="font-medium">{v.name}</span><span className="tabular-nums text-ink-500">{v.score}/{v.max} · {Math.round(v.percent)}%{v.passed !== null && (v.passed ? " · pass" : " · fail")}</span></div>
+                    <Bar value={v.percent} tone={v.passed === false ? "rose" : "mint"} />
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           {Object.keys(cs).length > 0 && (
             <Card title="Domain breakdown">
               <ul className="space-y-3">

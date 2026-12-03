@@ -20,7 +20,8 @@ Open **http://localhost:3100** once the log shows `Ready`. The first start takes
 
 - Stop: `Ctrl+C`, or `docker compose down`. Wipe all data: `docker compose down -v`.
 - Enable AI features: `ANTHROPIC_API_KEY=sk-... docker compose up`.
-- Set your own session secret for anything beyond local use: `AUTH_SECRET=$(openssl rand -base64 48) docker compose up`.
+- **Set your own `AUTH_SECRET` and `SETTINGS_KEY` before any real use.** The defaults in `docker-compose.yml` are publicly known: anyone can forge a login session, and anyone can decrypt saved SMTP and AI secrets. Generate both and keep them: `AUTH_SECRET=$(openssl rand -base64 48) SETTINGS_KEY=$(openssl rand -base64 48) docker compose up`. Set `SETTINGS_KEY` before you first save SMTP or AI secrets in Settings; changing it later makes saved secrets unreadable and you must re-enter them.
+- Test email locally with Mailpit: `docker compose --profile dev up`. In Settings use SMTP host `mailpit`, port `1025`, security None. The inbox is at http://127.0.0.1:8025 (bound to localhost only).
 - Port 3100 is taken? Change the left side of `"3100:3100"` in `docker-compose.yml`.
 
 ## Run without Docker
@@ -43,6 +44,8 @@ npm run build && npm start       # http://localhost:3100
 | Super Admin | `admin@axiom.test` |
 | College Admin | `admin@nit.test`, `admin@wcas.test`, `admin@rvu.test` |
 | Candidate | `student@nit.test`, `student@wcas.test`, `student@rvu.test` |
+
+Demo students also have login IDs of the form `COLLEGECODE-ROLL` (for example `NIT-NIT1000`); sign in with either the email or the login ID. The seed adds a demo subject "Aptitude" with 20 questions. Re-running the seed does not duplicate anything.
 
 The login page offers one-click demo buttons outside production (`SHOW_DEMO_ACCOUNTS=1` shows them in production).
 
@@ -70,6 +73,14 @@ Role-based access is enforced in three layers: the edge middleware (route prefix
 College Admins can never read another institution's candidates, attempts, snapshots or exports (pages return 404; actions throw).
 
 ---
+
+## Assessment operations
+
+- **Students**: upload an .xlsx or .csv (template at `/api/templates/students.xlsx`). Each student gets a login ID `COLLEGECODE-ROLL` and a temporary password and must change it at first sign-in. Students need no email. College codes are 2-12 letters or digits.
+- **Credentials**: download an .xlsx, or email each student, or email the college placement contact one sheet (configure SMTP in Settings). Retry sends only the failures. Passwords are never stored in plain text.
+- **Subjects**: Super Admin creates subjects with their own marks per right and wrong answer and an optional pass mark, then uploads questions (`/api/templates/questions.xlsx`) or drafts them with AI. Blank difficulty cells are rated by AI when it is on, otherwise set to 3.
+- **Mixed tests**: an assessment can combine IQ questions with subject questions and an IQ weight; results show per-subject scores, a combined score and ranking.
+- **AI providers**: Claude, any OpenAI-compatible API, or a self-hosted server such as Ollama, chosen in Settings with a "Test connection" button. With nothing saved, `ANTHROPIC_API_KEY` still works.
 
 ## Question bank — 3,000 verified items
 
@@ -137,7 +148,8 @@ The model defaults to `claude-opus-5-5` (override with `AI_MODEL`).
 ## Production notes
 
 - Snapshots are stored as small JPEG data URLs in Postgres for simplicity. At large scale, move them to object storage (S3/GCS) and store the URL.
-- The rate limiter is in-memory. Use Redis when running multiple instances.
+- The rate limiter, the mail and import in-flight guards are in-memory and per process. Use Redis (or a DB-backed limiter) before running multiple instances.
+- Email is sent in process from the request; there is no queue. The schema is applied with `prisma db push`, not Prisma Migrate. See `specs/technical-debt/TECH_DEBT.md`.
 - Run behind HTTPS (required for camera access).
 - The expiry sweep runs on page loads. For strict timing at scale, also schedule it (e.g. a cron hitting a protected endpoint).
 - IQ scores are estimates from a single sitting. The UI says so and avoids clinical claims.

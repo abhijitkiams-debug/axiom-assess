@@ -1,0 +1,86 @@
+# DATA_MODEL.md
+
+## 1. Storage
+PostgreSQL via Prisma 6. Schema: `prisma/schema.prisma`. There is no Prisma Migrate history: the container entrypoint applies the schema with `prisma db push` (see specs/technical-debt/TECH_DEBT.md) and a backfill fills login IDs for existing candidates. Additive changes only; `loginId` and `email` stay nullable so `db push` cannot be refused by existing data.
+
+## 2. Entities
+Existing entities (College, User, Question, Assessment, AssessmentAssignment, Attempt, ProctorEvent, AuditLog, Setting) are unchanged except for the fields below. Added by the assessment-operations feature:
+
+### College (added fields)
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| placementContactName | String? | no | Receives the college credentials email |
+| placementContactEmail | String? | no | Edited by HR, or by the College Admin for their own college |
+
+`code` must match `^[A-Z0-9]{2,12}$` for new and edited colleges (no "-": login IDs are `CODE-ROLL`, so a hyphen could make two colleges produce the same ID).
+
+### User (changed / added)
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| email | String? | no (was required) | Still unique when present. Candidates may have none |
+| loginId | String? | candidates (app-enforced) | Unique. `makeLoginId`: upper-case `COLLEGECODE-ROLL`, whitespace removed, never contains `@` |
+
+Index added: `(collegeId, rollNumber)`.
+
+### Subject (new)
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| id | String (cuid) | yes | |
+| name | String | yes | Unique, 1-80 chars |
+| description | String | yes | Default "" |
+| marksCorrect | Float | yes | Default 1, > 0 |
+| marksWrong | Float | yes | Default 0, deducted per wrong answer |
+| passPercent | Float? | no | null = no pass mark |
+| active | Boolean | yes | Default true |
+| createdAt | DateTime | yes | |
+
+### Question (changed)
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| category | QuestionCategory? | no (was required) | Exactly one of category / subjectId is set (app-enforced) |
+| subjectId | String? | no | Relation to Subject |
+| difficultySource | DifficultySource | yes | `AUTHOR` (default), `AI`, `DEFAULT` |
+
+Index added: `(subjectId, difficulty, active)`. Option ids are lowercase `a`..`e`.
+
+### Assessment (added fields)
+| Field | Type | Notes |
+|---|---|---|
+| subjectMix | Json | `{ subjectId: count }`, default `{}` |
+| iqWeight | Int | 0..100, default 50; subjects weight = 100 - iqWeight. Locked once attempts exist |
+
+`questionCount` is the IQ part only; the candidate sees IQ count + subject counts.
+
+### Attempt (added fields)
+| Field | Type | Notes |
+|---|---|---|
+| subjectScores | Json? | `{ subjectId: { name, correct, wrong, unanswered, score, max, percent, passed } }` |
+| combinedScore | Float? | FR-031a weighted score; used for ranking mixed tests |
+
+Index added: `(assessmentId, combinedScore)`. Items for subject questions carry `s` (subject) and `k` (key) in the attempt's item list; IQ-only attempts are unchanged.
+
+### EmailLog (new)
+| Field | Type | Notes |
+|---|---|---|
+| kind | String | `credentials-student`, `credentials-college`, `test` |
+| recipient, subject | String | |
+| status | String | `sent` or `failed` |
+| error | String? | Truncated to 300 chars. Never a body or password |
+| actorId, userId, collegeId | String? | |
+| batchKey | String? | Token IV; makes retries skip already-sent rows. Indexed |
+| createdAt | DateTime | Also drives the 6,000 recipients/day/college cap |
+
+### Setting (new keys)
+Rows in the existing `Setting` table hold SMTP, AI provider and base URL settings. Secrets (SMTP password, AI key) are stored sealed with AES-GCM using `SETTINGS_KEY`, bound to a purpose.
+
+## 3. Relationships Overview
+Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Other relationships unchanged.
+
+## 4. Data Lifecycle
+Students are created or updated by upload, matched on login ID. Temporary passwords exist only in the sealed credentials token and in the emails and downloads built from it; the password hash is stored. Subject questions can be deactivated; subjects are deactivated, not deleted.
+
+## 5. Sensitive Data
+Plain passwords: never in the DB, logs, AuditLog or EmailLog (BR-004). SMTP and AI secrets: encrypted at rest, redacted in the UI. Student names and emails are personal data and are scoped per college.
+
+## 6. Change Rules
+Schema changes only through `prisma/schema.prisma`, recorded here and, when significant, as an ADR. Changing `SETTINGS_KEY` later makes saved secrets unreadable (re-enter them).

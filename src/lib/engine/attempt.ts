@@ -2,9 +2,8 @@ import "server-only";
 import { randomBytes } from "crypto";
 import type { Attempt, AttemptStatus, Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import type { QOption } from "../bank/types";
-import { assemblePaper, type AttemptItem } from "./select";
-import { categoryBreakdown, estimateAbility, normCdf, thetaToIq, type ScoredItem } from "./scoring";
+import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
+import { combinedScore, overallSubjectPct, rankRows, scorePaper, type SubjectScores } from "./subjects";
 import { EVENT_RULES, parseProctoring } from "./config";
 
 export const GRACE_MS = 15_000; // network grace after the deadline
@@ -64,7 +63,13 @@ export async function startOrResume(
   const proctoring = parseProctoring(a.proctoring);
   if (proctoring.identityCheck && !ctx.identityPhoto) return { error: "Identity verification photo is required." };
 
-  const items = await assemblePaper(a.questionCount, a.categoryMix as Record<string, number>, a.difficultyMix as Record<string, number>);
+  let items;
+  try {
+    items = await assemblePaper(a.questionCount, a.categoryMix as Record<string, number>, a.difficultyMix as Record<string, number>, (a.subjectMix ?? {}) as Record<string, number>);
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("Question bank too small")) return { error: "This assessment can't be started right now. Contact your coordinator." };
+    throw e;
+  }
   const now = Date.now();
   const deadline = new Date(Math.min(now + a.durationMinutes * 60_000, a.endsAt.getTime()));
   try {
@@ -104,19 +109,7 @@ export async function clientPaper(attempt: Attempt) {
     where: { id: { in: items.map((i) => i.q) } },
     select: { id: true, stem: true, figure: true, options: true, category: true },
   });
-  const byId = new Map(qs.map((q) => [q.id, q]));
-  return items.map((it, idx) => {
-    const q = byId.get(it.q)!;
-    const opts = q.options as unknown as QOption[];
-    return {
-      n: idx + 1,
-      id: q.id,
-      category: q.category,
-      stem: q.stem,
-      figure: q.figure,
-      options: it.o.map((oid) => opts.find((o) => o.id === oid)!).filter(Boolean),
-    };
-  });
+  return toClientPaper(items, qs);
 }
 
 export function isLive(a: Attempt) {
@@ -143,29 +136,27 @@ export async function finalizeAttempt(attemptId: string, status: AttemptStatus, 
       where: { id: { in: items.map((i) => i.q) } },
       select: { id: true, answer: true, difficulty: true, timesServed: true, timesCorrect: true, options: true, category: true },
     });
-    const scored: ScoredItem[] = qs.map((q) => ({
-      difficulty: q.difficulty,
-      timesServed: q.timesServed,
-      timesCorrect: q.timesCorrect,
-      nOptions: (q.options as unknown[]).length,
-      correct: answers[q.id]?.a === q.answer,
-      category: q.category,
-    }));
-    const correctIds = qs.filter((q) => answers[q.id]?.a === q.answer).map((q) => q.id);
-    const { theta } = estimateAbility(scored);
-    const iq = thetaToIq(theta);
-    if (correctIds.length) await tx.question.updateMany({ where: { id: { in: correctIds } }, data: { timesCorrect: { increment: 1 } } });
+    const subjectIds = Array.from(new Set(items.map((i) => i.s).filter((s): s is string => !!s)));
+    const subjects = new Map(
+      (await tx.subject.findMany({ where: { id: { in: subjectIds } }, select: { id: true, name: true, marksCorrect: true, marksWrong: true, passPercent: true } })).map((s) => [s.id, s] as const),
+    );
+    const r = scorePaper(items, answers, qs.map((q) => ({ ...q, options: q.options as unknown[] })), subjects);
+    const { assessment } = await tx.attempt.findUniqueOrThrow({ where: { id: attemptId }, select: { assessment: { select: { iqWeight: true } } } });
+    const hasSubjects = Object.keys(r.subjectScores).length > 0;
+    if (r.correctIds.length) await tx.question.updateMany({ where: { id: { in: r.correctIds } }, data: { timesCorrect: { increment: 1 } } });
     return tx.attempt.update({
       where: { id: attemptId },
       data: {
         status,
         submittedAt: new Date(),
-        correctCount: correctIds.length,
-        accuracy: items.length ? correctIds.length / items.length : 0,
-        ability: theta,
-        iq,
-        normPercentile: Math.round(normCdf((iq - 100) / 15) * 1000) / 10,
-        categoryScores: categoryBreakdown(scored) as unknown as Prisma.InputJsonValue,
+        correctCount: r.iqCorrect,
+        accuracy: r.iqTotal ? r.iqCorrect / r.iqTotal : 0,
+        ability: r.theta,
+        iq: r.iq,
+        normPercentile: r.normPercentile,
+        categoryScores: r.categoryScores as unknown as Prisma.InputJsonValue,
+        subjectScores: hasSubjects ? (r.subjectScores as unknown as Prisma.InputJsonValue) : undefined,
+        combinedScore: hasSubjects ? combinedScore(r.normPercentile, overallSubjectPct(r.subjectScores), assessment.iqWeight) : undefined,
         certificateCode: randomBytes(6).toString("hex").toUpperCase(),
         terminationReason: reason ?? null,
       },
@@ -222,16 +213,16 @@ export async function logEvent(attemptId: string, type: string, message?: string
 export async function rankings(assessmentId: string, collegeId?: string) {
   const rows = await prisma.attempt.findMany({
     where: { assessmentId, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, ...(collegeId ? { candidate: { collegeId } } : {}) },
-    include: { candidate: { select: { id: true, name: true, email: true, rollNumber: true, department: true, batch: true, college: { select: { name: true, code: true } } } } },
+    include: { candidate: { select: { id: true, name: true, email: true, loginId: true, rollNumber: true, department: true, batch: true, college: { select: { name: true, code: true } } } } },
     orderBy: [{ ability: "desc" }, { correctCount: "desc" }, { submittedAt: "asc" }],
   });
-  let rank = 0;
-  let prev: number | null = null;
-  return rows.map((r, i) => {
-    const key = Math.round((r.ability ?? -9) * 1000);
-    if (key !== prev) rank = i + 1;
-    prev = key;
-    const percentile = rows.length > 1 ? Math.round(((rows.length - rank) / (rows.length - 1)) * 1000) / 10 : 100;
-    return { ...r, rank, cohortPercentile: percentile, cohortSize: rows.length };
+  const a = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, iqWeight: true } });
+  const mixed = Object.keys((a?.subjectMix ?? {}) as object).length > 0;
+  // FR-031a: recomputed from stored parts so a later iqWeight edit re-ranks old attempts. Old attempts without subjectScores fall back to IQ.
+  const withCombined = rows.map((r) => ({ ...r, combined: mixed ? combinedScore(r.normPercentile, overallSubjectPct(r.subjectScores as SubjectScores | null), a?.iqWeight ?? 50) : null }));
+  if (mixed) withCombined.sort((x, y) => (y.combined ?? -1) - (x.combined ?? -1)); // stable: ties keep the DB order
+  return rankRows(withCombined, (r) => (mixed ? Math.round((r.combined ?? -1) * 10) : Math.round((r.ability ?? -9) * 1000))).map((r) => {
+    const percentile = rows.length > 1 ? Math.round(((rows.length - r.rank) / (rows.length - 1)) * 1000) / 10 : 100;
+    return { ...r, cohortPercentile: percentile, cohortSize: rows.length };
   });
 }

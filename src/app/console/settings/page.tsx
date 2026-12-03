@@ -1,15 +1,20 @@
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { aiEnabled } from "@/lib/ai";
+import SendTestEmailButton from "@/components/SendTestEmailButton";
+import AiProviderFields from "@/components/AiProviderFields";
 import { ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, PageHeader, fmtDate } from "@/components/ui";
-import { saveSettings } from "../actions";
+import { getAiSettings, getEmailSettings } from "@/lib/settings";
+import { redact } from "@/lib/secrets";
+import { saveSettings, saveEmailSettings, saveAiSettings } from "../actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function Settings() {
   await requireRole("SUPER_ADMIN");
-  const s = (await prisma.setting.findUnique({ where: { key: "platform" } }))?.value as { name?: string; supportEmail?: string; certificateSignatory?: string } | undefined;
+  const s = (await prisma.setting.findUnique({ where: { key: "platform" } }))?.value as { name?: string; supportEmail?: string; certificateSignatory?: string; baseUrl?: string } | undefined;
+  const [smtp, ai] = await Promise.all([getEmailSettings(), getAiSettings()]);
   const logs = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
   const actors = new Map((await prisma.user.findMany({ where: { id: { in: logs.map((l) => l.actorId!).filter(Boolean) } }, select: { id: true, email: true } })).map((u) => [u.id, u.email]));
   return (
@@ -22,12 +27,38 @@ export default async function Settings() {
               <div><label className="label">Platform name</label><input name="name" className="input" defaultValue={s?.name ?? "Axiom Assess"} /></div>
               <div><label className="label">Support email</label><input name="supportEmail" type="email" className="input" defaultValue={s?.supportEmail ?? ""} /></div>
               <div><label className="label">Certificate signatory</label><input name="certificateSignatory" className="input" defaultValue={s?.certificateSignatory ?? ""} /></div>
+              <div><label className="label">Platform URL (used in emailed links)</label><input name="baseUrl" type="url" className="input" defaultValue={s?.baseUrl ?? "http://localhost:3100"} /></div>
               <Submit>Save settings</Submit>
             </ActionForm>
           </Card>
+          <Card title="Email (SMTP)">
+            <ActionForm action={saveEmailSettings} className="space-y-3">
+              <div><label className="label" htmlFor="smtp-host">Host</label><input id="smtp-host" name="host" required className="input" defaultValue={smtp?.host ?? ""} /></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="label" htmlFor="smtp-port">Port</label><input id="smtp-port" name="port" type="number" min={1} max={65535} required className="input" defaultValue={smtp?.port ?? 587} /></div>
+                <div><label className="label" htmlFor="smtp-sec">Security</label>
+                  <select id="smtp-sec" name="security" className="input" defaultValue={smtp?.security ?? "starttls"}>
+                    <option value="starttls">STARTTLS</option><option value="tls">TLS</option><option value="none">None</option>
+                  </select></div>
+              </div>
+              <div><label className="label" htmlFor="smtp-user">Username</label><input id="smtp-user" name="user" autoComplete="off" className="input" defaultValue={smtp?.user ?? ""} /></div>
+              <div><label className="label" htmlFor="smtp-pass">Password</label><input id="smtp-pass" name="password" type="password" autoComplete="new-password" className="input" placeholder={smtp?.password ? `saved ${redact(smtp.password)} (leave blank to keep)` : ""} />{smtp?.secretUnreadable && <p role="alert" className="mt-1 text-xs text-rose-700">Stored secret can&apos;t be decrypted (the key changed) — re-enter it.</p>}</div>
+              <div><label className="label" htmlFor="smtp-fn">From name</label><input id="smtp-fn" name="fromName" className="input" defaultValue={smtp?.fromName ?? ""} /></div>
+              <div><label className="label" htmlFor="smtp-fa">From address</label><input id="smtp-fa" name="fromAddress" type="email" required className="input" defaultValue={smtp?.fromAddress ?? ""} /></div>
+              <Submit>Save email settings</Submit>
+            </ActionForm>
+            <SendTestEmailButton />
+          </Card>
+          <Card title="AI provider">
+            <ActionForm action={saveAiSettings} className="space-y-3">
+              <AiProviderFields provider={ai?.provider ?? "off"} model={ai?.model ?? ""} baseUrl={ai?.baseUrl ?? ""} />
+              <div><label className="label" htmlFor="ai-key">API key</label><input id="ai-key" name="apiKey" type="password" autoComplete="new-password" className="input" placeholder={ai?.apiKey ? `saved ${redact(ai.apiKey)} (leave blank to keep)` : ""} />{ai?.secretUnreadable && <p role="alert" className="mt-1 text-xs text-rose-700">Stored secret can&apos;t be decrypted (the key changed) — re-enter it.</p>}</div>
+              <Submit>Save AI settings</Submit>
+            </ActionForm>
+          </Card>
           <Card title="Integrations">
-            <div className="flex items-center justify-between text-sm"><span>Claude AI (profiles, summaries, drafting)</span>{aiEnabled() ? <Badge tone="green">connected</Badge> : <Badge tone="amber">not configured</Badge>}</div>
-            <p className="mt-2 text-xs text-ink-500">Set <code className="font-mono">ANTHROPIC_API_KEY</code> in the server environment to enable AI features. Without it, deterministic fallbacks are used.</p>
+            <div className="flex items-center justify-between text-sm"><span>AI features (profiles, summaries, drafting)</span>{(await aiEnabled()) ? <Badge tone="green">connected</Badge> : <Badge tone="amber">not configured</Badge>}</div>
+            <p className="mt-2 text-xs text-ink-500">Choose a provider and key in the AI provider card above. If nothing is saved there, the server&apos;s <code className="font-mono">ANTHROPIC_API_KEY</code> environment variable is used as a fallback. With no provider, deterministic fallbacks are used.</p>
           </Card>
         </div>
         <Card title="Audit log (latest 40)" pad={false}>

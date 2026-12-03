@@ -11,7 +11,7 @@ const DEMO = [
 export default function LoginForm({ showDemo }: { showDemo: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(params.get("error") === "forbidden" ? "You don't have access to that page." : "");
   const [busy, setBusy] = useState(false);
@@ -20,7 +20,7 @@ export default function LoginForm({ showDemo }: { showDemo: boolean }) {
     e.preventDefault();
     setBusy(true);
     setError("");
-    const res = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
+    const res = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ identifier, password }) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) return setError(data.error ?? "Sign-in failed.");
@@ -32,8 +32,8 @@ export default function LoginForm({ showDemo }: { showDemo: boolean }) {
   return (
     <form onSubmit={submit} className="space-y-5">
       <div>
-        <label className="label" htmlFor="email">Email</label>
-        <input id="email" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <label className="label" htmlFor="identifier">Email or login ID</label>
+        <input id="identifier" className="input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
       </div>
       <div>
         <label className="label" htmlFor="password">Password</label>
@@ -46,7 +46,7 @@ export default function LoginForm({ showDemo }: { showDemo: boolean }) {
           <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-500">Demo accounts · password Passw0rd!</div>
           <div className="flex flex-wrap gap-2">
             {DEMO.map((d) => (
-              <button type="button" key={d.email} className="btn-outline btn-sm" onClick={() => { setEmail(d.email); setPassword("Passw0rd!"); }}>
+              <button type="button" key={d.email} className="btn-outline btn-sm" onClick={() => { setIdentifier(d.email); setPassword("Passw0rd!"); }}>
                 {d.label}
               </button>
             ))}

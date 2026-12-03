@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
 import { rankings, windowState } from "@/lib/engine/attempt";
+import { activeSubjectsForForm, type AttemptItem } from "@/lib/engine/select";
+import type { SubjectScores } from "@/lib/engine/subjects";
+import { questionBreakdown } from "@/lib/subjects";
 import { parseProctoring } from "@/lib/engine/config";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
 import { toIstInput } from "@/lib/time";
@@ -13,7 +16,7 @@ import { addAssignment, removeAssignment, setAssessmentFlag } from "../../action
 
 export const dynamic = "force-dynamic";
 
-export default async function AssessmentDetail({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string; dept?: string } }) {
+export default async function AssessmentDetail({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string; dept?: string; sort?: string } }) {
   const u = await requireRole("SUPER_ADMIN", "COLLEGE_ADMIN");
   const scope = collegeScope(u);
   const a = await prisma.assessment.findUnique({
@@ -67,7 +70,7 @@ export default async function AssessmentDetail({ params, searchParams }: { param
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Stat label="Status" value={<span className="text-2xl">{a.published ? w : "draft"}</span>} hint={`${fmtDate(a.startsAt)} → ${fmtDate(a.endsAt)}`} />
-            <Stat label="Format" value={`${a.questionCount} Q`} hint={`${a.durationMinutes} minutes · negative marking ${a.negativeMarking}`} tone="ink" />
+            <Stat label="Format" value={`${questionBreakdown(a.questionCount, a.subjectMix)} Q`} hint={`${a.durationMinutes} minutes · negative marking ${a.negativeMarking}`} tone="ink" />
             <Stat label="Attempts" value={attemptsCount} tone="mint" hint={scope ? "from your college" : "all colleges"} />
             <Stat label="Results" value={<span className="text-2xl">{a.resultsPublished ? "Published" : "Withheld"}</span>} tone="amber" hint={a.certificateEnabled ? "Certificates enabled" : "No certificates"} />
           </div>
@@ -103,7 +106,10 @@ export default async function AssessmentDetail({ params, searchParams }: { param
         <Card>
           <AssessmentForm
             locked={attemptsCount > 0}
+            subjects={await activeSubjectsForForm(Object.keys((a.subjectMix ?? {}) as object))}
             v={{
+              subjectMix: (a.subjectMix ?? {}) as Record<string, number>,
+              iqWeight: a.iqWeight,
               id: a.id,
               title: a.title,
               description: a.description,
@@ -124,7 +130,7 @@ export default async function AssessmentDetail({ params, searchParams }: { param
       )}
 
       {tab === "assignments" && <Assignments a={a} scope={scope} isSuper={u.role === "SUPER_ADMIN"} />}
-      {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} dept={searchParams.dept} />}
+      {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} dept={searchParams.dept} sort={searchParams.sort} />}
     </>
   );
 }
@@ -182,8 +188,21 @@ async function Assignments({ a, scope, isSuper }: { a: { id: string; assignments
   );
 }
 
-async function Results({ assessmentId, scope, negative, dept }: { assessmentId: string; scope?: string; negative: number; dept?: string }) {
+async function Results({ assessmentId, scope, negative, dept, sort }: { assessmentId: string; scope?: string; negative: number; dept?: string; sort?: string }) {
   const rows = (await rankings(assessmentId, scope)).filter((r) => !dept || r.candidate.department === dept);
+  // Subject columns: names and scores only, never question text (BR-008).
+  const asm = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, questionCount: true } });
+  const mixKeys = Object.keys((asm?.subjectMix ?? {}) as object);
+  const subjects = await prisma.subject.findMany({ where: { id: { in: mixKeys } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const hasIq = (asm?.questionCount ?? 0) > 0;
+  // Sorting only reorders rows; the Rank column stays the combined rank. Unknown values fall back to overall.
+  const sortKey = (sort === "iq" && hasIq) || subjects.some((s) => s.id === sort) ? sort! : "overall";
+  if (sortKey !== "overall") {
+    const val = (r: (typeof rows)[number]) => (sortKey === "iq" ? r.iq : ((r.subjectScores ?? {}) as Partial<SubjectScores>)[sortKey]?.percent) ?? -1;
+    rows.sort((x, y) => val(y) - val(x));
+  }
+  const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", dept, sort: sortKey === "overall" ? undefined : sortKey, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
+  const iqIds = (r: (typeof rows)[number]) => (r.items as unknown as AttemptItem[]).filter((i) => !i.s).map((i) => i.q);
   const others = await prisma.attempt.findMany({ where: { assessmentId, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) }, include: { candidate: { select: { name: true, college: { select: { code: true } } } } } });
   const depts = Array.from(new Set(rows.map((r) => r.candidate.department).filter(Boolean))) as string[];
   const exportHref = `/api/export/assessment/${assessmentId}${dept ? `?dept=${encodeURIComponent(dept)}` : ""}`;
@@ -191,9 +210,17 @@ async function Results({ assessmentId, scope, negative, dept }: { assessmentId: 
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          <Link href={`?tab=results`} className={!dept ? "btn-dark btn-sm" : "btn-outline btn-sm"}>All departments</Link>
-          {depts.map((d) => <Link key={d} href={`?tab=results&dept=${encodeURIComponent(d)}`} className={dept === d ? "btn-dark btn-sm" : "btn-outline btn-sm"}>{d}</Link>)}
+          <Link href={q({ dept: undefined })} className={!dept ? "btn-dark btn-sm" : "btn-outline btn-sm"}>All departments</Link>
+          {depts.map((d) => <Link key={d} href={q({ dept: d })} className={dept === d ? "btn-dark btn-sm" : "btn-outline btn-sm"}>{d}</Link>)}
         </div>
+        {subjects.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-500">
+            Sort by
+            <Link href={q({ sort: undefined })} className={sortKey === "overall" ? "btn-dark btn-sm" : "btn-outline btn-sm"}>Overall</Link>
+            {hasIq && <Link href={q({ sort: "iq" })} className={sortKey === "iq" ? "btn-dark btn-sm" : "btn-outline btn-sm"}>IQ</Link>}
+            {subjects.map((s) => <Link key={s.id} href={q({ sort: s.id })} className={sortKey === s.id ? "btn-dark btn-sm" : "btn-outline btn-sm"}>{s.name}</Link>)}
+          </div>
+        )}
         <a href={exportHref} className="btn-primary btn-sm">Export CSV</a>
       </div>
       <Card pad={false}>
@@ -202,11 +229,14 @@ async function Results({ assessmentId, scope, negative, dept }: { assessmentId: 
         ) : (
           <div className="overflow-x-auto">
             <table className="table">
-              <thead><tr><th>Rank</th><th>Candidate</th><th>College</th><th>Dept · Batch</th><th className="text-right">Correct</th>{negative > 0 && <th className="text-right">Raw score</th>}<th className="text-right">IQ</th><th className="text-right">Cohort %ile</th><th>Integrity</th><th /></tr></thead>
+              <thead><tr><th>Rank</th><th>Candidate</th><th>College</th><th>Dept · Batch</th><th className="text-right">Correct</th>{negative > 0 && <th className="text-right">Raw score</th>}<th className="text-right">IQ</th>{subjects.map((s) => <th key={s.id} className="text-right">{s.name}</th>)}{subjects.length > 0 && <th className="text-right">Overall</th>}<th className="text-right">Cohort %ile</th><th>Integrity</th><th /></tr></thead>
               <tbody>
                 {rows.map((r) => {
-                  const total = (r.items as unknown[]).length;
-                  const wrong = Object.values((r.answers ?? {}) as Record<string, { a: string | null }>).filter((x) => x.a).length - (r.correctCount ?? 0);
+                  const ids = iqIds(r);
+                  const total = ids.length;
+                  const ans = (r.answers ?? {}) as Record<string, { a: string | null }>;
+                  const wrong = ids.filter((q) => ans[q]?.a).length - (r.correctCount ?? 0); // negative marking is IQ-only (FR-030)
+                  const ss = (r.subjectScores ?? {}) as Partial<SubjectScores>;
                   return (
                     <tr key={r.id}>
                       <td className="font-display text-lg font-semibold">{r.rank}</td>
@@ -214,8 +244,13 @@ async function Results({ assessmentId, scope, negative, dept }: { assessmentId: 
                       <td>{r.candidate.college?.code}</td>
                       <td className="text-xs text-ink-500">{r.candidate.department ?? "—"} · {r.candidate.batch ?? "—"}</td>
                       <td className="text-right tabular-nums">{r.correctCount}/{total}</td>
-                      {negative > 0 && <td className="text-right tabular-nums">{((r.correctCount ?? 0) - negative * wrong).toFixed(2)}</td>}
-                      <td className="text-right font-display text-lg font-semibold tabular-nums">{r.iq}</td>
+                      {negative > 0 && <td className="text-right tabular-nums">{total ? ((r.correctCount ?? 0) - negative * wrong).toFixed(2) : "—"}</td>}
+                      <td className="text-right font-display text-lg font-semibold tabular-nums">{r.iq ?? "—"}</td>
+                      {subjects.map((s) => {
+                        const v = ss[s.id];
+                        return <td key={s.id} className="text-right tabular-nums">{v ? <>{v.score}/{v.max} · {Math.round(v.percent)}%{v.passed !== null && <Badge className="ml-1" tone={v.passed ? "green" : "red"}>{v.passed ? "pass" : "fail"}</Badge>}</> : "—"}</td>;
+                      })}
+                      {subjects.length > 0 && <td className="text-right tabular-nums">{r.combined ?? "—"}</td>}
                       <td className="text-right tabular-nums">{r.cohortPercentile}</td>
                       <td><Badge tone={integrityTone(r.integrityScore)}>{r.integrityScore}</Badge></td>
                       <td className="text-right"><Link href={`/console/attempts/${r.id}`} className="text-xs font-semibold text-brand-600">Review →</Link></td>

@@ -6,8 +6,9 @@ export interface CertData {
   name: string;
   college: string;
   title: string;
-  iq: number;
+  iq: number | null; // null on subject-only tests
   percentile: number;
+  subjects: { name: string; percent: number; passed: boolean | null }[];
   date: Date;
   code: string;
   signatory: string;
@@ -29,8 +30,15 @@ export default function Certificate({ d }: { d: CertData }) {
           <h1 className="mt-2 font-display text-5xl font-semibold tracking-tight text-ink-900">{d.name}</h1>
           <p className="mt-2 text-sm text-ink-500">{d.college}</p>
           <p className="mx-auto mt-6 max-w-xl text-[15px] leading-relaxed text-ink-700">
-            completed the proctored <b>{d.title}</b> and achieved an estimated IQ of <b>{d.iq}</b> ({iqBand(d.iq).label}), placing them at the <b>{Math.round(d.percentile)}th percentile</b> of the general population.
+            completed the proctored <b>{d.title}</b>
+            {d.iq !== null && <> and achieved an estimated IQ of <b>{d.iq}</b> ({iqBand(d.iq).label}), placing them at the <b>{Math.round(d.percentile)}th percentile</b> of the general population</>}
+            {d.iq === null && " with the results below"}.
           </p>
+          {d.subjects.length > 0 && (
+            <p className="mt-3 text-sm text-ink-700">
+              {d.subjects.map((s) => `${s.name} ${Math.round(s.percent)}%${s.passed === null ? "" : s.passed ? " (pass)" : " (not passed)"}`).join(" · ")}
+            </p>
+          )}
           {d.top.length > 0 && <p className="mt-3 text-sm text-ink-500">Strongest domains: {d.top.map((t) => CATEGORY_LABEL[t as Category]).join(" · ")}</p>}
         </div>
         <div className="mt-auto flex items-end justify-between">

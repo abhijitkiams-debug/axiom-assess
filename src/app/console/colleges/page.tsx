@@ -6,7 +6,7 @@ import { saveCollege, toggleCollege } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-function CollegeFields({ c }: { c?: { id: string; name: string; code: string; city: string | null; departments: string[]; batches: string[] } }) {
+function CollegeFields({ c }: { c?: { id: string; name: string; code: string; city: string | null; departments: string[]; batches: string[]; placementContactName: string | null; placementContactEmail: string | null } }) {
   return (
     <>
       {c && <input type="hidden" name="id" value={c.id} />}
@@ -17,6 +17,10 @@ function CollegeFields({ c }: { c?: { id: string; name: string; code: string; ci
       <div><label className="label">City</label><input name="city" className="input" defaultValue={c?.city ?? ""} /></div>
       <div><label className="label">Departments (comma separated)</label><input name="departments" className="input" defaultValue={c?.departments.join(", ")} /></div>
       <div><label className="label">Batches (comma separated)</label><input name="batches" className="input" defaultValue={c?.batches.join(", ")} /></div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div><label className="label">Placement contact name</label><input name="placementContactName" className="input" maxLength={120} defaultValue={c?.placementContactName ?? ""} /></div>
+        <div><label className="label">Placement contact email</label><input name="placementContactEmail" type="email" className="input" maxLength={200} defaultValue={c?.placementContactEmail ?? ""} /></div>
+      </div>
     </>
   );
 }

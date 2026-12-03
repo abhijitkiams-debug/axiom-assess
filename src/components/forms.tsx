@@ -70,7 +70,8 @@ export function ActionButton({
         start(async () => {
           try {
             const r = await action();
-            onResult?.(r);
+            if (onResult) onResult(r);
+            else if (r && typeof r === "object" && "error" in r && typeof r.error === "string") alert(r.error);
           } catch (e) {
             alert(e instanceof Error ? e.message : "Action failed");
           }

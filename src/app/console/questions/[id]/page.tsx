@@ -11,7 +11,7 @@ import { toggleQuestion } from "../../actions";
 
 export default async function QuestionPage({ params }: { params: { id: string } }) {
   await requireRole("SUPER_ADMIN");
-  const q = await prisma.question.findUnique({ where: { id: params.id } });
+  const q = await prisma.question.findUnique({ where: { id: params.id }, include: { subject: { select: { name: true } } } });
   if (!q) notFound();
   const options = q.options as unknown as QOption[];
   return (
@@ -19,7 +19,7 @@ export default async function QuestionPage({ params }: { params: { id: string } 
       <PageHeader
         kicker={<Link href="/console/questions" className="hover:underline">← Question bank</Link>}
         title={q.code}
-        subtitle={<span className="flex flex-wrap gap-2"><Badge tone="brand">{CATEGORY_LABEL[q.category]}</Badge><Badge>Level {q.difficulty}</Badge><Badge>{q.source.toLowerCase().replace("_", " ")}</Badge>{q.active ? <Badge tone="green">active</Badge> : <Badge tone="red">inactive</Badge>}</span>}
+        subtitle={<span className="flex flex-wrap gap-2"><Badge tone="brand">{q.category ? CATEGORY_LABEL[q.category] : q.subject?.name ?? "Subject"}</Badge><Badge>Level {q.difficulty}</Badge>{q.difficultySource === "AI" && <Badge tone="amber">AI-rated</Badge>}<Badge>{q.source.toLowerCase().replace("_", " ")}</Badge>{q.active ? <Badge tone="green">active</Badge> : <Badge tone="red">inactive</Badge>}</span>}
         actions={<ActionButton className="btn-outline" action={toggleQuestion.bind(null, q.id)}>{q.active ? "Retire question" : "Activate question"}</ActionButton>}
       />
       <div className="grid gap-6 xl:grid-cols-2">
@@ -29,7 +29,7 @@ export default async function QuestionPage({ params }: { params: { id: string } 
           <p className="mt-3 text-xs text-ink-400">Served {q.timesServed}× · {q.timesServed ? Math.round((q.timesCorrect / q.timesServed) * 100) : 0}% correct · tags: {q.tags.join(", ") || "—"}</p>
         </Card>
         <Card title="Edit">
-          <QuestionForm q={{ id: q.id, category: q.category, difficulty: q.difficulty, stem: q.stem, options, answer: q.answer, explanation: q.explanation, tags: q.tags, active: q.active }} />
+          <QuestionForm q={{ id: q.id, category: q.category, subjectName: q.subjectId ? q.subject?.name ?? "Subject" : null, difficulty: q.difficulty, stem: q.stem, options, answer: q.answer, explanation: q.explanation, tags: q.tags, active: q.active }} />
         </Card>
       </div>
     </>

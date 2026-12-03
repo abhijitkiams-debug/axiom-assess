@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
 import { sweepExpired, windowState } from "@/lib/engine/attempt";
+import { questionBreakdown } from "@/lib/subjects";
 import { Badge, Card, Empty, PageHeader, Stat, fmtDate, integrityTone, statusTone } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export default async function Overview() {
     prisma.attempt.count({ where: { ...attemptWhere, integrityScore: { lt: 80 }, status: { in: ["SUBMITTED", "AUTO_SUBMITTED", "TERMINATED"] } } }),
     prisma.assessment.findMany({ where: { ...assessmentWhere, archived: false }, orderBy: { startsAt: "asc" }, include: { _count: { select: { attempts: true } } }, take: 8 }),
     prisma.attempt.findMany({ where: { ...attemptWhere, status: { not: "IN_PROGRESS" } }, orderBy: { submittedAt: "desc" }, take: 8, include: { candidate: { select: { name: true, college: { select: { code: true } } } }, assessment: { select: { title: true } } } }),
-    u.role === "SUPER_ADMIN" ? prisma.question.count({ where: { active: true } }) : Promise.resolve(0),
+    u.role === "SUPER_ADMIN" ? prisma.question.count({ where: { active: true, category: { not: null } } }) : Promise.resolve(0),
   ]);
 
   return (
@@ -35,7 +36,7 @@ export default async function Overview() {
         actions={<Link href="/console/assessments/new" className="btn-primary">New assessment</Link>}
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Candidates" value={candidates.toLocaleString()} hint={u.role === "SUPER_ADMIN" ? `${questions.toLocaleString()} active questions in bank` : "registered at your college"} />
+        <Stat label="Candidates" value={candidates.toLocaleString()} hint={u.role === "SUPER_ADMIN" ? `${questions.toLocaleString()} active IQ questions in bank` : "registered at your college"} />
         <Stat label="Live now" value={live} tone="mint" hint={<Link className="text-brand-600 hover:underline" href="/console/monitor">Open live monitor →</Link>} />
         <Stat label="Completed (7 days)" value={doneWeek} tone="ink" hint={`${iqAgg._count} scored attempts in total`} />
         <Stat label="Mean IQ" value={iqAgg._avg.iq ? Math.round(iqAgg._avg.iq) : "—"} tone="amber" hint={<Link className="text-brand-600 hover:underline" href="/console/violations">{flagged} attempt(s) with integrity &lt; 80 →</Link>} />
@@ -53,7 +54,7 @@ export default async function Overview() {
                   const w = windowState(a);
                   return (
                     <tr key={a.id}>
-                      <td><Link href={`/console/assessments/${a.id}`} className="font-semibold text-ink-800 hover:text-brand-600">{a.title}</Link><div className="text-xs text-ink-400">{a.questionCount} questions · {a.durationMinutes} min</div></td>
+                      <td><Link href={`/console/assessments/${a.id}`} className="font-semibold text-ink-800 hover:text-brand-600">{a.title}</Link><div className="text-xs text-ink-400">{questionBreakdown(a.questionCount, a.subjectMix)} questions · {a.durationMinutes} min</div></td>
                       <td className="text-xs text-ink-500">{fmtDate(a.startsAt)}<br />→ {fmtDate(a.endsAt)}</td>
                       <td>{a.published ? <Badge tone={statusTone(w)}>{w}</Badge> : <Badge>draft</Badge>}</td>
                       <td className="text-right tabular-nums">{a._count.attempts}</td>

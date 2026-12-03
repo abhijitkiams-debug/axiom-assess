@@ -26,8 +26,17 @@ services:
       # Change for anything beyond local use: openssl rand -base64 48
       AUTH_SECRET: ${AUTH_SECRET:-local-only-secret-change-me-0123456789abcdef}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SETTINGS_KEY: ${SETTINGS_KEY:-}
       SHOW_DEMO_ACCOUNTS: "1"
       COOKIE_SECURE: "false" # plain http://localhost; set to true behind HTTPS
+
+  # Dev-only mail catcher: `docker compose --profile dev up`. In Settings use host mailpit, port 1025, security None.
+  # The inbox (http://localhost:8025) is bound to this machine only; SMTP stays on the compose network (no host port).
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    profiles: [dev]
+    ports:
+      - "127.0.0.1:8025:8025"
 
 volumes:
   pgdata:

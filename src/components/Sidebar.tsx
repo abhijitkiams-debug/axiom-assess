@@ -9,7 +9,7 @@ export interface NavItem {
   icon: string; // a single glyph keeps the bundle light
 }
 
-export default function Sidebar({ items, user, roleLabel }: { items: NavItem[]; user: { name: string; email: string }; roleLabel: string }) {
+export default function Sidebar({ items, user, roleLabel }: { items: NavItem[]; user: { name: string; email: string | null; loginId?: string | null }; roleLabel: string }) {
   const path = usePathname();
   const isActive = (href: string) => (href === "/console" || href === "/me" ? path === href : path.startsWith(href));
   return (
@@ -30,7 +30,7 @@ export default function Sidebar({ items, user, roleLabel }: { items: NavItem[]; 
       </nav>
       <div className="border-t border-white/10 p-4">
         <div className="truncate text-sm font-semibold text-white">{user.name}</div>
-        <div className="truncate text-xs text-ink-400">{user.email}</div>
+        <div className="truncate text-xs text-ink-400">{user.email ?? user.loginId ?? ""}</div>
         <a href="/account/password" className="mt-2 block text-xs text-ink-400 hover:text-white">Change password</a>
         <form action="/api/auth/logout" method="post" className="mt-3">
           <button className="w-full rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-ink-300 hover:bg-white/5 hover:text-white">Sign out</button>

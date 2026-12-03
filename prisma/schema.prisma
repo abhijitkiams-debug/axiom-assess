@@ -24,6 +24,12 @@ enum QuestionCategory {
   PATTERN_RECOGNITION
 }
 
+enum DifficultySource {
+  AUTHOR
+  AI
+  DEFAULT
+}
+
 enum QuestionSource {
   GENERATED
   AI_DRAFT
@@ -58,6 +64,8 @@ model College {
   city        String?
   departments String[]
   batches     String[]
+  placementContactName  String?
+  placementContactEmail String?
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
 
@@ -68,7 +76,8 @@ model College {
 
 model User {
   id                 String    @id @default(cuid())
-  email              String    @unique
+  email              String?   @unique
+  loginId            String?   @unique // required for CANDIDATE, enforced in app
   passwordHash       String
   name               String
   role               Role
@@ -88,12 +97,16 @@ model User {
 
   @@index([role, collegeId])
   @@index([collegeId, department, batch])
+  @@index([collegeId, rollNumber])
 }
 
 model Question {
   id           String           @id @default(cuid())
   code         String           @unique
-  category     QuestionCategory
+  category     QuestionCategory? // exactly one of category / subjectId (app-enforced)
+  subjectId    String?
+  subject      Subject?         @relation(fields: [subjectId], references: [id])
+  difficultySource DifficultySource @default(AUTHOR)
   difficulty   Int // 1 (easiest) .. 5 (hardest)
   stem         String           @db.Text
   figure       Json? // renderable figure spec (matrix / spatial items)
@@ -109,6 +122,7 @@ model Question {
   updatedAt    DateTime         @updatedAt
 
   @@index([category, difficulty, active])
+  @@index([subjectId, difficulty, active])
 }
 
 model Assessment {
@@ -124,6 +138,8 @@ model Assessment {
   questionCount      Int
   categoryMix        Json // { CATEGORY: weight }
   difficultyMix      Json // { "1": weight, ... "5": weight }
+  subjectMix         Json     @default("{}") // { subjectId: count }
+  iqWeight           Int      @default(50) // 0..100; subjects weight = 100 - iqWeight
   startsAt           DateTime
   endsAt             DateTime
   published          Boolean  @default(false) // visible to candidates within window
@@ -177,6 +193,8 @@ model Attempt {
   iq                Int?
   normPercentile    Float?
   categoryScores    Json?
+  subjectScores     Json? // { subjectId: { name, correct, wrong, unanswered, score, max, percent, passed } }
+  combinedScore     Float?
   // proctoring
   integrityScore    Int           @default(100)
   violationCount    Int           @default(0)
@@ -194,6 +212,7 @@ model Attempt {
 
   @@unique([assessmentId, candidateId])
   @@index([status, assessmentId])
+  @@index([assessmentId, combinedScore])
 }
 
 model ProctorEvent {
@@ -229,4 +248,32 @@ model Setting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+model Subject {
+  id           String     @id @default(cuid())
+  name         String     @unique
+  description  String     @default("")
+  marksCorrect Float      @default(1)
+  marksWrong   Float      @default(0)
+  passPercent  Float?
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  questions    Question[]
+}
+
+model EmailLog {
+  id        String   @id @default(cuid())
+  kind      String // credentials-student | credentials-college | test
+  recipient String
+  subject   String
+  status    String // sent | failed
+  error     String?
+  actorId   String?
+  userId    String?
+  collegeId String?
+  batchKey  String? // idempotency key for retries
+  createdAt DateTime @default(now())
+
+  @@index([batchKey])
 }

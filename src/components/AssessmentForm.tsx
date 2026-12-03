@@ -20,6 +20,18 @@ export interface AssessmentFormValues {
   certificateEnabled: boolean;
   showReview: boolean;
   proctoring: ProctoringConfig;
+  subjectMix: Record<string, number>;
+  iqWeight: number;
+}
+
+export interface SubjectOption {
+  id: string;
+  name: string;
+  marksCorrect: number;
+  marksWrong: number;
+  passPercent: number | null;
+  available: number;
+  active: boolean;
 }
 
 function Toggle({ name, label, hint, defaultChecked }: { name: string; label: string; hint?: string; defaultChecked: boolean }) {
@@ -34,8 +46,13 @@ function Toggle({ name, label, hint, defaultChecked }: { name: string; label: st
   );
 }
 
-export default function AssessmentForm({ v, locked }: { v: AssessmentFormValues; locked?: boolean }) {
+export default function AssessmentForm({ v, locked, subjects = [] }: { v: AssessmentFormValues; locked?: boolean; subjects?: SubjectOption[] }) {
   const [diff, setDiff] = useState(v.difficultyMix);
+  const [iqCount, setIqCount] = useState(v.questionCount);
+  const [subj, setSubj] = useState<Record<string, number>>(v.subjectMix);
+  const [weight, setWeight] = useState(v.iqWeight);
+  const hasSubjects = Object.values(subj).some((n) => n > 0);
+  const both = hasSubjects && iqCount > 0;
   const total = Object.values(diff).reduce((a, b) => a + Number(b || 0), 0);
   return (
     <ActionForm action={saveAssessment} className="space-y-8">
@@ -66,8 +83,9 @@ export default function AssessmentForm({ v, locked }: { v: AssessmentFormValues;
           <input type="number" name="durationMinutes" className="input" defaultValue={v.durationMinutes} min={5} max={300} required />
         </div>
         <div>
-          <label className="label">Questions per candidate {locked && <span className="normal-case text-amber-600">(locked)</span>}</label>
-          <input type="number" name="questionCount" className="input" defaultValue={v.questionCount} min={5} max={200} required readOnly={locked} />
+          <label className="label">{subjects.length ? "IQ questions per candidate" : "Questions per candidate"} {locked && <span className="normal-case text-amber-600">(locked)</span>}</label>
+          <input type="number" name="questionCount" className="input" value={iqCount} onChange={(e) => setIqCount(Number(e.target.value))} min={hasSubjects ? 0 : 5} max={200} required readOnly={locked} />
+          {hasSubjects && <span className="mt-1 block text-xs text-ink-400">0 makes this a subject-only test.</span>}
         </div>
         <div>
           <label className="label">Negative marking per wrong answer</label>
@@ -88,6 +106,29 @@ export default function AssessmentForm({ v, locked }: { v: AssessmentFormValues;
           ))}
         </div>
       </section>
+
+      {subjects.length > 0 && (
+        <section>
+          <h3 className="mb-1 text-sm font-semibold">Subjects</h3>
+          <p className="mb-3 text-xs text-ink-500">Questions per candidate from each subject, added to the IQ questions. Leave 0 to skip a subject.{locked && " Locked because candidates have started."}</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {subjects.map((s) => (
+              <label key={s.id} className="rounded-xl border border-ink-100 p-3">
+                <span className="block text-xs font-semibold text-ink-700">{s.name}{!s.active && <span className="ml-2 font-normal text-amber-600">(inactive: cannot be published)</span>}</span>
+                <span className="block text-xs text-ink-500">+{s.marksCorrect} correct, -{s.marksWrong} wrong{s.passPercent != null && `, pass ${s.passPercent}%`}</span>
+                <span className={`block text-xs ${(subj[s.id] ?? 0) > s.available ? "text-amber-600" : "text-ink-400"}`}>{s.available} active questions available</span>
+                <input type="number" name={`subj_${s.id}`} min={0} max={200} className="input mt-2" value={subj[s.id] ?? 0} onChange={(e) => setSubj({ ...subj, [s.id]: Number(e.target.value) })} readOnly={locked} />
+              </label>
+            ))}
+          </div>
+          {both && (
+            <div className="mt-4 max-w-md">
+              <label className="label">Ranking weight: IQ {weight}% / subjects {100 - weight}%</label>
+              <input type="range" name="iqWeight" min={0} max={100} step={1} value={weight} onChange={(e) => setWeight(Number(e.target.value))} className="w-full accent-brand-600" />
+            </div>
+          )}
+        </section>
+      )}
 
       <section>
         <h3 className="mb-1 text-sm font-semibold">Difficulty distribution <span className={`ml-2 text-xs font-normal ${total === 100 ? "text-ink-400" : "text-amber-600"}`}>total {total}% {total !== 100 && "(normalised automatically)"}</span></h3>

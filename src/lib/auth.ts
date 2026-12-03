@@ -22,9 +22,9 @@ export async function getSession(): Promise<SessionUser | null> {
   const token = cookies().get(SESSION_COOKIE)?.value;
   const s = await verifySession(token);
   if (!s) return null;
-  const u = await prisma.user.findUnique({ where: { id: s.id }, select: { id: true, role: true, name: true, email: true, collegeId: true, active: true, mustChangePassword: true } });
+  const u = await prisma.user.findUnique({ where: { id: s.id }, select: { id: true, role: true, name: true, email: true, loginId: true, collegeId: true, active: true, mustChangePassword: true } });
   if (!u || !u.active) return null;
-  return { id: u.id, role: u.role, name: u.name, email: u.email, collegeId: u.collegeId, mustChangePassword: u.mustChangePassword };
+  return { id: u.id, role: u.role, name: u.name, email: u.email, loginId: u.loginId, collegeId: u.collegeId, mustChangePassword: u.mustChangePassword };
 }
 
 export async function requireRole(...roles: Role[]): Promise<SessionUser> {

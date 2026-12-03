@@ -17,7 +17,7 @@ export interface ScoredItem {
   timesCorrect: number;
   nOptions: number;
   correct: boolean;
-  category: string;
+  category: string | null; // null = subject question (not part of the IQ breakdown)
 }
 
 const A_DISC = 1.2;
@@ -80,6 +80,7 @@ export function iqBand(iq: number): { label: string; tone: string } {
 export function categoryBreakdown(items: ScoredItem[]) {
   const out: Record<string, { correct: number; total: number; accuracy: number }> = {};
   for (const it of items) {
+    if (!it.category) continue;
     const c = (out[it.category] ??= { correct: 0, total: 0, accuracy: 0 });
     c.total++;
     if (it.correct) c.correct++;

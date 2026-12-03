@@ -6,7 +6,8 @@ export interface SessionUser {
   id: string;
   role: Role;
   name: string;
-  email: string;
+  email: string | null;
+  loginId?: string | null;
   collegeId: string | null;
   mustChangePassword?: boolean;
 }
@@ -21,7 +22,7 @@ function secret() {
 }
 
 export async function signSession(u: SessionUser): Promise<string> {
-  return new SignJWT({ role: u.role, name: u.name, email: u.email, collegeId: u.collegeId })
+  return new SignJWT({ role: u.role, name: u.name, email: u.email, loginId: u.loginId ?? null, collegeId: u.collegeId })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(u.id)
     .setIssuedAt()
@@ -37,7 +38,8 @@ export async function verifySession(token: string | undefined): Promise<SessionU
       id: payload.sub!,
       role: payload.role as Role,
       name: payload.name as string,
-      email: payload.email as string,
+      email: (payload.email as string | null) ?? null,
+      loginId: (payload.loginId as string | null | undefined) ?? null,
       collegeId: (payload.collegeId as string | null) ?? null,
     };
   } catch {

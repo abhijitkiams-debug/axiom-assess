@@ -6,12 +6,22 @@ import { randomBytes } from "crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { audit, hashPassword, requireRole, type SessionUser } from "@/lib/auth";
+import { audit, collegeScope, hashPassword, requireRole, type SessionUser } from "@/lib/auth";
 import { CATEGORIES, type Category, type QOption } from "@/lib/bank/types";
 import { validateQuestion } from "@/lib/bank";
+import { SubjectInput, SubjectDraftRequest, iqCountOk, sameMix } from "@/lib/subjects";
 import { DEFAULT_PROCTORING, type ProctoringConfig } from "@/lib/engine/config";
+import { readSheet, SheetError } from "@/lib/sheets";
+import { collegeCodeOk, collegeRollKey, generatePassword, ID_IN_USE, isUniqueViolation, looksLikeUrl, makeLoginId, splitResetEligible, tokenCounterKey, validateStudentRows } from "@/lib/students";
+import { rateLimit } from "@/lib/ratelimit";
+import { seal } from "@/lib/secrets";
+import { EXPIRED, liveCredentials, openCredentials, type CredentialRow } from "@/lib/credentials";
+import { buildCollegeEmail, buildStudentEmail, DAILY_COLLEGE_CAP, mailErrorCategory, MailConfigError, MAX_SEND, sendBatch, smtpTransport, type Message, type Transport } from "@/lib/mail";
 import { finalizeAttempt } from "@/lib/engine/attempt";
-import { draftQuestions, proctorSummary } from "@/lib/ai";
+import { subjectShortfall } from "@/lib/engine/select";
+import { aiEnabled, draftQuestions, draftSubjectQuestions, proctorSummary, rateDifficulty, testConnection } from "@/lib/ai";
+import { MAX_QUESTION_ROWS, validateQuestionRows } from "@/lib/question-import";
+import { AI_PROVIDERS, getAiSettings, getBaseUrl, saveAiSettings as storeAi, saveEmailSettings as storeEmail } from "@/lib/settings";
 
 export type ActionResult = { ok?: boolean; error?: string; message?: string; data?: unknown } | undefined;
 
@@ -21,7 +31,6 @@ const num = (f: FormData, k: string, d = 0) => {
   return Number.isFinite(v) ? v : d;
 };
 const list = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
-const tempPassword = () => randomBytes(6).toString("base64url");
 
 async function superOnly() {
   return requireRole("SUPER_ADMIN");
@@ -44,6 +53,24 @@ async function loadAssessmentForEdit(u: SessionUser, id: string) {
 
 /* ============================ Colleges ============================ */
 
+const contactFields = (f: FormData) => ({
+  placementContactName: str(f, "placementContactName").slice(0, 120) || null,
+  placementContactEmail: str(f, "placementContactEmail").toLowerCase() || null,
+});
+const validEmail = (e: string) => z.string().email().max(200).safeParse(e).success;
+
+/** FR-011: a College Admin edits only their own college's placement contact; the college comes from the session, never the form. */
+export async function saveMyCollegeContact(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireRole("COLLEGE_ADMIN");
+  if (!u.collegeId) return { error: "Your account is not linked to a college." };
+  const data = contactFields(f);
+  if (data.placementContactEmail && !validEmail(data.placementContactEmail)) return { error: "Placement contact email is not valid." };
+  await prisma.college.update({ where: { id: u.collegeId }, data });
+  await audit(u.id, "update", "college-contact", u.collegeId, data);
+  revalidatePath("/console/candidates");
+  return { ok: true, message: "Placement contact saved." };
+}
+
 export async function saveCollege(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await superOnly();
   const id = str(f, "id");
@@ -53,8 +80,11 @@ export async function saveCollege(_: ActionResult, f: FormData): Promise<ActionR
     city: str(f, "city") || null,
     departments: list(str(f, "departments")),
     batches: list(str(f, "batches")),
+    ...contactFields(f),
   };
-  if (data.name.length < 3 || !/^[A-Z0-9-]{2,12}$/.test(data.code)) return { error: "Name (3+ chars) and a 2–12 character code (letters/digits) are required." };
+  const current = id ? (await prisma.college.findUnique({ where: { id }, select: { code: true } }))?.code : undefined;
+  if (data.name.length < 3 || !collegeCodeOk(data.code, current)) return { error: "Name (3+ chars) and a 2–12 character code (capital letters and digits only, no hyphen) are required." };
+  if (data.placementContactEmail && !validEmail(data.placementContactEmail)) return { error: "Placement contact email is not valid." };
   try {
     const c = id ? await prisma.college.update({ where: { id }, data }) : await prisma.college.create({ data });
     await audit(u.id, id ? "update" : "create", "college", c.id, data);
@@ -83,7 +113,7 @@ export async function createAdmin(_: ActionResult, f: FormData): Promise<ActionR
   const collegeId = role === "COLLEGE_ADMIN" ? str(f, "collegeId") : null;
   if (!z.string().email().safeParse(email).success || name.length < 2) return { error: "Valid name and email are required." };
   if (role === "COLLEGE_ADMIN" && !collegeId) return { error: "Choose the college this admin manages." };
-  const pw = str(f, "password") || tempPassword();
+  const pw = str(f, "password") || generatePassword();
   if (pw.length < 8) return { error: "Password must be at least 8 characters." };
   try {
     const created = await prisma.user.create({ data: { email, name, role, collegeId, passwordHash: await hashPassword(pw), mustChangePassword: !str(f, "password") } });
@@ -112,84 +142,304 @@ export async function resetPassword(id: string): Promise<ActionResult> {
   const target = await prisma.user.findUniqueOrThrow({ where: { id } });
   if (u.role === "COLLEGE_ADMIN" && target.role !== "CANDIDATE") return { error: "Forbidden" };
   assertCollege(u, target.collegeId);
-  const pw = tempPassword();
+  const pw = generatePassword();
   await prisma.user.update({ where: { id }, data: { passwordHash: await hashPassword(pw), mustChangePassword: true } });
   await audit(u.id, "reset-password", "user", id);
-  return { ok: true, message: `New temporary password for ${target.email}: ${pw}` };
+  return { ok: true, message: `New temporary password for ${target.email ?? target.loginId}: ${pw}` };
 }
 
-const CandidateRow = z.object({
-  name: z.string().min(2).max(120),
-  email: z.string().email().max(200),
-  department: z.string().max(80).optional(),
-  batch: z.string().max(40).optional(),
-  rollNumber: z.string().max(40).optional(),
-});
+const BATCH = 500;
+const HASH_CHUNK = 25;
+const MAX_STUDENT_ROWS = 5000;
 
 /**
- * Bulk import from CSV text. Header row required:
- * name,email,department,batch,rollNumber[,password]
+ * Bulk student import from .xlsx/.csv (or pasted CSV). New students get a generated password; existing ones
+ * (same college + roll number) are updated, and only get a new password when `resetExisting` is ticked.
+ * A "password" column in the sheet is ignored: every password is generated and must be changed at first sign-in.
  */
-export async function importCandidates(_: ActionResult, f: FormData): Promise<ActionResult> {
+export async function importStudents(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await anyAdmin();
-  const collegeId = u.role === "COLLEGE_ADMIN" ? u.collegeId! : str(f, "collegeId");
-  if (!collegeId) return { error: "Choose a college." };
-  const college = await prisma.college.findUnique({ where: { id: collegeId } });
-  if (!college) return { error: "College not found." };
-  let text = str(f, "csv");
+  if (importing.has(u.id)) return { error: "An import is already running. Wait for it to finish." };
+  if (!rateLimit(`import:u:${u.id}`, 3, 10 * 60_000)) return { error: "Too many imports. Try again in a few minutes." };
+  importing.add(u.id);
+  try { return await runImport(u, f); } finally { importing.delete(u.id); }
+}
+
+// shortcut: in-flight guard is per process; with several instances use a DB/Redis lock.
+const importing = new Set<string>();
+
+async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   const file = f.get("file");
-  if (file && typeof file === "object" && "text" in file && (file as File).size > 0) {
-    if ((file as File).size > 2_000_000) return { error: "File too large (max 2 MB)." };
-    text = await (file as File).text();
+  const pasted = str(f, "csv");
+  let sheet;
+  try {
+    if (file && typeof file === "object" && "arrayBuffer" in file && (file as File).size > 0) sheet = await readSheet(file as File, (file as File).name || "", { maxRows: MAX_STUDENT_ROWS });
+    else if (pasted) sheet = await readSheet(Buffer.from(pasted, "utf8"), "pasted.csv", { maxRows: MAX_STUDENT_ROWS });
+    else return { error: "Upload a file or paste CSV." };
+  } catch (e) {
+    if (e instanceof SheetError) return { error: e.message };
+    throw e;
   }
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (lines.length < 2) return { error: "Provide a header row and at least one candidate." };
-  const header = lines[0].split(",").map((h) => h.trim().toLowerCase());
-  const idx = (k: string) => header.indexOf(k.toLowerCase());
-  if (idx("name") < 0 || idx("email") < 0) return { error: "Header must include at least: name,email" };
-  const parseLine = (l: string) => {
-    const out: string[] = [];
-    let cur = "", q = false;
-    for (const ch of l) {
-      if (ch === '"') q = !q;
-      else if (ch === "," && !q) { out.push(cur); cur = ""; }
-      else cur += ch;
-    }
-    out.push(cur);
-    return out.map((x) => x.trim());
-  };
-  const errors: string[] = [];
-  const rows: (z.infer<typeof CandidateRow> & { password: string; generated: boolean })[] = [];
-  const seen = new Set<string>();
-  for (let i = 1; i < lines.length && i <= 5000; i++) {
-    const cells = parseLine(lines[i]);
-    const get = (k: string) => (idx(k) >= 0 ? cells[idx(k)] || undefined : undefined);
-    const parsed = CandidateRow.safeParse({ name: get("name"), email: get("email")?.toLowerCase(), department: get("department"), batch: get("batch"), rollNumber: get("rollnumber") });
-    if (!parsed.success) { errors.push(`Row ${i + 1}: invalid name or email`); continue; }
-    if (seen.has(parsed.data.email)) { errors.push(`Row ${i + 1}: duplicate email in file`); continue; }
-    if (parsed.data.department && college.departments.length && !college.departments.includes(parsed.data.department)) { errors.push(`Row ${i + 1}: unknown department “${parsed.data.department}”`); continue; }
-    seen.add(parsed.data.email);
-    const given = get("password");
-    rows.push({ ...parsed.data, password: given && given.length >= 8 ? given : tempPassword(), generated: !(given && given.length >= 8) });
+  for (const h of ["name", "roll number"]) if (!sheet.headers.includes(h)) return { error: `The sheet needs a "${h}" column.` };
+  if (u.role === "SUPER_ADMIN" && !sheet.headers.includes("college code")) return { error: 'The sheet needs a "college code" column.' };
+  if (!sheet.rows.length) return { error: "The sheet has no student rows." };
+
+  const resetExisting = f.get("resetExisting") === "on";
+  // College Admins only ever load their own college, so nothing about other colleges can leak into messages.
+  const collegeRows = await prisma.college.findMany({ where: u.role === "COLLEGE_ADMIN" ? { id: u.collegeId ?? "__none__" } : {}, select: { id: true, code: true, departments: true } });
+  const colleges = new Map(collegeRows.map((c) => [c.code.toUpperCase(), c]));
+
+  const wantedIds = new Set<string>();
+  const wantedEmails = new Set<string>();
+  const sheetColleges = new Set<string>();
+  for (const { cells } of sheet.rows) {
+    const c = u.role === "COLLEGE_ADMIN" ? collegeRows[0] : colleges.get((cells["college code"] ?? "").replace(/\s+/g, "").toUpperCase());
+    if (c) sheetColleges.add(c.id);
+    try { if (c) wantedIds.add(makeLoginId(c.code, cells["roll number"] ?? "")); } catch { /* reported per row below */ }
+    const e = (cells["email"] ?? "").trim().toLowerCase();
+    if (e) wantedEmails.add(e);
   }
-  const existing = new Set((await prisma.user.findMany({ where: { email: { in: rows.map((r) => r.email) } }, select: { email: true } })).map((x) => x.email));
-  const fresh = rows.filter((r) => !existing.has(r.email));
-  for (const r of rows) if (existing.has(r.email)) errors.push(`${r.email}: already registered (skipped)`);
-  const hashed = await Promise.all(fresh.map(async (r) => ({ ...r, hash: await hashPassword(r.password) })));
-  await prisma.user.createMany({
-    data: hashed.map((r) => ({ name: r.name, email: r.email, department: r.department, batch: r.batch, rollNumber: r.rollNumber, role: "CANDIDATE" as const, collegeId, passwordHash: r.hash, mustChangePassword: r.generated })),
+  const pick = { id: true, role: true, collegeId: true, rollNumber: true, loginId: true } as const;
+  // SPEC §14: existing students are matched by college + stored roll number; login IDs are only checked for clashes.
+  const [inColleges, idHolders, mailOwners] = await Promise.all([
+    prisma.user.findMany({ where: { role: "CANDIDATE", collegeId: { in: [...sheetColleges] } }, select: pick, orderBy: { createdAt: "asc" } }),
+    prisma.user.findMany({ where: { loginId: { in: [...wantedIds] } }, select: pick }),
+    prisma.user.findMany({ where: { OR: [...wantedEmails].map((e) => ({ email: { equals: e, mode: "insensitive" as const } })) }, select: { id: true, email: true } }),
+  ]);
+  const byCollegeRoll = new Map<string, (typeof inColleges)[number]>();
+  for (const x of inColleges) if (x.collegeId && x.rollNumber) { const k = collegeRollKey(x.collegeId, x.rollNumber); if (!byCollegeRoll.has(k)) byCollegeRoll.set(k, x); } // oldest wins on legacy duplicates
+  const { valid, rejected } = validateStudentRows(sheet.rows, {
+    actorRole: u.role as "SUPER_ADMIN" | "COLLEGE_ADMIN",
+    ownCollegeId: u.collegeId ?? undefined,
+    colleges,
+    byCollegeRoll,
+    byLoginId: new Map(idHolders.map((x) => [x.loginId!, x])),
+    emailsInUse: new Map(mailOwners.map((x) => [x.email!.toLowerCase(), x.id])),
   });
-  await audit(u.id, "import", "candidates", collegeId, { created: fresh.length, errors: errors.length });
+
+  // Hash everything first, in small sequential chunks (bcrypt is CPU-bound; 500 at once starves the server).
+  const plan = valid.map((r) => ({ r, userId: r.userId, password: undefined as string | undefined, hash: "" }));
+  const needPw = plan.filter((p) => !p.userId || resetExisting);
+  for (let i = 0; i < needPw.length; i += HASH_CHUNK) {
+    await Promise.all(needPw.slice(i, i + HASH_CHUNK).map(async (p) => { p.password = generatePassword(); p.hash = await hashPassword(p.password); }));
+  }
+  const write = (p: (typeof plan)[number]) => {
+    // Blank cells never erase what is already stored.
+    const common = { name: p.r.name, rollNumber: p.r.rollNumber, ...(p.r.email && { email: p.r.email }), ...(p.r.department && { department: p.r.department }), ...(p.r.batch && { batch: p.r.batch }) };
+    const secret = p.password ? { passwordHash: p.hash, mustChangePassword: true } : {};
+    return p.userId
+      ? prisma.user.update({ where: { id: p.userId }, data: { ...common, ...secret }, select: { id: true } })
+      : prisma.user.create({ data: { ...common, ...secret, loginId: p.r.loginId, role: "CANDIDATE", collegeId: p.r.collegeId } as Prisma.UserUncheckedCreateInput, select: { id: true } });
+  };
+  // Credentials are collected only for rows that were really committed, so a failing batch never loses the others.
+  const creds: { userId: string; name: string; loginId: string; email?: string; collegeId: string; password: string }[] = [];
+  let created = 0, updated = 0;
+  const commit = (p: (typeof plan)[number], id: string) => {
+    if (p.userId) updated++; else created++;
+    if (p.password) creds.push({ userId: id, name: p.r.name, loginId: p.r.loginId, email: p.r.email, collegeId: p.r.collegeId, password: p.password });
+  };
+  for (let i = 0; i < plan.length; i += BATCH) {
+    const chunk = plan.slice(i, i + BATCH);
+    try {
+      const done = await prisma.$transaction(chunk.map(write)); // all-or-nothing per batch
+      chunk.forEach((p, j) => commit(p, done[j].id));
+    } catch {
+      for (const p of chunk) { // fall back to row by row so one bad row costs only itself
+        try { commit(p, (await write(p)).id); } catch (e) {
+          rejected.push({ row: p.r.row, reason: isUniqueViolation(e) ? ID_IN_USE : "This row could not be saved." });
+        }
+      }
+    }
+  }
+  rejected.sort((a, b) => a.row - b.row);
+  await audit(u.id, "import", "students", u.collegeId ?? undefined, { created, updated, rejected: rejected.length, resetExisting });
   revalidatePath("/console/candidates");
-  const creds = fresh.filter((r) => r.generated).map((r) => `${r.email},${r.password}`).join("\n");
+  const token = creds.length ? seal({ students: creds }, "credentials", { ttlSec: 3600, actorId: u.id }) : "";
   return {
     ok: true,
-    message: `Imported ${fresh.length} candidate(s).${errors.length ? ` ${errors.length} row(s) skipped.` : ""}`,
-    data: { errors: errors.slice(0, 50), credentials: creds ? `email,temporaryPassword\n${creds}` : "" },
+    message: `${created} created, ${updated} updated, ${rejected.length} rejected.`,
+    data: {
+      created, updated, rejectedCount: rejected.length,
+      rejected: rejected.slice(0, 200),
+      credentials: token,
+      preview: creds.slice(0, 20).map((c) => ({ name: c.name, loginId: c.loginId, email: c.email })),
+    },
   };
+}
+
+/* ============================ Credentials email ============================ */
+
+const sendSchema = z
+  .object({ token: z.string().max(3_000_000).optional(), userIds: z.array(z.string().max(40)).max(MAX_SEND).optional(), toStudents: z.boolean(), toCollege: z.boolean() })
+  .refine((v) => !!v.token !== !!v.userIds?.length, { message: "Send from an upload result or select students." })
+  .refine((v) => v.toStudents || v.toCollege, { message: "Choose who to email." });
+type SendInput = z.infer<typeof sendSchema>;
+
+export type SendResult = { sent: string[]; failed: { recipient: string; error: string }[]; skipped: number; noEmail: number; noContact: string[]; batchKey: string; token?: string; reset?: number };
+
+// shortcut: in-flight guard is per process (same as imports); use a DB/Redis lock with several instances.
+const sending = new Set<string>();
+
+/** Rows must already be live (scope + mustChangePassword checked). Recipients come from the DB only. */
+async function deliver(u: SessionUser, rows: CredentialRow[], o: { toStudents: boolean; toCollege: boolean; batchKey: string; transport: Transport }): Promise<SendResult> {
+  const ids = [...new Set(rows.map((r) => r.collegeId))];
+  const [colleges, assigned, baseUrl] = await Promise.all([
+    prisma.college.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, code: true, placementContactEmail: true } }),
+    prisma.assessmentAssignment.findMany({ where: { collegeId: { in: ids }, assessment: { published: true, archived: false } }, orderBy: { createdAt: "desc" }, select: { collegeId: true, department: true, batch: true, assessment: { select: { title: true } } } }),
+    getBaseUrl(),
+  ]);
+  // Newest published assignment that covers this student's college, department ("" = all) and batch ("" = all).
+  const testOf = (r: CredentialRow) => assigned.find((a) => a.collegeId === r.collegeId && (!a.department || a.department === r.department) && (!a.batch || a.batch === r.batch))?.assessment.title;
+  const messages: Message[] = [];
+  let noEmail = 0;
+  const noContact: string[] = [];
+  if (o.toStudents) {
+    for (const r of rows) {
+      if (!r.email) { noEmail++; continue; }
+      messages.push({ kind: "credentials-student", to: r.email, userId: r.userId, collegeId: r.collegeId, ...buildStudentEmail(r, baseUrl, testOf(r)) });
+    }
+  }
+  if (o.toCollege) {
+    for (const c of colleges) {
+      if (!c.placementContactEmail) { noContact.push(c.name); continue; }
+      const { attachment, ...m } = await buildCollegeEmail(c, rows.filter((r) => r.collegeId === c.id), baseUrl);
+      messages.push({ kind: "credentials-college", to: c.placementContactEmail, collegeId: c.id, attachment, ...m });
+    }
+  }
+  const res = await sendBatch(messages, { batchKey: o.batchKey, actorId: u.id }, { transport: o.transport });
+  return { ...res, noEmail, noContact, batchKey: o.batchKey };
+}
+
+/** Per-college daily cap, counted from EmailLog so it holds across processes. Returns an error message or null. */
+async function dailyCapError(items: { collegeId: string; email?: string | null }[], o: { toStudents: boolean; toCollege: boolean }): Promise<string | null> {
+  const planned = new Map<string, number>();
+  for (const i of items) planned.set(i.collegeId, (planned.get(i.collegeId) ?? 0) + (o.toStudents && i.email ? 1 : 0));
+  if (o.toCollege) for (const k of planned.keys()) planned.set(k, planned.get(k)! + 1);
+  const used = await prisma.emailLog.groupBy({ by: ["collegeId"], where: { collegeId: { in: [...planned.keys()] }, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } }, _count: { _all: true } });
+  const usedBy = new Map(used.map((x) => [x.collegeId, x._count._all]));
+  for (const [id, n] of planned) if ((usedBy.get(id) ?? 0) + n > DAILY_COLLEGE_CAP) return `This would pass the daily limit of ${DAILY_COLLEGE_CAP.toLocaleString()} emails for a college. Try again tomorrow.`;
+  return null;
+}
+
+async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
+  let tx: Awaited<ReturnType<typeof smtpTransport>>;
+  try { tx = await smtpTransport(); } catch (e) { // before any password reset, so a misconfigured server never costs anyone their password
+    if (e instanceof MailConfigError) return { error: e.message };
+    throw e;
+  }
+  if (!rateLimit(`mail:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many sends. Try again in a few minutes." };
+  const scope = collegeScope(u);
+  let rows: CredentialRow[];
+  let token = v.token;
+  let reset: number | undefined;
+  let resetIds: string[] = [];
+  const skippedReset = { inProgress: 0, noEmail: 0, badName: 0 };
+  let badName = 0;
+  if (token) {
+    const opened = openCredentials(token, u.id);
+    if (!opened || !tokenCounterKey(token)) return { error: EXPIRED };
+    const live = await liveCredentials(opened, scope);
+    rows = live.filter((r) => !looksLikeUrl(r.name));
+    badName = live.length - rows.length;
+    if (!rows.length) return { error: live.length ? "These names can't be emailed." : "All of these students have already changed their password." };
+    const cap = await dailyCapError(rows, v);
+    if (cap) return { error: cap };
+  } else {
+    // FR-013: passwords can only be emailed when generated in this action, so reset them first.
+    const found = await prisma.user.findMany({
+      where: { id: { in: v.userIds! }, role: "CANDIDATE", collegeId: scope ? scope : { not: null }, active: true },
+      select: { id: true, name: true, loginId: true, email: true, collegeId: true, rollNumber: true, department: true, batch: true, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true }, take: 1 } },
+    });
+    const split = splitResetEligible(found.filter((x) => x.loginId && x.collegeId).map((x) => ({ ...x, inProgress: x.attempts.length > 0 })), { toCollege: v.toCollege });
+    Object.assign(skippedReset, split.skipped);
+    if (v.toCollege) { // the sheet needs somewhere to go, checked before anything is reset
+      const colleges = await prisma.college.findMany({ where: { id: { in: [...new Set(split.eligible.map((x) => x.collegeId!))] } }, select: { name: true, placementContactEmail: true } });
+      const missing = colleges.filter((c) => !c.placementContactEmail).map((c) => c.name);
+      if (missing.length) return { error: `Add a placement contact email first for: ${missing.join(", ")}. Nothing was reset.` };
+    }
+    const plan = split.eligible.map((x) => ({ x, password: generatePassword(), hash: "" }));
+    if (!plan.length) return { error: "No eligible students selected (students mid-attempt, without an email, or with an unusable name are skipped). Nothing was reset." };
+    const cap = await dailyCapError(plan.map((p) => ({ collegeId: p.x.collegeId!, email: p.x.email })), v);
+    if (cap) return { error: cap };
+    try { await tx.transport.verify?.(); } catch (e) { // before any reset: a dead mail server must not cost anyone their password
+      return { error: mailErrorCategory(`${(e as { code?: string })?.code ?? ""} ${(e as Error)?.message ?? ""}`) + " Nothing was reset." };
+    }
+    for (let i = 0; i < plan.length; i += HASH_CHUNK) await Promise.all(plan.slice(i, i + HASH_CHUNK).map(async (p) => { p.hash = await hashPassword(p.password); }));
+    rows = [];
+    for (let i = 0; i < plan.length; i += BATCH) {
+      const chunk = plan.slice(i, i + BATCH);
+      try {
+        await prisma.$transaction(chunk.map((p) => prisma.user.update({ where: { id: p.x.id }, data: { passwordHash: p.hash, mustChangePassword: true }, select: { id: true } })));
+        for (const p of chunk) rows.push({ userId: p.x.id, name: p.x.name, loginId: p.x.loginId!, email: p.x.email ?? undefined, collegeId: p.x.collegeId!, password: p.password, rollNumber: p.x.rollNumber ?? undefined, department: p.x.department ?? undefined, batch: p.x.batch ?? undefined });
+      } catch { /* this chunk keeps its old passwords and is not emailed */ }
+    }
+    reset = rows.length;
+    resetIds = rows.map((r) => r.userId);
+    if (!rows.length) return { error: "Passwords could not be reset. Nothing was sent." };
+    token = seal({ students: rows }, "credentials", { ttlSec: 3600, actorId: u.id }); // lets "Retry failed" work without storing passwords
+  }
+  const batchKey = `tok:${tokenCounterKey(token)}`;
+  let res: SendResult;
+  try {
+    res = await deliver(u, rows, { toStudents: v.toStudents, toCollege: v.toCollege, batchKey, transport: tx.transport });
+  } catch {
+    // Passwords may already be reset: always hand back the token so they can be downloaded or retried.
+    await audit(u.id, "send-credentials", "credentials", batchKey, { toStudents: v.toStudents, toCollege: v.toCollege, reset: resetIds.length, resetIds, error: true });
+    return { error: reset ? "Sending failed after passwords were reset. Download the credentials below or retry." : "Sending failed. Try again.", data: { token, reset } };
+  }
+  await audit(u.id, "send-credentials", "credentials", batchKey, { toStudents: v.toStudents, toCollege: v.toCollege, reset: resetIds.length, resetIds, sent: res.sent.length, failed: res.failed.length });
+  revalidatePath("/console/candidates");
+  const skipBits = [...(skippedReset.inProgress ? [`${skippedReset.inProgress} skipped (test in progress)`] : []), ...(skippedReset.noEmail ? [`${skippedReset.noEmail} skipped (no email)`] : []), ...(skippedReset.badName + badName ? [`${skippedReset.badName + badName} skipped (unusable name)`] : [])];
+  const bits = [`${res.sent.length} sent`, `${res.failed.length} failed`, ...(res.skipped ? [`${res.skipped} already sent`] : []), ...(res.noEmail ? [`${res.noEmail} students without email`] : []), ...(res.noContact.length ? [`no placement contact for ${res.noContact.join(", ")}`] : []), ...skipBits];
+  return { ok: res.failed.length === 0, ...(res.failed.length ? {} : { message: bits.join(", ") + "." }), data: { ...res, token, reset, summary: bits.join(", ") + "." } };
+}
+
+/** Send from an upload result (`token`) or from selected students (`userIds`, which resets their passwords first). */
+export async function sendCredentials(input: unknown): Promise<ActionResult> {
+  const u = await anyAdmin();
+  const p = sendSchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0].message };
+  return guardedSend(u, p.data);
+}
+
+async function guardedSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
+  if (sending.has(u.id)) return { error: "A send is already running. Wait for it to finish." };
+  sending.add(u.id);
+  try { return await runSend(u, v); } finally { sending.delete(u.id); }
+}
+
+/** Same token and options again: recipients already `sent` for that batch are skipped. Token only: a retry never resets passwords. */
+export async function retryCredentials(input: unknown): Promise<ActionResult> {
+  const u = await anyAdmin();
+  const p = sendSchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0].message };
+  if (!p.data.token) return { error: "Retry needs the token from the earlier send." };
+  return guardedSend(u, p.data);
+}
+
+export async function sendTestEmail(): Promise<ActionResult> {
+  const u = await superOnly();
+  let tx: Awaited<ReturnType<typeof smtpTransport>>;
+  try { tx = await smtpTransport(); } catch (e) {
+    if (e instanceof MailConfigError) return { error: e.message };
+    throw e;
+  }
+  if (!rateLimit(`mail:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many sends. Try again in a few minutes." };
+  const me = await prisma.user.findUnique({ where: { id: u.id }, select: { email: true } });
+  if (!me?.email) return { error: "Your account has no email address to send the test to." };
+  const res = await sendBatch(
+    [{ kind: "test", to: me.email, subject: "Test email", text: "Your email settings work.", html: "<p>Your email settings work.</p>" }],
+    { batchKey: `test:${randomBytes(6).toString("hex")}`, actorId: u.id },
+    { transport: tx.transport },
+  );
+  await audit(u.id, "test", "settings", "email.smtp", { ok: res.failed.length === 0 });
+  return res.failed.length ? { error: `Test email failed. ${mailErrorCategory(res.failed[0].error)}` } :{ ok: true, message: `Test email sent to ${me.email}.` };
 }
 
 /* ============================ Assessments ============================ */
+
+const shortfallMessage = (short: { name: string; requested: number; available: number }[]) =>
+  `Can't publish: ${short.map((s) => `${s.name} has ${s.available} active questions, ${s.requested} requested`).join("; ")}.`;
 
 export async function saveAssessment(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await anyAdmin();
@@ -211,6 +461,20 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
     maxViolations: Math.max(0, Math.min(100, num(f, "maxViolations", DEFAULT_PROCTORING.maxViolations))),
     noiseSensitivity: Math.max(1, Math.min(5, num(f, "noiseSensitivity", 3))),
   };
+  // Subject counts arrive as subj_<subjectId>; ids are re-checked against the DB below, never trusted.
+  const subjectMix: Record<string, number> = {};
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith("subj_")) continue;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > 200) return { error: "Each subject question count must be a whole number from 0 to 200." };
+    if (n > 0) subjectMix[k.slice(5)] = n;
+  }
+  const hasSubjects = Object.keys(subjectMix).length > 0;
+  const iqCount = Math.round(num(f, "questionCount", 30));
+  const hasIq = iqCount > 0;
+  const iqWeightRaw = num(f, "iqWeight", 50);
+  if (hasSubjects && hasIq && (!Number.isInteger(iqWeightRaw) || iqWeightRaw < 0 || iqWeightRaw > 100)) return { error: "IQ weight must be a whole number from 0 to 100." };
+  const iqWeight = hasSubjects && hasIq ? iqWeightRaw : 50;
   const startsAt = new Date(str(f, "startsAt") + ":00+05:30");
   const endsAt = new Date(str(f, "endsAt") + ":00+05:30");
   const data = {
@@ -218,10 +482,12 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
     description: str(f, "description"),
     instructions: str(f, "instructions"),
     durationMinutes: Math.round(num(f, "durationMinutes", 30)),
-    questionCount: Math.round(num(f, "questionCount", 30)),
+    questionCount: iqCount,
     negativeMarking: Math.max(0, Math.min(1, num(f, "negativeMarking", 0))),
     categoryMix,
     difficultyMix,
+    subjectMix,
+    iqWeight,
     startsAt,
     endsAt,
     certificateEnabled: f.get("certificateEnabled") === "on",
@@ -230,26 +496,38 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
   };
   if (data.title.length < 3) return { error: "Title is required." };
   if (data.durationMinutes < 5 || data.durationMinutes > 300) return { error: "Duration must be between 5 and 300 minutes." };
-  if (data.questionCount < 5 || data.questionCount > 200) return { error: "Question count must be between 5 and 200." };
-  if (!Object.keys(categoryMix).length) return { error: "Select at least one question category." };
+  if (!iqCountOk(data.questionCount, hasSubjects)) return { error: hasSubjects ? "IQ question count must be 0 or between 5 and 200." : "Question count must be between 5 and 200." };
+  if (hasIq && !Object.keys(categoryMix).length) return { error: "Select at least one question category." };
+  const existing = id ? await loadAssessmentForEdit(u, id) : null;
+  if (hasSubjects) {
+    // New additions must be active subjects; ones already in this assessment may have been deactivated since.
+    const kept = new Set(Object.keys((existing?.subjectMix ?? {}) as Record<string, number>));
+    const ids = Object.keys(subjectMix);
+    const known = await prisma.subject.findMany({ where: { id: { in: ids } }, select: { id: true, active: true } });
+    if (known.length !== ids.length || known.some((s) => !s.active && !kept.has(s.id))) return { error: "One or more selected subjects do not exist or are not active." };
+  }
   if (!Object.values(difficultyMix).some((v) => v > 0)) return { error: "Difficulty mix needs at least one non-zero level." };
   if (isNaN(startsAt.getTime()) || isNaN(endsAt.getTime()) || endsAt <= startsAt) return { error: "The availability window is invalid (end must be after start)." };
-  const available = await prisma.question.count({ where: { active: true, category: { in: Object.keys(categoryMix) as Category[] } } });
-  if (available < data.questionCount) return { error: `Only ${available} active questions exist in the selected categories.` };
+  const available = hasIq ? await prisma.question.count({ where: { active: true, category: { in: Object.keys(categoryMix) as Category[] } } }) : 0;
+  if (hasIq && available < data.questionCount) return { error: `Only ${available} active questions exist in the selected categories.` };
 
   let saved;
-  if (id) {
-    const existing = await loadAssessmentForEdit(u, id);
+  if (id && existing) {
     const started = await prisma.attempt.count({ where: { assessmentId: id } });
-    if (started && (existing.questionCount !== data.questionCount || JSON.stringify(existing.categoryMix) !== JSON.stringify(categoryMix))) {
-      return { error: "Candidates have already started this assessment — question count and category mix are locked." };
+    if (started && (existing.questionCount !== data.questionCount || !sameMix(existing.categoryMix, categoryMix) || !sameMix(existing.subjectMix, subjectMix) || existing.iqWeight !== data.iqWeight)) {
+      return { error: "Candidates have already started this assessment — question count, category mix, subjects and IQ weight are locked." };
+    }
+    // FR-028 also applies to edits of a published test, or candidates would hit a failing start.
+    if (existing.published && hasSubjects && !sameMix(existing.subjectMix, subjectMix)) {
+      const short = await subjectShortfall(subjectMix);
+      if (short.length) return { error: shortfallMessage(short) };
     }
     saved = await prisma.assessment.update({ where: { id }, data });
   } else {
     saved = await prisma.assessment.create({ data: { ...data, createdById: u.id, collegeId: u.role === "COLLEGE_ADMIN" ? u.collegeId : null } });
     if (u.role === "COLLEGE_ADMIN") await prisma.assessmentAssignment.create({ data: { assessmentId: saved.id, collegeId: u.collegeId! } });
   }
-  await audit(u.id, id ? "update" : "create", "assessment", saved.id);
+  await audit(u.id, id ? "update" : "create", "assessment", saved.id, { subjectMix, iqWeight });
   revalidatePath("/console/assessments");
   if (!id) redirect(`/console/assessments/${saved.id}`);
   revalidatePath(`/console/assessments/${saved.id}`);
@@ -261,6 +539,10 @@ export async function setAssessmentFlag(id: string, flag: "published" | "results
   const a = await prisma.assessment.findUniqueOrThrow({ where: { id } });
   // College admins can publish results for their own assessments only; platform-wide results are controlled by the Super Admin.
   if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("Forbidden");
+  if (flag === "published" && value) {
+    const short = await subjectShortfall((a.subjectMix ?? {}) as Record<string, number>);
+    if (short.length) return { error: shortfallMessage(short) };
+  }
   await prisma.assessment.update({ where: { id }, data: { [flag]: value } });
   await audit(u.id, `${flag}:${value}`, "assessment", id);
   revalidatePath(`/console/assessments/${id}`);
@@ -303,15 +585,53 @@ export async function removeAssignment(id: string) {
   revalidatePath(`/console/assessments/${asg.assessmentId}`);
 }
 
+/* ============================ Subjects ============================ */
+
+/** FR-016 / BR-008: only the Super Admin manages subjects. */
+export async function saveSubject(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  const id = str(f, "id");
+  const pass = str(f, "passPercent");
+  const parsed = SubjectInput.safeParse({
+    name: str(f, "name"),
+    description: str(f, "description"),
+    marksCorrect: num(f, "marksCorrect", NaN),
+    marksWrong: num(f, "marksWrong", NaN),
+    passPercent: pass === "" ? null : Number(pass),
+  });
+  if (!parsed.success) return { error: "Name (1–80 chars), marks per correct answer (above 0, up to 100), marks deducted (0–100) and an optional pass percentage (0–100) are required." };
+  try {
+    const s = id ? await prisma.subject.update({ where: { id }, data: parsed.data }) : await prisma.subject.create({ data: parsed.data });
+    await audit(u.id, id ? "update" : "create", "subject", s.id, parsed.data);
+  } catch (e) {
+    if (isUniqueViolation(e)) return { error: "A subject with that name already exists." };
+    throw e;
+  }
+  revalidatePath("/console/subjects");
+  return { ok: true, message: id ? "Subject updated." : "Subject created." };
+}
+
+/** Deactivating never touches the subject's questions (spec edge case). */
+export async function toggleSubject(id: string) {
+  const u = await superOnly();
+  const s = await prisma.subject.findUniqueOrThrow({ where: { id } });
+  await prisma.subject.update({ where: { id }, data: { active: !s.active } });
+  await audit(u.id, s.active ? "deactivate" : "activate", "subject", id);
+  revalidatePath("/console/subjects");
+  revalidatePath(`/console/subjects/${id}`);
+}
+
 /* ============================ Questions ============================ */
 
 export async function saveQuestion(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await superOnly();
   const id = str(f, "id");
-  const category = str(f, "category") as Category;
-  if (!CATEGORIES.includes(category)) return { error: "Choose a valid category." };
   const difficulty = Math.round(num(f, "difficulty", 3));
   const existing = id ? await prisma.question.findUnique({ where: { id } }) : null;
+  // A subject question keeps its subject and never gains a category (exactly one of the two).
+  const isSubject = !!existing?.subjectId;
+  const category = (isSubject ? existing?.category : str(f, "category")) as Category;
+  if (!isSubject && !CATEGORIES.includes(category)) return { error: "Choose a valid category." };
   const oldOptions = (existing?.options ?? []) as unknown as QOption[];
   const ids = ["a", "b", "c", "d", "e"];
   const options: QOption[] = ids
@@ -325,7 +645,8 @@ export async function saveQuestion(_: ActionResult, f: FormData): Promise<Action
   const q = { stem: str(f, "stem"), options, answer: str(f, "answer"), difficulty };
   const errs = validateQuestion(q);
   if (errs.length) return { error: `Cannot save: ${errs.join(", ")}.` };
-  const data = { category, difficulty, stem: q.stem, options: options as unknown as Prisma.InputJsonValue, answer: q.answer, explanation: str(f, "explanation"), tags: list(str(f, "tags")), active: f.get("active") === "on" };
+  // A hand-edited difficulty is the author's call, so the "AI" badge must go.
+  const data = { ...(isSubject ? {} : { category }), difficulty, ...(existing && existing.difficulty !== difficulty ? { difficultySource: "AUTHOR" as const } : {}), stem: q.stem, options: options as unknown as Prisma.InputJsonValue, answer: q.answer, explanation: str(f, "explanation"), tags: list(str(f, "tags")), active: f.get("active") === "on" };
   if (id) {
     await prisma.question.update({ where: { id }, data });
     await audit(u.id, "update", "question", id);
@@ -338,6 +659,72 @@ export async function saveQuestion(_: ActionResult, f: FormData): Promise<Action
   }
   revalidatePath("/console/questions");
   return { ok: true, message: "Question saved." };
+}
+
+const questionImporting = new Set<string>(); // shortcut: per process, like the student import guard
+
+/** FR-017..FR-021: Super Admin uploads a question sheet into a subject (BR-008). */
+export async function importQuestions(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  if (questionImporting.has(u.id)) return { error: "An import is already running. Wait for it to finish." };
+  if (!rateLimit(`qimport:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many imports. Try again in a few minutes." };
+  questionImporting.add(u.id);
+  try {
+    const subject = await prisma.subject.findUnique({ where: { id: str(f, "subjectId") } });
+    if (!subject) return { error: "Subject not found." };
+    const file = f.get("file");
+    if (!file || typeof file !== "object" || !("arrayBuffer" in file) || (file as File).size === 0) return { error: "Choose an .xlsx or .csv file." };
+    let sheet;
+    try { sheet = await readSheet(file as File, (file as File).name || "", { maxRows: MAX_QUESTION_ROWS }); } catch (e) {
+      if (e instanceof SheetError) return { error: e.message };
+      throw e;
+    }
+    for (const h of ["question", "option a", "option b", "correct answer"]) if (!sheet.headers.includes(h)) return { error: `The sheet needs a "${h}" column.` };
+    if (!sheet.rows.length) return { error: "The sheet has no question rows." };
+
+    const stems = await prisma.question.findMany({ where: { subjectId: subject.id }, select: { stem: true } });
+    const { valid, rejected } = validateQuestionRows(sheet.rows, new Set(stems.map((s) => s.stem)));
+
+    // Blank difficulty: AI rating when AI is on, else (or when the AI call fails) 3 / DEFAULT.
+    const blank = valid.filter((q) => q.difficulty === null);
+    const ratings = blank.length && (await aiEnabled())
+      ? await rateDifficulty(blank.map((q) => ({ stem: q.stem, options: q.options.map((o) => o.text), answer: q.answer })))
+      : blank.map(() => null);
+    const rated = new Map(blank.map((q, i) => [q, ratings[i]]));
+    let aiRated = 0;
+    const data = valid.map((q) => {
+      const ai = rated.get(q) ?? null;
+      if (ai) aiRated++;
+      return {
+        code: `SQ-${randomBytes(5).toString("hex")}`,
+        subjectId: subject.id,
+        difficulty: q.difficulty ?? ai ?? 3,
+        difficultySource: q.difficulty !== null ? ("AUTHOR" as const) : ai ? ("AI" as const) : ("DEFAULT" as const),
+        stem: q.stem,
+        options: q.options.map((o) => ({ id: o.id.toLowerCase(), text: o.text })) as Prisma.InputJsonValue, // stored ids are lowercase, as the question form writes them
+        answer: q.answer.toLowerCase(),
+        explanation: q.explanation,
+        tags: [],
+        source: "MANUAL" as const,
+        active: true,
+      };
+    });
+    const CHUNK = 200;
+    const writes = [];
+    for (let i = 0; i < data.length; i += CHUNK) writes.push(prisma.question.createMany({ data: data.slice(i, i + CHUNK) }));
+    if (writes.length) await prisma.$transaction(writes); // all chunks commit together: no half-imported sheet
+    const defaulted = blank.length - aiRated;
+    await audit(u.id, "import", "question", subject.id, { imported: data.length, aiRated, defaulted, rejected: rejected.length });
+    revalidatePath("/console/questions");
+    revalidatePath(`/console/subjects/${subject.id}`);
+    return {
+      ok: true,
+      message: `Imported ${data.length} question(s); ${aiRated} AI-rated${defaulted ? `, ${defaulted} set to difficulty 3 (no AI rating)` : ""}; ${rejected.length} rejected.`,
+      data: { imported: data.length, aiRated, defaulted, rejectedCount: rejected.length, rejected: rejected.slice(0, 100) },
+    };
+  } finally {
+    questionImporting.delete(u.id);
+  }
 }
 
 export async function toggleQuestion(id: string) {
@@ -357,7 +744,7 @@ export async function aiDraft(_: ActionResult, f: FormData): Promise<ActionResul
   const count = Math.max(1, Math.min(10, Math.round(num(f, "count", 5))));
   const res = await draftQuestions(category, difficulty, count, str(f, "guidance").slice(0, 1000));
   if (res.error) return { error: res.error };
-  return { ok: true, message: `${res.questions.length} draft(s) generated. Review them, then save the ones you want — they're stored inactive until you activate them.`, data: { category, difficulty, questions: res.questions } };
+  return { ok: true, message: `${res.questions.length} draft(s) generated${res.dropped ? ` (${res.dropped} malformed draft${res.dropped === 1 ? " was" : "s were"} dropped)` : ""}. Review them, then save the ones you want — they're stored inactive until you activate them.`, data: { category, difficulty, questions: res.questions } };
 }
 
 export async function saveAiDrafts(payload: { category: Category; difficulty: number; questions: { stem: string; options: string[]; correctIndex: number; explanation: string }[] }): Promise<ActionResult> {
@@ -378,6 +765,55 @@ export async function saveAiDrafts(payload: { category: Category; difficulty: nu
   await audit(u.id, "ai-draft-save", "question", undefined, { saved });
   revalidatePath("/console/questions");
   return { ok: true, message: `Saved ${saved} AI draft(s) as inactive questions.` };
+}
+
+/** FR-023: AI drafts for a subject. Super Admin only; audited with counts, never the prompt. */
+export async function aiDraftSubject(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  const p = SubjectDraftRequest.safeParse({ subjectId: str(f, "subjectId"), count: num(f, "count", 5), difficulty: num(f, "difficulty", 3), requirements: str(f, "requirements") });
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Check the form." };
+  if (!(await aiEnabled())) return { error: "AI is not configured. Set it up under Settings → AI." };
+  if (!rateLimit(`aidraft:u:${u.id}`, 10, 10 * 60_000)) return { error: "Too many drafting requests. Try again in a few minutes." };
+  const subject = await prisma.subject.findUnique({ where: { id: p.data.subjectId } });
+  if (!subject || !subject.active) return { error: "Subject not found or inactive." };
+  const res = await draftSubjectQuestions(subject, p.data.count, p.data.difficulty, p.data.requirements);
+  await audit(u.id, "ai-draft", "subject", subject.id, { requested: p.data.count, difficulty: p.data.difficulty, drafted: res.questions.length, dropped: res.dropped, failed: !!res.error });
+  if (res.error) return { error: res.error };
+  return { ok: true, message: `${res.questions.length} draft(s) generated${res.dropped ? ` (${res.dropped} malformed draft${res.dropped === 1 ? " was" : "s were"} dropped)` : ""}. Review them, then save the ones you want. They're stored inactive until you activate them.`, data: { subjectId: subject.id, difficulty: p.data.difficulty, questions: res.questions } };
+}
+
+export async function saveSubjectDrafts(payload: { subjectId: string; difficulty: number; questions: { stem: string; options: string[]; correctIndex: number; explanation: string }[] }): Promise<ActionResult> {
+  const u = await superOnly();
+  const subject = await prisma.subject.findUnique({ where: { id: String(payload.subjectId) } });
+  const difficulty = Number(payload.difficulty);
+  if (subject && !subject.active) return { error: "This subject is inactive. Activate it before saving drafts." };
+  if (!subject || !(difficulty >= 1 && difficulty <= 5 && Number.isInteger(difficulty))) return { error: "Bad subject or difficulty." };
+  const ids = ["a", "b", "c", "d", "e"]; // stored ids are lowercase; the engine compares raw strings
+  const rows = [];
+  for (const q of (Array.isArray(payload.questions) ? payload.questions : []).slice(0, 20)) {
+    if (!q || typeof q !== "object") continue;
+    const options = (Array.isArray(q.options) ? q.options : []).slice(0, 5).map((t, k) => ({ id: ids[k], text: String(t).slice(0, 300) }));
+    const answer = ids[q.correctIndex];
+    if (!answer || validateQuestion({ stem: String(q.stem ?? ""), options, answer, difficulty }).length) continue;
+    rows.push({
+      code: `AI-${randomBytes(5).toString("hex")}`,
+      subjectId: subject.id,
+      difficulty,
+      difficultySource: "AUTHOR" as const,
+      stem: String(q.stem).slice(0, 4000),
+      options: options as Prisma.InputJsonValue,
+      answer,
+      explanation: String(q.explanation ?? "").slice(0, 2000),
+      tags: ["ai-draft"],
+      source: "AI_DRAFT" as const,
+      active: false,
+    });
+  }
+  if (rows.length) await prisma.question.createMany({ data: rows });
+  await audit(u.id, "ai-draft-save", "subject", subject.id, { saved: rows.length });
+  revalidatePath("/console/questions");
+  revalidatePath(`/console/subjects/${subject.id}`);
+  return { ok: true, message: `Saved ${rows.length} AI draft(s) as inactive questions.` };
 }
 
 /* ============================ Proctoring review ============================ */
@@ -443,9 +879,68 @@ export async function generateProctorSummary(attemptId: string) {
 
 export async function saveSettings(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await superOnly();
-  const value = { name: str(f, "name") || "Axiom Assess", supportEmail: str(f, "supportEmail"), certificateSignatory: str(f, "certificateSignatory") };
+  const url = z.string().url().regex(/^https?:\/\//).safeParse(str(f, "baseUrl") || "http://localhost:3100");
+  if (!url.success) return { error: "Platform URL must be an http(s) URL." };
+  const value = { name: str(f, "name") || "Axiom Assess", supportEmail: str(f, "supportEmail"), certificateSignatory: str(f, "certificateSignatory"), baseUrl: url.data.replace(/\/+$/, "") };
   await prisma.setting.upsert({ where: { key: "platform" }, update: { value }, create: { key: "platform", value } });
   await audit(u.id, "update", "settings", "platform", value);
   revalidatePath("/console/settings");
   return { ok: true, message: "Settings saved." };
+}
+
+const smtpSchema = z.object({
+  host: z.string().min(1).max(255),
+  port: z.coerce.number().int().min(1).max(65535),
+  security: z.enum(["tls", "starttls", "none"]),
+  user: z.string().max(255),
+  password: z.string().max(500),
+  fromName: z.string().max(200),
+  fromAddress: z.string().email(),
+});
+
+export async function saveEmailSettings(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  const parsed = smtpSchema.safeParse({
+    host: str(f, "host"), port: str(f, "port"), security: str(f, "security"), user: str(f, "user"),
+    fromName: str(f, "fromName"), fromAddress: str(f, "fromAddress"), password: String(f.get("password") ?? ""),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].path.join(".") + ": " + parsed.error.issues[0].message };
+  try { await storeEmail(parsed.data); } catch (e) { return { error: (e as Error).message }; }
+  const { password, ...meta } = parsed.data;
+  await audit(u.id, "update", "settings", "email.smtp", { ...meta, passwordChanged: !!password });
+  revalidatePath("/console/settings");
+  return { ok: true, message: "Email settings saved." };
+}
+
+const aiSchema = z
+  .object({
+    provider: z.enum(AI_PROVIDERS),
+    apiKey: z.string().max(500),
+    model: z.string().max(200),
+    baseUrl: z.string().max(500),
+  })
+  .refine((v) => (v.provider === "selfhosted" ? v.baseUrl !== "" : true), { path: ["baseUrl"], message: "required for self-hosted" })
+  .refine((v) => v.baseUrl === "" || /^https?:\/\/\S+$/.test(v.baseUrl), { path: ["baseUrl"], message: "must be an http(s) URL" })
+  // The base URL is written to the audit log, so it must never carry a credential.
+  .refine((v) => !/^https?:\/\/[^/?#]*@/i.test(v.baseUrl), { path: ["baseUrl"], message: "must not contain a user name or password (user:pass@); put the key in the API key field" });
+
+export async function saveAiSettings(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  const parsed = aiSchema.safeParse({ provider: str(f, "provider"), apiKey: String(f.get("apiKey") ?? ""), model: str(f, "model"), baseUrl: str(f, "baseUrl") });
+  if (!parsed.success) return { error: parsed.error.issues[0].path.join(".") + ": " + parsed.error.issues[0].message };
+  try { await storeAi({ ...parsed.data, baseUrl: parsed.data.baseUrl || undefined }); } catch (e) { return { error: (e as Error).message }; }
+  await audit(u.id, "update", "settings", "ai.provider", { provider: parsed.data.provider, model: parsed.data.model, baseUrl: parsed.data.baseUrl, apiKeyChanged: !!parsed.data.apiKey });
+  revalidatePath("/console/settings");
+  return { ok: true, message: "AI settings saved." };
+}
+
+export async function testAiConnection(): Promise<{ ok: true } | { ok: false; error: string }> {
+  const u = await superOnly();
+  const res = await testConnection();
+  try {
+    await audit(u.id, "test", "settings", "ai.provider", { provider: (await getAiSettings())?.provider ?? "env", ok: res.ok });
+  } catch (e) {
+    console.error(`[ai] could not audit connection test: ${(e as Error).message}`);
+  }
+  return res;
 }

@@ -2,10 +2,11 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
 import ImportCandidates from "@/components/ImportCandidates";
+import { SendSelected } from "@/components/SendCredentials";
 import ResetPasswordButton from "@/components/ResetPasswordButton";
-import { ActionButton } from "@/components/forms";
+import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader } from "@/components/ui";
-import { resetPassword, toggleUser } from "../actions";
+import { resetPassword, saveMyCollegeContact, toggleUser } from "../actions";
 
 export const dynamic = "force-dynamic";
 const PAGE = 50;
@@ -20,12 +21,12 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
     ...(scope ? { collegeId: scope } : searchParams.college ? { collegeId: searchParams.college } : {}),
     ...(searchParams.dept ? { department: searchParams.dept } : {}),
     ...(searchParams.batch ? { batch: searchParams.batch } : {}),
-    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }, { rollNumber: { contains: q, mode: "insensitive" as const } }] } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }, { rollNumber: { contains: q, mode: "insensitive" as const } }, { loginId: { contains: q, mode: "insensitive" as const } }] } : {}),
   };
   const [total, rows, colleges] = await Promise.all([
     prisma.user.count({ where }),
     prisma.user.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * PAGE, take: PAGE, include: { college: { select: { code: true } }, _count: { select: { attempts: true } } } }),
-    prisma.college.findMany({ where: scope ? { id: scope } : {}, orderBy: { name: "asc" }, select: { id: true, name: true, departments: true, batches: true } }),
+    prisma.college.findMany({ where: scope ? { id: scope } : {}, orderBy: { name: "asc" }, select: { id: true, name: true, departments: true, batches: true, placementContactName: true, placementContactEmail: true } }),
   ]);
   const depts = Array.from(new Set(colleges.flatMap((c) => c.departments)));
   const batches = Array.from(new Set(colleges.flatMap((c) => c.batches)));
@@ -36,23 +37,26 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <div className="space-y-4">
           <form className="card flex flex-wrap items-end gap-3 p-4">
-            <div className="min-w-[200px] flex-1"><label className="label">Search</label><input name="q" defaultValue={q} className="input" placeholder="Name, email or roll number" /></div>
+            <div className="min-w-[200px] flex-1"><label className="label">Search</label><input name="q" defaultValue={q} className="input" placeholder="Name, email, roll number or login ID" /></div>
             {!scope && <div><label className="label">College</label><select name="college" defaultValue={searchParams.college} className="input"><option value="">All</option>{colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}
             <div><label className="label">Department</label><select name="dept" defaultValue={searchParams.dept} className="input"><option value="">All</option>{depts.map((d) => <option key={d}>{d}</option>)}</select></div>
             <div><label className="label">Batch</label><select name="batch" defaultValue={searchParams.batch} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
             <button className="btn-dark">Filter</button>
           </form>
-          {rows.length === 0 ? <Empty title="No candidates match" body="Import a CSV to add candidates." /> : (
+          {rows.length > 0 && <SendSelected />}
+          {rows.length === 0 ? <Empty title="No candidates match" body="Upload an Excel or CSV sheet to add candidates." /> : (
             <Card pad={false}>
               <div className="overflow-x-auto">
                 <table className="table">
-                  <thead><tr><th>Name</th><th>College</th><th>Dept · Batch</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
+                  <thead><tr><th className="w-8"><span className="sr-only">Select</span></th><th>Name</th><th>College</th><th>Dept · Batch</th><th>Login ID</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
                   <tbody>
                     {rows.map((c) => (
                       <tr key={c.id}>
-                        <td><div className="font-semibold">{c.name}</div><div className="text-xs text-ink-400">{c.email}</div></td>
+                        <td><input type="checkbox" name="sel" value={c.id} form="send-sel" aria-label={`Select ${c.name}`} /></td>
+                        <td><div className="font-semibold">{c.name}</div><div className="text-xs text-ink-400">{c.email ?? ""}</div></td>
                         <td>{c.college?.code}</td>
                         <td className="text-xs">{c.department ?? "—"} · {c.batch ?? "—"}</td>
+                        <td className="font-mono text-xs">{c.loginId ?? "—"}</td>
                         <td className="font-mono text-xs">{c.rollNumber ?? "—"}</td>
                         <td className="text-right tabular-nums">{c._count.attempts}</td>
                         <td>{c.active ? <Badge tone="green">active</Badge> : <Badge tone="red">disabled</Badge>}</td>
@@ -80,8 +84,17 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
           )}
         </div>
         <Card title="Bulk import" className="h-fit">
-          <ImportCandidates colleges={scope ? null : colleges.map((c) => ({ id: c.id, name: c.name }))} />
+          <ImportCandidates isHr={!scope} />
         </Card>
+        {scope && colleges[0] && (
+          <Card title="Placement contact" className="h-fit xl:col-start-2">
+            <ActionForm action={saveMyCollegeContact} className="space-y-3">
+              <div><label className="label" htmlFor="pc-name">Name</label><input id="pc-name" name="placementContactName" className="input" maxLength={120} defaultValue={colleges[0].placementContactName ?? ""} /></div>
+              <div><label className="label" htmlFor="pc-email">Email</label><input id="pc-email" name="placementContactEmail" type="email" className="input" maxLength={200} defaultValue={colleges[0].placementContactEmail ?? ""} /></div>
+              <Submit>Save contact</Submit>
+            </ActionForm>
+          </Card>
+        )}
       </div>
     </>
   );

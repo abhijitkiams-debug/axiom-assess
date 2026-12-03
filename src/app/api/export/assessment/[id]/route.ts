@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { apiUser, audit, collegeScope } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { rankings } from "@/lib/engine/attempt";
+import type { AttemptItem } from "@/lib/engine/select";
+import type { SubjectScores } from "@/lib/engine/subjects";
 import { CATEGORIES, CATEGORY_LABEL } from "@/lib/bank/types";
+import { neutralise } from "@/lib/sheets";
 
 const esc = (v: unknown) => {
   const s = v === null || v === undefined ? "" : String(v);
   // neutralise spreadsheet formula injection and quote CSV
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  const safe = neutralise(s);
   return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
@@ -19,12 +22,20 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   if (!a || (scope && a.collegeId !== scope && !a.assignments.some((x) => x.collegeId === scope))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const dept = new URL(req.url).searchParams.get("dept");
   const rows = (await rankings(a.id, scope)).filter((r) => !dept || r.candidate.department === dept);
-  const header = ["Rank", "Name", "Email", "Roll number", "College", "Department", "Batch", "Correct", "Total", "Accuracy %", "IQ", "Norm percentile", "Cohort percentile", "Integrity", "Violations", "Status", "Started", "Submitted", "Certificate", ...CATEGORIES.map((c) => `${CATEGORY_LABEL[c]} %`)];
+  const subjects = await prisma.subject.findMany({ where: { id: { in: Object.keys((a.subjectMix ?? {}) as object) } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  // "Rank" is the combined rank (FR-031a); "Correct"/"Total" count IQ questions only.
+  const header = ["Rank", "Name", "Login ID", "Email", "Roll number", "College", "Department", "Batch", "Correct", "Total", "Accuracy %", "IQ", "Norm percentile", "Cohort percentile", ...subjects.flatMap((s) => [`${s.name} score`, `${s.name} %`, `${s.name} pass`]), ...(subjects.length ? ["Overall"] : []), "Integrity", "Violations", "Status", "Started", "Submitted", "Certificate", ...CATEGORIES.map((c) => `${CATEGORY_LABEL[c]} %`)];
   const lines = rows.map((r) => {
     const cs = (r.categoryScores ?? {}) as Record<string, { accuracy: number }>;
+    const ss = (r.subjectScores ?? {}) as Partial<SubjectScores>;
     return [
-      r.rank, r.candidate.name, r.candidate.email, r.candidate.rollNumber, r.candidate.college?.code, r.candidate.department, r.candidate.batch,
-      r.correctCount, (r.items as unknown[]).length, Math.round((r.accuracy ?? 0) * 1000) / 10, r.iq, r.normPercentile, r.cohortPercentile,
+      r.rank, r.candidate.name, r.candidate.loginId ?? "", r.candidate.email ?? "", r.candidate.rollNumber, r.candidate.college?.code, r.candidate.department, r.candidate.batch,
+      r.correctCount, (r.items as unknown as AttemptItem[]).filter((i) => !i.s).length, Math.round((r.accuracy ?? 0) * 1000) / 10, r.iq, r.normPercentile, r.cohortPercentile,
+      ...subjects.flatMap((s) => {
+        const v = ss[s.id];
+        return v ? [v.score, Math.round(v.percent * 10) / 10, v.passed === null ? "" : v.passed ? "pass" : "fail"] : ["", "", ""];
+      }),
+      ...(subjects.length ? [r.combined ?? ""] : []),
       r.integrityScore, r.violationCount, r.status, r.startedAt.toISOString(), r.submittedAt?.toISOString(), r.certificateCode,
       ...CATEGORIES.map((c) => (cs[c] ? Math.round(cs[c].accuracy * 1000) / 10 : "")),
     ].map(esc).join(",");

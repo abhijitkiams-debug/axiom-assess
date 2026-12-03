@@ -1,0 +1,128 @@
+import nodemailer from "nodemailer";
+import { z } from "zod";
+import { prisma } from "./db";
+import { getEmailSettings } from "./settings";
+import { writeSheet } from "./sheets";
+import type { CredentialRow } from "./credentials";
+
+export const BATCH_SIZE = 20;
+export const SEND_TIMEOUT_MS = 20_000;
+export const MAX_SEND = 5000;
+
+export type Message = {
+  kind: "credentials-student" | "credentials-college" | "test";
+  to: string; subject: string; text: string; html: string;
+  attachment?: Buffer;
+  userId?: string; collegeId?: string;
+};
+export const DAILY_COLLEGE_CAP = 6000;
+export type Transport = { sendMail(o: Record<string, unknown>): Promise<unknown>; verify?(): Promise<unknown> };
+
+/** Idempotency key. College mails include the college, so two colleges sharing one contact don't skip each other. */
+export const dedupeKey = (m: { kind: string; to: string; collegeId?: string | null }) => (m.kind === "credentials-college" ? `${m.kind}|${m.collegeId ?? ""}|${m.to}` : `${m.kind}|${m.to}`);
+
+/** Strict single-address check for anything that becomes a To header. */
+export const isValidRecipient = (s: string) => s.length <= 200 && !/[\s,;<>]/.test(s) && z.string().email().safeParse(s).success;
+
+/** Generic, safe-to-show category for an SMTP failure; the detail stays in EmailLog only. */
+export function mailErrorCategory(detail: string): string {
+  if (/EAUTH|auth|535|534/i.test(detail)) return "The mail server rejected the username or password. Check Settings.";
+  if (/TLS|SSL|certificate|EPROTOCOL|STARTTLS/i.test(detail)) return "The secure connection to the mail server failed. Check the security setting.";
+  if (/ECONN|ENOTFOUND|ETIMEDOUT|EDNS|ESOCKET|Timed out|timeout|EHOST|ENET/i.test(detail)) return "Couldn't connect to the mail server. Check Settings.";
+  return "The mail server couldn't send the message. Check Settings.";
+}
+/** EmailLog access, injectable for tests. Entries never carry a body or a password. */
+export type MailLog = {
+  sentTo(batchKey: string): Promise<Set<string>>; // "kind|recipient" already sent
+  add(e: { kind: string; recipient: string; subject: string; status: "sent" | "failed"; error?: string; actorId?: string; userId?: string; collegeId?: string; batchKey: string }): Promise<void>;
+};
+
+/** Strip CR/LF so a name or subject can never add a header. */
+export const cleanHeader = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+export function buildStudentEmail(s: Pick<CredentialRow, "name" | "loginId" | "password">, baseUrl: string, testName?: string) {
+  const link = `${baseUrl}/login`;
+  const subject = cleanHeader(testName ? `Your login for ${testName}` : "Your assessment login");
+  const lines = [`Hello ${cleanHeader(s.name)},`, ...(testName ? [`You have been assigned: ${cleanHeader(testName)}.`] : []), "", `Login ID: ${s.loginId}`, `Temporary password: ${s.password}`, `Sign in at: ${link}`, "", "You will be asked to change your password at first sign-in."];
+  const html = `<p>Hello ${esc(s.name)},</p>${testName ? `<p>You have been assigned: <b>${esc(testName)}</b>.</p>` : ""}<p>Login ID: <b>${esc(s.loginId)}</b><br>Temporary password: <b>${esc(s.password)}</b><br>Sign in at: <a href="${esc(link)}">${esc(link)}</a></p><p>You will be asked to change your password at first sign-in.</p>`;
+  return { subject, text: lines.join("\n"), html };
+}
+
+export async function buildCollegeEmail(college: { name: string; code: string }, students: CredentialRow[], baseUrl: string) {
+  const attachment = await writeSheet(["Name", "Roll number", "Login ID", "Email", "Temporary password"], students.map((s) => [s.name, s.rollNumber ?? "", s.loginId, s.email ?? "", s.password]));
+  const subject = cleanHeader(`Student login credentials: ${college.name}`);
+  const text = `Attached are the login credentials for ${students.length} student(s) of ${cleanHeader(college.name)} (${college.code}).\nStudents sign in at ${baseUrl}/login and must change the password at first sign-in.`;
+  const html = `<p>Attached are the login credentials for ${students.length} student(s) of ${esc(college.name)} (${esc(college.code)}).</p><p>Students sign in at <a href="${esc(baseUrl)}/login">${esc(baseUrl)}/login</a> and must change the password at first sign-in.</p>`;
+  return { subject, text, html, attachment };
+}
+
+export const dbLog: MailLog = {
+  sentTo: async (batchKey) => new Set((await prisma.emailLog.findMany({ where: { batchKey, status: "sent" }, select: { kind: true, recipient: true, collegeId: true } })).map((r) => dedupeKey({ kind: r.kind, to: r.recipient, collegeId: r.collegeId }))),
+  add: async (e) => void (await prisma.emailLog.create({ data: e })),
+};
+
+export class MailConfigError extends Error {}
+
+/** A transport from the saved SMTP settings; throws MailConfigError (clear message) when not usable. */
+export async function smtpTransport(): Promise<{ transport: Transport; from: string }> {
+  const s = await getEmailSettings();
+  if (!s) throw new MailConfigError("Email is not configured. Ask the Super Admin to set it up in Settings.");
+  if (s.secretUnreadable) throw new MailConfigError("The saved email password can't be read. Re-enter it in Settings.");
+  const t = nodemailer.createTransport({
+    host: s.host, port: s.port, secure: s.security === "tls", requireTLS: s.security === "starttls", ignoreTLS: s.security === "none",
+    auth: s.user ? { user: s.user, pass: s.password } : undefined,
+    connectionTimeout: SEND_TIMEOUT_MS, greetingTimeout: SEND_TIMEOUT_MS, socketTimeout: SEND_TIMEOUT_MS,
+  });
+  const from = s.fromName ? `"${cleanHeader(s.fromName).replace(/["\\]/g, "")}" <${cleanHeader(s.fromAddress)}>` : cleanHeader(s.fromAddress);
+  return { transport: { sendMail: (o) => t.sendMail({ ...o, from }), verify: () => t.verify() }, from };
+}
+
+const withTimeout = <T>(p: Promise<T>) => {
+  let t: NodeJS.Timeout;
+  return Promise.race([p, new Promise<never>((_, rej) => { t = setTimeout(() => rej(new Error("Timed out sending.")), SEND_TIMEOUT_MS); })]).finally(() => clearTimeout(t));
+};
+
+/** Sends in batches of 20; skips recipients already `sent` for `batchKey`. Logs per recipient. */
+export async function sendBatch(
+  messages: Message[],
+  { batchKey, actorId }: { batchKey: string; actorId?: string },
+  deps: { transport: Transport; log?: MailLog },
+): Promise<{ sent: string[]; failed: { recipient: string; error: string }[]; skipped: number }> {
+  const log = deps.log ?? dbLog;
+  const transport = deps.transport;
+  const done = await log.sentTo(batchKey);
+  // shortcut: a send that times out may still have been delivered; the retry would then send it twice. Accepted; use a queue + message-id dedupe past a few thousand.
+  const fresh = messages.filter((m) => !done.has(dedupeKey(m)));
+  const sent: string[] = [];
+  const failed: { recipient: string; error: string }[] = [];
+  const todo: Message[] = [];
+  for (const m of fresh) {
+    if (isValidRecipient(m.to)) { todo.push(m); continue; }
+    failed.push({ recipient: m.to, error: "Not a valid email address." });
+    await log.add({ kind: m.kind, recipient: m.to, subject: cleanHeader(m.subject), status: "failed", error: "Not a valid email address.", actorId, userId: m.userId, collegeId: m.collegeId, batchKey }).catch(() => {});
+  }
+  for (let i = 0; i < todo.length; i += BATCH_SIZE) {
+    await Promise.all(todo.slice(i, i + BATCH_SIZE).map(async (m) => {
+      const subject = cleanHeader(m.subject);
+      let error: string | undefined;
+      try {
+        await withTimeout(transport.sendMail({
+          to: cleanHeader(m.to), subject, text: m.text, html: m.html,
+          ...(m.attachment && { attachments: [{ filename: "student-credentials.xlsx", content: m.attachment }] }),
+        }));
+        sent.push(m.to);
+      } catch (e) {
+        const code = (e as { code?: unknown })?.code;
+        error = `${typeof code === "string" ? code + ": " : ""}${e instanceof Error ? e.message : "Send failed"}`.replace(/[\r\n]+/g, " ").slice(0, 300);
+        failed.push({ recipient: m.to, error });
+      }
+      try {
+        await log.add({ kind: m.kind, recipient: m.to, subject, status: error ? "failed" : "sent", error, actorId, userId: m.userId, collegeId: m.collegeId, batchKey });
+      } catch (e) {
+        console.error(`[mail] could not write EmailLog: ${(e as Error).message}`);
+      }
+    }));
+  }
+  return { sent, failed, skipped: messages.length - fresh.length };
+}

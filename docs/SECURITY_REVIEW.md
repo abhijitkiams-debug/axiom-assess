@@ -1,0 +1,115 @@
+# SECURITY_REVIEW.md
+
+Findings from security reviews. Confirmed issues are separated from
+suspected ones; hypothetical issues are never reported as confirmed.
+
+| # | Date | Severity | Status | Area / file | Finding | Evidence | Recommended fix |
+|---|---|---|---|---|---|---|---|
+| | YYYY-MM-DD | Critical / High / Medium / Low | Confirmed / Suspected / Fixed | | | | |
+
+## 2026-12-03 — Login by email or login ID (Task 2)
+
+Change: `POST /api/auth/login` takes `{ identifier, password }`; `parseIdentifier` (src/lib/identifier.ts) maps it to an email (lower-case) or a login ID (upper-case, spaces removed) and looks up the user by that unique field.
+
+| Threat | Mitigation |
+|---|---|
+| Account enumeration | Unknown user, wrong password and inactive user return the same 401 "Incorrect login or password."; bcrypt compare always runs against a dummy hash for unknown users. |
+| Rate-limit bypass via case/spacing (`nit-1`, `NIT - 1`) | Per-account limit is keyed on the normalised identifier (`login:<email or LOGINID>`); per-IP limit unchanged. |
+| Lookup injection | Body validated with Zod (1-200 chars); Prisma parameterises; only `email` or `loginId` can be the where-key. |
+| Session compatibility | `loginId` is optional in `SessionUser` and the JWT; tokens issued before this change verify unchanged (loginId read as null). No forced logout. |
+| Exposure | Login ID is not a secret; JWT carries only loginId alongside the existing claims. |
+
+Review round 1 fixes (same day):
+- M1: IP bucket `login-ip:<ip>` and account bucket `login-acct:<u:id|n:identifier>` are separate namespaces, so an IP-shaped identifier cannot fill a victim IP's bucket.
+- L1: user is looked up first; email and login ID of one account share one bucket (8/min). Unknown identifiers get their own bucket with the same limit, so a 429 reveals nothing.
+- M2 (partial): the account bucket is checked before the password compare but incremented only on failure, so successful logins are not counted; bcrypt still always runs. Residual: an attacker who guesses a login ID can still lock that account for up to a minute with 8 bad attempts (needs per-IP+account keying or lockout policy; parked).
+- P2: ratelimit.ts sweeps expired buckets on write once the map exceeds 5000 entries, and drops a stale bucket on read.
+- L2: `makeLoginId` rejects "@" (it would be parsed as an email at sign-in); backfill falls back to `<CODE|NA>-<id8>`.
+Not addressed (parked by controller): X-Forwarded-For trust, session revocation on password change.
+
+Review round 2 fix:
+- Race: the account attempt is now counted with `rateLimit` before the bcrypt compare (so a burst of parallel requests cannot all pass a peek), and refunded with `rateLimitRefund` on successful login. `rateLimitOpen` removed. Success still does not consume the budget.
+Accepted Low: (a) the shared account bucket lets an attacker infer that an email and a login ID belong to the same account (429 on one after failures on the other); (b) the expired-bucket sweep is O(n) per write above 5000 buckets.
+
+Status: Fixed; pending controller re-review.
+
+## 2026-12-03 — Encrypted settings store (Task 3)
+
+Change: `src/lib/secrets.ts` (`seal`/`open`/`redact`), `src/lib/settings.ts`, Settings cards for Email (SMTP) and AI provider, `baseUrl` on the platform card.
+
+| Threat | Mitigation |
+|---|---|
+| Secrets (SMTP password, AI API key) readable from a DB dump/backup | Stored as sealed tokens: AES-256-GCM (Node `crypto`), random 96-bit IV per seal, version byte as AAD. Only the secret field is encrypted; host/user/model stay plain. |
+| Key handling | 32-byte key = HKDF-SHA256 of `SETTINGS_KEY` (env). If unset, HKDF of `AUTH_SECRET` with a different info label, and one console warning. No key in code or DB. Rotating the key makes stored secrets unreadable (re-enter them); no re-encryption tooling yet. |
+| Token tampering / replay | GCM tag covers payload; expiry (`exp`) and actor binding (`aid`) live inside the authenticated payload; `open` rejects expired, mismatched-actor and unknown-version tokens with generic errors. Intended for Task 6's 1-hour credentials token. |
+| Leaking secrets to the browser/logs | Pages receive only `redact()` output ("••••" + last 4) as a placeholder; secret inputs are never pre-filled. Audit meta carries `passwordChanged` / `apiKeyChanged` booleans, never values. Blank field keeps the stored secret. |
+| Unauthorised change | All three save actions require `SUPER_ADMIN` server-side; inputs Zod-validated (SMTP port/security/from address, provider enum, http(s) URLs). |
+Residual: last-4 of the secret is shown to super admins (acceptable per design); `getEmailSettings`/`getAiSettings` return plaintext, so callers must never pass them to client components or logs.
+
+Fix round 1 (same day):
+- Undecryptable secret no longer 500s: `load()` drops the secret, returns `secretUnreadable: true` and logs one warning (no token/key material); the page tells the admin to re-enter it.
+- M1: changing SMTP host/port/security/user or AI provider/baseUrl with a blank secret is rejected ("Re-enter the password/API key when changing the server."), so the stored secret cannot be redirected to another server.
+- M3: `seal`/`open` take a required `purpose` that is part of the GCM AAD ("settings:email.smtp", "settings:ai.provider"; Task 6 uses "credentials"); mismatch gives the generic "Invalid token".
+- L1: redaction shows the last 4 characters only for secrets of 16+ chars; shorter ones show "••••".
+- L2: SETTINGS_KEY shorter than 32 chars throws. L3: AI baseUrl is validated as http(s) for every provider when non-empty. L4: SMTP security "none" rejected when a password is set or kept.
+- Recommendation: set SETTINGS_KEY explicitly. Without it the key derives from AUTH_SECRET, and rotating AUTH_SECRET makes stored secrets unreadable (re-enter them).
+- Parked by controller: `import "server-only"` on settings.ts (breaks node:test; re-raise at final review), clearing a stored secret, raw Zod error text in the UI, concurrent-save read-modify-write.
+
+Status: fixed; pending controller re-review.
+
+## 2026-12-03 — Student import and credentials token (Task 6)
+
+Change: `importStudents` (replaces `importCandidates`), `POST /api/credentials/download`, `validateStudentRows` / `generatePassword` in `src/lib/students.ts`.
+
+| Threat | Mitigation |
+|---|---|
+| Temporary passwords leaking via URL, logs or Referer | The sealed token (`seal(..., "credentials", { ttlSec: 3600, actorId })`) is sent only in a POST JSON body, never in a URL or query string. The route and action never log the payload or any password; the audit log holds only counts and the token's IV (hex) as the download counter key. |
+| Token reuse or theft | AES-256-GCM with purpose AAD, 1 h expiry and actor binding inside the authenticated payload. Downloads are capped at 5 per token (counted in `AuditLog`, keyed on the token's decoded IV; see Fix round 1). `open()` errors return one generic message: "This link has expired. Upload again to get new credentials." |
+| Stale or out-of-scope accounts | On every download the route re-checks the actor's college scope (College Admin: own college only) and `mustChangePassword = true`; students who already changed their password are left out. |
+| Weak or mangled passwords | Generated server-side with `crypto.randomInt`, 10 chars from a 56-char alphabet, no `-`/`_` (the sheet formula-injection guard would rewrite a leading `-`). A `password` column in the sheet is ignored: every new or reset account gets a generated password and `mustChangePassword = true`. |
+| Login ID spoofing | Login IDs are only ever built by `makeLoginId` from college code + roll number (never read from the sheet); anything containing `@` rejects the row. |
+| Cross-college writes | College Admin rows always use the admin's own college and the code column is ignored; only that college is loaded, so other colleges' codes and students are never visible. Existing-student lookup is limited to the allowed colleges. Email already used by another account rejects the row. |
+| Zip bombs / oversize uploads | Uploads go through `readSheet` (5 MB, unpacked-size guard, 5000-row cap). |
+Residual: the sealed token carries all passwords in the browser for up to 1 h (up to 5000 rows, large but sent only to the uploader). If SETTINGS_KEY/AUTH_SECRET rotates, outstanding tokens stop working. Review with `ecc:security-reviewer` still pending (controller).
+
+Fix round 1 (Task 6 security review, "fix before ship"). The reviewer's draft text was not available to me; this entry is written from the findings list.
+- H1: college codes must match `^[A-Z0-9]{2,12}$` (no hyphen) when created or edited, so `NIT` + `K-101` and `NIT-K` + `101` can no longer both produce `NIT-K-101`. Seed codes (NIT, WCAS, RVU) pass. Existing colleges with a hyphen are not migrated. A loginId/email unique violation (P2002) at write time now rejects only that row ("This login ID or email is already in use.").
+- M1: passwords are hashed before any write; each batch is a transaction with a row-by-row fallback, and the credentials token is built only from rows actually committed, so a failing batch cannot lose passwords for committed rows.
+- M2: `importStudents` is limited to 3 per 10 minutes per actor (`import:u:<id>`), one in flight per actor (in-memory Set, per process), bcrypt in sequential chunks of 25. 5,000-row cap kept.
+- L1/L2: the download counter is keyed on the token's decoded 12-byte IV, so re-spelling the token (padding, whitespace) cannot reset it. The audit row is inserted first and then counted (more than 5 rows rejects), so concurrent requests cannot exceed the cap; the row is written directly, so an audit failure fails the route closed. The audit row holds the IV hex only, never the token or a password.
+- L3: for College Admins an email collision reads "This email can't be used." (no oracle on other colleges' accounts); HR keeps the specific message.
+- L5: the download route rejects bodies over 3 MB (content-length, then read length). Server-action body limit raised to 6 MB so oversize uploads reach the friendly 5 MB message.
+- Email lookups are case-insensitive; emails are stored lower-case.
+Deferred: see memory/KNOWN_ISSUES.md (older token can list obsolete passwords).
+
+## 2026-12-03 — Email sending and credentials delivery (Task 7)
+
+Change: `src/lib/mail.ts` (nodemailer, `sendBatch`), `src/lib/credentials.ts` (shared token checks), actions `sendCredentials` / `retryCredentials` / `sendTestEmail`, contact fields on `saveCollege`, Mailpit under compose profile `dev`.
+
+| Threat | Mitigation |
+|---|---|
+| Passwords in DB, logs, AuditLog or EmailLog (BR-004) | EmailLog stores recipient, kind, subject, status, error, ids and batchKey only: never a body or password. Audit meta holds counts and the batch key (token IV hex). Send errors are truncated to 300 chars and nothing logs the payload. |
+| Recipient spoofing | Student addresses are re-read from the DB at send time and the college address comes from the College record; nothing recipient-related comes from the client or the token. |
+| Cross-college sending | College Admin scope is applied on both paths: the token path re-runs `liveCredentials` (scope + `mustChangePassword`), the `userIds` path queries with the admin's college. HR may send to any college. |
+| Header injection / HTML injection | CR/LF stripped from subject, names, from-name and recipients; names are HTML-escaped in the html body. |
+| Token handling | Same helper as the download route (`openCredentials`/`liveCredentials`): token only in the action argument (POST body), generic expiry message, students who already changed their password are left out. |
+| Surprise password reset (FR-013) | The `userIds` path resets passwords, only after SMTP is confirmed usable (unreadable secret or missing settings give a clear error and reset nothing), and the UI requires an explicit confirm. Reset chunks that fail are neither changed nor emailed. |
+| Abuse / mail flood | 5 sends per 10 min per actor (`mail:u:<id>`), one send in flight per actor, 5,000 recipient cap, batches of 20, 20 s per-message timeout. |
+| Retry duplicates | `batchKey` = token IV; recipients already `sent` for a batch are skipped. |
+Residual: the in-flight guard and rate limit are per process. Mail sent to colleges carries plain passwords in an .xlsx attachment by design (FR-012). AC-004/005/006 not run yet (Task 13). Plain SMTP with security "none" is allowed only without a password (settings rule). College Admins cannot edit their own contact yet (saveCollege is HR-only).
+
+Fix round 1 (Task 7 security review, "fix before ship"). Written from the reviewer's findings list; the draft text itself was not available to me.
+- M1 (reset-then-send lockout): the `userIds` path now runs `transport.verify()` before any reset (failure shown as a generic category, "Nothing was reset"); resets only students who can receive the credentials (with the college not emailed: students with an email; with the college emailed: the college must have a placement contact, else an error before any reset); skips students with an IN_PROGRESS attempt (L6) and reports them; wraps delivery in try/catch so the fresh token is always returned, and the panel offers "Download credentials" so passwords can always be recovered.
+- M2 (bulk-mailer abuse by a College Admin): a daily cap of 6,000 recipients per college, counted from EmailLog rows of the last 24 h (so it holds across processes), checked before any reset and before sending. Student names containing "://" or "www." are rejected at import and skipped at send time, so the platform cannot be used to mail links under a student's name.
+- M3: Mailpit UI bound to `127.0.0.1:8025`; the 1025 host mapping is gone (the app reaches `mailpit:1025` on the compose network).
+- L1: `retryCredentials` accepts a token only. L2: every recipient passes a strict single-address check (`isValidRecipient`) inside `sendBatch`; failures are listed and logged. L3: the college-mail dedupe key includes collegeId, so two colleges sharing one contact don't skip each other; the timeout-duplicate edge is accepted (`shortcut:` comment in mail.ts). L4: `sendTestEmail` and the verify failure return a generic category (connect / auth / TLS / other); detail stays in EmailLog. L5: the `send-credentials` audit meta carries the reset user ids (ids only). L6: see M1. L7: nodemailer moved to `dependencies`; Mailpit image pinned to `v1.21.8`.
+- Also: rate limit is counted after the SMTP config check; the transport is built once per send; backslashes and quotes are stripped from the from-name; the student email's test name only considers assignments whose department and batch match the student; FR-011 College Admins edit their own placement contact through `saveMyCollegeContact` (college from the session only, email validated, audited); the credentials sheets (download and college email) gain a Roll number column.
+Residual: in-flight guard and rate limit are per process (the daily cap is DB-backed); plain-text passwords in the college .xlsx are by design (FR-012); the daily-cap query filters EmailLog by collegeId and createdAt without an index (no schema change made).
+
+## 2026-12-03 — Phase 1 summary and operator notes (Task 13a)
+
+Per-task reviews are listed above and in specs/features/assessment-operations/REVIEW.md. The final whole-branch security review is pending.
+- Confirmed and fixed during phase 1: login rate-limit key collision and lockout (T2); endpoint-change secret exfiltration, key-change lockout, purpose binding (T3); zip-bomb memory exhaustion in the .xlsx reader (T5); cross-college login ID collision, partial-import credential loss, bcrypt CPU DoS (T6); reset-then-send lockout, college bulk-mail abuse, Mailpit exposure (T7).
+- Open, parked (see memory/KNOWN_ISSUES.md): X-Forwarded-For trusted as sent; no session revocation on password change (JWT valid up to 10 h); per-process rate limits and in-flight guards; stale credentials token can list a superseded password; raw SMTP error text shown to College Admins; no EmailLog `(collegeId, createdAt)` index; subject marks read live at finalize.
+- Operator risk: docker-compose ships a publicly known default `AUTH_SECRET` (and an empty `SETTINGS_KEY`). With the default, anyone can forge a session, and saved SMTP and AI secrets are decryptable by anyone who knows the key. Operators must set their own `AUTH_SECRET` and `SETTINGS_KEY` before real use (README). Changing `SETTINGS_KEY` later makes saved secrets unreadable.
+- Not yet verified in a running stack: AC-004, AC-005, AC-006 (send and no-plain-password checks) are pending browser/docker verification.

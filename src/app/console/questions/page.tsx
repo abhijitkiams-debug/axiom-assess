@@ -9,21 +9,23 @@ import { Badge, Card, Empty, PageHeader } from "@/components/ui";
 export const dynamic = "force-dynamic";
 const PAGE = 20;
 
-export default async function Questions({ searchParams }: { searchParams: { cat?: string; d?: string; src?: string; status?: string; q?: string; page?: string } }) {
+export default async function Questions({ searchParams }: { searchParams: { cat?: string; subject?: string; d?: string; src?: string; status?: string; q?: string; page?: string } }) {
   await requireRole("SUPER_ADMIN");
   const page = Math.max(1, Number(searchParams.page) || 1);
   const where: Prisma.QuestionWhereInput = {
     ...(searchParams.cat ? { category: searchParams.cat as QuestionCategory } : {}),
+    ...(searchParams.subject ? { subjectId: searchParams.subject } : {}),
     ...(searchParams.d ? { difficulty: Number(searchParams.d) } : {}),
     ...(searchParams.src ? { source: searchParams.src as QuestionSource } : {}),
     ...(searchParams.status === "active" ? { active: true } : searchParams.status === "inactive" ? { active: false } : {}),
     ...(searchParams.q ? { OR: [{ stem: { contains: searchParams.q, mode: "insensitive" } }, { code: { contains: searchParams.q, mode: "insensitive" } }] } : {}),
   };
-  const [total, rows, counts, sourceCounts] = await Promise.all([
+  const [total, rows, counts, sourceCounts, subjects] = await Promise.all([
     prisma.question.count({ where }),
-    prisma.question.findMany({ where, orderBy: { code: "asc" }, skip: (page - 1) * PAGE, take: PAGE }),
-    prisma.question.groupBy({ by: ["category"], where: { active: true }, _count: true }),
+    prisma.question.findMany({ where, orderBy: { code: "asc" }, skip: (page - 1) * PAGE, take: PAGE, include: { subject: { select: { name: true } } } }),
+    prisma.question.groupBy({ by: ["category"], where: { active: true, category: { not: null } }, _count: true }),
     prisma.question.groupBy({ by: ["source"], _count: true }),
+    prisma.subject.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const qs = (p: number) => `?${new URLSearchParams({ ...(searchParams as Record<string, string>), page: String(p) })}`;
   return (
@@ -45,6 +47,7 @@ export default async function Questions({ searchParams }: { searchParams: { cat?
       <form className="card mb-6 flex flex-wrap items-end gap-3 p-4">
         <div className="min-w-[200px] flex-1"><label className="label">Search</label><input name="q" defaultValue={searchParams.q} className="input" placeholder="Code or text" /></div>
         <div><label className="label">Domain</label><select name="cat" defaultValue={searchParams.cat} className="input"><option value="">All</option>{CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></div>
+        <div><label className="label">Subject</label><select name="subject" defaultValue={searchParams.subject} className="input"><option value="">All</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         <div><label className="label">Difficulty</label><select name="d" defaultValue={searchParams.d} className="input"><option value="">All</option>{[1, 2, 3, 4, 5].map((d) => <option key={d}>{d}</option>)}</select></div>
         <div><label className="label">Source</label><select name="src" defaultValue={searchParams.src} className="input"><option value="">All</option><option value="GENERATED">Generated</option><option value="AI_DRAFT">AI draft</option><option value="MANUAL">Manual</option></select></div>
         <div><label className="label">Status</label><select name="status" defaultValue={searchParams.status} className="input"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
@@ -55,7 +58,7 @@ export default async function Questions({ searchParams }: { searchParams: { cat?
           {rows.map((q) => {
             const p = q.timesServed ? Math.round((q.timesCorrect / q.timesServed) * 100) : null;
             return (
-              <Card key={q.id} title={<span className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">{q.code}</span><Badge tone="brand">{CATEGORY_LABEL[q.category]}</Badge><Badge>L{q.difficulty}</Badge>{q.source !== "GENERATED" && <Badge tone="amber">{q.source.replace("_", " ").toLowerCase()}</Badge>}{!q.active && <Badge tone="red">inactive</Badge>}</span>} action={<Link href={`/console/questions/${q.id}`} className="text-xs font-semibold text-brand-600">Open →</Link>}>
+              <Card key={q.id} title={<span className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">{q.code}</span><Badge tone="brand">{q.category ? CATEGORY_LABEL[q.category] : q.subject?.name ?? "Subject"}</Badge><Badge>L{q.difficulty}</Badge>{q.difficultySource === "AI" && <Badge tone="amber">AI</Badge>}{q.source !== "GENERATED" && <Badge tone="amber">{q.source.replace("_", " ").toLowerCase()}</Badge>}{!q.active && <Badge tone="red">inactive</Badge>}</span>} action={<Link href={`/console/questions/${q.id}`} className="text-xs font-semibold text-brand-600">Open →</Link>}>
                 <QuestionView id={q.id} stem={q.stem} figure={q.figure} options={q.options as unknown as QOption[]} answer={q.answer} compact />
                 <div className="mt-3 text-xs text-ink-400">Served {q.timesServed}× {p !== null && `· ${p}% correct`}</div>
               </Card>

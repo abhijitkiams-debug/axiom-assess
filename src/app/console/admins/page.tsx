@@ -23,7 +23,7 @@ export default async function Admins() {
             <tbody>
               {admins.map((a) => (
                 <tr key={a.id}>
-                  <td><div className="font-semibold">{a.name}</div><div className="text-xs text-ink-400">{a.email}</div></td>
+                  <td><div className="font-semibold">{a.name}</div><div className="text-xs text-ink-400">{a.email ?? ""}</div></td>
                   <td>{a.role === "SUPER_ADMIN" ? <Badge tone="dark">Super Admin</Badge> : <Badge tone="brand">College Admin</Badge>}</td>
                   <td className="text-sm">{a.college?.name ?? "—"}</td>
                   <td className="text-xs text-ink-500">{fmtDate(a.lastLoginAt)}</td>

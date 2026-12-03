@@ -10,6 +10,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     { href: "/console", label: "Overview", icon: "◎" },
     { href: "/console/assessments", label: "Assessments", icon: "▤" },
     ...(isSuper ? [{ href: "/console/questions", label: "Question Bank", icon: "◇" }] : []),
+    ...(isSuper ? [{ href: "/console/subjects", label: "Subjects", icon: "◈" }] : []),
     ...(isSuper ? [{ href: "/console/colleges", label: "Colleges", icon: "▦" }] : []),
     ...(isSuper ? [{ href: "/console/admins", label: "Administrators", icon: "◉" }] : []),
     { href: "/console/candidates", label: "Candidates", icon: "☰" },
