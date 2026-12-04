@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   // constant-ish time: always run a bcrypt compare
   const ok = await checkPassword(parsed.data.password, user?.passwordHash ?? "$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinva");
   if (!user || !ok || !user.active) {
-    return NextResponse.json({ error: "Incorrect login or password." }, { status: 401 });
+    return NextResponse.json({ error: "That login ID or password isn't right. Check both and try again." }, { status: 401 });
   }
   rateLimitRefund(acct); // a correct password does not use up the budget
   await startSession({ id: user.id, role: user.role, name: user.name, email: user.email, loginId: user.loginId, collegeId: user.collegeId });

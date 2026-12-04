@@ -26,7 +26,7 @@ export default function LoginForm({ showDemo }: { showDemo: boolean }) {
     const res = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ identifier, password }) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
-    if (!res.ok) return setError(data.error ?? "Sign-in failed.");
+    if (!res.ok) return setError(data.error ?? "That didn't work. Check your login ID and password, then try again.");
     const next = params.get("next");
     router.replace(next && data.redirect !== "/account/password" && next.startsWith(data.redirect) ? next : data.redirect);
     router.refresh();

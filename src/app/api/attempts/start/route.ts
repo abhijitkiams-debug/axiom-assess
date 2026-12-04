@@ -13,10 +13,10 @@ const Body = z.object({
 
 export async function POST(req: Request) {
   const u = await apiUser("CANDIDATE");
-  if (!u) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-  if (!rateLimit(`start:${u.id}`, 10, 60_000)) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  if (!u) return NextResponse.json({ error: "You've been signed out. Sign in again to start." }, { status: 401 });
+  if (!rateLimit(`start:${u.id}`, 10, 60_000)) return NextResponse.json({ error: "Too many tries. Wait a minute, then try again." }, { status: 429 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "Something went wrong. Reload the page and try again." }, { status: 400 });
   const res = await startOrResume(u.id, parsed.data.assessmentId, {
     identityPhoto: parsed.data.identityPhoto ?? null,
     systemCheck: parsed.data.systemCheck,

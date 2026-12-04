@@ -24,7 +24,7 @@ function BellCurve({ iq }: { iq: number }) {
   });
   const cx = x(Math.max(55, Math.min(145, iq)));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Your score ${iq} on the population distribution (mean 100, SD 15)`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Your score, ${iq}, on the IQ scale, where 100 is average`}>
       <polygon points={`0,${H - 20} ${pts.join(" ")} ${W},${H - 20}`} fill="#EEF0FF" />
       <polyline points={pts.join(" ")} fill="none" stroke="#7F80FA" strokeWidth="2" />
       {[70, 85, 100, 115, 130].map((v) => (
@@ -44,16 +44,16 @@ export default async function ResultPage({ params, searchParams }: { params: { i
 
   const header = (
     <div className="mb-8">
-      <Link href="/me" className="text-sm text-ink-500 hover:text-ink-800">← Dashboard</Link>
+      <Link href="/me" className="text-sm text-ink-500 hover:text-ink-800">← Home</Link>
       <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight">{at.assessment.title}</h1>
     </div>
   );
 
   if (at.status === "IN_PROGRESS") {
-    return <main className="mx-auto max-w-3xl px-5 py-10">{header}<div className="card p-8 text-center"><p>This attempt is still in progress.</p><Link className="btn-primary mt-4" href={`/me/assessments/${at.assessmentId}`}>Resume</Link></div></main>;
+    return <main className="mx-auto max-w-3xl px-5 py-10">{header}<div className="card p-8 text-center"><p>You haven&apos;t finished this test yet.</p><Link className="btn-primary mt-4" href={`/me/assessments/${at.assessmentId}`}>Continue test</Link></div></main>;
   }
   if (at.status === "TERMINATED" || at.status === "INVALIDATED") {
-    return <main className="mx-auto max-w-3xl px-5 py-10">{header}<div className="card p-8"><Badge tone="red">{at.status.toLowerCase()}</Badge><p className="mt-4 text-ink-700">{at.terminationReason ?? "This attempt was closed following a proctoring review."}</p><p className="mt-2 text-sm text-ink-500">If you believe this is a mistake, contact your institution&apos;s assessment coordinator.</p></div></main>;
+    return <main className="mx-auto max-w-3xl px-5 py-10">{header}<div className="card p-8"><Badge tone="red">{at.status === "TERMINATED" ? "Ended early" : "Not counted"}</Badge><p className="mt-4 text-ink-700">{at.terminationReason ?? "This test was closed after a review by the hiring team."}</p><p className="mt-2 text-sm text-ink-500">Think this is a mistake? Contact the hiring team that invited you.</p></div></main>;
   }
   if (!at.assessment.resultsPublished) {
     return (
@@ -61,8 +61,8 @@ export default async function ResultPage({ params, searchParams }: { params: { i
         {header}
         <div className="card p-10 text-center">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-2xl text-emerald-600">✓</div>
-          <h2 className="font-display text-2xl font-semibold">{searchParams.auto ? "Time\u2019s up — your answers were submitted" : "Submission received"}</h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-ink-500">Your results will appear here once your institution publishes them. You&apos;ll find them on your dashboard.</p>
+          <h2 className="font-display text-2xl font-semibold">{searchParams.auto ? "Time\u2019s up. Your answers are in." : "Your answers are in"}</h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-ink-500">Thank you for your time. Your results will appear here, and on your home page, when the hiring team shares them.</p>
         </div>
       </main>
     );
@@ -106,7 +106,7 @@ export default async function ResultPage({ params, searchParams }: { params: { i
               <div className="mt-2 font-display text-8xl font-semibold leading-none tracking-tight">{hasIq ? iq : overall === null ? "—" : `${Math.round(overall)}%`}</div>
               {hasIq && <div className="mt-3 inline-flex rounded-full bg-white/10 px-3 py-1 text-sm font-semibold">{band.label}</div>}
               <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
-                {hasIq && <div><dt className="text-ink-400">Population percentile</dt><dd className="mt-1 font-display text-2xl font-semibold">{at.normPercentile}</dd></div>}
+                {hasIq && <div><dt className="text-ink-400">Percentile</dt><dd className="mt-1 font-display text-2xl font-semibold">{at.normPercentile}</dd></div>}
                 {hasIq && <div><dt className="text-ink-400">Correct</dt><dd className="mt-1 font-display text-2xl font-semibold">{at.correctCount}/{total}</dd></div>}
                 {mine && <div><dt className="text-ink-400">Overall rank</dt><dd className="mt-1 font-display text-2xl font-semibold">{mine.rank}<span className="text-base text-ink-400"> / {mine.cohortSize}</span></dd></div>}
                 {myCollegeRank && <div><dt className="text-ink-400">College rank</dt><dd className="mt-1 font-display text-2xl font-semibold">{myCollegeRank.rank}<span className="text-base text-ink-400"> / {myCollegeRank.cohortSize}</span></dd></div>}
@@ -115,7 +115,7 @@ export default async function ResultPage({ params, searchParams }: { params: { i
           </div>
           <div className="p-8">
             {hasIq && <BellCurve iq={iq} />}
-            {hasIq && <p className="mt-4 text-xs leading-relaxed text-ink-500">Your score is estimated from the pattern of correct answers weighted by item difficulty (item response theory). It is reported on the standard IQ scale (mean 100, SD 15) and carries a margin of error of roughly ±6 points. It reflects this sitting only and is not a clinical assessment.</p>}
+            {hasIq && <p className="mt-4 text-xs leading-relaxed text-ink-500">Your score comes from which questions you got right, weighted by how hard each one was. It uses the standard IQ scale: 100 is average, and most people score between 85 and 115. It can be off by about 6 points either way. It reflects this one sitting, and it is not a medical assessment.</p>}
             {subjectList.length > 0 && (
               <ul className="space-y-4">
                 {subjectList.map((v) => (
@@ -133,7 +133,7 @@ export default async function ResultPage({ params, searchParams }: { params: { i
 
       <div className="mt-6 grid gap-6 md:grid-cols-[1.2fr_1fr]">
         {Object.keys(cs).length > 0 && <div className="card p-6">
-          <div className="kicker mb-4">Domain performance</div>
+          <div className="kicker mb-4">By area</div>
           <ul className="space-y-4">
             {Object.entries(cs).sort((a, b) => b[1].accuracy - a[1].accuracy).map(([c, v]) => (
               <li key={c}>
@@ -148,12 +148,12 @@ export default async function ResultPage({ params, searchParams }: { params: { i
 
       {(review.length > 0 || hiddenSubject) && (
         <section className="mt-10">
-          <h2 className="mb-4 font-display text-2xl font-semibold">Answer review</h2>
-          {hiddenSubject && <p className="mb-4 text-sm text-ink-500">Subject questions aren&apos;t shown in review.</p>}
+          <h2 className="mb-4 font-display text-2xl font-semibold">Your answers</h2>
+          {hiddenSubject && <p className="mb-4 text-sm text-ink-500">Subject questions aren&apos;t shown here.</p>}
           <div className="space-y-4">
             {review.map((r, i) => (
               <div key={r.id} className="card p-6">
-                <div className="mb-3 flex items-center gap-2"><span className="font-display text-lg font-semibold">{i + 1}.</span>{r.mine === r.answer ? <Badge tone="green">correct</Badge> : r.mine ? <Badge tone="red">your answer: {String.fromCharCode(65 + r.options.findIndex((o) => o.id === r.mine))}</Badge> : <Badge>not answered</Badge>}</div>
+                <div className="mb-3 flex items-center gap-2"><span className="font-display text-lg font-semibold">{i + 1}.</span>{r.mine === r.answer ? <Badge tone="green">Correct</Badge> : r.mine ? <Badge tone="red">You chose {String.fromCharCode(65 + r.options.findIndex((o) => o.id === r.mine))}</Badge> : <Badge>Not answered</Badge>}</div>
                 <QuestionView id={`rv-${r.id}`} stem={r.stem} figure={r.figure} options={r.options.map((o, k) => ({ ...o, id: o.id, text: o.text ? `${String.fromCharCode(65 + k)}. ${o.text}` : undefined }))} answer={r.answer} compact />
                 <p className="mt-3 text-sm text-ink-600"><b>Why:</b> {r.explanation}</p>
               </div>

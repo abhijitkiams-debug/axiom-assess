@@ -13,7 +13,10 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 - Proctoring gates: a 4 s amber warning banner (`role="alert"`) in the test room for face, camera, microphone and noise flags.
 - Proctoring gates: tab-switch limit. The 1st and 2nd switches show "Warning 1 of 2" / "Warning 2 of 2"; the 3rd ends the attempt as Terminated ("Left the test tab 3 times"). The count is kept on the server from `TAB_HIDDEN` events, so a reload does not reset it.
 - Proctoring gates: a High `FACE_DETECTION_UNAVAILABLE` flag (−10) with a snapshot when face detection is unavailable as the test room starts. It is recorded once per attempt; reloading the test page does not add another.
+### Changed
+- Copy voice (phase 1, candidate screens): every word a candidate sees is rewritten for hiring. Sign-in, home, rules and consent, setup check, test room, results, certificate check, emails and start errors now speak plainly, say "the hiring team" instead of "your institution", explain why each rule exists, and tell the candidate what happens next. The candidate's own bookmark is now "Mark for later". CSV headers, flag codes and API shapes are unchanged (specs/features/copy-voice).
 ### Fixed
+- Sign out now lands on the login page on the live site, instead of a broken localhost address (specs/bugs/logout-redirect-localhost).
 - Dropdowns: the arrow now sits inside the field instead of on its border (specs/bugs/select-arrow-spacing).
 ### Changed
 - Group results: HR can create and edit colleges (deactivating stays with the Super Admin). College Admins can only target, upload to and filter their own college; the server ignores any other college posted.

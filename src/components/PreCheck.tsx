@@ -14,7 +14,14 @@ interface Props {
   existing: { id: string; status: string } | null;
 }
 
-const STEPS = ["Instructions", "System check", "Identity", "Start"];
+const STEPS = ["Rules", "Setup", "Photo", "Start"];
+
+/** Plain-words reason a camera or mic didn't start, from the browser's error name. */
+function deviceError(name: string, device: "camera" | "microphone") {
+  if (name === "NotAllowedError") return `Blocked. Click the ${device} icon in the address bar and choose Allow.`;
+  if (name === "NotFoundError") return `No ${device} found. Check it's connected.`;
+  return `Didn't start. Close other apps using it, then check again.`;
+}
 
 export default function PreCheck({ assessment, proctoring, candidateName, existing }: Props) {
   const router = useRouter();
@@ -36,19 +43,19 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
 
   async function runChecks() {
     setChecks({});
-    setCheck("browser", { label: "Supported browser", state: navigator.mediaDevices && document.fullscreenEnabled !== undefined ? "ok" : "fail", detail: navigator.userAgent.match(/(Chrome|Firefox|Edg|Safari)\/[\d.]+/)?.[0] });
-    setCheck("secure", { label: "Secure connection", state: window.isSecureContext ? "ok" : "fail", detail: window.isSecureContext ? "HTTPS / localhost" : "Camera requires HTTPS" });
-    if (proctoring.fullscreen) setCheck("fullscreen", { label: "Full-screen support", state: document.fullscreenEnabled ? "ok" : "fail" });
+    setCheck("browser", { label: "Browser", state: navigator.mediaDevices && document.fullscreenEnabled !== undefined ? "ok" : "fail", detail: navigator.userAgent.match(/(Chrome|Firefox|Edg|Safari)\/[\d.]+/)?.[0] });
+    setCheck("secure", { label: "Secure connection", state: window.isSecureContext ? "ok" : "fail", detail: window.isSecureContext ? undefined : "Open the test link starting with https://" });
+    if (proctoring.fullscreen) setCheck("fullscreen", { label: "Full screen", state: document.fullscreenEnabled ? "ok" : "fail", detail: document.fullscreenEnabled ? undefined : "Use the latest Chrome or Edge" });
     const scr = window.screen as Screen & { isExtended?: boolean };
-    setCheck("display", { label: "Single display", state: scr.isExtended ? "warn" : "ok", detail: scr.isExtended ? "Disconnect extra monitors before starting" : `${window.screen.width}×${window.screen.height}` });
+    setCheck("display", { label: "One screen", state: scr.isExtended ? "warn" : "ok", detail: scr.isExtended ? "Unplug extra monitors before you start" : undefined });
     // network latency
     const t0 = performance.now();
     try {
       await fetch("/api/ping", { cache: "no-store" });
       const ms = Math.round(performance.now() - t0);
-      setCheck("network", { label: "Network", state: ms < 800 ? "ok" : "warn", detail: `${ms} ms round-trip` });
+      setCheck("network", { label: "Internet", state: ms < 800 ? "ok" : "warn", detail: ms < 800 ? undefined : "Slow. Move closer to your Wi-Fi if you can" });
     } catch {
-      setCheck("network", { label: "Network", state: "fail", detail: "Cannot reach server" });
+      setCheck("network", { label: "Internet", state: "fail", detail: "Can't reach us. Check your connection" });
     }
     if (proctoring.webcam || proctoring.microphone) {
       proctor.current?.stop();
@@ -60,8 +67,8 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
         if (proctoring.microphone) setCheck("mic", { label: "Microphone", state: "ok" });
       } catch (e) {
         const msg = e instanceof Error ? e.name : "Error";
-        if (proctoring.webcam) setCheck("camera", { label: "Camera", state: "fail", detail: msg === "NotAllowedError" ? "Permission denied — allow camera access in the address bar" : msg });
-        if (proctoring.microphone) setCheck("mic", { label: "Microphone", state: "fail", detail: msg === "NotAllowedError" ? "Permission denied" : msg });
+        if (proctoring.webcam) setCheck("camera", { label: "Camera", state: "fail", detail: deviceError(msg, "camera") });
+        if (proctoring.microphone) setCheck("mic", { label: "Microphone", state: "fail", detail: deviceError(msg, "microphone") });
       }
     }
   }
@@ -86,32 +93,33 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
         body: JSON.stringify({ assessmentId: assessment.id, identityPhoto: photo, systemCheck: Object.fromEntries(Object.entries(checks).map(([k, v]) => [k, v.state])) }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not start");
+      if (!res.ok) throw new Error(data.error ?? "Your test didn't start. Check your connection and try again.");
       proctor.current?.stop();
       router.push(`/me/attempt/${data.attemptId}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not start");
+      setError(e instanceof Error ? e.message : "Your test didn't start. Check your connection and try again.");
       setBusy(false);
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     }
   }
 
   const needIdentity = proctoring.identityCheck && !resuming;
-  const steps = needIdentity ? STEPS : STEPS.filter((s) => s !== "Identity");
+  const steps = needIdentity ? STEPS : STEPS.filter((s) => s !== "Photo");
   const current = steps[step];
 
   if (existing && !resuming) {
     return (
       <div className="card p-10 text-center">
-        <h1 className="font-display text-2xl font-semibold">You have already completed this assessment.</h1>
-        <a href="/me" className="btn-primary mt-6">Back to dashboard</a>
+        <h1 className="font-display text-2xl font-semibold">You’ve already taken this test.</h1>
+        <p className="mt-2 text-sm text-ink-500">Each test can be taken once. Your answers are with the hiring team.</p>
+        <a href="/me" className="btn-primary mt-6">Back to home</a>
       </div>
     );
   }
 
   return (
     <div>
-      <div className="kicker mb-2">{resuming ? "Resume assessment" : "Before you begin"}</div>
+      <div className="kicker mb-2">{resuming ? "Continue your test" : "Before you start"}</div>
       <h1 className="font-display text-3xl font-semibold tracking-tight">{assessment.title}</h1>
       <ol className="mt-6 flex gap-2">
         {steps.map((s, i) => (
@@ -122,7 +130,7 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
       </ol>
 
       <div className="card mt-6 p-6 md:p-8">
-        {current === "Instructions" && (
+        {current === "Rules" && (
           <div className="space-y-5">
             <div className="grid grid-cols-3 gap-3 text-center">
               {[["Questions", assessment.questionCount], ["Minutes", assessment.durationMinutes], ["Negative marking", assessment.negativeMarking || "None"]].map(([l, v]) => (
@@ -131,39 +139,41 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
             </div>
             {assessment.instructions && <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-700">{assessment.instructions}</p>}
             <ul className="space-y-2 text-sm text-ink-700">
-              <li>• The timer starts when you press <b>Start</b> and continues even if you close the window. Unanswered questions score zero.</li>
-              <li>• Every candidate receives a different set of questions in a different order.</li>
-              {proctoring.webcam && <li>• Your webcam stays on. Keep your face clearly visible, centred, and well lit. Only you should be in view.</li>}
-              {proctoring.microphone && <li>• Your microphone is monitored for sustained speech or noise. Sit somewhere quiet.</li>}
-              {proctoring.fullscreen && <li>• The test runs in full-screen. Leaving full-screen, switching tabs or windows is recorded.</li>}
-              {proctoring.blockCopyPaste && <li>• Copy, paste, right-click and developer tools are disabled and attempts are recorded.</li>}
-              {proctoring.maxViolations > 0 && <li>• After {proctoring.maxViolations} recorded violations your test ends automatically.</li>}
-              <li>• Webcam snapshots and flags are reviewed by your institution. Automated flags are always checked by a person.</li>
+              <li>• Set aside {assessment.durationMinutes} min somewhere quiet, with a steady connection.</li>
+              <li>• The timer starts when you press <b>Start test</b>. It keeps running even if you close the window.</li>
+              <li>• Unanswered questions score zero.</li>
+              <li>• Everyone gets different questions, in a different order, so the test is fair.</li>
+              {proctoring.webcam && <li>• Your camera stays on. Keep your face centred and well lit, with only you in view.</li>}
+              {proctoring.microphone && <li>• Your microphone listens for talking or noise.</li>}
+              {proctoring.fullscreen && <li>• The test runs in full screen. Leaving it, or switching tabs or windows, is noted.</li>}
+              {proctoring.blockCopyPaste && <li>• Copy, paste, right-click and developer tools are off. Trying them is noted.</li>}
+              {proctoring.maxViolations > 0 && <li>• If {proctoring.maxViolations} of these are noted, the test ends on its own.</li>}
+              <li>• A person on the hiring team reviews camera snapshots, and anything noted, before any decision.</li>
             </ul>
             <label className="flex items-start gap-3 rounded-xl border border-ink-100 p-4">
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
-              <span className="text-sm">I have read the instructions, I consent to camera/microphone monitoring for this assessment, and I will complete it on my own without assistance.</span>
+              <span className="text-sm">I’ve read these rules. I agree to camera and microphone monitoring for this test, and I’ll take it on my own, without help.</span>
             </label>
-            <div className="flex justify-end"><button className="btn-primary" disabled={!agree || !assessment.open && !resuming} onClick={() => setStep(1)}>{assessment.open || resuming ? "Continue to system check" : "Assessment not open"}</button></div>
+            <div className="flex justify-end"><button className="btn-primary" disabled={!agree || !assessment.open && !resuming} onClick={() => setStep(1)}>{assessment.open || resuming ? "Check my setup" : "Not open yet"}</button></div>
           </div>
         )}
 
-        {current === "System check" && (
+        {current === "Setup" && (
           <div className="grid gap-8 md:grid-cols-[1fr_280px]">
             <ul className="space-y-2">
               {Object.entries(checks).map(([k, c]) => (
                 <li key={k} className="flex items-center justify-between rounded-xl border border-ink-100 px-4 py-3">
                   <span className="text-sm font-medium">{c.label}{c.detail && <span className="ml-2 text-xs font-normal text-ink-400">{c.detail}</span>}</span>
-                  <span className={`text-xs font-bold ${c.state === "ok" ? "text-emerald-600" : c.state === "warn" ? "text-amber-600" : c.state === "fail" ? "text-rose-600" : "text-ink-400"}`}>{c.state === "ok" ? "✓ Ready" : c.state === "warn" ? "! Check" : c.state === "fail" ? "✕ Failed" : "…"}</span>
+                  <span className={`text-xs font-bold ${c.state === "ok" ? "text-emerald-600" : c.state === "warn" ? "text-amber-600" : c.state === "fail" ? "text-rose-600" : "text-ink-400"}`}>{c.state === "ok" ? "✓ Ready" : c.state === "warn" ? "! Check this" : c.state === "fail" ? "✕ Fix this" : "…"}</span>
                 </li>
               ))}
               {proctoring.webcam && status?.camera === "ok" && (
                 <li className="flex items-center justify-between rounded-xl border border-ink-100 px-4 py-3">
-                  <span className="text-sm font-medium">Face detection <span className="ml-2 text-xs font-normal text-ink-400">{status.detector === "mediapipe" ? "on-device AI" : status.detector}</span></span>
-                  <span className={`text-xs font-bold ${faceOk ? "text-emerald-600" : "text-amber-600"}`}>{status.detector === "luminance" ? FACE_DETECTION_MISSING_PRECHECK : status.faces === null ? "starting…" : status.faces === 1 ? "✓ 1 face" : status.faces === 0 ? "No face — move into view" : `${status.faces} faces — only you should be visible`}</span>
+                  <span className="text-sm font-medium">Face detection <span className="ml-2 text-xs font-normal text-ink-400">{status.detector === "mediapipe" ? "runs on your device" : status.detector}</span></span>
+                  <span className={`text-xs font-bold ${faceOk ? "text-emerald-600" : "text-amber-600"}`}>{status.detector === "luminance" ? FACE_DETECTION_MISSING_PRECHECK : status.faces === null ? "Starting…" : status.faces === 1 ? "✓ Ready" : status.faces === 0 ? "Move into view" : `${status.faces} faces. Only you should be in view`}</span>
                 </li>
               )}
-              {!checksDone && <li className="text-sm text-ink-400">Running checks…</li>}
+              {!checksDone && <li className="text-sm text-ink-400">Checking your setup…</li>}
             </ul>
             <div>
               <div className={`relative aspect-[4/3] overflow-hidden rounded-2xl bg-ink-900 ${proctoring.webcam ? "" : "hidden"}`}>
@@ -172,44 +182,44 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
               </div>
               {proctoring.microphone && (
                 <div className="mt-3">
-                  <div className="mb-1 text-xs text-ink-500">Microphone level — say a few words</div>
+                  <div className="mb-1 text-xs text-ink-500">Say a few words to test your mic</div>
                   <div className="h-2 rounded-full bg-ink-100"><div className="h-full rounded-full bg-mint-500 transition-all" style={{ width: `${Math.round((status?.audioLevel ?? 0) * 100)}%` }} /></div>
                 </div>
               )}
             </div>
             <div className="flex justify-between md:col-span-2">
-              <button className="btn-ghost" onClick={runChecks}>Re-run checks</button>
+              <button className="btn-ghost" onClick={runChecks}>Check again</button>
               <button className="btn-primary" disabled={!checksDone || blocking || !faceOk} onClick={() => setStep(2)}>Continue</button>
             </div>
           </div>
         )}
 
-        {current === "Identity" && (
+        {current === "Photo" && (
           <div className="grid gap-8 md:grid-cols-2">
             <div>
-              <p className="text-sm text-ink-600">Look straight at the camera with your face well lit, then capture your verification photo. It is stored with your attempt for your institution to review.</p>
+              <p className="text-sm text-ink-600">Look straight at the camera, in good light, and take a photo. It’s saved with your test so the hiring team can confirm it’s you.</p>
               <div className="mt-4 aspect-[4/3] overflow-hidden rounded-2xl bg-ink-900">
                 {photo ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={photo} alt="Your verification capture" className="h-full w-full object-cover" />
+                  <img src={photo} alt="Your photo" className="h-full w-full object-cover" />
                 ) : (
                   <video ref={(el) => { if (el && proctor.current?.stream) { el.srcObject = proctor.current.stream; el.play().catch(() => {}); } }} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
                 )}
               </div>
               <div className="mt-3 flex gap-2">
-                <button className="btn-dark" disabled={!faceOk} onClick={() => setPhoto(proctor.current?.snapshot(0.8) ?? null)}>{photo ? "Retake photo" : "Capture photo"}</button>
+                <button className="btn-dark" disabled={!faceOk} onClick={() => setPhoto(proctor.current?.snapshot(0.8) ?? null)}>{photo ? "Retake photo" : "Take photo"}</button>
                 {photo && <button className="btn-ghost" onClick={() => setPhoto(null)}>Clear</button>}
               </div>
-              {!faceOk && <p className="mt-2 text-xs text-amber-600">Exactly one face must be visible to capture.</p>}
+              {!faceOk && <p className="mt-2 text-xs text-amber-600">Make sure only your face is in view.</p>}
             </div>
             <div className="space-y-4">
               <div className="rounded-xl bg-ink-50 p-4">
-                <div className="text-xs uppercase tracking-wider text-ink-500">Registered name</div>
+                <div className="text-xs uppercase tracking-wider text-ink-500">Your name on file</div>
                 <div className="mt-1 font-display text-2xl font-semibold">{candidateName}</div>
               </div>
               <label className="flex items-start gap-3 rounded-xl border border-ink-100 p-4">
                 <input type="checkbox" checked={nameOk} onChange={(e) => setNameOk(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
-                <span className="text-sm">I confirm that I am {candidateName} and the photo is of me.</span>
+                <span className="text-sm">I’m {candidateName}, and this photo is of me.</span>
               </label>
               <div className="flex justify-end"><button className="btn-primary" disabled={!photo || !nameOk} onClick={() => setStep(3)}>Continue</button></div>
             </div>
@@ -218,10 +228,10 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
 
         {current === "Start" && (
           <div className="py-6 text-center">
-            <h2 className="font-display text-2xl font-semibold">{resuming ? "Ready to resume" : "All set"}</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-ink-500">{resuming ? "Your answers were saved. The timer has kept running while you were away." : `The ${assessment.durationMinutes}-minute timer starts as soon as you press Start.`}{proctoring.fullscreen && " The test will open in full-screen."}</p>
+            <h2 className="font-display text-2xl font-semibold">{resuming ? "Ready to continue" : "You're all set"}</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-ink-500">{resuming ? "Your answers are saved. The timer kept running while you were away." : `Your ${assessment.durationMinutes} minutes start when you press Start test.`}{proctoring.fullscreen && " The test opens in full screen."}{!resuming && " Good luck."}</p>
             {error && <p className="mx-auto mt-4 max-w-md rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-            <button className="btn-primary mt-8 px-10 py-3.5 text-base" disabled={busy} onClick={begin}>{busy ? "Preparing your paper…" : resuming ? "Resume assessment" : "Start assessment"}</button>
+            <button className="btn-primary mt-8 px-10 py-3.5 text-base" disabled={busy} onClick={begin}>{busy ? "Getting your test ready…" : resuming ? "Continue test" : "Start test"}</button>
           </div>
         )}
       </div>

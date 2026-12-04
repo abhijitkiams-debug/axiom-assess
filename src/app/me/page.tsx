@@ -22,13 +22,13 @@ export default async function CandidateHome() {
   const done = list.filter((a) => a.attempts[0] && a.attempts[0].status !== "IN_PROGRESS");
   return (
     <main className="mx-auto max-w-6xl px-5 py-10">
-      <div className="kicker mb-2">Candidate portal</div>
+      <div className="kicker mb-2">Home</div>
       <h1 className="font-display text-4xl font-semibold tracking-tight">Hello, {u.name.split(" ")[0]}.</h1>
-      <p className="mt-2 text-ink-500">Your assigned assessments and results.</p>
+      <p className="mt-2 text-ink-500">Your tests, and where each one stands.</p>
 
-      <h2 className="mb-4 mt-10 text-sm font-semibold uppercase tracking-wider text-ink-500">Assigned to you</h2>
+      <h2 className="mb-4 mt-10 text-sm font-semibold uppercase tracking-wider text-ink-500">Up next</h2>
       {todo.length === 0 ? (
-        <Empty title="Nothing to take right now" body="When your institution assigns an assessment, it will appear here." />
+        <Empty title="No tests yet" body="When a hiring team invites you, the test appears here." />
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
           {todo.map((a) => {
@@ -45,14 +45,14 @@ export default async function CandidateHome() {
                 <dl className="mt-5 grid grid-cols-3 gap-3 rounded-xl bg-ink-50 p-4 text-center">
                   <div><dt className="text-[11px] uppercase tracking-wider text-ink-400">Questions</dt><dd className="font-display text-xl font-semibold">{totalQuestions(a.questionCount, a.subjectMix)}</dd></div>
                   <div><dt className="text-[11px] uppercase tracking-wider text-ink-400">Minutes</dt><dd className="font-display text-xl font-semibold">{a.durationMinutes}</dd></div>
-                  <div><dt className="text-[11px] uppercase tracking-wider text-ink-400">Proctoring</dt><dd className="mt-1 text-xs font-semibold">{[p.webcam && "Cam", p.microphone && "Mic", p.fullscreen && "Full-screen"].filter(Boolean).join(" · ") || "Light"}</dd></div>
+                  <div><dt className="text-[11px] uppercase tracking-wider text-ink-400">Needs</dt><dd className="mt-1 text-xs font-semibold">{[p.webcam && "Camera", p.microphone && "Mic", p.fullscreen && "Full screen"].filter(Boolean).join(" · ") || "A browser"}</dd></div>
                 </dl>
                 <div className="mt-5 flex items-center justify-between gap-3">
                   <span className="text-xs text-ink-500">{w === "upcoming" ? `Opens ${fmtDate(a.startsAt)}` : `Closes ${fmtDate(a.endsAt)}`}</span>
                   {inProgress ? (
-                    <Link href={`/me/assessments/${a.id}`} className="btn-primary">Resume</Link>
+                    <Link href={`/me/assessments/${a.id}`} className="btn-primary">Continue test</Link>
                   ) : w === "open" ? (
-                    <Link href={`/me/assessments/${a.id}`} className="btn-primary">Begin</Link>
+                    <Link href={`/me/assessments/${a.id}`} className="btn-primary">Start test</Link>
                   ) : (
                     <span className="btn-outline pointer-events-none opacity-60">Not open yet</span>
                   )}
@@ -63,9 +63,9 @@ export default async function CandidateHome() {
         </div>
       )}
 
-      <h2 className="mb-4 mt-12 text-sm font-semibold uppercase tracking-wider text-ink-500">Completed</h2>
+      <h2 className="mb-4 mt-12 text-sm font-semibold uppercase tracking-wider text-ink-500">Finished</h2>
       {done.length === 0 ? (
-        <p className="text-sm text-ink-500">No completed assessments yet.</p>
+        <p className="text-sm text-ink-500">Tests you finish will show up here.</p>
       ) : (
         <div className="card divide-y divide-ink-100">
           {done.map((a) => {
@@ -79,14 +79,14 @@ export default async function CandidateHome() {
                 </div>
                 <div className="flex items-center gap-3">
                   {at.status === "TERMINATED" || at.status === "INVALIDATED" ? (
-                    <Badge tone="red">{at.status.toLowerCase()}</Badge>
+                    <Badge tone="red">{at.status === "TERMINATED" ? "Ended early" : "Not counted"}</Badge>
                   ) : visible ? (
                     <>
                       <span className="font-display text-2xl font-semibold">{at.iq ?? headlinePct(at.subjectScores)}</span>
                       <Link className="btn-dark btn-sm" href={`/me/results/${at.id}`}>View results</Link>
                     </>
                   ) : (
-                    <Badge tone="amber">Results pending publication</Badge>
+                    <Badge tone="amber">Results not shared yet</Badge>
                   )}
                 </div>
               </div>

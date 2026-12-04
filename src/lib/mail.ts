@@ -43,17 +43,19 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 export function buildStudentEmail(s: Pick<CredentialRow, "name" | "loginId" | "password">, baseUrl: string, testName?: string) {
   const link = `${baseUrl}/login`;
-  const subject = cleanHeader(testName ? `Your login for ${testName}` : "Your assessment login");
-  const lines = [`Hello ${cleanHeader(s.name)},`, ...(testName ? [`You have been assigned: ${cleanHeader(testName)}.`] : []), "", `Login ID: ${s.loginId}`, `Temporary password: ${s.password}`, `Sign in at: ${link}`, "", "You will be asked to change your password at first sign-in."];
-  const html = `<p>Hello ${esc(s.name)},</p>${testName ? `<p>You have been assigned: <b>${esc(testName)}</b>.</p>` : ""}<p>Login ID: <b>${esc(s.loginId)}</b><br>Temporary password: <b>${esc(s.password)}</b><br>Sign in at: <a href="${esc(link)}">${esc(link)}</a></p><p>You will be asked to change your password at first sign-in.</p>`;
+  const subject = cleanHeader(testName ? `Your login for ${testName}` : "Your test login");
+  const invite = "You're invited to take";
+  const lines = [`Hello ${cleanHeader(s.name)},`, "", ...(testName ? [`${invite} ${cleanHeader(testName)}.`, ""] : []), `Login ID: ${s.loginId}`, `Temporary password: ${s.password}`, `Sign in: ${link}`, "", "The first time you sign in, you'll choose your own password.", "Find a quiet spot and a steady connection before you start.", "", "Good luck,", "The hiring team"];
+  const html = `<p>Hello ${esc(s.name)},</p>${testName ? `<p>${invite} <b>${esc(testName)}</b>.</p>` : ""}<p>Login ID: <b>${esc(s.loginId)}</b><br>Temporary password: <b>${esc(s.password)}</b><br>Sign in: <a href="${esc(link)}">${esc(link)}</a></p><p>The first time you sign in, you'll choose your own password. Find a quiet spot and a steady connection before you start.</p><p>Good luck,<br>The hiring team</p>`;
   return { subject, text: lines.join("\n"), html };
 }
 
 export async function buildCollegeEmail(college: { name: string; code: string }, students: CredentialRow[], baseUrl: string) {
   const attachment = await writeSheet(["Name", "Roll number", "Login ID", "Email", "Temporary password"], students.map((s) => [s.name, s.rollNumber ?? "", s.loginId, s.email ?? "", s.password]));
-  const subject = cleanHeader(`Student login credentials: ${college.name}`);
-  const text = `Attached are the login credentials for ${students.length} student(s) of ${cleanHeader(college.name)} (${college.code}).\nStudents sign in at ${baseUrl}/login and must change the password at first sign-in.`;
-  const html = `<p>Attached are the login credentials for ${students.length} student(s) of ${esc(college.name)} (${esc(college.code)}).</p><p>Students sign in at <a href="${esc(baseUrl)}/login">${esc(baseUrl)}/login</a> and must change the password at first sign-in.</p>`;
+  const n = `${students.length} ${students.length === 1 ? "student" : "students"}`;
+  const subject = cleanHeader(`Login details for ${college.name} students`);
+  const text = `Attached are login details for ${n} of ${cleanHeader(college.name)} (${college.code}). Please share each student's row with them.\nStudents sign in at ${baseUrl}/login and choose their own password the first time.\n\nThank you,\nThe hiring team`;
+  const html = `<p>Attached are login details for ${n} of ${esc(college.name)} (${esc(college.code)}). Please share each student's row with them.</p><p>Students sign in at <a href="${esc(baseUrl)}/login">${esc(baseUrl)}/login</a> and choose their own password the first time.</p><p>Thank you,<br>The hiring team</p>`;
   return { subject, text, html, attachment };
 }
 

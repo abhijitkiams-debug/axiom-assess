@@ -52,26 +52,26 @@ export async function startOrResume(
   ctx: { identityPhoto?: string | null; systemCheck?: unknown; ip?: string | null; ua?: string | null },
 ): Promise<{ attempt: Attempt; resumed: boolean } | { error: string }> {
   const a = await canTake(userId, assessmentId);
-  if (!a) return { error: "This assessment is not assigned to you." };
+  if (!a) return { error: "This test isn't set for you. Check you're signed in with the login you were sent." };
   const existing = a.attempts[0];
   if (existing) {
-    if (existing.status !== "IN_PROGRESS") return { error: "You have already completed this assessment." };
+    if (existing.status !== "IN_PROGRESS") return { error: "You've already taken this test." };
     if (Date.now() > existing.deadlineAt.getTime() + GRACE_MS) {
       await finalizeAttempt(existing.id, "AUTO_SUBMITTED");
-      return { error: "Your time for this assessment has ended. It was submitted automatically." };
+      return { error: "Your time is up, so your answers were sent in automatically." };
     }
     await logEvent(existing.id, "RESUMED", "Candidate resumed the session");
     return { attempt: existing, resumed: true };
   }
-  if (windowState(a) !== "open") return { error: windowState(a) === "upcoming" ? "This assessment has not opened yet." : "This assessment window has closed." };
+  if (windowState(a) !== "open") return { error: windowState(a) === "upcoming" ? "This test isn't open yet. Check the start time on your home page." : "This test has closed. Contact the hiring team that invited you." };
   const proctoring = parseProctoring(a.proctoring);
-  if (proctoring.identityCheck && !ctx.identityPhoto) return { error: "Identity verification photo is required." };
+  if (proctoring.identityCheck && !ctx.identityPhoto) return { error: "Take your photo first, then start the test." };
 
   let items;
   try {
     items = await assemblePaper(a.questionCount, a.categoryMix as Record<string, number>, a.difficultyMix as Record<string, number>, (a.subjectMix ?? {}) as Record<string, number>);
   } catch (e) {
-    if (e instanceof Error && e.message.startsWith("Question bank too small")) return { error: "This assessment can't be started right now. Contact your coordinator." };
+    if (e instanceof Error && e.message.startsWith("Question bank too small")) return { error: "This test can't start right now. Contact the hiring team that invited you." };
     throw e;
   }
   const now = Date.now();

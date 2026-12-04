@@ -17,8 +17,8 @@ export default async function Verify({ params }: { params: { code: string } }) {
             <h1 className="font-display text-2xl font-semibold">Valid certificate</h1>
             <dl className="mt-6 space-y-2 text-left text-sm">
               <div className="flex justify-between"><dt className="text-ink-500">Name</dt><dd className="font-semibold">{d.name}</dd></div>
-              <div className="flex justify-between"><dt className="text-ink-500">Institution</dt><dd>{d.college}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-ink-500">Assessment</dt><dd className="text-right">{d.title}</dd></div>
+              <div className="flex justify-between"><dt className="text-ink-500">College</dt><dd>{d.college}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-ink-500">Test</dt><dd className="text-right">{d.title}</dd></div>
               {d.iq !== null && <div className="flex justify-between"><dt className="text-ink-500">Estimated IQ</dt><dd className="font-semibold">{d.iq}</dd></div>}
               {d.subjects.map((s) => <div key={s.name} className="flex justify-between"><dt className="text-ink-500">{s.name}</dt><dd className="font-semibold">{Math.round(s.percent)}%{s.passed !== null && (s.passed ? " · pass" : " · not passed")}</dd></div>)}
               <div className="flex justify-between"><dt className="text-ink-500">Issued</dt><dd>{d.date.toLocaleDateString("en-IN")}</dd></div>
@@ -28,7 +28,7 @@ export default async function Verify({ params }: { params: { code: string } }) {
         ) : (
           <>
             <h1 className="font-display text-2xl font-semibold">Certificate not found</h1>
-            <p className="mt-2 text-sm text-ink-500">No published certificate matches this code. It may have been withdrawn or mistyped.</p>
+            <p className="mt-2 text-sm text-ink-500">No certificate matches this code. Check it for typos. It may also have been withdrawn.</p>
           </>
         )}
       </div>

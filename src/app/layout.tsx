@@ -7,8 +7,8 @@ const display = Fraunces({ subsets: ["latin"], variable: "--font-display", displ
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Axiom Assess — Proctored Intelligence Assessment", template: "%s · Axiom Assess" },
-  description: "AI-powered, proctored IQ and reasoning assessments for colleges, universities and candidates.",
+  title: { default: "Axiom Assess", template: "%s · Axiom Assess" },
+  description: "Fair reasoning tests for hiring. A different set of questions for everyone, every flag checked by a person.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

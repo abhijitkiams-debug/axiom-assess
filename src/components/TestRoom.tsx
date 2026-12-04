@@ -84,7 +84,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
       endedRef.current = true;
       setEnded(data.status ?? "ENDED");
     }
-    if (!res.ok) throw Object.assign(new Error(data.error ?? "Request failed"), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(data.error ?? "That didn't go through. Try again."), { status: res.status });
     return data;
   }, [attemptId]);
 
@@ -261,7 +261,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
       if (!proctoring.blockCopyPaste) return;
       e.preventDefault();
       report("COPY_PASTE", `${e.type} blocked`);
-      flash("Copy and paste are disabled during the test.");
+      flash("Copy and paste are off during the test.");
     };
     const onCtx = (e: MouseEvent) => {
       if (!proctoring.blockCopyPaste) return;
@@ -335,8 +335,8 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
     return (
       <div className="flex min-h-[80vh] items-center justify-center px-6">
         <div className="card max-w-md p-10 text-center">
-          <h1 className="font-display text-2xl font-semibold">{ended === "TERMINATED" ? "Your test was ended" : "This test has ended"}</h1>
-          <p className="mt-3 text-sm text-ink-500">{ended === "TERMINATED" ? "The session exceeded the allowed number of proctoring violations or was ended by an invigilator. Your institution will review it." : "Your answers were saved and submitted."}</p>
+          <h1 className="font-display text-2xl font-semibold">{ended === "TERMINATED" ? "This test has ended" : ended === "AUTO_SUBMITTED" ? "Time's up" : "Done"}</h1>
+          <p className="mt-3 text-sm text-ink-500">{ended === "TERMINATED" ? "Your answers so far are saved. A person on the hiring team will review what happened." : "Your answers are in. Thank you for your time. The hiring team will take it from here."}</p>
           <button className="btn-primary mt-6" onClick={() => { proctor.current?.stop(); router.replace(`/me/results/${attemptId}`); }}>Continue</button>
         </div>
       </div>
@@ -356,7 +356,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
             </div>
           </div>
           <div className="hidden items-center gap-2 text-xs md:flex">
-            <span className={`rounded-full px-2.5 py-1 font-medium ${online ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{online ? (pending ? "Saving…" : "All answers saved") : "Offline — answers queued"}</span>
+            <span className={`rounded-full px-2.5 py-1 font-medium ${online ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{online ? (pending ? "Saving…" : "All answers saved") : "Offline. Answers will send when you're back"}</span>
             {(proctoring.webcam || proctoring.microphone) && (
               <span className={`rounded-full px-2.5 py-1 font-medium ${pStatus?.faces === 1 || pStatus?.detector === "luminance" ? "bg-ink-100 text-ink-600" : "bg-rose-50 text-rose-700"}`}>
                 {proctoring.webcam ? (pStatus?.faces === null || pStatus?.faces === undefined ? "Camera…" : pStatus.faces === 1 ? "Face ✓" : pStatus.faces === 0 ? "No face" : `${pStatus.faces} faces`) : "Mic on"}
@@ -370,7 +370,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
       </div>
 
       {warning && <div role="alert" className="bg-amber-500 py-2 text-center text-sm font-semibold text-white">{warning}</div>}
-      {mediaError && <div className="bg-rose-600 py-2 text-center text-sm font-semibold text-white">Camera/microphone problem: {mediaError}. This is being recorded — please re-allow access and reload.</div>}
+      {mediaError && <div className="bg-rose-600 py-2 text-center text-sm font-semibold text-white">Your camera or microphone isn&apos;t working. Allow access in the address bar, then reload. Your answers are saved.</div>}
 
       <div className="mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 py-6 lg:grid-cols-[1fr_300px]">
         {/* question */}
@@ -381,7 +381,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
               <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">of {paper.length} · {CATEGORY_LABEL[q.category]}</span>
             </div>
             <button className={`btn-sm ${cur?.f ? "btn bg-amber-100 text-amber-800" : "btn-ghost"}`} onClick={() => save(q.id, { f: !cur?.f })} aria-pressed={!!cur?.f}>
-              ⚑ {cur?.f ? "Flagged" : "Flag for review"}
+              ⚑ {cur?.f ? "Marked" : "Mark for later"}
             </button>
           </div>
           <p className="whitespace-pre-wrap text-[17px] leading-relaxed text-ink-800">{q.stem}</p>
@@ -409,7 +409,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
           </div>
           <div className="mt-auto flex items-center justify-between gap-3 pt-8">
             <button className="btn-outline" onClick={() => go(idx - 1)} disabled={idx === 0}>← Previous</button>
-            <span className="hidden text-xs text-ink-400 md:block">Keys: 1–5 / A–E select · ← → navigate · F flag</span>
+            <span className="hidden text-xs text-ink-400 md:block">Shortcuts: 1–5 or A–E to answer · ← → to move · F to mark</span>
             {idx < paper.length - 1 ? <button className="btn-dark" onClick={() => go(idx + 1)}>Next →</button> : <button className="btn-primary" onClick={() => setConfirmOpen(true)}>Review & submit</button>}
           </div>
         </section>
@@ -439,7 +439,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
                   <button
                     key={p.id}
                     onClick={() => go(i)}
-                    aria-label={`Question ${i + 1}${a?.a ? ", answered" : ""}${a?.f ? ", flagged" : ""}`}
+                    aria-label={`Question ${i + 1}${a?.a ? ", answered" : ""}${a?.f ? ", marked" : ""}`}
                     className={`relative h-9 rounded-lg text-xs font-semibold tabular-nums transition ${i === idx ? "ring-2 ring-brand-500 ring-offset-1" : ""} ${a?.a ? "bg-ink-900 text-white" : "bg-ink-100 text-ink-600 hover:bg-ink-200"}`}
                   >
                     {i + 1}
@@ -451,7 +451,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
             <div className="mt-4 flex flex-wrap gap-3 text-[11px] text-ink-500">
               <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-ink-900" /> Answered</span>
               <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-ink-100" /> Not answered</span>
-              <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Flagged</span>
+              <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Marked</span>
             </div>
           </div>
         </aside>
@@ -460,9 +460,9 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
       {needFullscreen && !confirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/85 p-6 backdrop-blur">
           <div className="card max-w-md p-8 text-center">
-            <h2 className="font-display text-2xl font-semibold">Full-screen required</h2>
-            <p className="mt-2 text-sm text-ink-500">This assessment must be taken in full-screen mode. Leaving full-screen has been recorded. The timer is still running.</p>
-            <button className="btn-primary mt-6" onClick={() => document.documentElement.requestFullscreen().then(() => setNeedFullscreen(false)).catch(() => {})}>Return to full-screen</button>
+            <h2 className="font-display text-2xl font-semibold">Back to full screen</h2>
+            <p className="mt-2 text-sm text-ink-500">This test runs in full screen. Leaving it was noted, and the timer is still running.</p>
+            <button className="btn-primary mt-6" onClick={() => document.documentElement.requestFullscreen().then(() => setNeedFullscreen(false)).catch(() => {})}>Return to full screen</button>
           </div>
         </div>
       )}
@@ -486,10 +486,10 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
             <dl className="mt-5 grid grid-cols-3 gap-3 text-center">
               <div className="rounded-xl bg-ink-50 p-3"><dt className="text-[11px] uppercase text-ink-500">Answered</dt><dd className="font-display text-2xl font-semibold">{answeredCount}</dd></div>
               <div className="rounded-xl bg-ink-50 p-3"><dt className="text-[11px] uppercase text-ink-500">Unanswered</dt><dd className="font-display text-2xl font-semibold">{paper.length - answeredCount}</dd></div>
-              <div className="rounded-xl bg-ink-50 p-3"><dt className="text-[11px] uppercase text-ink-500">Flagged</dt><dd className="font-display text-2xl font-semibold">{flaggedCount}</dd></div>
+              <div className="rounded-xl bg-ink-50 p-3"><dt className="text-[11px] uppercase text-ink-500">Marked</dt><dd className="font-display text-2xl font-semibold">{flaggedCount}</dd></div>
             </dl>
-            <p className="mt-4 text-sm text-ink-500">You still have {fmt(remaining)}. Once submitted you cannot change your answers.</p>
-            {pending > 0 && <p className="mt-2 text-sm text-amber-700">{pending} answer(s) still syncing — we&apos;ll retry before submitting.</p>}
+            <p className="mt-4 text-sm text-ink-500">You have {fmt(remaining)} left. After you submit, you can&apos;t change your answers.</p>
+            {pending > 0 && <p className="mt-2 text-sm text-amber-700">{pending} {pending === 1 ? "answer is" : "answers are"} still saving. We&apos;ll finish before submitting.</p>}
             <div className="mt-6 flex justify-end gap-2">
               <button className="btn-ghost" onClick={() => setConfirmOpen(false)} disabled={submitting}>Keep working</button>
               <button className="btn-primary" onClick={() => submit(false)} disabled={submitting}>{submitting ? "Submitting…" : "Submit now"}</button>
