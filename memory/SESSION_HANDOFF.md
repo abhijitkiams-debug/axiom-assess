@@ -7,7 +7,7 @@ Last updated: 2026-12-04
 - Proctoring gates and production deploy: built, committed as dc1ca7f on `axiom-assess` (pushed). All Docker checks run 2026-12-04.
 
 ## State
-Repo layout changed 2026-12-04: Axiom is the `axiom-assess` branch (app at repo root), worktree at ~/Development/work/iq-platform; sweettooth is the store app only. Proctoring: every AC passes except LOOK_AWAY in the browser (unit-tested only). Production deploy: every AC passes on a throwaway `iqprodcheck` stack (removed). Both SPECs `Status: Done` (user sign-off 2026-12-04). F-1 fixed: FACE_DETECTION_UNAVAILABLE is recorded once per attempt (server-side), verified on a throwaway DB; not yet committed. Throwaway projects and images removed; live stack restarted (76 users) but still runs the old phase-2 image.
+Repo layout changed 2026-12-04: Axiom is its own private repo abhijitkiams-debug/axiom-assess (branch main), cloned at ~/Development/work/iq-platform; sweettooth is the store app only, with no Axiom branch or history. Proctoring: every AC passes except LOOK_AWAY in the browser (unit-tested only). Production deploy: every AC passes on a throwaway `iqprodcheck` stack (removed). Both SPECs `Status: Done` (user sign-off 2026-12-04). F-1 fixed: FACE_DETECTION_UNAVAILABLE is recorded once per attempt (server-side), verified on a throwaway DB; not yet committed. Throwaway projects and images removed; live stack restarted (76 users) but still runs the old phase-2 image.
 
 ## Next step
 1. Commit the F-1 fix and doc updates if the user asks.

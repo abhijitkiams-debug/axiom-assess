@@ -11,7 +11,7 @@ Built with **Next.js 14 (App Router) · TypeScript · PostgreSQL + Prisma · Tai
 Needs only [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with Compose).
 
 ```bash
-git clone -b axiom-assess <this repo> iq-platform && cd iq-platform
+git clone <this repo> iq-platform && cd iq-platform
 docker compose up --build
 ```
 
