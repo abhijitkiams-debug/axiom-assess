@@ -1,13 +1,17 @@
 # DEPLOYMENT.md
 
-Status: Draft plan (2026-12-04), not yet carried out. Target: free hosting for
-50-300 candidates writing a test at the same time.
+Status: Draft plan (2026-12-04), not yet carried out. Target: 50-300
+candidates writing a test at the same time.
+
+**Chosen host (2026-12-04): Railway, paid plan. Follow section 8.** Sections
+2-6 describe the free Oracle VM alternative and still apply to local Docker.
 
 ## 1. Environments
 | Env | Where | URL | Notes |
 |---|---|---|---|
 | Local | Docker Desktop, `docker compose up` | http://localhost:3100 | Demo data, mailpit (`--profile dev`), public default secrets |
-| Production | One Oracle Cloud "Always Free" ARM VM (Ampere A1), India region (Mumbai or Hyderabad) | `https://<name>.duckdns.org` | Same compose stack plus Caddy for HTTPS; no demo data |
+| Production | Railway (section 8): app service from the `Dockerfile` + Railway Postgres, Singapore region | `https://<name>.up.railway.app` | Railway terminates HTTPS; no Caddy; no demo data |
+| Production (alternative) | One Oracle Cloud "Always Free" ARM VM (Ampere A1), India region (Mumbai or Hyderabad) | `https://<name>.duckdns.org` | Same compose stack plus Caddy for HTTPS; no demo data |
 
 No separate staging. Before each hiring drive, rehearse on the production VM
 with a throwaway compose project (`-p iqstage`) and a load test (section 5).
@@ -141,3 +145,109 @@ Settings, and rename or remove the "Aptitude" demo subject if not wanted.
 
 Still open: the deactivated-session redirect loop (P2-2, SECURITY_REVIEW). Fix it
 before go-live if staff accounts will be deactivated during drives.
+
+## 8. Railway (chosen host)
+Railway builds the repo's `Dockerfile`, runs it behind its own HTTPS edge, and
+hosts Postgres next to it. `docker-compose.prod.yml` and the `Caddyfile` are not
+used here. Everything the app keeps (users, attempts, snapshots, resume files)
+is in Postgres, so the app service needs no volume.
+
+### 8.1 Plan check: email
+Railway blocks outbound SMTP (ports 25, 465, 587, 2525) on Free, Trial and
+**Hobby**; it is open on **Pro** and above
+([docs](https://docs.railway.com/networking/outbound-networking)). The app only
+sends mail over SMTP (nodemailer).
+- **Pro:** Brevo SMTP works as in section 2 (`smtp-relay.brevo.com:587`). If it
+  still times out after upgrading, redeploy the app service.
+- **Hobby:** credential and invite emails will fail. Hand out credentials with
+  the CSV download, or upgrade to Pro. Sending through an HTTPS email API
+  (Brevo or Resend) would need a code change and its own spec.
+
+### 8.2 Set up the project (once)
+1. GitHub access: Railway must see the private repo
+   `abhijitkiams-debug/axiom-assess`. On GitHub (as `abhijitkiams-debug`):
+   Settings → Applications → Installed GitHub Apps → Railway → Configure →
+   Repository access → add `axiom-assess`. Otherwise Railway shows "Could not
+   load branches".
+2. New project → **Deploy from GitHub repo** → `axiom-assess`, branch `main`.
+   Railway finds the `Dockerfile` at the root and builds it.
+3. In the same project: **+ New → Database → PostgreSQL**. Name it `Postgres`.
+4. Both services → Settings → **Region: Southeast Asia (Singapore)**, the
+   closest to India. Railway has no India region: candidate data (photos,
+   resumes) is stored in Singapore. Confirm this with whoever owns DPDP
+   compliance before the first drive.
+5. App service → Settings:
+   - **Healthcheck path:** `/api/ping`; keep the timeout at 300 s. The first
+     start seeds 3,000 questions before the server listens.
+   - **Replicas: 1.** Login rate limits and the proctoring de-bounce live in
+     process memory; a second replica would split them. Scale up instead
+     (vCPU and memory), not out.
+   - **Networking → Generate Domain** (gives `https://<name>.up.railway.app`;
+     HTTPS is required for camera and microphone). A custom domain can be
+     added here later.
+   - Do not set a custom start command: the image's entrypoint
+     (`scripts/docker-entrypoint.sh`) applies the schema, back-fills, seeds,
+     then starts on Railway's `PORT`.
+
+### 8.3 Variables (app service → Variables)
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (reference variable; private network, no public DB port needed) |
+| `AUTH_SECRET` | `openssl rand -base64 48` |
+| `SETTINGS_KEY` | `openssl rand -base64 48`. Never change it later: it decrypts the stored SMTP password and AI keys |
+| `COOKIE_SECURE` | `true` |
+| `SEED_DEMO` | `0` (no demo data) |
+| `SHOW_DEMO_ACCOUNTS` | `0` |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | first Super Admin (password 10+ characters), created only while the database has no users; forced change at first sign-in. Delete both variables after the first successful sign-in |
+| `ANTHROPIC_API_KEY` | leave unset (AI off; resumes stay on our hosting) |
+
+`PORT` and `NODE_ENV` are set by Railway and the image; don't add them.
+
+### 8.4 First deploy and checks
+1. Deploy. The log should show `[axiom] Applying database schema…`, the
+   3,000-question bank, `Created Super Admin <email>`, then `Ready`.
+2. Open the Railway URL: the login page shows no demo accounts. Sign in with
+   `ADMIN_EMAIL` and the temporary password; you must land on "Set your
+   password".
+3. Delete `ADMIN_EMAIL` and `ADMIN_PASSWORD` from Variables (this redeploys;
+   the seed skips because users exist).
+4. **Client IP check (rate limiting).** Login rate limits and the audit log
+   read the first `X-Forwarded-For` entry. Railway says its edge overwrites
+   that header with the real client IP, but users have reported edge IPs in
+   it. Check once: `curl -s -X POST https://<name>.up.railway.app/api/auth/login
+   -H 'content-type: application/json' -H 'X-Forwarded-For: 203.0.113.9'
+   -d '{"identifier":"<admin email>","password":"<current password>"}'`, then
+   in Railway open the Postgres service → Data → query
+   `select meta, "createdAt" from "AuditLog" where action = 'login' order by "createdAt" desc limit 1;`
+   (the console's audit log does not show IPs). `meta.ip` must be your real
+   IP, not `203.0.113.9`. If it shows the fake one, stop and fix
+   this before a drive (the per-IP login limit could be bypassed).
+5. Settings → Email (Pro only, see 8.1): Brevo SMTP, then send a test email.
+   Also set the support email and certificate signatory; rename or remove
+   the "Aptitude" demo subject if not wanted.
+6. Run the pre-drive checklist (section 5) against the Railway URL, including
+   the load test (`k6`/`autocannon` with 300 virtual candidates). Watch the
+   app service's CPU and memory graphs and raise its limits if needed.
+
+### 8.5 Releases, backups, rollback
+- **Release:** push to `main`. Railway rebuilds and redeploys; each start
+  re-applies the schema (`prisma db push`, ADR-001) and skips seeding.
+  Don't push during a drive: a redeploy restarts the app.
+- **Backups:** turn on backups for the Postgres service (its Backups tab,
+  where the plan offers it) and, before every drive, take a manual dump:
+  `pg_dump "<Postgres public URL>" -Fc -f iq-$(date +%F).dump` (enable the
+  Postgres TCP proxy only for the dump, then remove it).
+- **Rollback:** Deployments tab → previous deployment → Redeploy. Schema
+  changes are additive (`db push`), so an older image runs against a newer
+  schema; for data problems restore the latest dump with `pg_restore --clean`.
+
+### 8.6 Differences from the VM plan
+| Topic | Oracle VM (sections 2-6) | Railway |
+|---|---|---|
+| HTTPS | Caddy + DuckDNS | Railway edge, `*.up.railway.app` |
+| Secrets | `/opt/iq/.env` | Railway Variables |
+| Database password | `POSTGRES_PASSWORD` in `.env` | Managed by Railway, referenced via `${{Postgres.DATABASE_URL}}` |
+| Data location | India region | Singapore |
+| Email | Brevo SMTP | Brevo SMTP on Pro only |
+| Client IP | Caddy replaces `X-Forwarded-For` | Railway edge; verify once (8.4 step 4) |
+| Cost | $0 (Always Free) | Usage-based on the paid plan |

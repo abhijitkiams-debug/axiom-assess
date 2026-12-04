@@ -28,7 +28,7 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 - 2026-12-04: Proctoring gates: sustained noise escalates to Medium; no test starts without face detection; two tab-switch warnings, the third ends the test; the server owns the tab count (user decisions in the SPEC).
 
 ## Next steps
-1. Go-live on the free VM per docs/DEPLOYMENT.md; rebuild the local stack (`docker compose up -d --build`) to run the new code.
+1. Go-live on Railway per docs/DEPLOYMENT.md section 8 (Oracle VM is the fallback); rebuild the local stack (`docker compose up -d --build`) to run the new code.
 2. Decide on the known limits in REVIEW.md (redirect loop for deactivated sessions, demo-accounts list hidden in Docker, `collegeScope` sentinel, resume worker memory cap).
 3. Hand-check AI suggestions once an AI key is configured.
 4. Phase 3: openings, pipeline, interviews, decisions.
