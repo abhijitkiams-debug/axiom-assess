@@ -13,6 +13,8 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 - Proctoring gates: a 4 s amber warning banner (`role="alert"`) in the test room for face, camera, microphone and noise flags.
 - Proctoring gates: tab-switch limit. The 1st and 2nd switches show "Warning 1 of 2" / "Warning 2 of 2"; the 3rd ends the attempt as Terminated ("Left the test tab 3 times"). The count is kept on the server from `TAB_HIDDEN` events, so a reload does not reset it.
 - Proctoring gates: a High `FACE_DETECTION_UNAVAILABLE` flag (−10) with a snapshot when face detection is unavailable as the test room starts. It is recorded once per attempt; reloading the test page does not add another.
+### Fixed
+- Dropdowns: the arrow now sits inside the field instead of on its border (specs/bugs/select-arrow-spacing).
 ### Changed
 - Group results: HR can create and edit colleges (deactivating stays with the Super Admin). College Admins can only target, upload to and filter their own college; the server ignores any other college posted.
 - Group results: the "Add assignment" card is removed; assignments are set in the assessment form. A groups edit that drops students who haven't attempted asks for "Remove them". A College Admin can no longer narrow a platform-wide assessment to their branches (they can still Remove their college's row); accepted with the design approval on 2026-12-04.
