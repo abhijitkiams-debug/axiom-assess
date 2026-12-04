@@ -111,7 +111,7 @@ Postgres. Expect about 1.2 MB per candidate-hour, so about 360 MB for a
 300-candidate drive, which fits easily. Do a restore drill once on a
 throwaway project before the first drive.
 
-**Monitoring.** A free UptimeRobot check on `https://<domain>/api/ping` every
+**Monitoring.** A free UptimeRobot check on `https://<domain>/login` every
 5 min, alerting by email. `docker compose logs` for errors. `htop` and
 `docker stats` during a drive.
 
@@ -177,8 +177,12 @@ sends mail over SMTP (nodemailer).
    resumes) is stored in Singapore. Confirm this with whoever owns DPDP
    compliance before the first drive.
 5. App service → Settings:
-   - **Healthcheck path:** `/api/ping`; keep the timeout at 300 s. The first
-     start seeds 3,000 questions before the server listens.
+   - **Healthcheck path:** `/login`, timeout 300 s (set in `railway.json`,
+     which overrides the dashboard). Not `/api/ping`: every `/api/*` route
+     except login and logout returns 401 without a session, and the first
+     deploy failed on that. The first start seeds 3,000 questions before the
+     server listens.
+   - **Networking → target port 3100**, matching the `PORT` variable below.
    - **Replicas: 1.** Login rate limits and the proctoring de-bounce live in
      process memory; a second replica would split them. Scale up instead
      (vCPU and memory), not out.
@@ -201,7 +205,9 @@ sends mail over SMTP (nodemailer).
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | first Super Admin (password 10+ characters), created only while the database has no users; forced change at first sign-in. Delete both variables after the first successful sign-in |
 | `ANTHROPIC_API_KEY` | leave unset (AI off; resumes stay on our hosting) |
 
-`PORT` and `NODE_ENV` are set by Railway and the image; don't add them.
+| `PORT` | `3100`, so the app port and the domain's target port are fixed and match |
+
+`NODE_ENV` is set by the image; don't add it.
 
 ### 8.4 First deploy and checks
 1. Deploy. The log should show `[axiom] Applying database schema…`, the
