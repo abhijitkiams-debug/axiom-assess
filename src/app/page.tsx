@@ -45,7 +45,7 @@ export default function Landing() {
             <a href="#try" className="btn-outline px-6 py-3.5 text-base">Try 3 questions</a>
           </div>
           <dl className="mt-12 grid max-w-lg grid-cols-3 gap-6 border-t border-ink-200 pt-8">
-            {[["3,000", "questions"], ["8", "areas of reasoning"], ["Every", "flag seen by a person"]].map(([v, l]) => (
+            {[["3,000", "in the question bank"], ["8", "areas of reasoning"], ["Every", "flag seen by a person"]].map(([v, l]) => (
               <div key={l}>
                 <dt className="sr-only">{l}</dt>
                 <dd className="font-display text-3xl font-semibold text-ink-900">{v}</dd>
