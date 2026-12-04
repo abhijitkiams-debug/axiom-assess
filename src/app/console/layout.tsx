@@ -8,7 +8,6 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const hiring = isHiringAdmin(user);
   const college = user.collegeId ? await prisma.college.findUnique({ where: { id: user.collegeId }, select: { name: true } }) : null;
   const platform: Record<(typeof SUPER_ONLY_PAGES)[number], NavItem> = {
-    "/console/colleges": { href: "/console/colleges", label: "Colleges", icon: "▦" },
     "/console/admins": { href: "/console/admins", label: "Users", icon: "◉" },
     "/console/settings": { href: "/console/settings", label: "Settings", icon: "⚙" },
   };
@@ -22,6 +21,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         { href: "/console", label: "Overview", icon: "◎" },
         { href: "/console/assessments", label: "Assessments", icon: "▤" },
         ...(hiring ? [{ href: "/console/questions", label: "Question Bank", icon: "◇" }, { href: "/console/subjects", label: "Subjects", icon: "◈" }] : []),
+        ...(hiring ? [{ href: "/console/colleges", label: "Colleges", icon: "▦" }] : []),
         ...platformItems.filter((i) => i.href !== "/console/settings"),
         { href: "/console/candidates", label: "Candidates", icon: "☰" },
         { href: "/console/monitor", label: "Live Monitor", icon: "●" },

@@ -16,6 +16,7 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 | People (phase 2) | Done (committed 9a59b50, not pushed) | specs/features/people/ |
 | Production deploy (SEED_DEMO=0 bootstrap admin, prod compose + Caddy HTTPS; plan in docs/DEPLOYMENT.md) | Built, committed dc1ca7f; Done (signed off 2026-12-04); all ACs pass incl. throwaway DB seed run and browser sign-in | specs/features/production-deploy/ |
 | Proctoring gates (noise escalation, warning banner, face-detection rule, tab-switch limit) | Built, committed dc1ca7f; Done (signed off 2026-12-04); all ACs pass (LOOK_AWAY unit-only); F-1 fixed (FACE_DETECTION_UNAVAILABLE once per attempt) | specs/features/proctoring-gates/ |
+| Group results (assign, filter, rank and export by college, branch and batch) | Built and reviewed; Done 2026-12-04; 236 tests, typecheck, lint, build pass; 14 ACs walked on a throwaway stack; staged, not committed | specs/features/group-results/ |
 | Phase 3 (openings, pipeline, interviews, decisions) | Not started | — |
 
 ## Recent decisions
@@ -26,8 +27,14 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 - 2026-12-04: AC-005 (AI suggestions) accepted on unit tests without a hand check (user decision).
 - 2026-12-04: Hosting: one Oracle Cloud Always Free ARM VM (India region, PAYG to avoid idle reclaim), DuckDNS + Caddy HTTPS, Brevo SMTP, nightly pg_dump to Object Storage (user decision: free resources, 50-300 concurrent).
 - 2026-12-04: Proctoring gates: sustained noise escalates to Medium; no test starts without face detection; two tab-switch warnings, the third ends the test; the server owns the tab count (user decisions in the SPEC).
+- 2026-12-04: Group results: rank and percentile are re-computed within the filtered group (college, batch, branch); unfiltered ranks are unchanged.
+- 2026-12-04: HR manages colleges (create and edit; only Super Admin deactivates).
+- 2026-12-04: One upload goes to one college (chosen in the dropdown, "+ Add college" last) and auto-adds new branches and batches to it; College Admins keep their own college.
+- 2026-12-04: Branch and batch matching ignores case (first spelling kept).
+- 2026-12-04: No student email yet; the next feature is an HR "Notify students" button.
 
 ## Next steps
+0. User reviews and commits the staged group-results change; then build the HR "Notify students" button (SPEC first).
 1. Go-live on Railway per docs/DEPLOYMENT.md section 8 (Oracle VM is the fallback); rebuild the local stack (`docker compose up -d --build`) to run the new code.
 2. Decide on the known limits in REVIEW.md (redirect loop for deactivated sessions, demo-accounts list hidden in Docker, `collegeScope` sentinel, resume worker memory cap).
 3. Hand-check AI suggestions once an AI key is configured.

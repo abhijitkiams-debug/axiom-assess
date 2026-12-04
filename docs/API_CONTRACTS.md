@@ -18,16 +18,28 @@ Same origin, cookie session (httpOnly JWT), JSON errors as `{ "error": string }`
 - Implemented in: src/app/api/credentials/download/route.ts, src/lib/credentials.ts
 
 ### GET /api/templates/[kind] (new)
-- Auth: `students.xlsx` Super Admin and College Admin; `questions.xlsx` Super Admin only
+- Auth: `students.xlsx` Super Admin, HR and College Admin; `questions.xlsx` Super Admin and HR (see People below)
 - Response: 200 .xlsx template with headers and one example row; 404 for an unknown kind or the wrong role.
+- `students.xlsx` columns (group-results): `name, roll number, email, department, batch`. The `college code` column is gone; the college is chosen on the upload screen.
 - Implemented in: src/app/api/templates/[kind]/route.ts
 
 ### GET /api/export/assessment/[id] (changed)
 - Adds subject columns and the combined score, and ranks by the FR-031a rule (IQ-only tests rank as before; a College Admin's Rank is within their college).
-- Implemented in: src/app/api/export/assessment/[id]/route.ts
+- Query (group-results, all optional): `college` (college id), `batch`, `dept` (branch). Empty or missing = All; `__none__` = Not set (null or ""). Batch and branch match without case. Rank and Cohort percentile are computed within the filtered group. A College Admin's `college` is ignored (their own college is forced). Unknown values give 200 with a header-only file; a repeated param uses its first value. The file name adds the non-All parts: `<title>-<CODE>-<batch>-<branch>-results.csv`.
+- Implemented in: src/app/api/export/assessment/[id]/route.ts, src/lib/groups.ts (`parseGroupFilter`, `candidateWhere`, `groupFileName`)
 
 ### Server actions (new, not HTTP routes)
 Student upload and reset, credentials send and retry, test email, college contact, subject save, subject question upload, AI draft and save for subjects, AI and SMTP settings and connection tests, assessment save with `subjectMix` and `iqWeight`. All re-check role and college scope on the server. See `src/app/console/actions.ts`.
+
+#### Group targeting changes (group-results, 2026-12-04)
+- `saveAssessment` (Super Admin, HR, College Admin) adds form fields:
+  - `colleges` (repeated college ids; ignored for a College Admin, whose own college is used), `branches`, `batches` (repeated; none = All). Rows are re-derived on the server as college × branch × batch from each college's options (record ∪ its students' values); a college that lacks a chosen value gets no row for it.
+  - `groupsChanged=1`: on edit, assignments are rewritten only when this is set (create always writes them). Assessment and assignment writes are one transaction. A College Admin only replaces their own college's rows.
+  - `confirmRemoval=on`: needed when the new groups drop students who have not attempted yet.
+  - Errors: "Choose at least one college." (none, unknown or inactive id); "<values> isn't a branch or batch of any chosen college."; "None of the chosen colleges has those branches and batches."; "This removes 1 student who hasn't attempted yet. Tick 'Remove them' to save." / "This removes <n> students who haven't attempted yet. Tick 'Remove them' to save."
+- `saveCollege`: now allowed for Super Admin and HR (was Super Admin only); College Admins are refused. Returns `{ ok, message, data }` where `data` is the saved college (`{ id, name, code, departments, batches }`) so the "+ Add college" pickers can select it. `toggleCollege` (deactivate/activate) stays Super Admin only.
+- `addAssignment`: removed. Assignments come from `saveAssessment`'s "Who takes this"; `removeAssignment` stays.
+- `importStudents`: new field `collegeId` (required for Super Admin and HR, must be an active college, else "Choose a college."; ignored for a College Admin, whose own college is used). The sheet has no college column. Branch and batch values are trimmed, capped at 60 characters and stored in the spelling the college already uses (record or existing students, ignoring case). Result `data` adds `newBranches` and `newBatches` (values added to the college's lists).
 
 ### POST /api/attempts/[id]/event (changed by proctoring gates)
 - Auth: the candidate who owns the attempt (`ownAttempt`); 401 not signed in, 404 not theirs, 409 `{ error, status }` once the attempt has ended.
@@ -40,7 +52,7 @@ Student upload and reset, credentials send and retry, test email, college contac
 - Implemented in: src/app/api/attempts/[id]/event/route.ts, src/lib/engine/attempt.ts (`logEvent`), src/lib/engine/config.ts (`EVENT_RULES`, `tabSwitchOutcome`)
 
 ## People feature (phase 2)
-Role changes to the routes above: HR has the Super Admin's phase 1 access everywhere except settings, colleges and staff users. `POST /api/credentials/download` and `students.xlsx` allow Super Admin, HR and College Admin; `questions.xlsx` Super Admin and HR. `GET /api/export/assessment/[id]` allows Super Admin, HR and College Admin; every other role (including Interviewer and Viewer) gets 404 (was 403 before Task 10). Exports never contain comments, profiles or resumes.
+Role changes to the routes above: HR has the Super Admin's phase 1 access everywhere except settings and staff users; HR edits colleges but cannot deactivate them (group-results). `POST /api/credentials/download` and `students.xlsx` allow Super Admin, HR and College Admin; `questions.xlsx` Super Admin and HR. `GET /api/export/assessment/[id]` allows Super Admin, HR and College Admin; every other role (including Interviewer and Viewer) gets 404 (was 403 before Task 10). Exports never contain comments, profiles or resumes.
 
 ### POST /api/me/resume (new)
 - Auth: Candidate only (others 404).

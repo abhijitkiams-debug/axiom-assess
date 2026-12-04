@@ -16,11 +16,9 @@ test("makeLoginId rejects empty parts", () => {
 import { validateStudentRows, generatePassword, COLLEGE_CODE_RE, isUniqueViolation, tokenCounterKey, collegeRollKey, collegeCodeOk, matchStudent, backfillLoginId, ID_IN_USE, type ExistingStudent } from "../../src/lib/students";
 import { parseIdentifier } from "../../src/lib/identifier";
 
-const NIT = { id: "c-nit", code: "NIT", departments: ["CSE", "ECE"] };
-const WCAS = { id: "c-wcas", code: "WCAS", departments: [] as string[] };
-const colleges = new Map([["NIT", NIT], ["WCAS", WCAS]]);
+const NIT = { id: "c-nit", code: "NIT", departments: ["CSE", "ECE"], batches: ["2026"] };
 const ctx = (over: Partial<Parameters<typeof validateStudentRows>[1]> = {}) => ({
-  actorRole: "SUPER_ADMIN" as const, colleges, byCollegeRoll: new Map<string, ExistingStudent>(), byLoginId: new Map<string, ExistingStudent>(), emailsInUse: new Map<string, string>(), ...over,
+  revealEmailOwner: true, college: NIT, byCollegeRoll: new Map<string, ExistingStudent>(), byLoginId: new Map<string, ExistingStudent>(), emailsInUse: new Map<string, string>(), ...over,
 });
 const stu = (id: string, collegeId: string | null, rollNumber: string | null, loginId: string | null, role = "CANDIDATE"): ExistingStudent => ({ id, role, collegeId, rollNumber, loginId });
 /** Builds the two lookup maps the way runImport does. */
@@ -28,22 +26,30 @@ const known = (...users: ExistingStudent[]) => ({
   byCollegeRoll: new Map(users.filter((x) => x.role === "CANDIDATE" && x.collegeId).map((x) => [collegeRollKey(x.collegeId!, x.rollNumber), x])),
   byLoginId: new Map(users.filter((x) => x.loginId).map((x) => [x.loginId!, x])),
 });
-const r = (row: number, cells: Record<string, string>) => ({ row, cells: { name: "Asha Rao", "roll number": "101", "college code": "NIT", ...cells } });
+const r = (row: number, cells: Record<string, string>) => ({ row, cells: { name: "Asha Rao", "roll number": "101", ...cells } });
 
-test("HR row with unknown college code is rejected", () => {
-  const o = validateStudentRows([r(2, { "college code": "XYZ" })], ctx());
-  assert.equal(o.valid.length, 0);
-  assert.match(o.rejected[0].reason, /college/i);
-  assert.equal(o.rejected[0].row, 2);
-});
-test("College Admin row lands in own college whatever the code says", () => {
-  const o = validateStudentRows([r(2, { "college code": "WCAS" })], ctx({ actorRole: "COLLEGE_ADMIN", ownCollegeId: "c-nit" }));
+test("rows go to the chosen college; a college code column is ignored", () => {
+  const o = validateStudentRows([r(2, { "college code": "OTHER" })], ctx());
   assert.equal(o.valid[0].collegeId, "c-nit");
   assert.equal(o.valid[0].loginId, "NIT-101");
 });
-test("College Admin without a known own college rejects every row", () => {
-  const o = validateStudentRows([r(2, {})], ctx({ actorRole: "COLLEGE_ADMIN", ownCollegeId: "nope" }));
-  assert.equal(o.valid.length, 0);
+test("unknown branch and batch are accepted and reported once", () => {
+  const o = validateStudentRows([r(2, { department: "MECH", batch: "2027" }), r(3, { "roll number": "102", department: "mech", batch: "2027" })], ctx({ college: { ...NIT, departments: ["CSE"] } }));
+  assert.deepEqual(o.newBranches, ["MECH"]);
+  assert.deepEqual(o.newBatches, ["2027"]);
+  assert.equal(o.valid[1].department, "MECH");
+  assert.deepEqual(o.rejected, []);
+});
+test("branch spelling follows the college", () => {
+  const o = validateStudentRows([r(2, { department: " cse " })], ctx({ college: { ...NIT, departments: ["CSE"] } }));
+  assert.equal(o.valid[0].department, "CSE");
+  assert.deepEqual(o.newBranches, []);
+});
+test("a branch or batch over 60 characters is rejected and adds nothing", () => {
+  const o = validateStudentRows([r(2, { department: "x".repeat(61) }), r(3, { "roll number": "102", batch: "y".repeat(61) })], ctx());
+  assert.equal(o.rejected[0].reason, "Branch is too long (max 60).");
+  assert.equal(o.rejected[1].reason, "Batch is too long (max 60).");
+  assert.deepEqual([o.newBranches, o.newBatches], [[], []]);
 });
 test("duplicate roll in file rejects the second", () => {
   const o = validateStudentRows([r(2, {}), r(3, { name: "Other One", "roll number": " 101 " })], ctx());
@@ -67,9 +73,9 @@ test("missing name or roll is rejected", () => {
 test("roll number containing @ is rejected", () => {
   assert.equal(validateStudentRows([r(2, { "roll number": "a@b" })], ctx()).rejected.length, 1);
 });
-test("invalid email and unknown department are rejected", () => {
-  const o = validateStudentRows([r(2, { email: "nope" }), r(3, { "roll number": "5", department: "MECH" })], ctx());
-  assert.equal(o.rejected.length, 2);
+test("invalid email is rejected", () => {
+  const o = validateStudentRows([r(2, { email: "nope" })], ctx());
+  assert.equal(o.rejected.length, 1);
 });
 test("20 rows without email are accepted; existing students are flagged", () => {
   const rows = Array.from({ length: 20 }, (_, i) => r(i + 2, { name: `Student ${i}`, "roll number": String(i + 1) }));
@@ -101,9 +107,6 @@ test("hyphenated legacy code does not reach across colleges", () => {
   const o = validateStudentRows([r(2, { "roll number": "K-101" })], ctx(known(stu("u-k", "c-nitk", "101", "NIT-K-101"))));
   assert.equal(o.valid.length, 0);
   assert.equal(o.rejected[0].reason, ID_IN_USE);
-  // Same for a College Admin of NIT.
-  const ca = validateStudentRows([r(2, { "roll number": "K-101" })], ctx({ actorRole: "COLLEGE_ADMIN", ownCollegeId: "c-nit", ...known(stu("u-k", "c-nitk", "101", "NIT-K-101")) }));
-  assert.equal(ca.rejected[0].reason, ID_IN_USE);
 });
 test("matchStudent: same college + roll updates; login ID held by anyone else rejects", () => {
   const row = { collegeId: "c-nit", rollNumber: "101", loginId: "NIT-101" };
@@ -138,8 +141,8 @@ test("college codes: no hyphen, 2-12 upper-case alphanumerics", () => {
 test("College Admin sees a neutral email-collision reason, HR a specific one", () => {
   const inUse = new Map([["a@x.edu", "OTHER-1"]]);
   const hr = validateStudentRows([r(2, { email: "a@x.edu" })], ctx({ emailsInUse: inUse })).rejected[0].reason;
-  const ca = validateStudentRows([r(2, { email: "a@x.edu" })], ctx({ actorRole: "COLLEGE_ADMIN", ownCollegeId: "c-nit", emailsInUse: inUse })).rejected[0].reason;
-  assert.match(hr, /another account/);
+  const ca = validateStudentRows([r(2, { email: "a@x.edu" })], ctx({ revealEmailOwner: false, emailsInUse: inUse })).rejected[0].reason;
+  assert.equal(hr, "Email is already used by another account.");
   assert.equal(ca, "This email can't be used.");
 });
 test("email in-use check is case-insensitive via lower-cased keys", () => {

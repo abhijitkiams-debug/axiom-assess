@@ -1,7 +1,7 @@
 # Project map
 
 Where things live, so work starts in the right module. Keep it short: one line
-per module. Last updated: 2026-12-03
+per module. Last updated: 2026-12-04
 
 ## Stack
 - Language / framework: TypeScript, Next.js 14 (App Router, server actions), React 18, Tailwind
@@ -28,6 +28,10 @@ per module. Last updated: 2026-12-03
 | `src/lib/ai.ts`, `ai-provider.ts` | AI provider adapters (ADR-002): question drafting, difficulty rating, profile suggestions | `suggestProfile` |
 | `src/lib/engine/`, `src/lib/bank/` | Paper selection, scoring (IRT), generated question bank | |
 | `src/lib/mail.ts`, `credentials.ts`, `students.ts`, `sheets.ts` | Student import, credentials, email delivery, spreadsheets | |
+| `src/lib/groups.ts` | Pure college × branch × batch helpers: option merge, group expansion, filter parsing, Prisma filter, export file name | `expandGroups`, `parseGroupFilter`, `candidateWhere` |
+| `src/lib/groups-server.ts` | Group options from the DB (college record ∪ students; filter choices from scored attempts) | `collegeGroups`, `groupOptions` |
+| `src/components/CollegePicker.tsx` | College select (single or multi) with "+ Add college" for Super Admin and HR | `CollegePicker` |
+| `src/components/GroupPicker.tsx` | "Who takes this": colleges, branches, batches and the live group summary in the assessment form | `GroupPicker` |
 | `prisma/` | Schema and demo seed | `schema.prisma`, `seed.ts` |
 | `scripts/` | Container entrypoint, backfill, bank verification | `docker-entrypoint.sh` |
 | `tests/unit/` | Unit tests for pure logic | `*.test.ts` |

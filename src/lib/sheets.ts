@@ -1,7 +1,7 @@
 import zlib from "node:zlib";
 import ExcelJS from "exceljs";
 
-export const STUDENT_COLUMNS = ["name", "roll number", "college code", "email", "department", "batch"] as const;
+export const STUDENT_COLUMNS = ["name", "roll number", "email", "department", "batch"] as const;
 export const QUESTION_COLUMNS = ["question", "option a", "option b", "option c", "option d", "option e", "correct answer", "difficulty", "explanation"] as const;
 
 export const MAX_SHEET_BYTES = 5 * 1024 * 1024;

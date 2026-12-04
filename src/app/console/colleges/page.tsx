@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { HIRING_ROLES, isSuperAdmin } from "@/lib/access";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { saveCollege, toggleCollege } from "../actions";
@@ -26,7 +27,7 @@ function CollegeFields({ c }: { c?: { id: string; name: string; code: string; ci
 }
 
 export default async function Colleges() {
-  await requireRole("SUPER_ADMIN");
+  const user = await requireRole(...HIRING_ROLES);
   const colleges = await prisma.college.findMany({
     orderBy: { name: "asc" },
     include: { _count: { select: { users: { where: { role: "CANDIDATE" } }, assignments: true } }, users: { where: { role: "COLLEGE_ADMIN" }, select: { name: true, email: true } } },
@@ -49,7 +50,7 @@ export default async function Colleges() {
               <div className="border-t border-ink-100 p-5">
                 <ActionForm action={saveCollege} className="space-y-3">
                   <CollegeFields c={c} />
-                  <div className="flex gap-2"><Submit>Save</Submit><ActionButton className="btn-outline" action={toggleCollege.bind(null, c.id)} confirm={c.active ? "Deactivate this college?" : "Activate this college?"}>{c.active ? "Deactivate" : "Activate"}</ActionButton></div>
+                  <div className="flex gap-2"><Submit>Save</Submit>{isSuperAdmin(user) && <ActionButton className="btn-outline" action={toggleCollege.bind(null, c.id)} confirm={c.active ? "Deactivate this college?" : "Activate this college?"}>{c.active ? "Deactivate" : "Activate"}</ActionButton>}</div>
                 </ActionForm>
               </div>
             </details>

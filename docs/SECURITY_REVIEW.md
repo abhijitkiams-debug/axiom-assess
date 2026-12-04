@@ -164,6 +164,26 @@ Resume text is untrusted. It goes only in the user message, between `<resume>` d
 
 Status: Reviewed; DB-level verification pending (Docker unavailable).
 
+## 2026-12-04 — Group targeting and group results (specs/features/group-results)
+
+Change: (1) HR role boundary: HR may create and edit colleges (`saveCollege` is now `hiringOnly`); deactivating stays Super Admin only (`toggleCollege` is `superOnly`; no Deactivate button for HR). HR now also sees the Colleges page, including College Admin emails listed per college. (2) College Admin scope is enforced on the server for the new group inputs: `saveAssessment`, `importStudents`, Results, export and Analytics.
+
+| Threat | Mitigation | Verified by |
+|---|---|---|
+| HR deactivates a college (cuts its students off) | `toggleCollege` stays `superOnly`; button hidden for HR | TESTS.md AC-002b (HR created/edited XYZ and ABC, no Deactivate button; audit rows by HR) |
+| College Admin creates/edits colleges | `saveCollege` refuses non-hiring roles; "+ Add college" only rendered for Super Admin/HR | TESTS.md AC-002e and AC-007 (no "+ Add college" for admin@nit.test); code review final-review.md |
+| College Admin targets other colleges via forged `colleges` | `saveAssessment` ignores posted `colleges` for a College Admin and uses `u.collegeId`; reads, removal count and `deleteMany` limited to own rows | TESTS.md AC-007 (forged XYZ/WCAS saved a single NIT row) |
+| College Admin uploads into another college via forged `collegeId` | `runImport` takes `u.collegeId` for a College Admin, never the form value; Super Admin/HR must name an active college | TESTS.md AC-002e (forged XYZ id ignored) and §3 "Forged/inactive collegeId" |
+| College Admin reads other colleges via `?college=` | `parseGroupFilter(..., scope)`: forced scope wins on Results, export and Analytics | TESTS.md AC-007 (24 NIT-only rows on all three; AC002 page/export 404) |
+| Forged branch/batch values on save | Rows re-derived from stored options (`collegeGroups` + `expandGroups`); unknown values rejected | TESTS.md AC-002 and AC-007 (MECH/1999/BBA rejected) |
+| Oversized or junk group values on upload | Branch/batch trimmed, capped at 60 chars, rejected per row otherwise; stored in the existing spelling | tests/unit/students.test.ts; TESTS.md §3 (`cse` stored as `CSE`) |
+| Malformed query params cause errors (BR-005) | Repeated params take the first value (`firstParam`); unknown values match nothing | tests/unit/groups.test.ts "parseGroupFilter: repeated params…"; TESTS.md "Fix wave" |
+| Case-mismatched branch/batch silently excludes students | Candidate ↔ assignment/filter matching compares branch/batch without case everywhere (`assessmentsForCandidate`, `candidateWhere`, removal count, `matchesAssignment`) | tests/unit/groups.test.ts, tests/unit/access.test.ts; TESTS.md "Fix wave" |
+
+Accepted Low: HR sees College Admin emails on the Colleges page (HR cannot open staff users elsewhere); low sensitivity, recorded here per review M9. Team roles (Interviewer/Viewer) may filter their team assessment's Results by any college; they already saw all rows (BR-003).
+
+Status: Reviewed (final-review.md, no Critical); I1/I2 fixed in the fix wave.
+
 ## 2026-12-04 — Proctoring gates (specs/features/proctoring-gates)
 
 Change: new event types `NOISE_SUSTAINED` and `FACE_DETECTION_UNAVAILABLE`; tab-switch limit (third `TAB_HIDDEN` terminates); `TAB_HIDDEN` exempt from the event throttle.

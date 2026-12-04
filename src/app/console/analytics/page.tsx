@@ -3,6 +3,8 @@ import { collegeScope, requireRole } from "@/lib/auth";
 import { isHiringAdmin } from "@/lib/access";
 import { CATEGORIES, CATEGORY_LABEL } from "@/lib/bank/types";
 import { itemB } from "@/lib/engine/scoring";
+import { candidateWhere, firstParam, NOT_SET, parseGroupFilter } from "@/lib/groups";
+import { groupOptions } from "@/lib/groups-server";
 import { Card, Empty, PageHeader, Stat } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -58,18 +60,38 @@ function HBars({ rows, unit = "%", max = 100 }: { rows: { label: string; value: 
   );
 }
 
-export default async function Analytics() {
+export default async function Analytics({ searchParams }: { searchParams: { college?: string | string[]; batch?: string | string[]; dept?: string | string[] } }) {
   const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   const scope = collegeScope(u);
+  // Repeated params arrive as arrays; the first value wins (BR-005).
+  const [college, batch, dept] = [searchParams.college, searchParams.batch, searchParams.dept].map(firstParam);
+  // Server authority: a College Admin's scope wins over ?college=; unknown values just match nothing.
+  const filter = parseGroupFilter({ college, batch, dept }, scope ?? undefined);
+  const filtered = !!((!scope && college) || batch || dept);
   const attempts = await prisma.attempt.findMany({
-    where: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, iq: { not: null }, ...(scope ? { candidate: { collegeId: scope } } : {}) },
-    select: { iq: true, accuracy: true, integrityScore: true, categoryScores: true, candidate: { select: { department: true, college: { select: { code: true } } } } },
+    where: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, iq: { not: null }, candidate: candidateWhere(filter) },
+    select: { iq: true, accuracy: true, integrityScore: true, categoryScores: true, candidate: { select: { department: true, batch: true, college: { select: { code: true } } } } },
   });
+  const opts = await groupOptions({ collegeId: scope ?? undefined });
+  const filters = (
+    <form method="get" className="mb-6 flex flex-wrap items-end gap-3">
+      {!scope && (
+        <div><label className="label" htmlFor="f-college">College</label>
+          <select id="f-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{opts.colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+      )}
+      <div><label className="label" htmlFor="f-batch">Batch</label>
+        <select id="f-batch" name="batch" defaultValue={batch ?? ""} className="input"><option value="">All</option>{opts.notSetBatch && <option value={NOT_SET}>Not set</option>}{opts.batches.map((b) => <option key={b} value={b}>{b}</option>)}</select></div>
+      <div><label className="label" htmlFor="f-dept">Branch</label>
+        <select id="f-dept" name="dept" defaultValue={dept ?? ""} className="input"><option value="">All</option>{opts.notSetBranch && <option value={NOT_SET}>Not set</option>}{opts.branches.map((d) => <option key={d} value={d}>{d}</option>)}</select></div>
+      <button type="submit" className="btn-dark btn-sm">Apply</button>
+    </form>
+  );
   if (!attempts.length) {
     return (
       <>
         <PageHeader kicker="Insights" title="Analytics" />
-        <Empty title="No scored attempts yet" body="Analytics appear once candidates complete assessments." />
+        {filtered && filters}
+        {filtered ? <Empty title="No candidates match these filters." /> : <Empty title="No scored attempts yet" body="Analytics appear once candidates complete assessments." />}
       </>
     );
   }
@@ -105,6 +127,7 @@ export default async function Analytics() {
   return (
     <>
       <PageHeader kicker="Insights" title="Analytics" subtitle={scope ? "Your college's scored attempts." : "All scored attempts across the platform."} />
+      {filters}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Scored attempts" value={attempts.length} />
         <Stat label="Mean IQ" value={Math.round(mean)} tone="ink" hint={`SD ${sd.toFixed(1)}`} />
@@ -116,8 +139,9 @@ export default async function Analytics() {
         <Card title="Accuracy by domain">
           <HBars rows={CATEGORIES.filter((c) => cat[c]).map((c) => ({ label: CATEGORY_LABEL[c], value: Math.round((cat[c].c / cat[c].t) * 100), sub: `${cat[c].t} items` })).sort((a, b) => b.value - a.value)} />
         </Card>
-        {!scope && <Card title="Mean IQ by college"><HBars rows={group((a) => a.candidate.college?.code)} unit="" max={145} /></Card>}
-        <Card title="Mean IQ by department"><HBars rows={group((a) => a.candidate.department ?? undefined)} unit="" max={145} /></Card>
+        {!scope && !college && <Card title="Mean IQ by college"><HBars rows={group((a) => a.candidate.college?.code)} unit="" max={145} /></Card>}
+        {!batch && <Card title="Mean IQ by batch"><HBars rows={group((a) => a.candidate.batch ?? undefined)} unit="" max={145} /></Card>}
+        <Card title="Mean IQ by branch"><HBars rows={group((a) => a.candidate.department ?? undefined)} unit="" max={145} /></Card>
         {calibration.length > 0 && (
           <Card title="Item calibration (question bank)">
             <p className="mb-4 text-xs text-ink-500">Observed proportion correct per authored difficulty level. Levels should decline monotonically; empirical difficulty feeds back into IRT scoring once an item has 40+ exposures.</p>

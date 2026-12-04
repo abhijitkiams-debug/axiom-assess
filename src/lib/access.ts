@@ -6,7 +6,7 @@ export const TEAM_ROLES = ["INTERVIEWER", "VIEWER"] as const;
 export const CONSOLE_ROLES = ["SUPER_ADMIN", "HR", "COLLEGE_ADMIN", "INTERVIEWER", "VIEWER"] as const;
 
 /** Platform pages only the Super Admin may open. This list drives the nav only; each page gates itself with requireRole("SUPER_ADMIN"). */
-export const SUPER_ONLY_PAGES = ["/console/settings", "/console/colleges", "/console/admins"] as const;
+export const SUPER_ONLY_PAGES = ["/console/settings", "/console/admins"] as const;
 
 export const isHiringAdmin = (u: { role: Role }) => (HIRING_ROLES as readonly Role[]).includes(u.role);
 export const isTeamRole = (u: { role: Role }) => (TEAM_ROLES as readonly Role[]).includes(u.role);
@@ -35,16 +35,14 @@ export function staffChangeAllowed(
 /** "" for department or batch means all. */
 export type Assignment = { collegeId: string; department: string; batch: string };
 
+/** Branch/batch compare trimmed and without case, like the option lists. */
+const sameGroup = (assigned: string, mine: string | null | undefined) => assigned === "" || assigned.trim().toLowerCase() === (mine ?? "").trim().toLowerCase();
+
 export function matchesAssignment(
-  c: { collegeId: string | null; department: string | null; batch: string | null },
+  c: { collegeId: string | null; department?: string | null; batch?: string | null },
   a: Assignment,
 ): boolean {
-  return (
-    c.collegeId !== null &&
-    c.collegeId === a.collegeId &&
-    (a.department === "" || c.department === a.department) &&
-    (a.batch === "" || c.batch === a.batch)
-  );
+  return c.collegeId !== null && c.collegeId === a.collegeId && sameGroup(a.department, c.department) && sameGroup(a.batch, c.batch);
 }
 
 export type CandidateFacts = {

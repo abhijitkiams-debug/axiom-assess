@@ -6,7 +6,9 @@ import { randomBytes } from "crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { canManageUser, HIRING_ROLES, isHiringAdmin } from "@/lib/access";
+import { canManageUser, HIRING_ROLES, matchesAssignment } from "@/lib/access";
+import { expandGroups, mergeValues, removedGroups, type GroupRow } from "@/lib/groups";
+import { collegeGroups } from "@/lib/groups-server";
 import { audit, collegeScope, hashPassword, requireRole, type SessionUser } from "@/lib/auth";
 import { CATEGORIES, type Category, type QOption } from "@/lib/bank/types";
 import { validateQuestion } from "@/lib/bank";
@@ -77,7 +79,7 @@ export async function saveMyCollegeContact(_: ActionResult, f: FormData): Promis
 }
 
 export async function saveCollege(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await superOnly();
+  const u = await hiringOnly();
   const id = str(f, "id");
   const data = {
     name: str(f, "name"),
@@ -90,14 +92,16 @@ export async function saveCollege(_: ActionResult, f: FormData): Promise<ActionR
   const current = id ? (await prisma.college.findUnique({ where: { id }, select: { code: true } }))?.code : undefined;
   if (data.name.length < 3 || !collegeCodeOk(data.code, current)) return { error: "Name (3+ chars) and a 2–12 character code (capital letters and digits only, no hyphen) are required." };
   if (data.placementContactEmail && !validEmail(data.placementContactEmail)) return { error: "Placement contact email is not valid." };
+  let saved: { id: string; name: string; code: string; departments: string[]; batches: string[] };
   try {
     const c = id ? await prisma.college.update({ where: { id }, data }) : await prisma.college.create({ data });
     await audit(u.id, id ? "update" : "create", "college", c.id, data);
+    saved = { id: c.id, name: c.name, code: c.code, departments: c.departments, batches: c.batches };
   } catch {
     return { error: "A college with that code already exists." };
   }
   revalidatePath("/console/colleges");
-  return { ok: true, message: id ? "College updated." : "College created." };
+  return { ok: true, message: id ? "College updated." : "College created.", data: saved };
 }
 
 export async function toggleCollege(id: string) {
@@ -166,37 +170,35 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
     throw e;
   }
   for (const h of ["name", "roll number"]) if (!sheet.headers.includes(h)) return { error: `The sheet needs a "${h}" column.` };
-  if (isHiringAdmin(u) && !sheet.headers.includes("college code")) return { error: 'The sheet needs a "college code" column.' };
   if (!sheet.rows.length) return { error: "The sheet has no student rows." };
 
   const resetExisting = f.get("resetExisting") === "on";
-  // College Admins only ever load their own college, so nothing about other colleges can leak into messages.
-  const collegeRows = await prisma.college.findMany({ where: u.role === "COLLEGE_ADMIN" ? { id: u.collegeId ?? "__none__" } : {}, select: { id: true, code: true, departments: true } });
-  const colleges = new Map(collegeRows.map((c) => [c.code.toUpperCase(), c]));
+  // The server decides the college: a College Admin's own, never a form value; Super Admin/HR must pick an existing active one.
+  const collegeId = u.role === "COLLEGE_ADMIN" ? u.collegeId : str(f, "collegeId");
+  const college = collegeId ? await prisma.college.findFirst({ where: { id: collegeId, ...(u.role === "COLLEGE_ADMIN" ? {} : { active: true }) }, select: { id: true, code: true, departments: true, batches: true } }) : null;
+  if (!college) return { error: u.role === "COLLEGE_ADMIN" ? "Your college was not found." : "Choose a college." };
 
   const wantedIds = new Set<string>();
   const wantedEmails = new Set<string>();
-  const sheetColleges = new Set<string>();
   for (const { cells } of sheet.rows) {
-    const c = u.role === "COLLEGE_ADMIN" ? collegeRows[0] : colleges.get((cells["college code"] ?? "").replace(/\s+/g, "").toUpperCase());
-    if (c) sheetColleges.add(c.id);
-    try { if (c) wantedIds.add(makeLoginId(c.code, cells["roll number"] ?? "")); } catch { /* reported per row below */ }
+    try { wantedIds.add(makeLoginId(college.code, cells["roll number"] ?? "")); } catch { /* reported per row below */ }
     const e = (cells["email"] ?? "").trim().toLowerCase();
     if (e) wantedEmails.add(e);
   }
   const pick = { id: true, role: true, collegeId: true, rollNumber: true, loginId: true } as const;
   // SPEC §14: existing students are matched by college + stored roll number; login IDs are only checked for clashes.
-  const [inColleges, idHolders, mailOwners] = await Promise.all([
-    prisma.user.findMany({ where: { role: "CANDIDATE", collegeId: { in: [...sheetColleges] } }, select: pick, orderBy: { createdAt: "asc" } }),
+  const [inCollege, idHolders, mailOwners, groupsInUse] = await Promise.all([
+    prisma.user.findMany({ where: { role: "CANDIDATE", collegeId: college.id }, select: pick, orderBy: { createdAt: "asc" } }),
     prisma.user.findMany({ where: { loginId: { in: [...wantedIds] } }, select: pick }),
     prisma.user.findMany({ where: { OR: [...wantedEmails].map((e) => ({ email: { equals: e, mode: "insensitive" as const } })) }, select: { id: true, email: true } }),
+    prisma.user.groupBy({ by: ["department", "batch"], where: { role: "CANDIDATE", collegeId: college.id } }),
   ]);
-  const byCollegeRoll = new Map<string, (typeof inColleges)[number]>();
-  for (const x of inColleges) if (x.collegeId && x.rollNumber) { const k = collegeRollKey(x.collegeId, x.rollNumber); if (!byCollegeRoll.has(k)) byCollegeRoll.set(k, x); } // oldest wins on legacy duplicates
-  const { valid, rejected } = validateStudentRows(sheet.rows, {
-    actorRole: isHiringAdmin(u) ? "SUPER_ADMIN" : "COLLEGE_ADMIN",
-    ownCollegeId: u.collegeId ?? undefined,
-    colleges,
+  const byCollegeRoll = new Map<string, (typeof inCollege)[number]>();
+  for (const x of inCollege) if (x.collegeId && x.rollNumber) { const k = collegeRollKey(x.collegeId, x.rollNumber); if (!byCollegeRoll.has(k)) byCollegeRoll.set(k, x); } // oldest wins on legacy duplicates
+  const { valid, rejected, newBranches, newBatches } = validateStudentRows(sheet.rows, {
+    revealEmailOwner: u.role !== "COLLEGE_ADMIN",
+    // Spellings already used by this college's students count as known, so a new upload reuses them (same merge as collegeGroups).
+    college: { ...college, departments: mergeValues(college.departments, groupsInUse.map((g) => g.department)), batches: mergeValues(college.batches, groupsInUse.map((g) => g.batch)) },
     byCollegeRoll,
     byLoginId: new Map(idHolders.map((x) => [x.loginId!, x])),
     emailsInUse: new Map(mailOwners.map((x) => [x.email!.toLowerCase(), x.id])),
@@ -237,14 +239,21 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
     }
   }
   rejected.sort((a, b) => a.row - b.row);
-  await audit(u.id, "import", "students", u.collegeId ?? undefined, { created, updated, rejected: rejected.length, resetExisting });
+  if (newBranches.length || newBatches.length) {
+    // Re-read inside the transaction: the lists read before the slow commit loop may be stale.
+    await prisma.$transaction(async (tx) => {
+      const cur = await tx.college.findUniqueOrThrow({ where: { id: college.id }, select: { departments: true, batches: true } });
+      await tx.college.update({ where: { id: college.id }, data: { departments: mergeValues(cur.departments, newBranches), batches: mergeValues(cur.batches, newBatches) } });
+    });
+  }
+  await audit(u.id, "import", "students", college.id, { created, updated, rejected: rejected.length, resetExisting, newBranches, newBatches });
   revalidatePath("/console/candidates");
   const token = creds.length ? seal({ students: creds }, "credentials", { ttlSec: 3600, actorId: u.id }) : "";
   return {
     ok: true,
     message: `${created} created, ${updated} updated, ${rejected.length} rejected.`,
     data: {
-      created, updated, rejectedCount: rejected.length,
+      created, updated, rejectedCount: rejected.length, newBranches, newBatches,
       rejected: rejected.slice(0, 200),
       credentials: token,
       preview: creds.slice(0, 20).map((c) => ({ name: c.name, loginId: c.loginId, email: c.email })),
@@ -274,7 +283,7 @@ async function deliver(u: SessionUser, rows: CredentialRow[], o: { toStudents: b
     getBaseUrl(),
   ]);
   // Newest published assignment that covers this student's college, department ("" = all) and batch ("" = all).
-  const testOf = (r: CredentialRow) => assigned.find((a) => a.collegeId === r.collegeId && (!a.department || a.department === r.department) && (!a.batch || a.batch === r.batch))?.assessment.title;
+  const testOf = (r: CredentialRow) => assigned.find((a) => matchesAssignment(r, a))?.assessment.title;
   const messages: Message[] = [];
   let noEmail = 0;
   const noContact: string[] = [];
@@ -496,7 +505,6 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
   const available = hasIq ? await prisma.question.count({ where: { active: true, category: { in: Object.keys(categoryMix) as Category[] } } }) : 0;
   if (hasIq && available < data.questionCount) return { error: `Only ${available} active questions exist in the selected categories.` };
 
-  let saved;
   if (id && existing) {
     const started = await prisma.attempt.count({ where: { assessmentId: id } });
     if (started && (existing.questionCount !== data.questionCount || !sameMix(existing.categoryMix, categoryMix) || !sameMix(existing.subjectMix, subjectMix) || existing.iqWeight !== data.iqWeight)) {
@@ -507,12 +515,51 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
       const short = await subjectShortfall(subjectMix);
       if (short.length) return { error: shortfallMessage(short) };
     }
-    saved = await prisma.assessment.update({ where: { id }, data });
-  } else {
-    saved = await prisma.assessment.create({ data: { ...data, createdById: u.id, collegeId: u.role === "COLLEGE_ADMIN" ? u.collegeId : null } });
-    if (u.role === "COLLEGE_ADMIN") await prisma.assessmentAssignment.create({ data: { assessmentId: saved.id, collegeId: u.collegeId! } });
   }
-  await audit(u.id, id ? "update" : "create", "assessment", saved.id, { subjectMix, iqWeight });
+
+  // "Who takes this" (FR-002): rows are re-derived from stored options; a College Admin's college is always their own (BR-001).
+  // Assignments are rewritten on create, or on edit only when the picker says its selection changed.
+  let rows: GroupRow[] | null = null;
+  // A College Admin only ever sees and replaces their own college's rows; other colleges' rows stay untouched.
+  const own = u.role === "COLLEGE_ADMIN" ? { collegeId: u.collegeId ?? "__none__" } : {};
+  if (!id || f.get("groupsChanged") === "1") {
+    const colleges = u.role === "COLLEGE_ADMIN" ? (u.collegeId ? [u.collegeId] : []) : [...new Set(f.getAll("colleges").map(String))];
+    const opts = colleges.length ? await collegeGroups(colleges) : [];
+    if (!opts.length || opts.length !== colleges.length) return { error: "Choose at least one college." };
+    const g = expandGroups(opts, f.getAll("branches").map(String), f.getAll("batches").map(String));
+    if (g.unknown.length) return { error: `${g.unknown.join(", ")} isn't a branch or batch of any chosen college.` };
+    if (!g.rows.length) return { error: "None of the chosen colleges has those branches and batches." };
+    rows = g.rows;
+    if (id) {
+      const old = await prisma.assessmentAssignment.findMany({ where: { assessmentId: id, ...own }, select: { collegeId: true, department: true, batch: true } });
+      const removed = removedGroups(old, rows);
+      if (removed.length) {
+        // Same rule as assessmentsForCandidate: "" means any value, otherwise branch/batch match without case.
+        const ci = (v: string) => ({ equals: v, mode: "insensitive" as const });
+        const match = (r: GroupRow) => ({ collegeId: r.collegeId, ...(r.department ? { department: ci(r.department) } : {}), ...(r.batch ? { batch: ci(r.batch) } : {}) });
+        const lost = { role: "CANDIDATE" as const, active: true, attempts: { none: { assessmentId: id } }, OR: removed.map(match) };
+        // Subtract the kept ones with positive filters: Prisma NOT skips null branch/batch values.
+        const [all, kept] = await Promise.all([
+          prisma.user.count({ where: lost }),
+          prisma.user.count({ where: { AND: [lost, { OR: rows.map(match) }] } }),
+        ]);
+        const n = all - kept;
+        if (n > 0 && f.get("confirmRemoval") !== "on") return { error: `This removes ${n === 1 ? "1 student who hasn't" : `${n} students who haven't`} attempted yet. Tick 'Remove them' to save.` };
+      }
+    }
+  }
+
+  const saved = await prisma.$transaction(async (tx) => {
+    const s = id
+      ? await tx.assessment.update({ where: { id }, data })
+      : await tx.assessment.create({ data: { ...data, createdById: u.id, collegeId: u.role === "COLLEGE_ADMIN" ? u.collegeId : null } });
+    if (rows) {
+      await tx.assessmentAssignment.deleteMany({ where: { assessmentId: s.id, ...own } });
+      await tx.assessmentAssignment.createMany({ data: rows.map((r) => ({ ...r, assessmentId: s.id })) });
+    }
+    return s;
+  });
+  await audit(u.id, id ? "update" : "create", "assessment", saved.id, { subjectMix, iqWeight, ...(rows ? { groups: rows.length } : {}) });
   revalidatePath("/console/assessments");
   if (!id) redirect(`/console/assessments/${saved.id}`);
   revalidatePath(`/console/assessments/${saved.id}`);
@@ -533,32 +580,6 @@ export async function setAssessmentFlag(id: string, flag: "published" | "results
   revalidatePath(`/console/assessments/${id}`);
   revalidatePath("/console/assessments");
   revalidatePath("/console/results");
-}
-
-export async function addAssignment(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await anyAdmin();
-  const assessmentId = str(f, "assessmentId");
-  const collegeId = u.role === "COLLEGE_ADMIN" ? u.collegeId! : str(f, "collegeId");
-  const a = await prisma.assessment.findUniqueOrThrow({ where: { id: assessmentId } });
-  if (u.role === "COLLEGE_ADMIN") {
-    // A college admin can target departments/batches only for assessments authorised for their college.
-    const authorised = a.collegeId === u.collegeId || (await prisma.assessmentAssignment.count({ where: { assessmentId, collegeId: u.collegeId! } })) > 0;
-    if (!authorised) return { error: "This assessment is not authorised for your college." };
-  }
-  const department = str(f, "department");
-  const batch = str(f, "batch");
-  try {
-    await prisma.assessmentAssignment.create({ data: { assessmentId, collegeId, department, batch } });
-  } catch {
-    return { error: "That assignment already exists." };
-  }
-  // Narrowing: when a college admin targets a specific dept/batch, remove their college-wide row so only targeted groups see it.
-  if (u.role === "COLLEGE_ADMIN" && (department || batch)) {
-    await prisma.assessmentAssignment.deleteMany({ where: { assessmentId, collegeId, department: "", batch: "" } });
-  }
-  await audit(u.id, "assign", "assessment", assessmentId, { collegeId, department, batch });
-  revalidatePath(`/console/assessments/${assessmentId}`);
-  return { ok: true, message: "Assignment added." };
 }
 
 export async function removeAssignment(id: string) {

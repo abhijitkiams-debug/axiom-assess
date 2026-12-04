@@ -4,6 +4,8 @@ import { ActionForm, Submit } from "./forms";
 import { saveAssessment } from "@/app/console/actions";
 import { CATEGORIES, CATEGORY_LABEL } from "@/lib/bank/types";
 import type { ProctoringConfig } from "@/lib/engine/config";
+import type { CollegeGroups } from "@/lib/groups";
+import GroupPicker from "./GroupPicker";
 
 export interface AssessmentFormValues {
   id?: string;
@@ -22,6 +24,7 @@ export interface AssessmentFormValues {
   proctoring: ProctoringConfig;
   subjectMix: Record<string, number>;
   iqWeight: number;
+  groups: { colleges: string[]; branches: string[]; batches: string[] };
 }
 
 export interface SubjectOption {
@@ -46,7 +49,14 @@ function Toggle({ name, label, hint, defaultChecked }: { name: string; label: st
   );
 }
 
-export default function AssessmentForm({ v, locked, subjects = [] }: { v: AssessmentFormValues; locked?: boolean; subjects?: SubjectOption[] }) {
+export default function AssessmentForm({ v, locked, subjects = [], groupOptions, collegeAdmin, canAddCollege }: {
+  v: AssessmentFormValues;
+  locked?: boolean;
+  subjects?: SubjectOption[];
+  groupOptions: CollegeGroups[];
+  collegeAdmin: boolean;
+  canAddCollege: boolean;
+}) {
   const [diff, setDiff] = useState(v.difficultyMix);
   const [iqCount, setIqCount] = useState(v.questionCount);
   const [subj, setSubj] = useState<Record<string, number>>(v.subjectMix);
@@ -55,7 +65,18 @@ export default function AssessmentForm({ v, locked, subjects = [] }: { v: Assess
   const both = hasSubjects && iqCount > 0;
   const total = Object.values(diff).reduce((a, b) => a + Number(b || 0), 0);
   return (
-    <ActionForm action={saveAssessment} className="space-y-8">
+    <ActionForm
+      action={saveAssessment}
+      className="space-y-8"
+      render={(s) =>
+        s?.error?.startsWith("This removes ") && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="confirmRemoval" className="h-4 w-4 accent-brand-600" />
+            Remove them
+          </label>
+        )
+      }
+    >
       {v.id && <input type="hidden" name="id" value={v.id} />}
       <section className="grid gap-5 md:grid-cols-2">
         <div className="md:col-span-2">
@@ -93,6 +114,8 @@ export default function AssessmentForm({ v, locked, subjects = [] }: { v: Assess
           <span className="mt-1 block text-xs text-ink-400">Affects the raw score only — IQ is estimated from response patterns.</span>
         </div>
       </section>
+
+      <GroupPicker options={groupOptions} value={v.groups} collegeAdmin={collegeAdmin} canAdd={canAddCollege} />
 
       <section>
         <h3 className="mb-1 text-sm font-semibold">Category weighting</h3>

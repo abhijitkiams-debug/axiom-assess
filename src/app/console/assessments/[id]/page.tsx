@@ -14,12 +14,16 @@ import { toIstInput } from "@/lib/time";
 import AssessmentForm from "@/components/AssessmentForm";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader, Stat, Tabs, fmtDate, integrityTone, statusTone } from "@/components/ui";
-import { addAssignment, removeAssignment, setAssessmentFlag } from "../../actions";
+import { firstParam, mergeValues, NOT_SET, parseGroupFilter } from "@/lib/groups";
+import { collegeGroups, groupOptions } from "@/lib/groups-server";
+import { removeAssignment, setAssessmentFlag } from "../../actions";
 import { addTeamMemberForm, removeTeamMember } from "../../people-actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function AssessmentDetail({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string; dept?: string; sort?: string } }) {
+export default async function AssessmentDetail({ params, searchParams: raw }: { params: { id: string }; searchParams: Record<string, string | string[] | undefined> }) {
+  // Repeated params arrive as arrays; the first value wins (BR-005).
+  const searchParams: Partial<Record<string, string>> = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, firstParam(v)]));
   const u = await requireRole(...CONSOLE_ROLES);
   // Team roles: membership or 404, then the read-only results only. They never reach collegeScope (unscoped for them).
   if (isTeamRole(u)) {
@@ -29,14 +33,14 @@ export default async function AssessmentDetail({ params, searchParams }: { param
     return (
       <>
         <PageHeader kicker="Team assessment" title={t.title} subtitle={<>{t.description || "No description."} <span className="text-ink-400">{fmtDate(t.startsAt)} → {fmtDate(t.endsAt)}</span></>} actions={<Badge tone="dark">Read-only</Badge>} />
-        <Results assessmentId={t.id} negative={t.negativeMarking} dept={searchParams.dept} sort={searchParams.sort} readOnly />
+        <Results assessmentId={t.id} negative={t.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} sort={searchParams.sort} readOnly />
       </>
     );
   }
   const scope = collegeScope(u);
   const a = await prisma.assessment.findUnique({
     where: { id: params.id },
-    include: { assignments: { include: { college: { select: { name: true, code: true, departments: true, batches: true } } }, orderBy: { createdAt: "asc" } }, college: true, createdBy: { select: { name: true } } },
+    include: { assignments: { include: { college: { select: { name: true, code: true } } }, orderBy: { createdAt: "asc" } }, college: true, createdBy: { select: { name: true } } },
   });
   if (!a) notFound();
   if (scope && a.collegeId !== scope && !a.assignments.some((x) => x.collegeId === scope)) notFound();
@@ -46,6 +50,7 @@ export default async function AssessmentDetail({ params, searchParams }: { param
   const w = windowState(a);
   const proctoring = parseProctoring(a.proctoring);
   const attemptsCount = await prisma.attempt.count({ where: { assessmentId: a.id, ...(scope ? { candidate: { collegeId: scope } } : {}) } });
+  const groupOptions = tab === "settings" && canEdit ? await collegeGroups(scope ? [scope] : undefined) : [];
 
   return (
     <>
@@ -123,7 +128,16 @@ export default async function AssessmentDetail({ params, searchParams }: { param
           <AssessmentForm
             locked={attemptsCount > 0}
             subjects={await activeSubjectsForForm(Object.keys((a.subjectMix ?? {}) as object))}
+            groupOptions={groupOptions}
+            collegeAdmin={u.role === "COLLEGE_ADMIN"}
+            canAddCollege={isHiringAdmin(u)}
             v={{
+              groups: {
+                // Inactive colleges are not offered, so they are not kept either.
+                colleges: [...new Set(a.assignments.map((x) => x.collegeId))].filter((c) => groupOptions.some((o) => o.id === c)),
+                branches: mergeValues(a.assignments.map((x) => x.department)),
+                batches: mergeValues(a.assignments.map((x) => x.batch)),
+              },
               subjectMix: (a.subjectMix ?? {}) as Record<string, number>,
               iqWeight: a.iqWeight,
               id: a.id,
@@ -145,8 +159,8 @@ export default async function AssessmentDetail({ params, searchParams }: { param
         </Card>
       )}
 
-      {tab === "assignments" && <Assignments a={a} scope={scope} isSuper={isHiringAdmin(u)} />}
-      {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} dept={searchParams.dept} sort={searchParams.sort} />}
+      {tab === "assignments" && <Assignments a={a} scope={scope} canEdit={canEdit} />}
+      {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} sort={searchParams.sort} />}
       {tab === "team" && isHiringAdmin(u) && <Team assessmentId={a.id} />}
     </>
   );
@@ -200,61 +214,39 @@ async function Team({ assessmentId }: { assessmentId: string }) {
   );
 }
 
-async function Assignments({ a, scope, isSuper }: { a: { id: string; assignments: { id: string; collegeId: string; department: string; batch: string; college: { name: string; code: string; departments: string[]; batches: string[] } }[] }; scope?: string; isSuper: boolean }) {
-  const colleges = isSuper ? await prisma.college.findMany({ where: { active: true }, orderBy: { name: "asc" } }) : await prisma.college.findMany({ where: { id: scope } });
+function Assignments({ a, scope, canEdit }: { a: { id: string; assignments: { id: string; collegeId: string; department: string; batch: string; college: { name: string; code: string } }[] }; scope?: string; canEdit: boolean }) {
   const visible = a.assignments.filter((x) => !scope || x.collegeId === scope);
-  const depts = Array.from(new Set(colleges.flatMap((c) => c.departments)));
-  const batches = Array.from(new Set(colleges.flatMap((c) => c.batches)));
+  const edit = canEdit ? <Link href={`/console/assessments/${a.id}?tab=settings`} className="btn-outline btn-sm">Edit groups</Link> : undefined;
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-      <Card title="Who can take this assessment" pad={false}>
-        {visible.length === 0 ? (
-          <div className="p-5"><Empty title="Not assigned yet" body="Add a college (and optionally a department or batch) to make it visible to candidates once published." /></div>
-        ) : (
-          <table className="table">
-            <thead><tr><th>College</th><th>Department</th><th>Batch</th><th /></tr></thead>
-            <tbody>
-              {visible.map((x) => (
-                <tr key={x.id}>
-                  <td className="font-semibold">{x.college.name} <span className="text-xs text-ink-400">{x.college.code}</span></td>
-                  <td>{x.department || <span className="text-ink-400">All</span>}</td>
-                  <td>{x.batch || <span className="text-ink-400">All</span>}</td>
-                  <td className="text-right"><ActionButton className="btn-ghost btn-sm text-rose-600" action={removeAssignment.bind(null, x.id)} confirm="Remove this assignment?">Remove</ActionButton></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
-      <Card title="Add assignment">
-        <ActionForm action={addAssignment} className="space-y-4">
-          <input type="hidden" name="assessmentId" value={a.id} />
-          {isSuper && (
-            <div>
-              <label className="label">College</label>
-              <select name="collegeId" className="input" required>
-                {colleges.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
-              </select>
-            </div>
-          )}
-          <div>
-            <label className="label">Department</label>
-            <select name="department" className="input"><option value="">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>
-          </div>
-          <div>
-            <label className="label">Batch</label>
-            <select name="batch" className="input"><option value="">All batches</option>{batches.map((b) => <option key={b}>{b}</option>)}</select>
-          </div>
-          {!isSuper && <p className="text-xs text-ink-500">Targeting a department or batch replaces your college-wide assignment so only those groups see it.</p>}
-          <Submit>Add assignment</Submit>
-        </ActionForm>
-      </Card>
-    </div>
+    <Card title="Who can take this assessment" action={edit} pad={false}>
+      {visible.length === 0 ? (
+        <div className="p-5"><Empty title="Not assigned yet" body={canEdit ? "Choose colleges, branches and batches under Who takes this in Settings." : undefined} /></div>
+      ) : (
+        <table className="table">
+          <thead><tr><th>College</th><th>Branch</th><th>Batch</th><th><span className="sr-only">Remove</span></th></tr></thead>
+          <tbody>
+            {visible.map((x) => (
+              <tr key={x.id}>
+                <td className="font-semibold">{x.college.name} <span className="text-xs text-ink-400">{x.college.code}</span></td>
+                <td>{x.department || <span className="text-ink-400">All</span>}</td>
+                <td>{x.batch || <span className="text-ink-400">All</span>}</td>
+                <td className="text-right"><ActionButton className="btn-ghost btn-sm text-rose-600" action={removeAssignment.bind(null, x.id)} confirm="Remove this assignment?">Remove</ActionButton></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }
 
-async function Results({ assessmentId, scope, negative, dept, sort, readOnly = false }: { assessmentId: string; scope?: string; negative: number; dept?: string; sort?: string; readOnly?: boolean }) {
-  const rows = (await rankings(assessmentId, scope)).filter((r) => !dept || r.candidate.department === dept);
+async function Results({ assessmentId, scope, negative, college, batch, dept, sort, readOnly = false }: { assessmentId: string; scope?: string; negative: number; college?: string; batch?: string; dept?: string; sort?: string; readOnly?: boolean }) {
+  // Server authority: a College Admin's scope wins over ?college=; unknown values just match nothing.
+  const filter = parseGroupFilter({ college, batch, dept }, scope);
+  // Based on what the user set in the URL, not the forced College Admin scope.
+  const filtered = !!((!scope && college) || batch || dept);
+  const rows = await rankings(assessmentId, filter);
+  const opts = await groupOptions({ assessmentId, collegeId: scope });
   // Subject columns: names and scores only, never question text (BR-008).
   const asm = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, questionCount: true } });
   const mixKeys = Object.keys((asm?.subjectMix ?? {}) as object);
@@ -266,18 +258,28 @@ async function Results({ assessmentId, scope, negative, dept, sort, readOnly = f
     const val = (r: (typeof rows)[number]) => (sortKey === "iq" ? r.iq : ((r.subjectScores ?? {}) as Partial<SubjectScores>)[sortKey]?.percent) ?? -1;
     rows.sort((x, y) => val(y) - val(x));
   }
-  const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", dept, sort: sortKey === "overall" ? undefined : sortKey, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
+  const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", sort: sortKey === "overall" ? undefined : sortKey, ...(scope ? {} : { college }), batch, dept, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
   const iqIds = (r: (typeof rows)[number]) => (r.items as unknown as AttemptItem[]).filter((i) => !i.s).map((i) => i.q);
   const others = await prisma.attempt.findMany({ where: { assessmentId, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) }, include: { candidate: { select: { id: true, name: true, college: { select: { code: true } } } } } });
-  const depts = Array.from(new Set(rows.map((r) => r.candidate.department).filter(Boolean))) as string[];
-  const exportHref = `/api/export/assessment/${assessmentId}${dept ? `?dept=${encodeURIComponent(dept)}` : ""}`;
+  const exportQs = new URLSearchParams(Object.entries({ ...(scope ? {} : { college }), batch, dept }).filter((e): e is [string, string] => !!e[1])).toString();
+  const exportHref = `/api/export/assessment/${assessmentId}${exportQs ? `?${exportQs}` : ""}`;
   return (
     <div className="space-y-6">
+      <form method="get" className="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="tab" value="results" />
+        {sortKey !== "overall" && <input type="hidden" name="sort" value={sortKey} />}
+        {!scope && (
+          <div><label className="label" htmlFor="f-college">College</label>
+            <select id="f-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{opts.colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+        )}
+        <div><label className="label" htmlFor="f-batch">Batch</label>
+          <select id="f-batch" name="batch" defaultValue={batch ?? ""} className="input"><option value="">All</option>{opts.notSetBatch && <option value={NOT_SET}>Not set</option>}{opts.batches.map((b) => <option key={b} value={b}>{b}</option>)}</select></div>
+        <div><label className="label" htmlFor="f-dept">Branch</label>
+          <select id="f-dept" name="dept" defaultValue={dept ?? ""} className="input"><option value="">All</option>{opts.notSetBranch && <option value={NOT_SET}>Not set</option>}{opts.branches.map((d) => <option key={d} value={d}>{d}</option>)}</select></div>
+        <button type="submit" className="btn-dark btn-sm">Apply</button>
+        <span className="text-sm text-ink-500">{rows.length} {rows.length === 1 ? "candidate" : "candidates"}</span>
+      </form>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          <Link href={q({ dept: undefined })} className={!dept ? "btn-dark btn-sm" : "btn-outline btn-sm"}>All departments</Link>
-          {depts.map((d) => <Link key={d} href={q({ dept: d })} className={dept === d ? "btn-dark btn-sm" : "btn-outline btn-sm"}>{d}</Link>)}
-        </div>
         {subjects.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink-500">
             Sort by
@@ -286,15 +288,15 @@ async function Results({ assessmentId, scope, negative, dept, sort, readOnly = f
             {subjects.map((s) => <Link key={s.id} href={q({ sort: s.id })} className={sortKey === s.id ? "btn-dark btn-sm" : "btn-outline btn-sm"}>{s.name}</Link>)}
           </div>
         )}
-        {!readOnly && <a href={exportHref} className="btn-primary btn-sm">Export CSV</a>}
+        {!readOnly && rows.length > 0 && <a href={exportHref} className="btn-primary btn-sm">Export CSV</a>}
       </div>
       <Card pad={false}>
         {rows.length === 0 ? (
-          <div className="p-5"><Empty title="No scored attempts yet" /></div>
+          <div className="p-5"><Empty title={filtered ? "No candidates match these filters." : "No scored attempts yet"} /></div>
         ) : (
           <div className="overflow-x-auto">
             <table className="table">
-              <thead><tr><th>Rank</th><th>Candidate</th><th>College</th><th>Dept · Batch</th><th className="text-right">Correct</th>{negative > 0 && <th className="text-right">Raw score</th>}<th className="text-right">IQ</th>{subjects.map((s) => <th key={s.id} className="text-right">{s.name}</th>)}{subjects.length > 0 && <th className="text-right">Overall</th>}<th className="text-right">Cohort %ile</th><th>Integrity</th><th /></tr></thead>
+              <thead><tr><th>Rank</th><th>Candidate</th><th>College</th><th>Branch · Batch</th><th className="text-right">Correct</th>{negative > 0 && <th className="text-right">Raw score</th>}<th className="text-right">IQ</th>{subjects.map((s) => <th key={s.id} className="text-right">{s.name}</th>)}{subjects.length > 0 && <th className="text-right">Overall</th>}<th className="text-right">Cohort %ile</th><th>Integrity</th><th /></tr></thead>
               <tbody>
                 {rows.map((r) => {
                   const ids = iqIds(r);

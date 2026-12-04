@@ -19,8 +19,9 @@ test("CONSOLE_ROLES does not include CANDIDATE", () => {
   assert.equal((CONSOLE_ROLES as readonly string[]).includes("CANDIDATE"), false);
 });
 
-test("SUPER_ONLY_PAGES is exactly settings, colleges, admins", () => {
-  assert.deepEqual([...SUPER_ONLY_PAGES], ["/console/settings", "/console/colleges", "/console/admins"]);
+test("SUPER_ONLY_PAGES is exactly settings, admins (HR may open colleges)", () => {
+  assert.deepEqual([...SUPER_ONLY_PAGES], ["/console/settings", "/console/admins"]);
+  assert.equal((SUPER_ONLY_PAGES as readonly string[]).includes("/console/colleges"), false);
 });
 
 const facts = (over: Partial<CandidateFacts> = {}): CandidateFacts => ({
@@ -44,6 +45,11 @@ test("matchesAssignment: empty department/batch match anything", () => {
   const c = { collegeId: "C", department: "CSE", batch: "2026" };
   assert.equal(matchesAssignment(c, { collegeId: "C", department: "", batch: "" }), true);
   assert.equal(matchesAssignment(c, { collegeId: "C", department: "CSE", batch: "2026" }), true);
+});
+test("matchesAssignment: branch and batch compare trimmed and without case", () => {
+  const c = { collegeId: "C", department: "cse", batch: " b2026" };
+  assert.equal(matchesAssignment(c, { collegeId: "C", department: "CSE", batch: "B2026" }), true);
+  assert.equal(matchesAssignment({ collegeId: "C", department: null, batch: null }, { collegeId: "C", department: "CSE", batch: "" }), false);
 });
 test("matchesAssignment: mismatches", () => {
   const c = { collegeId: "C", department: "CSE", batch: "2026" };

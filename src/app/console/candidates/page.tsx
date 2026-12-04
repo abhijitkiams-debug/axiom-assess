@@ -26,7 +26,7 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
   const [total, rows, colleges] = await Promise.all([
     prisma.user.count({ where }),
     prisma.user.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * PAGE, take: PAGE, include: { college: { select: { code: true } }, _count: { select: { attempts: true } } } }),
-    prisma.college.findMany({ where: scope ? { id: scope } : {}, orderBy: { name: "asc" }, select: { id: true, name: true, departments: true, batches: true, placementContactName: true, placementContactEmail: true } }),
+    prisma.college.findMany({ where: scope ? { id: scope } : {}, orderBy: { name: "asc" }, select: { id: true, name: true, code: true, active: true, departments: true, batches: true, placementContactName: true, placementContactEmail: true } }),
   ]);
   const depts = Array.from(new Set(colleges.flatMap((c) => c.departments)));
   const batches = Array.from(new Set(colleges.flatMap((c) => c.batches)));
@@ -84,7 +84,7 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
           )}
         </div>
         <Card title="Bulk import" className="h-fit">
-          <ImportCandidates isHr={!scope} />
+          <ImportCandidates colleges={colleges.filter((c) => c.active).map(({ id, name, code }) => ({ id, name, code }))} canAdd={!scope} />
         </Card>
         {scope && colleges[0] && (
           <Card title="Placement contact" className="h-fit xl:col-start-2">

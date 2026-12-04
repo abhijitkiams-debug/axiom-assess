@@ -3,10 +3,10 @@ import { useFormState, useFormStatus } from "react-dom";
 import { useTransition, type ReactNode } from "react";
 import type { ActionResult } from "@/app/console/actions";
 
-export function Submit({ children, className = "btn-primary", pending }: { children: ReactNode; className?: string; pending?: string }) {
+export function Submit({ children, className = "btn-primary", pending, disabled }: { children: ReactNode; className?: string; pending?: string; disabled?: boolean }) {
   const { pending: p } = useFormStatus();
   return (
-    <button className={className} disabled={p}>
+    <button className={className} disabled={p || disabled}>
       {p ? pending ?? "Saving…" : children}
     </button>
   );

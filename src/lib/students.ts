@@ -1,4 +1,5 @@
 import { randomInt } from "crypto";
+import { canonical } from "./groups";
 
 /** Candidate login ID: COLLEGECODE-ROLL, upper-cased, whitespace removed. */
 export function makeLoginId(collegeCode: string, roll: string): string {
@@ -66,11 +67,10 @@ export type StudentRow = {
   email?: string; department?: string; batch?: string;
   userId?: string; // set when the row updates an existing student (same college + roll number)
 };
-type CollegeInfo = { id: string; code: string; departments: string[] };
+export type CollegeInfo = { id: string; code: string; departments: string[]; batches: string[] };
 export type StudentCtx = {
-  actorRole: "SUPER_ADMIN" | "COLLEGE_ADMIN";
-  ownCollegeId?: string;
-  colleges: Map<string, CollegeInfo>; // keyed by upper-case code
+  revealEmailOwner: boolean; // Super Admin/HR may be told an email is taken; a College Admin gets a neutral message
+  college: CollegeInfo; // the one college every row goes to (chosen server-side)
   byCollegeRoll: Map<string, ExistingStudent>; // key: collegeRollKey(collegeId, roll); candidates only
   byLoginId: Map<string, ExistingStudent>; // every user holding one of the sheet's computed login IDs, any role or college
   emailsInUse: Map<string, string>; // lower-case email -> owner's user id
@@ -101,14 +101,20 @@ export function splitResetEligible<U extends { name: string; email: string | nul
   return { eligible, skipped };
 }
 
-/** Pure row validation. College Admin rows always land in the admin's own college; the sheet's code is ignored. */
+const MAX_GROUP = 60;
+
+/** Pure row validation. Every row goes to ctx.college. Unknown branches and batches are accepted and reported as new. */
 export function validateStudentRows(
   rows: { row: number; cells: Record<string, string> }[],
   ctx: StudentCtx,
-): { valid: StudentRow[]; rejected: { row: number; reason: string }[] } {
+): { valid: StudentRow[]; rejected: { row: number; reason: string }[]; newBranches: string[]; newBatches: string[] } {
   const valid: StudentRow[] = [];
   const rejected: { row: number; reason: string }[] = [];
-  const own = ctx.actorRole === "COLLEGE_ADMIN" ? [...ctx.colleges.values()].find((c) => c.id === ctx.ownCollegeId) : undefined;
+  const { college } = ctx;
+  const branches = [...college.departments];
+  const batches = [...college.batches];
+  const newBranches: string[] = [];
+  const newBatches: string[] = [];
   const seenIds = new Set<string>();
   const seenEmails = new Set<string>();
   for (const { row, cells } of rows) {
@@ -118,8 +124,6 @@ export function validateStudentRows(
     if (name.length < 2 || name.length > 120) { no("Name is required (2-120 characters)."); continue; }
     if (looksLikeUrl(name)) { no("Name can't contain a web address."); continue; }
     if (!roll || roll.length > 40) { no("Roll number is required (up to 40 characters)."); continue; }
-    const college = ctx.actorRole === "COLLEGE_ADMIN" ? own : ctx.colleges.get((cells["college code"] ?? "").replace(/\s+/g, "").toUpperCase());
-    if (!college) { no(ctx.actorRole === "COLLEGE_ADMIN" ? "Your college was not found." : `Unknown college code "${cells["college code"] ?? ""}".`); continue; }
     let loginId: string;
     try { loginId = makeLoginId(college.code, roll); } catch (e) { no((e as Error).message + "."); continue; }
     if (seenIds.has(loginId)) { no(`Duplicate roll number ${roll} in this file.`); continue; }
@@ -130,13 +134,19 @@ export function validateStudentRows(
       if (email.length > 200 || !EMAIL.test(email)) { no("Email address is not valid."); continue; }
       if (seenEmails.has(email)) { no("Duplicate email in this file."); continue; }
       const owner = ctx.emailsInUse.get(email);
-      if (owner !== undefined && owner !== m.userId) { no(ctx.actorRole === "COLLEGE_ADMIN" ? "This email can't be used." : "Email is already used by another account."); continue; }
+      if (owner !== undefined && owner !== m.userId) { no(ctx.revealEmailOwner ? "Email is already used by another account." : "This email can't be used."); continue; }
     }
-    const department = (cells["department"] ?? "").trim() || undefined;
-    if (department && college.departments.length && !college.departments.includes(department)) { no(`Unknown department "${department}".`); continue; }
+    const rawDept = (cells["department"] ?? "").trim();
+    if (rawDept.length > MAX_GROUP) { no(`Branch is too long (max ${MAX_GROUP}).`); continue; }
+    const rawBatch = (cells["batch"] ?? "").trim();
+    if (rawBatch.length > MAX_GROUP) { no(`Batch is too long (max ${MAX_GROUP}).`); continue; }
+    const department = rawDept ? canonical(rawDept, branches) : undefined;
+    const batch = rawBatch ? canonical(rawBatch, batches) : undefined;
+    if (department && !branches.includes(department)) { branches.push(department); newBranches.push(department); }
+    if (batch && !batches.includes(batch)) { batches.push(batch); newBatches.push(batch); }
     seenIds.add(loginId);
     if (email) seenEmails.add(email);
-    valid.push({ row, name, rollNumber: roll, collegeId: college.id, collegeCode: college.code, loginId, email, department, batch: (cells["batch"] ?? "").trim() || undefined, userId: m.userId });
+    valid.push({ row, name, rollNumber: roll, collegeId: college.id, collegeCode: college.code, loginId, email, department, batch, userId: m.userId });
   }
-  return { valid, rejected };
+  return { valid, rejected, newBranches, newBatches };
 }

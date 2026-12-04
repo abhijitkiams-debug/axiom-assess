@@ -1,12 +1,18 @@
 "use client";
+import { useState } from "react";
 import DownloadCredentials from "./DownloadCredentials";
 import { ActionForm, Submit } from "./forms";
 import { importStudents } from "@/app/console/actions";
 import { SendFromToken } from "./SendCredentials";
+import CollegePicker from "./CollegePicker";
 
-type Result = { created: number; updated: number; rejectedCount: number; rejected: { row: number; reason: string }[]; credentials: string; preview: { name: string; loginId: string; email?: string }[] };
+type Result = { created: number; updated: number; rejectedCount: number; rejected: { row: number; reason: string }[]; credentials: string; preview: { name: string; loginId: string; email?: string }[]; newBranches: string[]; newBatches: string[] };
 
-export default function ImportCandidates({ isHr }: { isHr: boolean }) {
+type College = { id: string; name: string; code: string };
+
+/** Super Admin/HR (canAdd) pick the college; a College Admin's upload always goes to their own, decided on the server. */
+export default function ImportCandidates({ colleges, canAdd }: { colleges: College[]; canAdd: boolean }) {
+  const [chosen, setChosen] = useState<string[]>([]);
   return (
     <ActionForm
       action={importStudents}
@@ -16,6 +22,8 @@ export default function ImportCandidates({ isHr }: { isHr: boolean }) {
         if (!d) return null;
         return (
           <div className="space-y-3">
+            {d.newBranches.length > 0 && <p className="text-xs text-ink-600">New branches: {d.newBranches.join(", ")}</p>}
+            {d.newBatches.length > 0 && <p className="text-xs text-ink-600">New batches: {d.newBatches.join(", ")}</p>}
             {d.rejected.length > 0 && (
               <div>
                 <div className="mb-1 text-xs font-semibold text-ink-600">Rejected rows{d.rejectedCount > d.rejected.length ? ` (first ${d.rejected.length} of ${d.rejectedCount})` : ""}</div>
@@ -31,18 +39,24 @@ export default function ImportCandidates({ isHr }: { isHr: boolean }) {
         );
       }}
     >
+      {canAdd && (
+        <div>
+          <label className="label">College</label>
+          <CollegePicker name="collegeId" mode="single" colleges={colleges} value={chosen} onChange={setChosen} canAdd />
+        </div>
+      )}
       <div>
         <label className="label">Excel or CSV file</label>
-        <input type="file" name="file" accept=".xlsx,.csv,text/csv" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-ink-900 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white" />
+        <input type="file" name="file" accept=".xlsx,.csv,text/csv" disabled={canAdd && !chosen[0]} className="block w-full text-sm disabled:opacity-50 file:mr-3 file:rounded-lg file:border-0 file:bg-ink-900 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white" />
         <a className="mt-1 inline-block text-xs underline" href="/api/templates/students.xlsx">Download template</a>
       </div>
       <div>
         <label className="label">…or paste CSV</label>
-        <textarea name="csv" className="input h-32 font-mono text-xs" placeholder={"name,roll number,college code,email\nAsha Rao,CSE101,NIT,asha@college.edu"} />
-        <span className="mt-1 block text-xs text-ink-400">Required: name, roll number{isHr ? ", college code" : " (your college is used automatically)"}. Optional: email, department, batch. Passwords are generated; students sign in with their login ID (college code-roll number).</span>
+        <textarea name="csv" className="input h-32 font-mono text-xs" placeholder={"name,roll number,email,department,batch\nAsha Rao,CSE101,asha@college.edu,CSE,2026"} />
+        <span className="mt-1 block text-xs text-ink-400">Required: name, roll number. Optional: email, department (branch), batch. New branches and batches are added to the college. Passwords are generated; students sign in with their login ID (college code-roll number).</span>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="resetExisting" /> Reset passwords for existing students</label>
-      <Submit pending="Importing…">Import students</Submit>
+      <Submit pending="Importing…" disabled={canAdd && !chosen[0]}>Import students</Submit>
     </ActionForm>
   );
 }

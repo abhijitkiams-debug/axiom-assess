@@ -4,6 +4,9 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- Group results: an assessment's "Who takes this" picks colleges, branches and batches; every real college × branch × batch becomes a group. Options come from the college record plus the values its students have (case-insensitive, existing spelling kept).
+- Group results: Results, the CSV export and Analytics filter by college, batch and branch ("Not set" included); Rank and Cohort percentile are computed within the filtered group, and the export file name carries the group. Unfiltered results are unchanged.
+- Group results: "+ Add college" in the upload and assessment forms for Super Admin and HR; the upload screen asks for the college (the sheet's `college code` column is gone) and reports new branches and batches.
 - Production deploy: `docker-compose.prod.yml` + `Caddyfile` (automatic HTTPS via Let's Encrypt, app and DB not published, required secrets checked at start, `restart: unless-stopped`) and `.env.production.example`. See docs/DEPLOYMENT.md.
 - Production deploy: with `SEED_DEMO=0` the seed creates no demo data; on an empty database it creates one Super Admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` who must change the password at first sign-in.
 - Proctoring gates: about 10 s of continuous sound raises a Medium `NOISE_SUSTAINED` flag (−5, counts toward auto-end) and repeats every further 10 s; the Low `NOISE` flag at about 3 s is unchanged.
@@ -11,6 +14,9 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 - Proctoring gates: tab-switch limit. The 1st and 2nd switches show "Warning 1 of 2" / "Warning 2 of 2"; the 3rd ends the attempt as Terminated ("Left the test tab 3 times"). The count is kept on the server from `TAB_HIDDEN` events, so a reload does not reset it.
 - Proctoring gates: a High `FACE_DETECTION_UNAVAILABLE` flag (−10) with a snapshot when face detection is unavailable as the test room starts. It is recorded once per attempt; reloading the test page does not add another.
 ### Changed
+- Group results: HR can create and edit colleges (deactivating stays with the Super Admin). College Admins can only target, upload to and filter their own college; the server ignores any other college posted.
+- Group results: the "Add assignment" card is removed; assignments are set in the assessment form. A groups edit that drops students who haven't attempted asks for "Remove them". A College Admin can no longer narrow a platform-wide assessment to their branches (they can still Remove their college's row); accepted with the design approval on 2026-12-04.
+- Group results: branch and batch match students without case everywhere (a test for "CSE" reaches students stored as "cse"); repeated filter params no longer error.
 - Proctoring gates: on a webcam-proctored assessment the pre-check no longer passes the face check in brightness-only "basic mode"; it says face detection isn't available and Continue stays disabled.
 - `POST /api/attempts/[id]/event`: `TAB_HIDDEN` responses carry `tabSwitches` and `warning`; `TAB_HIDDEN` is no longer throttled.
 - People (phase 2): HR, Interviewer and Viewer roles. HR runs day-to-day hiring; platform settings, colleges and staff users stay with the Super Admin, who manages staff users on the Users page.

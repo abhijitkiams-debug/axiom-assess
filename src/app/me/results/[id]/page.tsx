@@ -70,7 +70,7 @@ export default async function ResultPage({ params, searchParams }: { params: { i
 
   const ranks = await rankings(at.assessmentId);
   const mine = ranks.find((r) => r.id === at.id);
-  const myCollege = await rankings(at.assessmentId, at.candidate.collegeId ?? undefined);
+  const myCollege = await rankings(at.assessmentId, at.candidate.collegeId ? { collegeId: at.candidate.collegeId } : {});
   const myCollegeRank = myCollege.find((r) => r.id === at.id);
   const iq = at.iq ?? 100;
   const band = iqBand(iq);

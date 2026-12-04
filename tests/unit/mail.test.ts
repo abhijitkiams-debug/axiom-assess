@@ -79,8 +79,8 @@ test("recipient validation is strict", () => {
 
 test("names that look like URLs are detected and rejected at import", () => {
   assert.ok(looksLikeUrl("Visit HTTP://evil.io now") && looksLikeUrl("see WWW.evil.io") && !looksLikeUrl("Asha Rao"));
-  const ctx = { actorRole: "SUPER_ADMIN" as const, colleges: new Map([["NIT", { id: "c", code: "NIT", departments: [] as string[] }]]), byCollegeRoll: new Map(), byLoginId: new Map(), emailsInUse: new Map<string, string>() };
-  const o = validateStudentRows([{ row: 2, cells: { name: "Click www.evil.io", "roll number": "1", "college code": "NIT" } }], ctx);
+  const ctx = { revealEmailOwner: true, college: { id: "c", code: "NIT", departments: [] as string[], batches: [] as string[] }, byCollegeRoll: new Map(), byLoginId: new Map(), emailsInUse: new Map<string, string>() };
+  const o = validateStudentRows([{ row: 2, cells: { name: "Click www.evil.io", "roll number": "1" } }], ctx);
   assert.equal(o.valid.length, 0);
   assert.match(o.rejected[0].reason, /web address/);
 });

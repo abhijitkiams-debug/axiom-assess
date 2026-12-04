@@ -11,9 +11,9 @@ async function xlsx(build: (ws: ExcelJS.Worksheet) => void): Promise<Buffer> {
 }
 
 test("csv: quotes, escaped quotes, commas, CRLF, header aliases", async () => {
-  const csv = 'Name,Roll  Number,College_Code\r\n"Rao, Asha",101,NIT\r\n"He said ""hi""",102,NIT\r\n';
+  const csv = 'Name,Roll  Number,E_Mail\r\n"Rao, Asha",101,NIT\r\n"He said ""hi""",102,NIT\r\n';
   const r = await readSheet(Buffer.from(csv), "s.csv");
-  assert.deepEqual(r.headers, ["name", "roll number", "college code"]);
+  assert.deepEqual(r.headers, ["name", "roll number", "email"]);
   assert.equal(r.rows[0].row, 2);
   assert.equal(r.rows[0].cells["name"], "Rao, Asha");
   assert.equal(r.rows[1].cells["name"], 'He said "hi"');
@@ -61,7 +61,7 @@ test("writeSheet neutralises formulas and round-trips", async () => {
 });
 
 test("column sets", () => {
-  assert.deepEqual([...STUDENT_COLUMNS], ["name", "roll number", "college code", "email", "department", "batch"]);
+  assert.deepEqual([...STUDENT_COLUMNS], ["name", "roll number", "email", "department", "batch"]);
   assert.equal(QUESTION_COLUMNS.length, 9);
 });
 

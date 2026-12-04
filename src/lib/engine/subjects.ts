@@ -50,6 +50,9 @@ export function rankRows<T>(rows: T[], key: (r: T) => number): (T & { rank: numb
   });
 }
 
+/** Percentile of a rank within a group of n (one decimal); a group of one is 100. */
+export const cohortPercentile = (rank: number, n: number) => (n > 1 ? Math.round(((n - rank) / (n - 1)) * 1000) / 10 : 100);
+
 export interface PaperQ {
   id: string;
   answer: string;

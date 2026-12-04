@@ -7,6 +7,7 @@ import type { SubjectScores } from "@/lib/engine/subjects";
 import { CATEGORIES } from "@/lib/bank/types";
 import { exportHeader } from "@/lib/export-columns";
 import { neutralise } from "@/lib/sheets";
+import { groupFileName, parseGroupFilter } from "@/lib/groups";
 
 const esc = (v: unknown) => {
   const s = v === null || v === undefined ? "" : String(v);
@@ -21,8 +22,11 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const a = await prisma.assessment.findUnique({ where: { id: params.id }, include: { assignments: { select: { collegeId: true } } } });
   const scope = collegeScope(u);
   if (!a || (scope && a.collegeId !== scope && !a.assignments.some((x) => x.collegeId === scope))) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const dept = new URL(req.url).searchParams.get("dept");
-  const rows = (await rankings(a.id, scope)).filter((r) => !dept || r.candidate.department === dept);
+  const sp = new URL(req.url).searchParams;
+  // Server authority: a College Admin's ?college= is ignored (the forced scope wins).
+  const filter = parseGroupFilter({ college: sp.get("college"), batch: sp.get("batch"), dept: sp.get("dept") }, scope);
+  const rows = await rankings(a.id, filter);
+  const college = filter.collegeId ? await prisma.college.findUnique({ where: { id: filter.collegeId }, select: { code: true } }) : null;
   const subjects = await prisma.subject.findMany({ where: { id: { in: Object.keys((a.subjectMix ?? {}) as object) } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   // "Rank" is the combined rank (FR-031a); "Correct"/"Total" count IQ questions only.
   const header = exportHeader(subjects);
@@ -42,7 +46,9 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     ].map(esc).join(",");
   });
   await audit(u.id, "export", "assessment", a.id, { rows: rows.length });
-  const name = `${a.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-results.csv`;
+  // A null filter reads "Not set"; undefined (All) drops the part. The export is CSV, so swap groupFileName's .xlsx.
+  const part = (v: string | null | undefined) => (v === null ? "Not set" : v);
+  const name = groupFileName(a.title, [college?.code, part(filter.batch), part(filter.department)]).replace(/\.xlsx$/, "-results.csv");
   return new NextResponse([header.map(esc).join(","), ...lines].join("\n"), {
     headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" },
   });

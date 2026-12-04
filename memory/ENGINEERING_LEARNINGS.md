@@ -4,4 +4,10 @@ Lessons learned the hard way, so they aren't learned twice.
 
 | Date | Context | Learning | Applies to |
 |---|---|---|---|
-| YYYY-MM-DD | | | |
+| 2026-12-04 | Throwaway Docker stacks | This repo's directory is named iq-platform, the same as the live compose project: always pass `-p <name>`, and use `ports: !override` in an override file to avoid port 3100 | Docker verification |
+| 2026-12-04 | Prisma filters | `NOT` skips rows where the column is null; count "lost" rows as all minus kept, or match null explicitly | Prisma queries on nullable columns |
+| 2026-12-04 | Prisma filters | `equals` with `mode: "insensitive"` is an unescaped `ILIKE` on Postgres, so `_` and `%` are wildcards | Case-insensitive matching |
+| 2026-12-04 | Next.js pages | `searchParams` values can be `string[]` (repeated params); a raw array in a Prisma where throws a 500. Normalise once in the shared parser | Any filter from the URL |
+| 2026-12-04 | Case handling | If options are merged without case, every matcher (query, JS check, counts, upload) must compare without case too, or users silently lose access | Branch/batch and similar free-text groups |
+| 2026-12-04 | Railway | The healthcheck must use a public path (`/login`): `/api/ping` failed with 401 because the middleware blocks `/api/*` without a session | railway.json |
+| 2026-12-04 | Server actions | Re-derive college scope from the session for College Admins; never trust a posted `collegeId`/`colleges`, and scope reads, counts and deletes to own rows | Role-scoped actions |

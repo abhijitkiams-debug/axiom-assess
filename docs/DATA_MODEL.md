@@ -14,6 +14,9 @@ Existing entities (College, User, Question, Assessment, AssessmentAssignment, At
 
 `code` must match `^[A-Z0-9]{2,12}$` for new and edited colleges (no "-": login IDs are `CODE-ROLL`, so a hyphen could make two colleges produce the same ID).
 
+### Groups (group-results, 2026-12-04): no schema change
+Branch is stored as `department` (User, College.departments, AssessmentAssignment.department). A college's branch and batch options are the union of its record (`College.departments` / `College.batches`) and the values its candidates have, de-duplicated ignoring case (the record's spelling wins) — `collegeGroups` in src/lib/groups-server.ts. Uploads store values in that existing spelling and append new ones to the record. An `AssessmentAssignment` row is one group (college × branch × batch); "" means All. Matching a candidate to an assignment or a filter compares branch and batch without case; "Not set" means null or "".
+
 ### User (changed / added)
 | Field | Type | Required | Notes |
 |---|---|---|---|

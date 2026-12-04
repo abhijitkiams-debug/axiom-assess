@@ -2,8 +2,9 @@ import "server-only";
 import { randomBytes } from "crypto";
 import type { Attempt, AttemptStatus, Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import { candidateWhere, type GroupFilter } from "../groups";
 import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
-import { combinedScore, overallSubjectPct, rankRows, scorePaper, type SubjectScores } from "./subjects";
+import { cohortPercentile, combinedScore, overallSubjectPct, rankRows, scorePaper, type SubjectScores } from "./subjects";
 import { EVENT_RULES, ONCE_PER_ATTEMPT, TAB_SWITCH_LIMIT, parseProctoring, shouldRecordEvent, tabSwitchOutcome } from "./config";
 
 export const GRACE_MS = 15_000; // network grace after the deadline
@@ -27,8 +28,11 @@ export async function assessmentsForCandidate(userId: string) {
       assignments: {
         some: {
           collegeId: u.collegeId,
-          department: { in: ["", u.department ?? ""] },
-          batch: { in: ["", u.batch ?? ""] },
+          // "" means all; otherwise branch/batch match without case, like the option lists.
+          AND: [
+            { OR: [{ department: "" }, { department: { equals: u.department?.trim() ?? "", mode: "insensitive" } }] },
+            { OR: [{ batch: "" }, { batch: { equals: u.batch?.trim() ?? "", mode: "insensitive" } }] },
+          ],
         },
       },
     },
@@ -220,10 +224,10 @@ export async function logEvent(attemptId: string, type: string, message?: string
   return { ignored: false, terminated: false, violations: updated.violationCount, integrity: Math.max(0, updated.integrityScore), tabSwitches, warning: tabSwitches === undefined ? null : tabSwitchOutcome(tabSwitches).warning };
 }
 
-/** Rankings for an assessment (optionally scoped to a college). Ties share a rank. */
-export async function rankings(assessmentId: string, collegeId?: string) {
+/** Rankings for an assessment (optionally scoped to a college/batch/branch group). Ties share a rank. */
+export async function rankings(assessmentId: string, filter: GroupFilter = {}) {
   const rows = await prisma.attempt.findMany({
-    where: { assessmentId, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, ...(collegeId ? { candidate: { collegeId } } : {}) },
+    where: { assessmentId, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, candidate: candidateWhere(filter) as Prisma.UserWhereInput },
     include: { candidate: { select: { id: true, name: true, email: true, loginId: true, rollNumber: true, department: true, batch: true, college: { select: { name: true, code: true } } } } },
     orderBy: [{ ability: "desc" }, { correctCount: "desc" }, { submittedAt: "asc" }],
   });
@@ -233,7 +237,6 @@ export async function rankings(assessmentId: string, collegeId?: string) {
   const withCombined = rows.map((r) => ({ ...r, combined: mixed ? combinedScore(r.normPercentile, overallSubjectPct(r.subjectScores as SubjectScores | null), a?.iqWeight ?? 50) : null }));
   if (mixed) withCombined.sort((x, y) => (y.combined ?? -1) - (x.combined ?? -1)); // stable: ties keep the DB order
   return rankRows(withCombined, (r) => (mixed ? Math.round((r.combined ?? -1) * 10) : Math.round((r.ability ?? -9) * 1000))).map((r) => {
-    const percentile = rows.length > 1 ? Math.round(((rows.length - r.rank) / (rows.length - 1)) * 1000) / 10 : 100;
-    return { ...r, cohortPercentile: percentile, cohortSize: rows.length };
+    return { ...r, cohortPercentile: cohortPercentile(r.rank, rows.length), cohortSize: rows.length };
   });
 }

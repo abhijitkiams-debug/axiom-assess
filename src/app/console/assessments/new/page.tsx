@@ -4,18 +4,25 @@ import { Card, PageHeader } from "@/components/ui";
 import { BALANCED_MIX, DEFAULT_DIFFICULTY_MIX, DEFAULT_PROCTORING } from "@/lib/engine/config";
 import { toIstInput } from "@/lib/time";
 import { activeSubjectsForForm } from "@/lib/engine/select";
+import { isHiringAdmin } from "@/lib/access";
+import { collegeGroups } from "@/lib/groups-server";
 
 export default async function NewAssessment() {
   const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  const collegeAdmin = u.role === "COLLEGE_ADMIN";
   const start = new Date(Date.now() + 86_400_000);
   start.setUTCMinutes(0, 0, 0);
   return (
     <>
-      <PageHeader kicker="Assessments" title="Create assessment" subtitle={u.role === "COLLEGE_ADMIN" ? "This assessment will belong to your college. You can target departments and batches after creating it." : "Platform-wide assessment. Assign it to colleges, departments and batches after creating it."} />
+      <PageHeader kicker="Assessments" title="Create assessment" subtitle={collegeAdmin ? "This assessment will belong to your college." : "Platform-wide assessment."} />
       <Card>
         <AssessmentForm
           subjects={await activeSubjectsForForm()}
+          groupOptions={await collegeGroups(collegeAdmin ? [u.collegeId ?? ""] : undefined)}
+          collegeAdmin={collegeAdmin}
+          canAddCollege={isHiringAdmin(u)}
           v={{
+            groups: { colleges: collegeAdmin && u.collegeId ? [u.collegeId] : [], branches: [], batches: [] },
             subjectMix: {},
             iqWeight: 50,
             title: "",
