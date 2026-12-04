@@ -1,6 +1,6 @@
 # BUG REPORT
 
-Status: Fixed locally (2026-12-04), not yet deployed
+Status: Done (2026-12-04)
 <!-- "Status: Approved" only after the human approves the fix scope. -->
 
 ## 1. Summary
@@ -43,6 +43,6 @@ It fails before the fix and passes after. The route itself needs a Next request 
 
 ## 9. Verification
 - Done: regression test failed before the fix (0 pass, 1 fail) and passes after. `npm test` 238/238, typecheck, lint and build clean. On the built app, `POST /api/auth/logout` returns `303`, `location: /login` and `set-cookie: iqp_session=; Expires=1970`, so the session is still cleared.
-- To do after deploy:
+- Live (commit 91ecd2f, Railway deployment 59647024): `POST /api/auth/logout` returns `303`, `location: /login` and clears `iqp_session`. Not checked: the click-through in a signed-in browser.
 - `npm test`, typecheck, lint and build.
 - After deploy: `curl -X POST …/api/auth/logout` shows `location: /login`, and signing out in a browser lands on the login page.

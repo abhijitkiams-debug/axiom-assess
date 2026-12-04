@@ -142,6 +142,20 @@ No schema change: `ProctorEvent.type` is a string checked against `EVENT_RULES` 
 
 The tab-switch count has no column: it is the number of `TAB_HIDDEN` rows for the attempt, counted inside the `logEvent` transaction (the existing `(attemptId, createdAt)` index covers it). At `TAB_SWITCH_LIMIT` (3) the attempt is finalised as `TERMINATED` with `terminationReason` "Left the test tab 3 times". De-bounced events (same type within 10 s) write no row, so they are not counted.
 
+### PilotRequest (new, landing-pilot, 2026-12-05)
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| id | String (cuid) | yes | |
+| name | String | yes | 2–100 chars |
+| email | String | yes | ≤200 chars |
+| organisation | String | yes | 2–150 chars |
+| orgType | OrgType (COMPANY, COLLEGE, SCHOOL, OTHER) | yes | |
+| size | String? | no | ≤50 chars |
+| note | String? (Text) | no | ≤1000 chars |
+| createdAt | DateTime | yes | indexed |
+
+Written by the public form on the home page (`src/app/pilot-actions.ts`); read only by the Super Admin at /console/pilots. No IP address is stored. Personal data (name, email).
+
 ## 3. Relationships Overview
 Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.
 

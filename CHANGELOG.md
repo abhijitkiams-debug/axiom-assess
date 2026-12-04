@@ -4,6 +4,8 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- Landing page rewritten for companies, colleges and schools: one headline, three real questions anyone can try without an account, who it's for, why it's fair, and a "Run a free pilot" form (specs/features/landing-pilot).
+- Pilot requests: the form saves to a new `PilotRequest` table (no IP stored; 5 per hour per IP; honeypot). The Super Admin sees them under Console → Pilot requests.
 - Group results: an assessment's "Who takes this" picks colleges, branches and batches; every real college × branch × batch becomes a group. Options come from the college record plus the values its students have (case-insensitive, existing spelling kept).
 - Group results: Results, the CSV export and Analytics filter by college, batch and branch ("Not set" included); Rank and Cohort percentile are computed within the filtered group, and the export file name carries the group. Unfiltered results are unchanged.
 - Group results: "+ Add college" in the upload and assessment forms for Super Admin and HR; the upload screen asks for the college (the sheet's `college code` column is gone) and reports new branches and batches.

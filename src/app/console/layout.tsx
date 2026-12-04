@@ -10,6 +10,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const platform: Record<(typeof SUPER_ONLY_PAGES)[number], NavItem> = {
     "/console/admins": { href: "/console/admins", label: "Users", icon: "◉" },
     "/console/settings": { href: "/console/settings", label: "Settings", icon: "⚙" },
+    "/console/pilots": { href: "/console/pilots", label: "Pilot requests", icon: "✉" },
   };
   const platformItems = isSuperAdmin(user) ? SUPER_ONLY_PAGES.map((p) => platform[p]) : [];
   const items: NavItem[] = isTeamRole(user)

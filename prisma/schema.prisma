@@ -338,3 +338,23 @@ model Comment {
   @@index([candidateId, createdAt])
   @@index([attemptId])
 }
+
+enum OrgType {
+  COMPANY
+  COLLEGE
+  SCHOOL
+  OTHER
+}
+
+/// "Run a free pilot" requests from the public landing page. No IP is stored.
+model PilotRequest {
+  id           String   @id @default(cuid())
+  name         String
+  email        String
+  organisation String
+  orgType      OrgType
+  size         String?
+  note         String?  @db.Text
+  createdAt    DateTime @default(now())
+  @@index([createdAt])
+}

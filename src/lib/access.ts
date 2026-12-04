@@ -6,7 +6,7 @@ export const TEAM_ROLES = ["INTERVIEWER", "VIEWER"] as const;
 export const CONSOLE_ROLES = ["SUPER_ADMIN", "HR", "COLLEGE_ADMIN", "INTERVIEWER", "VIEWER"] as const;
 
 /** Platform pages only the Super Admin may open. This list drives the nav only; each page gates itself with requireRole("SUPER_ADMIN"). */
-export const SUPER_ONLY_PAGES = ["/console/settings", "/console/admins"] as const;
+export const SUPER_ONLY_PAGES = ["/console/settings", "/console/admins", "/console/pilots"] as const;
 
 export const isHiringAdmin = (u: { role: Role }) => (HIRING_ROLES as readonly Role[]).includes(u.role);
 export const isTeamRole = (u: { role: Role }) => (TEAM_ROLES as readonly Role[]).includes(u.role);

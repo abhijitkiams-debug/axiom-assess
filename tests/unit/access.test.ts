@@ -19,8 +19,8 @@ test("CONSOLE_ROLES does not include CANDIDATE", () => {
   assert.equal((CONSOLE_ROLES as readonly string[]).includes("CANDIDATE"), false);
 });
 
-test("SUPER_ONLY_PAGES is exactly settings, admins (HR may open colleges)", () => {
-  assert.deepEqual([...SUPER_ONLY_PAGES], ["/console/settings", "/console/admins"]);
+test("SUPER_ONLY_PAGES is exactly settings, admins, pilots (HR may open colleges)", () => {
+  assert.deepEqual([...SUPER_ONLY_PAGES], ["/console/settings", "/console/admins", "/console/pilots"]);
   assert.equal((SUPER_ONLY_PAGES as readonly string[]).includes("/console/colleges"), false);
 });
 
