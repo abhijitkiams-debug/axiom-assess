@@ -7,6 +7,7 @@ import { BALANCED_MIX, DEFAULT_DIFFICULTY_MIX, DEFAULT_PROCTORING } from "../src
 import { categoryBreakdown, estimateAbility, normCdf, thetaToIq, type ScoredItem } from "../src/lib/engine/scoring";
 import { apportion } from "../src/lib/engine/select";
 import { makeLoginId } from "../src/lib/students";
+import { seedPlan } from "../src/lib/seed-mode";
 
 const prisma = new PrismaClient();
 const DEMO_PASSWORD = process.env.SEED_PASSWORD || "Passw0rd!";
@@ -102,18 +103,32 @@ async function main() {
   });
   console.log(`Aptitude subject: ${aptRes.count} new questions (${APT.length} total in demo set).`);
 
+  const settings = [
+    { key: "platform", value: { name: "Axiom Assess", supportEmail: "support@example.com", certificateSignatory: "Director of Assessments" } },
+    { key: "defaults", value: { proctoring: { ...DEFAULT_PROCTORING }, difficultyMix: DEFAULT_DIFFICULTY_MIX } as unknown as Prisma.InputJsonValue },
+  ];
+
+  /* ---------------- Production (SEED_DEMO=0): settings + one bootstrap admin, never demo data ---------------- */
+  const plan = seedPlan(process.env, await prisma.user.count());
+  if (plan.kind !== "demo") {
+    await prisma.setting.createMany({ data: settings, skipDuplicates: true });
+    if (plan.kind === "admin") {
+      await prisma.user.create({
+        data: { email: plan.email, name: "Platform Administrator", role: "SUPER_ADMIN", passwordHash: await bcrypt.hash(plan.password, 10), mustChangePassword: true },
+      });
+      console.log(`Created Super Admin ${plan.email}; they must change the password at first sign-in.`);
+    } else if (plan.kind === "no-admin") console.warn("No admin created: set ADMIN_EMAIL and ADMIN_PASSWORD and restart.");
+    else console.log("Users already exist — no admin created.");
+    return;
+  }
+
   if ((await prisma.user.count()) > 0) {
     console.log("Users already exist — skipping demo data. Run with --reset to rebuild everything.");
     return;
   }
 
   /* ---------------- Settings ---------------- */
-  await prisma.setting.createMany({
-    data: [
-      { key: "platform", value: { name: "Axiom Assess", supportEmail: "support@example.com", certificateSignatory: "Director of Assessments" } },
-      { key: "defaults", value: { proctoring: { ...DEFAULT_PROCTORING }, difficultyMix: DEFAULT_DIFFICULTY_MIX } as unknown as Prisma.InputJsonValue },
-    ],
-  });
+  await prisma.setting.createMany({ data: settings });
 
   const hash = await bcrypt.hash(DEMO_PASSWORD, 10);
 

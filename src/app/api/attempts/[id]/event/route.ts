@@ -15,9 +15,10 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const r = await ownAttempt(params.id);
   if ("error" in r) return r.error;
   if (r.attempt.status !== "IN_PROGRESS") return ended(r.attempt.status);
-  if (!rateLimit(`ev:${r.attempt.id}`, 40, 60_000)) return NextResponse.json({ ok: true, throttled: true });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid event" }, { status: 400 });
+  // TAB_HIDDEN is never throttled: a dropped switch would let a candidate dodge the limit.
+  if (parsed.data.type !== "TAB_HIDDEN" && !rateLimit(`ev:${r.attempt.id}`, 40, 60_000)) return NextResponse.json({ ok: true, throttled: true });
   const res = await logEvent(r.attempt.id, parsed.data.type, parsed.data.message, parsed.data.snapshot ?? null);
   return NextResponse.json(res);
 }

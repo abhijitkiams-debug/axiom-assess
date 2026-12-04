@@ -11,9 +11,10 @@
  * Browser-level signals (tab, focus, full-screen, clipboard, keys) are wired by the test room.
  */
 import type { ProctoringConfig } from "./engine/config";
+import { initialNoise, stepNoise } from "./proctor-noise";
 
 export type ProctorEventType =
-  | "NO_FACE" | "MULTIPLE_FACES" | "CAMERA_BLOCKED" | "CAMERA_LOST" | "MIC_LOST" | "NOISE" | "LOOK_AWAY";
+  | "NO_FACE" | "MULTIPLE_FACES" | "CAMERA_BLOCKED" | "CAMERA_LOST" | "MIC_LOST" | "NOISE" | "NOISE_SUSTAINED" | "LOOK_AWAY";
 
 export interface ProctorStatus {
   camera: "off" | "starting" | "ok" | "error";
@@ -74,7 +75,8 @@ export class Proctor {
   private timers: number[] = [];
   private detector: Detector | null = null;
   private canvas = document.createElement("canvas");
-  private streaks = { noFace: 0, multi: 0, dark: 0, away: 0, loud: 0 };
+  private streaks = { noFace: 0, multi: 0, dark: 0, away: 0 };
+  private noise = initialNoise();
   private audioCtx: AudioContext | null = null;
   private stopped = false;
 
@@ -132,12 +134,10 @@ export class Proctor {
           for (const x of buf) sum += x * x;
           const rms = Math.sqrt(sum / buf.length);
           this.set({ audioLevel: Math.min(1, rms / (threshold * 2)) });
-          this.streaks.loud = rms > threshold ? this.streaks.loud + 1 : Math.max(0, this.streaks.loud - 2);
-          if (this.streaks.loud >= 12) {
-            // ~3 s of sustained sound
-            this.onFlag("NOISE", `Sustained audio (RMS ${rms.toFixed(3)})`);
-            this.streaks.loud = 0;
-          }
+          const { s, flag } = stepNoise(this.noise, rms > threshold);
+          this.noise = s;
+          if (flag === "NOISE") this.onFlag("NOISE", `Sustained audio (RMS ${rms.toFixed(3)})`);
+          else if (flag === "NOISE_SUSTAINED") this.onFlag("NOISE_SUSTAINED", `Sustained audio for 10+ s (RMS ${rms.toFixed(3)})`);
         }, 250),
       );
     }

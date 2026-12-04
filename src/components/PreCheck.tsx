@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Proctor, type ProctorStatus } from "@/lib/proctor-client";
+import { FACE_DETECTION_MISSING_PRECHECK } from "@/lib/proctor-messages";
 import type { ProctoringConfig } from "@/lib/engine/config";
 
 type Check = { label: string; state: "pending" | "ok" | "warn" | "fail"; detail?: string };
@@ -70,7 +71,7 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
-  const faceOk = !proctoring.webcam || status?.detector === "luminance" || status?.faces === 1;
+  const faceOk = !proctoring.webcam || status?.faces === 1;
   const blocking = Object.values(checks).some((c) => c.state === "fail");
   const checksDone = Object.keys(checks).length >= 4 + (proctoring.webcam ? 1 : 0) + (proctoring.microphone ? 1 : 0) - (proctoring.fullscreen ? 0 : 1);
 
@@ -159,7 +160,7 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
               {proctoring.webcam && status?.camera === "ok" && (
                 <li className="flex items-center justify-between rounded-xl border border-ink-100 px-4 py-3">
                   <span className="text-sm font-medium">Face detection <span className="ml-2 text-xs font-normal text-ink-400">{status.detector === "mediapipe" ? "on-device AI" : status.detector}</span></span>
-                  <span className={`text-xs font-bold ${faceOk ? "text-emerald-600" : "text-amber-600"}`}>{status.faces === null ? (status.detector === "luminance" ? "basic mode" : "starting…") : status.faces === 1 ? "✓ 1 face" : status.faces === 0 ? "No face — move into view" : `${status.faces} faces — only you should be visible`}</span>
+                  <span className={`text-xs font-bold ${faceOk ? "text-emerald-600" : "text-amber-600"}`}>{status.detector === "luminance" ? FACE_DETECTION_MISSING_PRECHECK : status.faces === null ? "starting…" : status.faces === 1 ? "✓ 1 face" : status.faces === 0 ? "No face — move into view" : `${status.faces} faces — only you should be visible`}</span>
                 </li>
               )}
               {!checksDone && <li className="text-sm text-ink-400">Running checks…</li>}

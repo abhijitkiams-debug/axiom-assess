@@ -8,12 +8,14 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 
 ## Status
 - Phase 1 (assessment operations): done. Student bulk upload and credentials, subjects, mixed assessments, AI and SMTP settings.
-- Phase 2 (people): Tasks 1-10 built. HR/Interviewer/Viewer roles, assessment teams, candidate profile with resume upload and AI pre-fill, console candidate page, staff comments, seed and docs. `npm test` (186 pass), typecheck, lint and build pass; walked on a fresh Docker stack (see specs/features/people/TESTS.md). Final whole-branch review done and its fixes applied (REVIEW.md). AC-005 signed off by the user on unit tests (no AI key). SPEC Status: Done. Staged, not committed.
+- Phase 2 (people): Tasks 1-10 built. HR/Interviewer/Viewer roles, assessment teams, candidate profile with resume upload and AI pre-fill, console candidate page, staff comments, seed and docs. `npm test` (186 pass), typecheck, lint and build pass; walked on a fresh Docker stack (see specs/features/people/TESTS.md). Final whole-branch review done and its fixes applied (REVIEW.md). AC-005 signed off by the user on unit tests (no AI key). SPEC Status: Done. Committed 9a59b50 (not pushed).
 
 ## Active work
 | Item | Status | Spec |
 |---|---|---|
-| People (phase 2) | Done (staged, not committed) | specs/features/people/ |
+| People (phase 2) | Done (committed 9a59b50, not pushed) | specs/features/people/ |
+| Production deploy (SEED_DEMO=0 bootstrap admin, prod compose + Caddy HTTPS; plan in docs/DEPLOYMENT.md) | Built; unit + compose-config checks pass; seed run on a throwaway DB pending (Docker down). Not committed | specs/features/production-deploy/ |
+| Proctoring gates (noise escalation, warning banner, face-detection rule, tab-switch limit) | Tasks 1-4 built; browser walk partial (AC-003, 006, 008 not verified: Docker down, disk full). Staged, not committed | specs/features/proctoring-gates/ |
 | Phase 3 (openings, pipeline, interviews, decisions) | Not started | — |
 
 ## Recent decisions
@@ -22,9 +24,11 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 - 2026-12-03: Staff demo users are seeded only with the rest of the demo data, never added to an existing database (they share the public demo password).
 - 2026-12-04: Interviewers and Viewers see a candidate's phone but never their email (user decision).
 - 2026-12-04: AC-005 (AI suggestions) accepted on unit tests without a hand check (user decision).
+- 2026-12-04: Hosting: one Oracle Cloud Always Free ARM VM (India region, PAYG to avoid idle reclaim), DuckDNS + Caddy HTTPS, Brevo SMTP, nightly pg_dump to Object Storage (user decision: free resources, 50-300 concurrent).
+- 2026-12-04: Proctoring gates: sustained noise escalates to Medium; no test starts without face detection; two tab-switch warnings, the third ends the test; the server owns the tab count (user decisions in the SPEC).
 
 ## Next steps
-1. Commit the staged phase 2 work when the user asks.
+1. When Docker is back: finish proctoring AC-003/006/008 and the production-deploy seed run; decide proctoring F-1 (reload re-records FACE_DETECTION_UNAVAILABLE).
 2. Decide on the known limits in REVIEW.md (redirect loop for deactivated sessions, demo-accounts list hidden in Docker, `collegeScope` sentinel, resume worker memory cap).
 3. Hand-check AI suggestions once an AI key is configured.
 4. Phase 3: openings, pipeline, interviews, decisions.

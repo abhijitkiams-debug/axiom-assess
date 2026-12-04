@@ -4,7 +4,7 @@ import type { Attempt, AttemptStatus, Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
 import { combinedScore, overallSubjectPct, rankRows, scorePaper, type SubjectScores } from "./subjects";
-import { EVENT_RULES, parseProctoring } from "./config";
+import { EVENT_RULES, TAB_SWITCH_LIMIT, parseProctoring, tabSwitchOutcome } from "./config";
 
 export const GRACE_MS = 15_000; // network grace after the deadline
 
@@ -187,26 +187,34 @@ export async function logEvent(attemptId: string, type: string, message?: string
   lastEventAt.set(k, now);
 
   const counts = rule.severity === "MEDIUM" || rule.severity === "HIGH";
-  const updated = await prisma.$transaction(async (tx) => {
+  const { updated, tabSwitches } = await prisma.$transaction(async (tx) => {
     await tx.proctorEvent.create({ data: { attemptId, type, severity: rule.severity, message: message?.slice(0, 300) || rule.label, snapshot: snapshot ?? null } });
-    if (!rule.penalty && !counts) return tx.attempt.findUnique({ where: { id: attemptId }, include: { assessment: { select: { proctoring: true } } } });
-    return tx.attempt.update({
+    // shortcut: concurrent posts from two processes can under-count by one; the next switch catches it (>=). Upgrade: re-count after commit if this matters.
+    const tabSwitches = type === "TAB_HIDDEN" ? await tx.proctorEvent.count({ where: { attemptId, type: "TAB_HIDDEN" } }) : undefined;
+    const include = { assessment: { select: { proctoring: true } } };
+    if (!rule.penalty && !counts) return { updated: await tx.attempt.findUnique({ where: { id: attemptId }, include }), tabSwitches };
+    const updated = await tx.attempt.update({
       where: { id: attemptId },
       data: {
         integrityScore: { decrement: rule.penalty },
         violationCount: counts ? { increment: 1 } : undefined,
       },
-      include: { assessment: { select: { proctoring: true } } },
+      include,
     });
+    return { updated, tabSwitches };
   });
   if (!updated) return { ignored: false, terminated: false };
   if (updated.integrityScore < 0) await prisma.attempt.update({ where: { id: attemptId }, data: { integrityScore: 0 } });
+  if (updated.status === "IN_PROGRESS" && tabSwitches !== undefined && tabSwitchOutcome(tabSwitches).terminate) {
+    await finalizeAttempt(attemptId, "TERMINATED", `Left the test tab ${TAB_SWITCH_LIMIT} times`);
+    return { ignored: false, terminated: true };
+  }
   const cfg = parseProctoring(updated.assessment.proctoring);
   if (updated.status === "IN_PROGRESS" && cfg.maxViolations > 0 && updated.violationCount >= cfg.maxViolations) {
     await finalizeAttempt(attemptId, "TERMINATED", `Exceeded ${cfg.maxViolations} proctoring violations`);
     return { ignored: false, terminated: true };
   }
-  return { ignored: false, terminated: false, violations: updated.violationCount, integrity: Math.max(0, updated.integrityScore) };
+  return { ignored: false, terminated: false, violations: updated.violationCount, integrity: Math.max(0, updated.integrityScore), tabSwitches, warning: tabSwitches === undefined ? null : tabSwitchOutcome(tabSwitches).warning };
 }
 
 /** Rankings for an assessment (optionally scoped to a college). Ties share a rank. */

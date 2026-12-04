@@ -152,6 +152,33 @@ Resume text is untrusted. It goes only in the user message, between `<resume>` d
 | P2-1 | Low | Fixed | `GET /api/export/assessment/[id]` | Returned 403 to Interviewer and Viewer; the spec requires 404 for unauthorised routes. Now 404 (verified on a rebuilt container). |
 | P2-2 | Low | Open (pre-existing, phase 1) | `src/lib/auth.ts` `requireRole`, middleware | A signed session for a user that is deactivated or no longer exists loops `/console` -> `/login` -> `/console` (browser shows ERR_TOO_MANY_REDIRECTS). Access is still denied; it is a usability defect. Fix: clear the cookie when `getSession` finds no active user. |
 
+## 2026-12-04 — Production deploy (specs/features/production-deploy)
+
+| Risk | Handling |
+|---|---|
+| Known demo passwords on a live site | `SEED_DEMO=0` (set by docker-compose.prod.yml) skips all demo users; the only account is the bootstrap Super Admin from env, forced to change its password at first sign-in, created only when the database has no users. |
+| Public default `AUTH_SECRET`, empty `SETTINGS_KEY`, DB password `iq` | The production override requires all three (compose refuses to start without them). |
+| Plain HTTP (camera/mic blocked, cookies sniffable) | Caddy terminates TLS; `COOKIE_SECURE=true`; app and DB publish no host ports. |
+| Spoofed `X-Forwarded-For` defeating the login rate limit | Caddy replaces client-sent forwarding headers, so the first entry is the real client IP (production only). |
+| Bootstrap password exposure | Never logged; remains in container env until removed from `.env` (accepted, one-use). |
+
+Status: Reviewed; DB-level verification pending (Docker unavailable).
+
+## 2026-12-04 — Proctoring gates (specs/features/proctoring-gates)
+
+Change: new event types `NOISE_SUSTAINED` and `FACE_DETECTION_UNAVAILABLE`; tab-switch limit (third `TAB_HIDDEN` terminates); `TAB_HIDDEN` exempt from the event throttle.
+
+| Threat | Mitigation |
+|---|---|
+| Client forges or suppresses the tab count | The server owns the count (rows of `TAB_HIDDEN` for the attempt, counted in the `logEvent` transaction) and the termination; the client only shows the `warning` the server returns. A client that never posts `TAB_HIDDEN` avoids the limit, as with every browser-side signal today; staff still see integrity data. |
+| Flooding via the throttle exemption | Only `TAB_HIDDEN` is exempt. `ownAttempt` still applies, the 10 s de-bounce means at most one row per 10 s, and the third row ends the sender's own attempt. A forged `TAB_HIDDEN` can only hurt the candidate who sends it. |
+| Unknown event types | Body type still validated against `EVENT_RULES` (Zod refine); the two new keys are the only additions. |
+| Audio privacy | No audio leaves the browser: the audio loop measures an RMS level and posts only the event type and a short message. Snapshots are the existing webcam stills. |
+
+Accepted Low (deferred): a throttled request is parsed before it is dropped (the body read happens before the rate-limit check); concurrent posts from two server processes could under-count a switch by one (the next switch catches it, `>=`).
+
+Status: Reviewed in Tasks 1-3; no Critical or Important findings.
+
 ## 2026-12-03 — Phase 1 summary and operator notes (Task 13a)
 
 Per-task reviews are listed above and in specs/features/assessment-operations/REVIEW.md. The final whole-branch security review is pending.

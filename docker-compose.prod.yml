@@ -1,0 +1,39 @@
+# Production override (docs/DEPLOYMENT.md). Needs Docker Compose 2.24+ and a filled-in .env:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+services:
+  db:
+    environment:
+      # Applies only when the pgdata volume is first created.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    restart: unless-stopped
+
+  app:
+    ports: !reset [] # only Caddy reaches the app
+    environment:
+      DATABASE_URL: postgresql://iq:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/iqplatform?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
+      SETTINGS_KEY: ${SETTINGS_KEY:?Set SETTINGS_KEY in .env}
+      SHOW_DEMO_ACCOUNTS: "0"
+      COOKIE_SECURE: "true"
+      SEED_DEMO: "0"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env, e.g. yourname.duckdns.org}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -4,6 +4,15 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- Production deploy: `docker-compose.prod.yml` + `Caddyfile` (automatic HTTPS via Let's Encrypt, app and DB not published, required secrets checked at start, `restart: unless-stopped`) and `.env.production.example`. See docs/DEPLOYMENT.md.
+- Production deploy: with `SEED_DEMO=0` the seed creates no demo data; on an empty database it creates one Super Admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` who must change the password at first sign-in.
+- Proctoring gates: about 10 s of continuous sound raises a Medium `NOISE_SUSTAINED` flag (−5, counts toward auto-end) and repeats every further 10 s; the Low `NOISE` flag at about 3 s is unchanged.
+- Proctoring gates: a 4 s amber warning banner (`role="alert"`) in the test room for face, camera, microphone and noise flags.
+- Proctoring gates: tab-switch limit. The 1st and 2nd switches show "Warning 1 of 2" / "Warning 2 of 2"; the 3rd ends the attempt as Terminated ("Left the test tab 3 times"). The count is kept on the server from `TAB_HIDDEN` events, so a reload does not reset it.
+- Proctoring gates: a High `FACE_DETECTION_UNAVAILABLE` flag (−10) with a snapshot when face detection is unavailable as the test room starts.
+### Changed
+- Proctoring gates: on a webcam-proctored assessment the pre-check no longer passes the face check in brightness-only "basic mode"; it says face detection isn't available and Continue stays disabled.
+- `POST /api/attempts/[id]/event`: `TAB_HIDDEN` responses carry `tabSwitches` and `warning`; `TAB_HIDDEN` is no longer throttled.
 - People (phase 2): HR, Interviewer and Viewer roles. HR runs day-to-day hiring; platform settings, colleges and staff users stay with the Super Admin, who manages staff users on the Users page.
 - Assessment teams: HR adds Interviewers and Viewers to an assessment; they get a read-only view of that assessment's results and candidates, nothing else.
 - Candidate profile (phone, links, education, experience, skills, summary) and resume upload (PDF or DOCX, 5 MB). With AI on, the resume pre-fills suggested profile values for the candidate to confirm.

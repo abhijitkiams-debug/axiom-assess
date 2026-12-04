@@ -129,6 +129,16 @@ Separate table so profile reads never load the bytes (ADR-004). Stored in Postgr
 
 Indexes: `(candidateId, createdAt)`, `(attemptId)`.
 
+### ProctorEvent types (proctoring gates)
+No schema change: `ProctorEvent.type` is a string checked against `EVENT_RULES` in `src/lib/engine/config.ts`. Added types:
+
+| Type | Severity | Penalty | Label |
+|---|---|---|---|
+| `NOISE_SUSTAINED` | MEDIUM | 5 | Sustained speech or noise for 10+ seconds |
+| `FACE_DETECTION_UNAVAILABLE` | HIGH | 10 | Face detection unavailable during the test |
+
+The tab-switch count has no column: it is the number of `TAB_HIDDEN` rows for the attempt, counted inside the `logEvent` transaction (the existing `(attemptId, createdAt)` index covers it). At `TAB_SWITCH_LIMIT` (3) the attempt is finalised as `TERMINATED` with `terminationReason` "Left the test tab 3 times". De-bounced events (same type within 10 s) write no row, so they are not counted.
+
 ## 3. Relationships Overview
 Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.
 

@@ -29,6 +29,15 @@ Same origin, cookie session (httpOnly JWT), JSON errors as `{ "error": string }`
 ### Server actions (new, not HTTP routes)
 Student upload and reset, credentials send and retry, test email, college contact, subject save, subject question upload, AI draft and save for subjects, AI and SMTP settings and connection tests, assessment save with `subjectMix` and `iqWeight`. All re-check role and college scope on the server. See `src/app/console/actions.ts`.
 
+### POST /api/attempts/[id]/event (changed by proctoring gates)
+- Auth: the candidate who owns the attempt (`ownAttempt`); 401 not signed in, 404 not theirs, 409 `{ error, status }` once the attempt has ended.
+- Body: `{ type, message?, snapshot? }`. `type` must be a key of `EVENT_RULES` other than `IDENTITY` and `RESUMED`; it now also accepts `NOISE_SUSTAINED` and `FACE_DETECTION_UNAVAILABLE`. 400 "Invalid event" otherwise.
+- Throttle: 40 events per attempt per minute, over which the route returns `{ ok: true, throttled: true }` and drops the event. `TAB_HIDDEN` skips the throttle so a tab switch is never dropped.
+- Response (recorded event): `{ ignored: false, terminated: false, violations, integrity, tabSwitches, warning }`. For `TAB_HIDDEN`, `tabSwitches` is the attempt's `TAB_HIDDEN` count (1 or 2) and `warning` is the server-decided warning number (1 or 2) the client shows; for other types `tabSwitches` is absent and `warning` is null.
+- The third recorded `TAB_HIDDEN` (or reaching the assessment's `maxViolations`) returns `{ ignored: false, terminated: true }` and ends the attempt as `TERMINATED`.
+- De-bounced (same LOW/MEDIUM type within 10 s): `{ ignored: true, terminated: false }`, no row written, no tab warning shown.
+- Implemented in: src/app/api/attempts/[id]/event/route.ts, src/lib/engine/attempt.ts (`logEvent`), src/lib/engine/config.ts (`EVENT_RULES`, `tabSwitchOutcome`)
+
 ## People feature (phase 2)
 Role changes to the routes above: HR has the Super Admin's phase 1 access everywhere except settings, colleges and staff users. `POST /api/credentials/download` and `students.xlsx` allow Super Admin, HR and College Admin; `questions.xlsx` Super Admin and HR. `GET /api/export/assessment/[id]` allows Super Admin, HR and College Admin; every other role (including Interviewer and Viewer) gets 404 (was 403 before Task 10). Exports never contain comments, profiles or resumes.
 

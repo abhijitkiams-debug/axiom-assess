@@ -41,6 +41,8 @@ export const EVENT_RULES: Record<string, { severity: "INFO" | "LOW" | "MEDIUM" |
   CAMERA_LOST: { severity: "HIGH", penalty: 10, label: "Camera stream stopped" },
   MIC_LOST: { severity: "MEDIUM", penalty: 5, label: "Microphone stream stopped" },
   NOISE: { severity: "LOW", penalty: 2, label: "Sustained speech or noise detected" },
+  NOISE_SUSTAINED: { severity: "MEDIUM", penalty: 5, label: "Sustained speech or noise for 10+ seconds" },
+  FACE_DETECTION_UNAVAILABLE: { severity: "HIGH", penalty: 10, label: "Face detection unavailable during the test" },
   COPY_PASTE: { severity: "MEDIUM", penalty: 4, label: "Copy, cut or paste attempted" },
   CONTEXT_MENU: { severity: "LOW", penalty: 1, label: "Right-click attempted" },
   DEVTOOLS_KEY: { severity: "MEDIUM", penalty: 5, label: "Developer-tools / print shortcut pressed" },
@@ -51,6 +53,14 @@ export const EVENT_RULES: Record<string, { severity: "INFO" | "LOW" | "MEDIUM" |
   IDENTITY: { severity: "INFO", penalty: 0, label: "Identity photo captured" },
   RESUMED: { severity: "INFO", penalty: 0, label: "Session resumed" },
 };
+
+/** Candidate may leave the test tab this many times; the last one terminates the attempt. */
+export const TAB_SWITCH_LIMIT = 3;
+
+export function tabSwitchOutcome(count: number): { terminate: boolean; warning: 1 | 2 | null } {
+  if (count >= TAB_SWITCH_LIMIT) return { terminate: true, warning: null };
+  return { terminate: false, warning: count === 1 ? 1 : count === 2 ? 2 : null };
+}
 
 export function clampMix(mix: Record<string, number>): Record<string, number> {
   const out: Record<string, number> = {};

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Figure from "./Figure";
 import { Proctor, type ProctorStatus } from "@/lib/proctor-client";
+import { BANNER, tabWarning } from "@/lib/proctor-messages";
 import type { ProctoringConfig } from "@/lib/engine/config";
 import type { Figure as FigureSpec, QOption } from "@/lib/bank/types";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
@@ -56,6 +57,11 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
   const [pStatus, setPStatus] = useState<ProctorStatus | null>(null);
   const [violations, setViolations] = useState(0);
   const [mediaError, setMediaError] = useState<string | null>(null);
+  const [tabWarn, setTabWarn] = useState<1 | 2 | null>(null);
+  const faceUnavailSent = useRef(false);
+  const flashTimer = useRef<number | undefined>(undefined);
+  const tabWarnOpen = useRef(false);
+  const tabPending = useRef(false); // TAB_HIDDEN post failed offline; re-sent once on "online"
 
   const video = useRef<HTMLVideoElement>(null);
   const proctor = useRef<Proctor | null>(null);
@@ -114,7 +120,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
   }, [flush, storageKey]);
 
   const report = useCallback(async (type: string, message?: string, withSnapshot = false) => {
-    if (endedRef.current) return;
+    if (endedRef.current) return undefined;
     const snapshot = withSnapshot ? proctor.current?.snapshot() ?? null : null;
     try {
       const r = await post("event", { type, message, snapshot });
@@ -122,8 +128,18 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
         endedRef.current = true;
         setEnded("TERMINATED");
       } else if (typeof r.violations === "number") setViolations(r.violations);
+      return r as { ignored?: boolean; terminated?: boolean; warning?: 1 | 2 | null };
     } catch { /* offline — heartbeat recovers */ }
+    return undefined;
   }, [post]);
+
+  const flash = useCallback((m: string) => {
+    setWarning(m);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setWarning(null), 4000);
+  }, []);
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
+  useEffect(() => { tabWarnOpen.current = tabWarn !== null; }, [tabWarn]);
 
   const accrueTime = useCallback(() => {
     const id = paper[idx]?.id;
@@ -195,7 +211,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
   /* ------------------------- proctoring ------------------------- */
   useEffect(() => {
     if (!proctoring.webcam && !proctoring.microphone) return;
-    const p = new Proctor(proctoring, video.current!, (type, msg) => report(type, msg, true), setPStatus);
+    const p = new Proctor(proctoring, video.current!, (type, msg) => { report(type, msg, true); if (BANNER[type]) flash(BANNER[type]); }, setPStatus);
     proctor.current = p;
     p.start().catch((e) => {
       setMediaError(e instanceof Error ? e.message : "Camera/microphone unavailable");
@@ -213,16 +229,25 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // FR-004: detector fell back to brightness-only after the start; record once
   useEffect(() => {
-    const flash = (m: string) => {
-      setWarning(m);
-      window.setTimeout(() => setWarning(null), 4000);
+    if (!proctoring.webcam || pStatus?.detector !== "luminance" || faceUnavailSent.current) return;
+    faceUnavailSent.current = true;
+    report("FACE_DETECTION_UNAVAILABLE", "Face detection unavailable", true);
+    flash(BANNER.FACE_DETECTION_UNAVAILABLE);
+  }, [pStatus?.detector, proctoring.webcam, report, flash]);
+
+  useEffect(() => {
+    const sendTabHidden = async () => {
+      const r = await report("TAB_HIDDEN", "Page hidden");
+      if (!r) {
+        if (!endedRef.current) tabPending.current = true;
+        return;
+      }
+      if (r.warning === 1 || r.warning === 2) setTabWarn(r.warning);
     };
     const onVis = () => {
-      if (document.hidden && !endedRef.current) {
-        report("TAB_HIDDEN", "Page hidden");
-        flash("Leaving the test tab is recorded.");
-      }
+      if (document.hidden && !endedRef.current) sendTabHidden();
     };
     const onBlur = () => !endedRef.current && !document.hidden && report("WINDOW_BLUR", "Window lost focus");
     const onFs = () => {
@@ -244,6 +269,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
       report("CONTEXT_MENU", "Right-click blocked");
     };
     const onKey = (e: KeyboardEvent) => {
+      if (tabWarnOpen.current) return;
       const k = e.key.toLowerCase();
       const devtools = k === "f12" || ((e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c"].includes(k)) || ((e.ctrlKey || e.metaKey) && ["u", "p", "s"].includes(k));
       if (devtools && proctoring.blockCopyPaste) {
@@ -261,7 +287,11 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
       else if (k === "f") save(cur.id, { f: !answers[cur.id]?.f });
     };
     const onOffline = () => { setOnline(false); report("OFFLINE", "Browser went offline"); };
-    const onOnline = () => { setOnline(true); flush(); };
+    const onOnline = () => {
+      setOnline(true);
+      flush();
+      if (tabPending.current) { tabPending.current = false; sendTabHidden(); }
+    };
     const onUnload = (e: BeforeUnloadEvent) => { if (!endedRef.current) { e.preventDefault(); e.returnValue = ""; } };
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("blur", onBlur);
@@ -287,7 +317,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
       window.removeEventListener("online", onOnline);
       window.removeEventListener("beforeunload", onUnload);
     };
-  }, [answers, flush, go, idx, paper, proctoring, report, save]);
+  }, [answers, flash, flush, go, idx, paper, proctoring, report, save]);
 
   // initial full-screen + multi-display check
   useEffect(() => {
@@ -339,7 +369,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
         </div>
       </div>
 
-      {warning && <div className="bg-amber-500 py-2 text-center text-sm font-semibold text-white">{warning}</div>}
+      {warning && <div role="alert" className="bg-amber-500 py-2 text-center text-sm font-semibold text-white">{warning}</div>}
       {mediaError && <div className="bg-rose-600 py-2 text-center text-sm font-semibold text-white">Camera/microphone problem: {mediaError}. This is being recorded — please re-allow access and reload.</div>}
 
       <div className="mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 py-6 lg:grid-cols-[1fr_300px]">
@@ -433,6 +463,18 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
             <h2 className="font-display text-2xl font-semibold">Full-screen required</h2>
             <p className="mt-2 text-sm text-ink-500">This assessment must be taken in full-screen mode. Leaving full-screen has been recorded. The timer is still running.</p>
             <button className="btn-primary mt-6" onClick={() => document.documentElement.requestFullscreen().then(() => setNeedFullscreen(false)).catch(() => {})}>Return to full-screen</button>
+          </div>
+        </div>
+      )}
+
+      {tabWarn && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/70 p-6 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="tab-warning-title">
+          <div className="card w-full max-w-md p-8">
+            <h2 id="tab-warning-title" className="font-display text-2xl font-semibold">{tabWarning(tabWarn).title}</h2>
+            <p className="mt-4 text-sm text-ink-500">{tabWarning(tabWarn).body}</p>
+            <div className="mt-6 flex justify-end">
+              <button className="btn-primary" autoFocus onClick={() => setTabWarn(null)}>I understand</button>
+            </div>
           </div>
         </div>
       )}
