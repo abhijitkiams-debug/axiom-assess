@@ -3,6 +3,8 @@
 All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
+### Fixed
+- Identity photo: taken from the live camera view (was a frozen frame from Setup), cropped instead of stretched, 480×360; a circle guides the face and "Take photo" waits until one face is inside it (specs/bugs/face-photo-stale).
 ### Added
 - Landing page rewritten for companies, colleges and schools: one headline, three real questions anyone can try without an account, who it's for, why it's fair, and a "Run a free pilot" form (specs/features/landing-pilot).
 - Pilot requests: the form saves to a new `PilotRequest` table (no IP stored; 5 per hour per IP; honeypot). The Super Admin sees them under Console → Pilot requests.

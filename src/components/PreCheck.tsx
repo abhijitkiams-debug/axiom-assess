@@ -79,6 +79,7 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
   }, [step]);
 
   const faceOk = !proctoring.webcam || status?.faces === 1;
+  const inCircle = status?.faces === 1 && status.inCircle;
   const blocking = Object.values(checks).some((c) => c.state === "fail");
   const checksDone = Object.keys(checks).length >= 4 + (proctoring.webcam ? 1 : 0) + (proctoring.microphone ? 1 : 0) - (proctoring.fullscreen ? 0 : 1);
 
@@ -197,20 +198,28 @@ export default function PreCheck({ assessment, proctoring, candidateName, existi
         {current === "Photo" && (
           <div className="grid gap-8 md:grid-cols-2">
             <div>
-              <p className="text-sm text-ink-600">Look straight at the camera, in good light, and take a photo. It’s saved with your test so the hiring team can confirm it’s you.</p>
-              <div className="mt-4 aspect-[4/3] overflow-hidden rounded-2xl bg-ink-900">
+              <p className="text-sm text-ink-600">Fit your face in the circle, look at the camera, and take a photo. It’s saved with your test so the hiring team can confirm it’s you.</p>
+              <div className="relative mt-4 aspect-[4/3] overflow-hidden rounded-2xl bg-ink-900">
                 {photo ? (
+                  // Mirrored like the preview, so it looks the way the candidate saw it; the stored image is not mirrored.
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={photo} alt="Your photo" className="h-full w-full object-cover" />
+                  <img src={photo} alt="Your photo" className="h-full w-full -scale-x-100 object-cover" />
                 ) : (
-                  <video ref={(el) => { if (el && proctor.current?.stream) { el.srcObject = proctor.current.stream; el.play().catch(() => {}); } }} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+                  <>
+                    {/* The proctor reads this live element; the Setup step's video is gone (specs/bugs/face-photo-stale). */}
+                    <video ref={(el) => { if (el) proctor.current?.attach(el); }} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+                    <div aria-hidden="true" className={`pointer-events-none absolute left-1/2 top-1/2 aspect-square h-[60%] -translate-x-1/2 -translate-y-1/2 rounded-full border-4 transition-colors ${inCircle ? "border-mint-400" : "border-dashed border-white/80"}`} />
+                  </>
                 )}
               </div>
+              {!photo && (
+                <p aria-live="polite" className={`mt-2 text-sm ${inCircle ? "text-emerald-600" : "text-ink-600"}`}>
+                  {(status?.faces ?? 0) > 1 ? "Only you should be in view." : inCircle ? "Good. Hold still and take the photo." : status?.faces === 1 ? "Move so your face fills the circle." : "Fit your face in the circle."}
+                </p>
+              )}
               <div className="mt-3 flex gap-2">
-                <button className="btn-dark" disabled={!faceOk} onClick={() => setPhoto(proctor.current?.snapshot(0.8) ?? null)}>{photo ? "Retake photo" : "Take photo"}</button>
-                {photo && <button className="btn-ghost" onClick={() => setPhoto(null)}>Clear</button>}
+                <button className="btn-dark" disabled={!photo && !inCircle} onClick={() => setPhoto(photo ? null : proctor.current?.snapshot(0.85, 480) ?? null)}>{photo ? "Retake photo" : "Take photo"}</button>
               </div>
-              {!faceOk && <p className="mt-2 text-xs text-amber-600">Make sure only your face is in view.</p>}
             </div>
             <div className="space-y-4">
               <div className="rounded-xl bg-ink-50 p-4">

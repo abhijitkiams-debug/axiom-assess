@@ -12,6 +12,7 @@
  */
 import type { ProctoringConfig } from "./engine/config";
 import { initialNoise, stepNoise } from "./proctor-noise";
+import { faceInCircle, type FaceBox } from "./face-circle";
 
 export type ProctorEventType =
   | "NO_FACE" | "MULTIPLE_FACES" | "CAMERA_BLOCKED" | "CAMERA_LOST" | "MIC_LOST" | "NOISE" | "NOISE_SUSTAINED" | "LOOK_AWAY";
@@ -20,11 +21,12 @@ export interface ProctorStatus {
   camera: "off" | "starting" | "ok" | "error";
   mic: "off" | "ok" | "error";
   faces: number | null;
+  inCircle: boolean; // one face inside the Photo step's guide circle
   detector: "mediapipe" | "native" | "luminance" | "none";
   audioLevel: number; // 0..1
 }
 
-type Detector = { count: (v: HTMLVideoElement) => Promise<{ n: number; offCentre: boolean }> };
+type Detector = { count: (v: HTMLVideoElement) => Promise<{ n: number; offCentre: boolean; box?: FaceBox }> };
 
 async function loadDetector(): Promise<{ d: Detector | null; kind: ProctorStatus["detector"] }> {
   try {
@@ -42,24 +44,35 @@ async function loadDetector(): Promise<{ d: Detector | null; kind: ProctorStatus
           const res = fd.detectForVideo(v, performance.now());
           const dets = res.detections;
           let offCentre = false;
+          let box: FaceBox | undefined;
           if (dets.length === 1 && dets[0].boundingBox && v.videoWidth) {
             const b = dets[0].boundingBox;
+            box = { x: b.originX, y: b.originY, w: b.width, h: b.height };
             const cx = (b.originX + b.width / 2) / v.videoWidth;
             const cy = (b.originY + b.height / 2) / v.videoHeight;
             offCentre = Math.abs(cx - 0.5) > 0.3 || Math.abs(cy - 0.5) > 0.32;
           }
-          return { n: dets.length, offCentre };
+          return { n: dets.length, offCentre, box };
         },
       },
     };
   } catch (e) {
     console.warn("[proctor] MediaPipe unavailable, trying native FaceDetector", e);
   }
-  const Native = (globalThis as unknown as { FaceDetector?: new (o: object) => { detect: (s: CanvasImageSource) => Promise<unknown[]> } }).FaceDetector;
+  const Native = (globalThis as unknown as { FaceDetector?: new (o: object) => { detect: (s: CanvasImageSource) => Promise<{ boundingBox?: DOMRectReadOnly }[]> } }).FaceDetector;
   if (Native) {
     try {
       const nd = new Native({ fastMode: true, maxDetectedFaces: 4 });
-      return { kind: "native", d: { count: async (v) => ({ n: (await nd.detect(v)).length, offCentre: false }) } };
+      return {
+        kind: "native",
+        d: {
+          async count(v) {
+            const faces = await nd.detect(v);
+            const r = faces.length === 1 ? faces[0].boundingBox : undefined;
+            return { n: faces.length, offCentre: false, box: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : undefined };
+          },
+        },
+      };
     } catch {
       /* fall through */
     }
@@ -71,7 +84,7 @@ const NOISE_THRESHOLDS = [0, 0.14, 0.1, 0.07, 0.05, 0.035];
 
 export class Proctor {
   stream: MediaStream | null = null;
-  status: ProctorStatus = { camera: "off", mic: "off", faces: null, detector: "none", audioLevel: 0 };
+  status: ProctorStatus = { camera: "off", mic: "off", faces: null, inCircle: false, detector: "none", audioLevel: 0 };
   private timers: number[] = [];
   private detector: Detector | null = null;
   private canvas = document.createElement("canvas");
@@ -168,12 +181,13 @@ export class Proctor {
     this.streaks.dark = dark ? this.streaks.dark + 1 : 0;
     if (this.streaks.dark === 3) this.onFlag("CAMERA_BLOCKED", `Frame too dark or uniform (lum ${mean.toFixed(0)})`);
     if (dark || !this.detector) {
-      this.set({ faces: this.detector ? 0 : null });
+      this.set({ faces: this.detector ? 0 : null, inCircle: false });
       return;
     }
     try {
-      const { n, offCentre } = await this.detector.count(this.video);
-      this.set({ faces: n });
+      const v = this.video;
+      const { n, offCentre, box } = await this.detector.count(v);
+      this.set({ faces: n, inCircle: n === 1 && !!box && faceInCircle(box, v.videoWidth, v.videoHeight) });
       this.streaks.noFace = n === 0 ? this.streaks.noFace + 1 : 0;
       this.streaks.multi = n > 1 ? this.streaks.multi + 1 : 0;
       this.streaks.away = offCentre ? this.streaks.away + 1 : 0;
@@ -187,13 +201,27 @@ export class Proctor {
     }
   }
 
-  snapshot(quality = 0.6): string | null {
-    if (!this.cfg.webcam || this.video.readyState < 2) return null;
-    const w = 240, h = 180;
+  /** Read frames from another <video> (the Photo step's live preview); a removed element is paused by the browser. */
+  attach(v: HTMLVideoElement) {
+    if (v === this.video) return;
+    this.video = v;
+    if (this.stream) {
+      v.srcObject = this.stream;
+      v.muted = true;
+      v.play().catch(() => {});
+    }
+  }
+
+  snapshot(quality = 0.6, width = 240): string | null {
+    const v = this.video;
+    if (!this.cfg.webcam || v.readyState < 2 || !v.videoWidth) return null;
+    const w = width, h = Math.round((width * 3) / 4);
     this.canvas.width = w;
     this.canvas.height = h;
     const ctx = this.canvas.getContext("2d")!;
-    ctx.drawImage(this.video, 0, 0, w, h);
+    // Centre 4:3 of the frame, as the preview shows it, instead of stretching a widescreen frame.
+    const sw = Math.min(v.videoWidth, (v.videoHeight * 4) / 3), sh = (sw * 3) / 4;
+    ctx.drawImage(v, (v.videoWidth - sw) / 2, (v.videoHeight - sh) / 2, sw, sh, 0, 0, w, h);
     return this.canvas.toDataURL("image/jpeg", quality);
   }
 
