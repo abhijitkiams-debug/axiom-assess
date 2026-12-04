@@ -62,6 +62,13 @@ export function tabSwitchOutcome(count: number): { terminate: boolean; warning: 
   return { terminate: false, warning: count === 1 ? 1 : count === 2 ? 2 : null };
 }
 
+/** FR-004: these events count once per attempt, even when the candidate reloads the test page. */
+export const ONCE_PER_ATTEMPT: ReadonlySet<string> = new Set(["FACE_DETECTION_UNAVAILABLE"]);
+
+export function shouldRecordEvent(type: string, priorCount: number): boolean {
+  return !ONCE_PER_ATTEMPT.has(type) || priorCount === 0;
+}
+
 export function clampMix(mix: Record<string, number>): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(mix)) if (Number.isFinite(v) && v > 0) out[k] = v;

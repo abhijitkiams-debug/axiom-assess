@@ -130,10 +130,11 @@ throwaway project before the first drive.
   Storage, and repoint DuckDNS to the new IP. Target: under 1 hour.
 
 ## 7. Go-live code changes
-Spec: [specs/features/production-deploy/SPEC.md](../specs/features/production-deploy/SPEC.md) (Approved 2026-12-04).
-Built: `SEED_DEMO=0` + bootstrap admin, `docker-compose.prod.yml`, `Caddyfile`,
-`.env.production.example`. Pending: one seed run on a throwaway project
-(specs/features/production-deploy/TESTS.md).
+Spec: [specs/features/production-deploy/SPEC.md](../specs/features/production-deploy/SPEC.md) (Done 2026-12-04).
+Built and verified: `SEED_DEMO=0` + bootstrap admin, `docker-compose.prod.yml`,
+`Caddyfile`, `.env.production.example`. Seed runs and first sign-in checked on a
+throwaway stack (specs/features/production-deploy/TESTS.md). Caddy's certificate
+is first checked on the VM, since it needs the public domain.
 
 After the first sign-in: set the support email and certificate signatory in
 Settings, and rename or remove the "Aptitude" demo subject if not wanted.

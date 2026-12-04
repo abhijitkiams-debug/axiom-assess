@@ -14,8 +14,8 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 | Item | Status | Spec |
 |---|---|---|
 | People (phase 2) | Done (committed 9a59b50, not pushed) | specs/features/people/ |
-| Production deploy (SEED_DEMO=0 bootstrap admin, prod compose + Caddy HTTPS; plan in docs/DEPLOYMENT.md) | Built; unit + compose-config checks pass; seed run on a throwaway DB pending (Docker down). Not committed | specs/features/production-deploy/ |
-| Proctoring gates (noise escalation, warning banner, face-detection rule, tab-switch limit) | Tasks 1-4 built; browser walk partial (AC-003, 006, 008 not verified: Docker down, disk full). Staged, not committed | specs/features/proctoring-gates/ |
+| Production deploy (SEED_DEMO=0 bootstrap admin, prod compose + Caddy HTTPS; plan in docs/DEPLOYMENT.md) | Built, committed dc1ca7f; Done (signed off 2026-12-04); all ACs pass incl. throwaway DB seed run and browser sign-in | specs/features/production-deploy/ |
+| Proctoring gates (noise escalation, warning banner, face-detection rule, tab-switch limit) | Built, committed dc1ca7f; Done (signed off 2026-12-04); all ACs pass (LOOK_AWAY unit-only); F-1 fixed (FACE_DETECTION_UNAVAILABLE once per attempt) | specs/features/proctoring-gates/ |
 | Phase 3 (openings, pipeline, interviews, decisions) | Not started | — |
 
 ## Recent decisions
@@ -28,7 +28,7 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 - 2026-12-04: Proctoring gates: sustained noise escalates to Medium; no test starts without face detection; two tab-switch warnings, the third ends the test; the server owns the tab count (user decisions in the SPEC).
 
 ## Next steps
-1. When Docker is back: finish proctoring AC-003/006/008 and the production-deploy seed run; decide proctoring F-1 (reload re-records FACE_DETECTION_UNAVAILABLE).
+1. Go-live on the free VM per docs/DEPLOYMENT.md; rebuild the local stack (`docker compose up -d --build`) to run the new code.
 2. Decide on the known limits in REVIEW.md (redirect loop for deactivated sessions, demo-accounts list hidden in Docker, `collegeScope` sentinel, resume worker memory cap).
 3. Hand-check AI suggestions once an AI key is configured.
 4. Phase 3: openings, pipeline, interviews, decisions.

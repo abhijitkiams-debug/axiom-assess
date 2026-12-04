@@ -36,6 +36,7 @@ Student upload and reset, credentials send and retry, test email, college contac
 - Response (recorded event): `{ ignored: false, terminated: false, violations, integrity, tabSwitches, warning }`. For `TAB_HIDDEN`, `tabSwitches` is the attempt's `TAB_HIDDEN` count (1 or 2) and `warning` is the server-decided warning number (1 or 2) the client shows; for other types `tabSwitches` is absent and `warning` is null.
 - The third recorded `TAB_HIDDEN` (or reaching the assessment's `maxViolations`) returns `{ ignored: false, terminated: true }` and ends the attempt as `TERMINATED`.
 - De-bounced (same LOW/MEDIUM type within 10 s): `{ ignored: true, terminated: false }`, no row written, no tab warning shown.
+- Once per attempt: a `FACE_DETECTION_UNAVAILABLE` for an attempt that already has one (for example after a page reload) returns `{ ignored: true, terminated: false }` and writes nothing.
 - Implemented in: src/app/api/attempts/[id]/event/route.ts, src/lib/engine/attempt.ts (`logEvent`), src/lib/engine/config.ts (`EVENT_RULES`, `tabSwitchOutcome`)
 
 ## People feature (phase 2)

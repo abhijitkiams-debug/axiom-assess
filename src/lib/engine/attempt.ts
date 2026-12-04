@@ -4,7 +4,7 @@ import type { Attempt, AttemptStatus, Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
 import { combinedScore, overallSubjectPct, rankRows, scorePaper, type SubjectScores } from "./subjects";
-import { EVENT_RULES, TAB_SWITCH_LIMIT, parseProctoring, tabSwitchOutcome } from "./config";
+import { EVENT_RULES, ONCE_PER_ATTEMPT, TAB_SWITCH_LIMIT, parseProctoring, shouldRecordEvent, tabSwitchOutcome } from "./config";
 
 export const GRACE_MS = 15_000; // network grace after the deadline
 
@@ -180,6 +180,9 @@ const lastEventAt = new Map<string, number>();
 export async function logEvent(attemptId: string, type: string, message?: string, snapshot?: string | null) {
   const rule = EVENT_RULES[type];
   if (!rule) throw new Error("Unknown event type");
+  // shortcut: two near-simultaneous posts could both pass this check; the client sends it once per page load, so only reloads matter.
+  const prior = ONCE_PER_ATTEMPT.has(type) ? await prisma.proctorEvent.count({ where: { attemptId, type } }) : 0;
+  if (!shouldRecordEvent(type, prior)) return { ignored: true, terminated: false };
   // De-bounce repeated low-value events of the same type (10 s window, per process)
   const k = `${attemptId}:${type}`;
   const now = Date.now();
