@@ -142,6 +142,9 @@ No schema change: `ProctorEvent.type` is a string checked against `EVENT_RULES` 
 
 The tab-switch count has no column: it is the number of `TAB_HIDDEN` rows for the attempt, counted inside the `logEvent` transaction (the existing `(attemptId, createdAt)` index covers it). At `TAB_SWITCH_LIMIT` (3) the attempt is finalised as `TERMINATED` with `terminationReason` "Left the test tab 3 times". De-bounced events (same type within 10 s) write no row, so they are not counted.
 
+### Attempt.proctorPurgedAt (data-cleanup, 2026-12-05)
+`DateTime?`. Set when the retention setting deleted the attempt's ProctorEvents (with snapshots) and its `identityPhoto`. Retention lives in `Setting` key `retention` = `{ days: number | null, lastRun?: ISO }`.
+
 ### PilotRequest (new, landing-pilot, 2026-12-05)
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -160,6 +163,7 @@ Written by the public form on the home page (`src/app/pilot-actions.ts`); read o
 Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.
 
 ## 4. Data Lifecycle
+Proctoring flags, snapshots and ID photos are deleted N days after a test ends when the Super Admin sets a retention period (daily, `src/lib/retention-server.ts`). The Super Admin can permanently delete an assessment (cascades to its attempts, assignments, team) or a candidate (cascades to attempts, profile, resume, comments; their EmailLog rows are deleted too).
 Students are created or updated by upload, matched on login ID. Temporary passwords exist only in the sealed credentials token and in the emails and downloads built from it; the password hash is stored. Subject questions can be deactivated; subjects are deactivated, not deleted.
 
 ## 5. Sensitive Data

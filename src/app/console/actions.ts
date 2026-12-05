@@ -6,7 +6,7 @@ import { randomBytes } from "crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { canManageUser, HIRING_ROLES, matchesAssignment } from "@/lib/access";
+import { canManageUser, HIRING_ROLES, isId, matchesAssignment } from "@/lib/access";
 import { expandGroups, mergeValues, removedGroups, type GroupRow } from "@/lib/groups";
 import { collegeGroups } from "@/lib/groups-server";
 import { audit, collegeScope, hashPassword, requireRole, type SessionUser } from "@/lib/auth";
@@ -25,6 +25,8 @@ import { subjectShortfall } from "@/lib/engine/select";
 import { aiEnabled, draftQuestions, draftSubjectQuestions, proctorSummary, rateDifficulty, testConnection } from "@/lib/ai";
 import { MAX_QUESTION_ROWS, validateQuestionRows } from "@/lib/question-import";
 import { AI_PROVIDERS, getAiSettings, getBaseUrl, saveAiSettings as storeAi, saveEmailSettings as storeEmail } from "@/lib/settings";
+import { confirmMatches, parseRetentionDays } from "@/lib/retention";
+import { getRetention, logPurge, purgeProctoring, setRetention } from "@/lib/retention-server";
 
 export type ActionResult = { ok?: boolean; error?: string; message?: string; data?: unknown } | undefined;
 
@@ -949,4 +951,57 @@ export async function testAiConnection(): Promise<{ ok: true } | { ok: false; er
     console.error(`[ai] could not audit connection test: ${(e as Error).message}`);
   }
   return res;
+}
+
+// ---- data-cleanup: proctoring retention and permanent deletes (Super Admin only) ----
+
+export async function saveRetention(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  const days = parseRetentionDays(str(f, "days"));
+  if (days === undefined) return { error: "Pick Off or one of the listed periods." };
+  await setRetention({ ...(await getRetention()), days });
+  await audit(u.id, "update", "settings", "retention", { days });
+  revalidatePath("/console/settings");
+  return { ok: true, message: days ? `Saved. Proctoring data is deleted ${days} days after each test ends.` : "Saved. Proctoring data is kept." };
+}
+
+export async function purgeNow(): Promise<ActionResult> {
+  const u = await superOnly();
+  const { days } = await getRetention();
+  if (!days) return { error: "Choose a period first." };
+  const r = await purgeProctoring(days);
+  await logPurge(u.id, days, r);
+  revalidatePath("/console/settings");
+  return { ok: true, message: `Deleted proctoring data from ${r.tests} test${r.tests === 1 ? "" : "s"}.` };
+}
+
+const IN_PROGRESS_REFUSAL = "A test is in progress. Wait until it ends, then delete.";
+
+export async function deleteAssessment(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  const id = str(f, "id");
+  if (!isId(id)) return { error: "Assessment not found." };
+  const a = await prisma.assessment.findUnique({ where: { id }, select: { title: true, _count: { select: { attempts: true } } } });
+  if (!a) return { error: "Assessment not found." };
+  if (!confirmMatches(str(f, "confirm"), a.title)) return { error: "Type the assessment name exactly to confirm." };
+  if (await prisma.attempt.count({ where: { assessmentId: id, status: "IN_PROGRESS" } })) return { error: IN_PROGRESS_REFUSAL };
+  await prisma.assessment.delete({ where: { id } }); // cascades: attempts (with flags, photos, certificates), assignments, team
+  await audit(u.id, "delete", "assessment", id, { attempts: a._count.attempts });
+  revalidatePath("/console/assessments");
+  redirect("/console/assessments");
+}
+
+export async function deleteCandidate(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  const id = str(f, "id");
+  if (!isId(id)) return { error: "Candidate not found." };
+  const c = await prisma.user.findUnique({ where: { id }, select: { role: true, loginId: true, email: true, _count: { select: { attempts: true } } } });
+  if (!c || c.role !== "CANDIDATE") return { error: "Candidate not found." };
+  if (!confirmMatches(str(f, "confirm"), c.loginId ?? c.email ?? "")) return { error: "Type the login ID exactly to confirm." };
+  if (await prisma.attempt.count({ where: { candidateId: id, status: "IN_PROGRESS" } })) return { error: IN_PROGRESS_REFUSAL };
+  // cascades: attempts (with flags, photos, certificates), profile, resume, comments about them
+  await prisma.$transaction([prisma.emailLog.deleteMany({ where: { userId: id } }), prisma.user.delete({ where: { id } })]);
+  await audit(u.id, "delete", "candidate", id, { attempts: c._count.attempts });
+  revalidatePath("/console/candidates");
+  redirect("/console/candidates");
 }

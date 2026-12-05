@@ -3,6 +3,9 @@
 All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
+### Added
+- Proctoring data retention: the Super Admin chooses (Settings → Proctoring data) to delete flags, snapshots and ID photos 7–365 days after a test ends; runs daily, with "Delete now" (specs/features/data-cleanup).
+- Super Admin can permanently delete an assessment or a candidate, with typed confirmation.
 ### Fixed
 - Identity photo: taken from the live camera view (was a frozen frame from Setup), cropped instead of stretched, 480×360; a circle guides the face and "Take photo" waits until one face is inside it (specs/bugs/face-photo-stale).
 ### Added

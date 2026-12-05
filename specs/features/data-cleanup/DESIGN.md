@@ -1,0 +1,9 @@
+# DESIGN: data-cleanup
+
+- **Schema:** `Attempt.proctorPurgedAt DateTime?` (additive; `db push`). Retention in `Setting` key `retention` = `{ days: number | null, lastRun?: ISO string }`.
+- **Pure rules** `src/lib/retention.ts`: `RETENTION_DAYS`, `parseRetentionDays`, `purgeCutoff`, `confirmMatches` (unit-tested).
+- **Server** `src/lib/retention-server.ts`: `getRetention`, `previewPurge(days)` (one SQL query: tests, flags, unreviewed flags, bytes of photos), `purgeProctoring(days)` (batches of 200 attempts: delete their ProctorEvents, null `identityPhoto`, set `proctorPurgedAt`, one transaction per batch), `runDailyPurge()` (skips if Off or run in the last 23 h; writes an AuditLog row with counts).
+- **Daily run:** `src/instrumentation.ts` (Next 14 needs `experimental.instrumentationHook`): on the Node server, a 1-hour timer calls `runDailyPurge`, which itself runs at most once a day. shortcut: runs inside the web process; on several instances each may run, which is harmless (idempotent).
+- **Actions** (`src/app/console/actions.ts`, all `superOnly`): `saveRetention`, `purgeNow`, `deleteAssessment`, `deleteCandidate`. Deletes check: id valid, nothing IN_PROGRESS, typed text equals the title / login ID (else email). They rely on the schema cascades; the candidate delete also removes their `EmailLog` rows. Then audit and redirect to the list.
+- **UI:** Settings card "Proctoring data" (select, Save, preview line, Delete now with confirm). `DeleteForever` client component (type to confirm) in a "Delete" card on the assessment and candidate pages, Super Admin only. Attempt page: identity and flag cards say "Deleted on <date>" when `proctorPurgedAt` is set.
+- **Security:** Super Admin checked on the server in every action; deletes need exact typed confirmation; audit rows hold ids and counts only.

@@ -9,7 +9,7 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  experimental: { serverActions: { bodySizeLimit: "6mb" }, instrumentationHook: true },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

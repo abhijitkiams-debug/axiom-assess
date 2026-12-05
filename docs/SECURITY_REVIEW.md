@@ -206,3 +206,10 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - Open, parked (see memory/KNOWN_ISSUES.md): X-Forwarded-For trusted as sent; no session revocation on password change (JWT valid up to 10 h); per-process rate limits and in-flight guards; stale credentials token can list a superseded password; raw SMTP error text shown to College Admins; no EmailLog `(collegeId, createdAt)` index; subject marks read live at finalize.
 - Operator risk: docker-compose ships a publicly known default `AUTH_SECRET` (and an empty `SETTINGS_KEY`). With the default, anyone can forge a session, and saved SMTP and AI secrets are decryptable by anyone who knows the key. Operators must set their own `AUTH_SECRET` and `SETTINGS_KEY` before real use (README). Changing `SETTINGS_KEY` later makes saved secrets unreadable.
 - Not yet verified in a running stack: AC-004, AC-005, AC-006 (send and no-plain-password checks) are pending browser/docker verification.
+
+## data-cleanup (2026-12-05)
+- Permanent deletes (assessment, candidate) and proctoring purge are Super Admin only, checked on the server with `requireRole("SUPER_ADMIN")` in every action; the UI hides the controls from other roles (verified: HR gets 404 on Settings and no Delete card).
+- Deletes need the exact assessment name or login ID typed (checked on the server), and are refused while a test is in progress.
+- Audit rows record ids and counts only, no names or emails.
+- The daily purge runs inside the web process (no new endpoint, nothing callable from outside).
+- Risk accepted by the owner: deletes are permanent (no undo); a deleted certificate's verify link shows "not found".

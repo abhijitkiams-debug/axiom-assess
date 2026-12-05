@@ -1,0 +1,64 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "./db";
+import { purgeCutoff } from "./retention";
+
+type Retention = { days: number | null; lastRun?: string };
+const KEY = "retention";
+
+export async function getRetention(): Promise<Retention> {
+  const v = (await prisma.setting.findUnique({ where: { key: KEY } }))?.value as Retention | undefined;
+  return { days: typeof v?.days === "number" ? v.days : null, lastRun: v?.lastRun };
+}
+export async function setRetention(r: Retention) {
+  await prisma.setting.upsert({ where: { key: KEY }, update: { value: r }, create: { key: KEY, value: r } });
+}
+
+/** Attempts whose proctoring data is due: ended (not in progress) before the cutoff and not purged yet. */
+const due = (cutoff: Date): Prisma.AttemptWhereInput => ({
+  status: { not: "IN_PROGRESS" },
+  proctorPurgedAt: null,
+  OR: [{ submittedAt: { lt: cutoff } }, { submittedAt: null, deadlineAt: { lt: cutoff } }],
+});
+
+export async function previewPurge(days: number, now = new Date()) {
+  const cutoff = purgeCutoff(days, now);
+  const cond = Prisma.sql`a."status" <> 'IN_PROGRESS' AND a."proctorPurgedAt" IS NULL AND COALESCE(a."submittedAt", a."deadlineAt") < ${cutoff}`;
+  const [r] = await prisma.$queryRaw<{ tests: bigint; flags: bigint; unreviewed: bigint; bytes: bigint }[]>(Prisma.sql`
+    SELECT
+      (SELECT COUNT(*) FROM "Attempt" a WHERE ${cond}) AS tests,
+      (SELECT COUNT(*) FROM "ProctorEvent" e JOIN "Attempt" a ON a.id = e."attemptId" WHERE ${cond}) AS flags,
+      (SELECT COUNT(*) FROM "ProctorEvent" e JOIN "Attempt" a ON a.id = e."attemptId" WHERE ${cond} AND e."reviewStatus" = 'PENDING' AND e."severity" <> 'INFO') AS unreviewed,
+      (SELECT COALESCE(SUM(LENGTH(a."identityPhoto")), 0) FROM "Attempt" a WHERE ${cond})
+        + (SELECT COALESCE(SUM(LENGTH(e."snapshot")), 0) FROM "ProctorEvent" e JOIN "Attempt" a ON a.id = e."attemptId" WHERE ${cond}) AS bytes`);
+  return { tests: Number(r.tests), flags: Number(r.flags), unreviewed: Number(r.unreviewed), bytes: Number(r.bytes) };
+}
+
+/** Deletes flags (with snapshots) and ID photos of due attempts, 200 attempts per transaction. Safe to run twice. */
+export async function purgeProctoring(days: number, now = new Date()) {
+  const where = due(purgeCutoff(days, now));
+  let tests = 0, flags = 0;
+  for (;;) {
+    const ids = (await prisma.attempt.findMany({ where, select: { id: true }, take: 200 })).map((a) => a.id);
+    if (!ids.length) break;
+    const [events] = await prisma.$transaction([
+      prisma.proctorEvent.deleteMany({ where: { attemptId: { in: ids } } }),
+      prisma.attempt.updateMany({ where: { id: { in: ids } }, data: { identityPhoto: null, proctorPurgedAt: now } }),
+    ]);
+    tests += ids.length;
+    flags += events.count;
+  }
+  return { tests, flags };
+}
+
+export async function logPurge(actorId: string | null, days: number, r: { tests: number; flags: number }) {
+  await prisma.auditLog.create({ data: { actorId, action: "purge", entity: "proctoring", meta: { days, ...r } } }).catch(() => {});
+}
+
+/** Called hourly by src/instrumentation.ts; does the work at most once a day. */
+export async function runDailyPurge(now = new Date()) {
+  const r = await getRetention();
+  if (!r.days || (r.lastRun && now.getTime() - Date.parse(r.lastRun) < 23 * 3_600_000)) return;
+  await setRetention({ ...r, lastRun: now.toISOString() });
+  const done = await purgeProctoring(r.days, now);
+  if (done.tests) await logPurge(null, r.days, done);
+}

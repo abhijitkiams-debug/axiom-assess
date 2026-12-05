@@ -3,18 +3,21 @@ import { requireRole } from "@/lib/auth";
 import { aiEnabled } from "@/lib/ai";
 import SendTestEmailButton from "@/components/SendTestEmailButton";
 import AiProviderFields from "@/components/AiProviderFields";
-import { ActionForm, Submit } from "@/components/forms";
+import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, PageHeader, fmtDate } from "@/components/ui";
 import { getAiSettings, getEmailSettings } from "@/lib/settings";
 import { redact } from "@/lib/secrets";
-import { saveSettings, saveEmailSettings, saveAiSettings } from "../actions";
+import { saveSettings, saveEmailSettings, saveAiSettings, saveRetention, purgeNow } from "../actions";
+import { RETENTION_DAYS } from "@/lib/retention";
+import { getRetention, previewPurge } from "@/lib/retention-server";
 
 export const dynamic = "force-dynamic";
 
 export default async function Settings() {
   await requireRole("SUPER_ADMIN");
   const s = (await prisma.setting.findUnique({ where: { key: "platform" } }))?.value as { name?: string; supportEmail?: string; certificateSignatory?: string; baseUrl?: string } | undefined;
-  const [smtp, ai] = await Promise.all([getEmailSettings(), getAiSettings()]);
+  const [smtp, ai, retention] = await Promise.all([getEmailSettings(), getAiSettings(), getRetention()]);
+  const due = retention.days ? await previewPurge(retention.days) : null;
   const logs = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
   const actors = new Map((await prisma.user.findMany({ where: { id: { in: logs.map((l) => l.actorId!).filter(Boolean) } }, select: { id: true, email: true } })).map((u) => [u.id, u.email]));
   return (
@@ -55,6 +58,31 @@ export default async function Settings() {
               <div><label className="label" htmlFor="ai-key">API key</label><input id="ai-key" name="apiKey" type="password" autoComplete="new-password" className="input" placeholder={ai?.apiKey ? `saved ${redact(ai.apiKey)} (leave blank to keep)` : ""} />{ai?.secretUnreadable && <p role="alert" className="mt-1 text-xs text-rose-700">Stored secret can&apos;t be decrypted (the key changed) — re-enter it.</p>}</div>
               <Submit>Save AI settings</Submit>
             </ActionForm>
+          </Card>
+          <Card title="Proctoring data">
+            <ActionForm action={saveRetention} className="space-y-3">
+              <div>
+                <label className="label" htmlFor="ret-days">Delete flags, snapshots and ID photos</label>
+                <select id="ret-days" name="days" className="input" defaultValue={retention.days ?? "off"}>
+                  <option value="off">Never (keep everything)</option>
+                  {RETENTION_DAYS.map((d) => <option key={d} value={d}>{d} days after a test ends</option>)}
+                </select>
+              </div>
+              <p className="text-xs text-ink-500">Runs once a day. Scores, ranks, certificates and integrity scores are kept.</p>
+              <Submit>Save</Submit>
+            </ActionForm>
+            {due && (
+              <div className="mt-4 border-t border-ink-100 pt-4 text-sm">
+                {due.tests === 0 ? (
+                  <p className="text-ink-500">Nothing is due for deletion now.{retention.lastRun && ` Last run ${fmtDate(new Date(retention.lastRun))}.`}</p>
+                ) : (
+                  <>
+                    <p className="text-ink-700">Due now: {due.tests} test{due.tests === 1 ? "" : "s"}, {due.flags} flag{due.flags === 1 ? "" : "s"}{due.unreviewed > 0 && <span className="text-amber-700"> ({due.unreviewed} not reviewed yet)</span>}, about {Math.max(1, Math.round(due.bytes / 1_048_576))} MB.</p>
+                    <ActionButton action={purgeNow} className="btn-danger btn-sm mt-3" confirm={`Delete proctoring data from ${due.tests} test${due.tests === 1 ? "" : "s"} now? This can't be undone.`}>Delete now</ActionButton>
+                  </>
+                )}
+              </div>
+            )}
           </Card>
           <Card title="Integrations">
             <div className="flex items-center justify-between text-sm"><span>AI features (profiles, summaries, drafting)</span>{(await aiEnabled()) ? <Badge tone="green">connected</Badge> : <Badge tone="amber">not configured</Badge>}</div>

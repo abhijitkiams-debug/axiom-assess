@@ -216,6 +216,7 @@ model Attempt {
   aiProctorSummary  String?       @db.Text
   certificateCode   String?       @unique
   terminationReason String?
+  proctorPurgedAt   DateTime? // flags and ID photo deleted by the retention setting (data-cleanup)
 
   events   ProctorEvent[]
   comments Comment[]

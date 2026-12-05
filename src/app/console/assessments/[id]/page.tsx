@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
-import { CONSOLE_ROLES, isHiringAdmin, isTeamRole, TEAM_ROLES } from "@/lib/access";
+import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole, TEAM_ROLES } from "@/lib/access";
 import { isTeamMember } from "@/lib/access-server";
 import { rankings, windowState } from "@/lib/engine/attempt";
 import { activeSubjectsForForm, type AttemptItem } from "@/lib/engine/select";
@@ -16,7 +16,8 @@ import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader, Stat, Tabs, fmtDate, integrityTone, statusTone } from "@/components/ui";
 import { firstParam, mergeValues, NOT_SET, parseGroupFilter } from "@/lib/groups";
 import { collegeGroups, groupOptions } from "@/lib/groups-server";
-import { removeAssignment, setAssessmentFlag } from "../../actions";
+import { deleteAssessment, removeAssignment, setAssessmentFlag } from "../../actions";
+import DeleteForever from "@/components/DeleteForever";
 import { addTeamMemberForm, removeTeamMember } from "../../people-actions";
 
 export const dynamic = "force-dynamic";
@@ -156,6 +157,14 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
               proctoring,
             }}
           />
+        </Card>
+      )}
+
+      {tab === "settings" && isSuperAdmin(u) && (
+        <Card title="Delete assessment" className="mt-6">
+          <DeleteForever action={deleteAssessment} id={a.id} expected={a.title}>
+            Deletes this assessment and everything under it, for good: {attemptsCount} attempt{attemptsCount === 1 ? "" : "s"} with their results, certificates, proctoring flags and photos. Certificate links stop working. This can’t be undone.
+          </DeleteForever>
         </Card>
       )}
 

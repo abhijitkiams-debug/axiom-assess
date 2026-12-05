@@ -44,6 +44,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
   const events = team ? [] : await prisma.proctorEvent.findMany({ where: { attemptId: at.id }, orderBy: { createdAt: "asc" }, include: { reviewedBy: { select: { name: true } } } });
   const flags = events.filter((e) => e.severity !== "INFO");
   const snapshots = events.filter((e) => e.snapshot);
+  const purged = at.proctorPurgedAt ? `Deleted on ${fmtDate(at.proctorPurgedAt)} by the proctoring data setting.` : null;
   const cs = (at.categoryScores ?? {}) as Record<string, { correct: number; total: number; accuracy: number }>;
   const live = at.status === "IN_PROGRESS";
   const iqTotal = (at.items as unknown as AttemptItem[]).filter((i) => !i.s).length;
@@ -83,7 +84,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
               // eslint-disable-next-line @next/next/no-img-element
               <img src={at.identityPhoto} alt="Identity capture" className="w-full max-w-xs rounded-xl border border-ink-100" />
             ) : (
-              <p className="text-sm text-ink-500">No identity photo captured.</p>
+              <p className="text-sm text-ink-500">{purged ?? "No identity photo captured."}</p>
             )}
             <div className="mt-3 text-xs text-ink-500">IP {at.ipAddress ?? "—"} · {at.userAgent?.slice(0, 90) ?? ""}</div>
           </Card>
@@ -125,7 +126,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
         {!team && <div className="space-y-6">
           <Card title={`Proctoring flags (${flags.length})`} pad={false}>
             {flags.length === 0 ? (
-              <p className="p-5 text-sm text-ink-500">No flags raised. 🎉</p>
+              <p className="p-5 text-sm text-ink-500">{purged ?? "No flags raised. 🎉"}</p>
             ) : (
               <ul className="max-h-[520px] divide-y divide-ink-100 overflow-y-auto">
                 {flags.map((e) => (
@@ -157,7 +158,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
           </Card>
           <Card title={`Webcam snapshots (${snapshots.length})`}>
             {snapshots.length === 0 ? (
-              <p className="text-sm text-ink-500">No snapshots recorded.</p>
+              <p className="text-sm text-ink-500">{purged ?? "No snapshots recorded."}</p>
             ) : (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
                 {snapshots.slice(-40).map((e) => (

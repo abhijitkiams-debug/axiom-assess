@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
-import { CONSOLE_ROLES, isTeamRole } from "@/lib/access";
+import { CONSOLE_ROLES, isSuperAdmin, isTeamRole } from "@/lib/access";
+import DeleteForever from "@/components/DeleteForever";
+import { deleteCandidate } from "../../actions";
 import { loadCandidateView, teamAssessmentIds } from "@/lib/access-server";
 import { loadComments } from "@/lib/comments-server";
 import { CommentThread } from "@/components/CommentThread";
@@ -19,7 +21,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
   if (view !== "full" && view !== "fields") notFound(); // 404, not 403: do not reveal the candidate exists
   const team = isTeamRole(u);
   const [c, row, resume, attempts] = await Promise.all([
-    prisma.user.findUnique({ where: { id: params.id }, select: { name: true, email: true, department: true, batch: true, college: { select: { name: true } } } }),
+    prisma.user.findUnique({ where: { id: params.id }, select: { name: true, email: true, loginId: true, department: true, batch: true, college: { select: { name: true } } } }),
     prisma.candidateProfile.findUnique({ where: { userId: params.id } }),
     view === "full" ? prisma.resumeFile.findUnique({ where: { userId: params.id }, select: { name: true, size: true, uploadedAt: true } }) : null, // never the bytes
     // Team roles see only attempts on their team assessments; hiring admins and the college admin (already scoped by the view) see all.
@@ -124,6 +126,13 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
           </Card>
         </div>
       </div>
+      {isSuperAdmin(u) && (
+        <Card title="Delete candidate" className="mt-6">
+          <DeleteForever action={deleteCandidate} id={params.id} expected={c.loginId ?? c.email ?? ""}>
+            Deletes {c.name} and everything about them, for good: {attempts.length} attempt{attempts.length === 1 ? "" : "s"} with results, certificates, proctoring flags and photos, plus their profile, resume, comments and email history. This can’t be undone.
+          </DeleteForever>
+        </Card>
+      )}
     </>
   );
 }
