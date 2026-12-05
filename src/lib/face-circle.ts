@@ -14,3 +14,10 @@ export function faceInCircle(b: FaceBox, vw: number, vh: number): boolean {
   const offset = Math.hypot(b.x + b.w / 2 - vw / 2, b.y + b.h / 2 - vh / 2);
   return offset <= 0.25 * d && b.w >= 0.3 * d && b.w <= 1.25 * d;
 }
+
+/** The face box touches an edge of the frame, so part of the face is out of view (specs/bugs/split-screen-half-face). */
+export function faceCutOff(b: FaceBox, vw: number, vh: number): boolean {
+  if (!(Number.isFinite(vw) && Number.isFinite(vh) && vw > 0 && vh > 0)) return false;
+  const mx = vw * 0.01, my = vh * 0.01;
+  return b.x <= mx || b.y <= my || b.x + b.w >= vw - mx || b.y + b.h >= vh - my;
+}

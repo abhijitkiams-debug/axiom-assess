@@ -35,6 +35,7 @@ export const EVENT_RULES: Record<string, { severity: "INFO" | "LOW" | "MEDIUM" |
   TAB_HIDDEN: { severity: "MEDIUM", penalty: 5, label: "Switched tab or minimised window" },
   WINDOW_BLUR: { severity: "LOW", penalty: 2, label: "Test window lost focus" },
   FULLSCREEN_EXIT: { severity: "MEDIUM", penalty: 5, label: "Exited full-screen mode" },
+  WINDOW_SPLIT: { severity: "MEDIUM", penalty: 5, label: "Made the test window smaller (split screen)" },
   NO_FACE: { severity: "MEDIUM", penalty: 5, label: "No face visible on camera" },
   MULTIPLE_FACES: { severity: "HIGH", penalty: 10, label: "More than one face detected" },
   CAMERA_BLOCKED: { severity: "HIGH", penalty: 10, label: "Camera covered or image too dark" },
@@ -48,14 +49,16 @@ export const EVENT_RULES: Record<string, { severity: "INFO" | "LOW" | "MEDIUM" |
   DEVTOOLS_KEY: { severity: "MEDIUM", penalty: 5, label: "Developer-tools / print shortcut pressed" },
   MULTI_DISPLAY: { severity: "MEDIUM", penalty: 5, label: "Multiple displays detected" },
   OFFLINE: { severity: "LOW", penalty: 1, label: "Network connection lost" },
-  LOOK_AWAY: { severity: "LOW", penalty: 2, label: "Face moved out of frame centre" },
+  LOOK_AWAY: { severity: "MEDIUM", penalty: 4, label: "Face partly out of camera view" },
   SNAPSHOT: { severity: "INFO", penalty: 0, label: "Periodic webcam snapshot" },
   IDENTITY: { severity: "INFO", penalty: 0, label: "Identity photo captured" },
   RESUMED: { severity: "INFO", penalty: 0, label: "Session resumed" },
 };
 
-/** Candidate may leave the test tab this many times; the last one terminates the attempt. */
+/** Candidate may leave the test tab (or split the screen) this many times; the last one terminates the attempt. */
 export const TAB_SWITCH_LIMIT = 3;
+/** Events that share the tab-switch counter. */
+export const STRIKE_TYPES: ReadonlySet<string> = new Set(["TAB_HIDDEN", "WINDOW_SPLIT"]);
 
 export function tabSwitchOutcome(count: number): { terminate: boolean; warning: 1 | 2 | null } {
   if (count >= TAB_SWITCH_LIMIT) return { terminate: true, warning: null };

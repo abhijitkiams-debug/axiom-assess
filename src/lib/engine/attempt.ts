@@ -5,7 +5,7 @@ import { prisma } from "../db";
 import { candidateWhere, type GroupFilter } from "../groups";
 import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
 import { cohortPercentile, combinedScore, overallSubjectPct, rankRows, scorePaper, type SubjectScores } from "./subjects";
-import { EVENT_RULES, ONCE_PER_ATTEMPT, TAB_SWITCH_LIMIT, parseProctoring, shouldRecordEvent, tabSwitchOutcome } from "./config";
+import { EVENT_RULES, ONCE_PER_ATTEMPT, STRIKE_TYPES, TAB_SWITCH_LIMIT, parseProctoring, shouldRecordEvent, tabSwitchOutcome } from "./config";
 
 export const GRACE_MS = 15_000; // network grace after the deadline
 
@@ -197,7 +197,7 @@ export async function logEvent(attemptId: string, type: string, message?: string
   const { updated, tabSwitches } = await prisma.$transaction(async (tx) => {
     await tx.proctorEvent.create({ data: { attemptId, type, severity: rule.severity, message: message?.slice(0, 300) || rule.label, snapshot: snapshot ?? null } });
     // shortcut: concurrent posts from two processes can under-count by one; the next switch catches it (>=). Upgrade: re-count after commit if this matters.
-    const tabSwitches = type === "TAB_HIDDEN" ? await tx.proctorEvent.count({ where: { attemptId, type: "TAB_HIDDEN" } }) : undefined;
+    const tabSwitches = STRIKE_TYPES.has(type) ? await tx.proctorEvent.count({ where: { attemptId, type: { in: [...STRIKE_TYPES] } } }) : undefined;
     const include = { assessment: { select: { proctoring: true } } };
     if (!rule.penalty && !counts) return { updated: await tx.attempt.findUnique({ where: { id: attemptId }, include }), tabSwitches };
     const updated = await tx.attempt.update({
@@ -213,7 +213,7 @@ export async function logEvent(attemptId: string, type: string, message?: string
   if (!updated) return { ignored: false, terminated: false };
   if (updated.integrityScore < 0) await prisma.attempt.update({ where: { id: attemptId }, data: { integrityScore: 0 } });
   if (updated.status === "IN_PROGRESS" && tabSwitches !== undefined && tabSwitchOutcome(tabSwitches).terminate) {
-    await finalizeAttempt(attemptId, "TERMINATED", `Left the test tab ${TAB_SWITCH_LIMIT} times`);
+    await finalizeAttempt(attemptId, "TERMINATED", `Left the test tab or split the screen ${TAB_SWITCH_LIMIT} times`);
     return { ignored: false, terminated: true };
   }
   const cfg = parseProctoring(updated.assessment.proctoring);

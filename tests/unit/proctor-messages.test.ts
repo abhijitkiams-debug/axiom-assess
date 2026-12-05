@@ -15,7 +15,7 @@ test("BANNER copy is pinned to BR-003", () => {
     MIC_LOST: "Your camera or microphone stopped. This is recorded.",
     NOISE: "We're picking up sound. Please keep quiet.",
     NOISE_SUSTAINED: "Sustained talking or noise is recorded and counts toward ending your test.",
-    LOOK_AWAY: "Please stay centred in the camera view.",
+    LOOK_AWAY: "Keep your whole face in the camera view.",
     FACE_DETECTION_UNAVAILABLE: "Face detection stopped working. Your session is still recorded.",
   });
 });
@@ -25,7 +25,7 @@ test("BANNER covers every client-raised flag type", () => {
 });
 
 test("tabWarning copy is pinned to FR-006", () => {
-  assert.deepEqual(tabWarning(1), { title: "Warning 1 of 2", body: "Leaving the test tab is not allowed. A third time ends your test." });
+  assert.deepEqual(tabWarning(1), { title: "Warning 1 of 2", body: "Leaving the test or splitting the screen is not allowed. A third time ends your test." });
   assert.deepEqual(tabWarning(2), { title: "Warning 2 of 2", body: "One more time and your test ends." });
 });
 

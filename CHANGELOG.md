@@ -7,6 +7,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 - Proctoring data retention: the Super Admin chooses (Settings → Proctoring data) to delete flags, snapshots and ID photos 7–365 days after a test ends; runs daily, with "Delete now" (specs/features/data-cleanup).
 - Super Admin can permanently delete an assessment or a candidate, with typed confirmation.
 ### Fixed
+- Proctoring: a test window made smaller than the screen (half screen, Split View) is covered and counts as a strike like leaving the tab (warning 1, warning 2, then the test ends); a face partly out of the camera view is flagged after ~3 s and counts toward ending the test (specs/bugs/split-screen-half-face).
 - Identity photo: taken from the live camera view (was a frozen frame from Setup), cropped instead of stretched, 480×360; a circle guides the face and "Take photo" waits until one face is inside it (specs/bugs/face-photo-stale).
 ### Added
 - Landing page rewritten for companies, colleges and schools: one headline, three real questions anyone can try without an account, who it's for, why it's fair, and a "Run a free pilot" form (specs/features/landing-pilot).

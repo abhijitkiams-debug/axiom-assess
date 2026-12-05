@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Figure from "./Figure";
 import { Proctor, type ProctorStatus } from "@/lib/proctor-client";
 import { BANNER, tabWarning } from "@/lib/proctor-messages";
+import { isSplitWindow } from "@/lib/split-window";
 import type { ProctoringConfig } from "@/lib/engine/config";
 import type { Figure as FigureSpec, QOption } from "@/lib/bank/types";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
@@ -53,6 +54,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
   const [submitting, setSubmitting] = useState(false);
   const [ended, setEnded] = useState<string | null>(null);
   const [needFullscreen, setNeedFullscreen] = useState(false);
+  const [split, setSplit] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
   const [pStatus, setPStatus] = useState<ProctorStatus | null>(null);
   const [violations, setViolations] = useState(0);
@@ -61,6 +63,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
   const faceUnavailSent = useRef(false);
   const flashTimer = useRef<number | undefined>(undefined);
   const tabWarnOpen = useRef(false);
+  const wasSplit = useRef(false); // survives the handler effect re-running on every answer
   const tabPending = useRef(false); // TAB_HIDDEN post failed offline; re-sent once on "online"
 
   const video = useRef<HTMLVideoElement>(null);
@@ -238,14 +241,25 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
   }, [pStatus?.detector, proctoring.webcam, report, flash]);
 
   useEffect(() => {
-    const sendTabHidden = async () => {
-      const r = await report("TAB_HIDDEN", "Page hidden");
+    const sendStrike = async (type: "TAB_HIDDEN" | "WINDOW_SPLIT", msg: string) => {
+      const r = await report(type, msg);
       if (!r) {
-        if (!endedRef.current) tabPending.current = true;
+        if (!endedRef.current && type === "TAB_HIDDEN") tabPending.current = true;
         return;
       }
       if (r.warning === 1 || r.warning === 2) setTabWarn(r.warning);
     };
+    const sendTabHidden = () => sendStrike("TAB_HIDDEN", "Page hidden");
+    // Split screen (specs/bugs/split-screen-half-face): one strike each time the window becomes narrower than the screen.
+    const onSize = () => {
+      if (!proctoring.fullscreen || endedRef.current) return;
+      const now = isSplitWindow(window.outerWidth, window.screen.availWidth);
+      if (now && !wasSplit.current) sendStrike("WINDOW_SPLIT", `Window ${window.outerWidth}px of ${window.screen.availWidth}px screen`);
+      wasSplit.current = now;
+      setSplit(now);
+    };
+    onSize();
+    const sizeTimer = window.setInterval(onSize, 2000);
     const onVis = () => {
       if (document.hidden && !endedRef.current) sendTabHidden();
     };
@@ -294,6 +308,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
     };
     const onUnload = (e: BeforeUnloadEvent) => { if (!endedRef.current) { e.preventDefault(); e.returnValue = ""; } };
     document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("resize", onSize);
     window.addEventListener("blur", onBlur);
     document.addEventListener("fullscreenchange", onFs);
     document.addEventListener("copy", onClip);
@@ -306,6 +321,8 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
     window.addEventListener("beforeunload", onUnload);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("resize", onSize);
+      window.clearInterval(sizeTimer);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("fullscreenchange", onFs);
       document.removeEventListener("copy", onClip);
@@ -456,6 +473,16 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
           </div>
         </aside>
       </div>
+
+      {split && !needFullscreen && !confirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/85 p-6 backdrop-blur" role="dialog" aria-modal="true" aria-labelledby="split-title">
+          <div className="card max-w-md p-8 text-center">
+            <h2 id="split-title" className="font-display text-2xl font-semibold">Make the test window full size</h2>
+            <p className="mt-2 text-sm text-ink-500">The test can’t share the screen with other windows. This was noted, and the timer is still running.</p>
+            <button className="btn-primary mt-6" onClick={() => document.documentElement.requestFullscreen().catch(() => {})}>Return to full screen</button>
+          </div>
+        </div>
+      )}
 
       {needFullscreen && !confirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/85 p-6 backdrop-blur">

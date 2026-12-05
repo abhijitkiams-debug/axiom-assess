@@ -12,7 +12,7 @@
  */
 import type { ProctoringConfig } from "./engine/config";
 import { initialNoise, stepNoise } from "./proctor-noise";
-import { faceInCircle, type FaceBox } from "./face-circle";
+import { faceCutOff, faceInCircle, type FaceBox } from "./face-circle";
 
 export type ProctorEventType =
   | "NO_FACE" | "MULTIPLE_FACES" | "CAMERA_BLOCKED" | "CAMERA_LOST" | "MIC_LOST" | "NOISE" | "NOISE_SUSTAINED" | "LOOK_AWAY";
@@ -186,14 +186,15 @@ export class Proctor {
     }
     try {
       const v = this.video;
-      const { n, offCentre, box } = await this.detector.count(v);
+      const { n, offCentre: farOff, box } = await this.detector.count(v);
+      const offCentre = farOff || (n === 1 && !!box && faceCutOff(box, v.videoWidth, v.videoHeight));
       this.set({ faces: n, inCircle: n === 1 && !!box && faceInCircle(box, v.videoWidth, v.videoHeight) });
       this.streaks.noFace = n === 0 ? this.streaks.noFace + 1 : 0;
       this.streaks.multi = n > 1 ? this.streaks.multi + 1 : 0;
       this.streaks.away = offCentre ? this.streaks.away + 1 : 0;
       if (this.streaks.noFace === 4) this.onFlag("NO_FACE", "No face detected for ~6 seconds");
       if (this.streaks.multi === 2) this.onFlag("MULTIPLE_FACES", `${n} faces detected`);
-      if (this.streaks.away === 5) this.onFlag("LOOK_AWAY", "Face near the edge of the frame for ~7 seconds");
+      if (this.streaks.away === 2) this.onFlag("LOOK_AWAY", "Face partly out of view for ~3 seconds");
       if (this.streaks.noFace > 20) this.streaks.noFace = 3; // re-flag roughly every 25 s while absent
       if (this.streaks.multi > 10) this.streaks.multi = 1;
     } catch {

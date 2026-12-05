@@ -11,7 +11,7 @@ export const BANNER: Record<ProctorEventType | "FACE_DETECTION_UNAVAILABLE", str
   MIC_LOST: CAMERA_OR_MIC,
   NOISE: "We're picking up sound. Please keep quiet.",
   NOISE_SUSTAINED: "Sustained talking or noise is recorded and counts toward ending your test.",
-  LOOK_AWAY: "Please stay centred in the camera view.",
+  LOOK_AWAY: "Keep your whole face in the camera view.",
   FACE_DETECTION_UNAVAILABLE: "Face detection stopped working. Your session is still recorded.",
 };
 
@@ -19,6 +19,6 @@ export const FACE_DETECTION_MISSING_PRECHECK = "Face detection isn't available i
 
 export function tabWarning(n: 1 | 2): { title: string; body: string } {
   return n === 1
-    ? { title: "Warning 1 of 2", body: "Leaving the test tab is not allowed. A third time ends your test." }
+    ? { title: "Warning 1 of 2", body: "Leaving the test or splitting the screen is not allowed. A third time ends your test." }
     : { title: "Warning 2 of 2", body: "One more time and your test ends." };
 }
