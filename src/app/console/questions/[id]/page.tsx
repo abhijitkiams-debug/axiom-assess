@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { HIRING_ROLES } from "@/lib/access";
 import { CATEGORY_LABEL, type QOption } from "@/lib/bank/types";
+import { DSA_SECTION } from "@/lib/engine/dsa";
 import QuestionView from "@/components/QuestionView";
 import QuestionForm from "@/components/QuestionForm";
 import { ActionButton } from "@/components/forms";
@@ -14,13 +15,14 @@ export default async function QuestionPage({ params }: { params: { id: string } 
   await requireRole(...HIRING_ROLES);
   const q = await prisma.question.findUnique({ where: { id: params.id }, include: { subject: { select: { name: true } } } });
   if (!q) notFound();
+  const dsaLabel = q.dsaSection ? `DSA + LLD · Test ${q.dsaVariant} · ${DSA_SECTION[q.dsaSection].label}` : null;
   const options = q.options as unknown as QOption[];
   return (
     <>
       <PageHeader
         kicker={<Link href="/console/questions" className="hover:underline">← Question bank</Link>}
         title={q.code}
-        subtitle={<span className="flex flex-wrap gap-2"><Badge tone="brand">{q.category ? CATEGORY_LABEL[q.category] : q.subject?.name ?? "Subject"}</Badge><Badge>Level {q.difficulty}</Badge>{q.difficultySource === "AI" && <Badge tone="amber">AI-rated</Badge>}<Badge>{q.source.toLowerCase().replace("_", " ")}</Badge>{q.active ? <Badge tone="green">active</Badge> : <Badge tone="red">inactive</Badge>}</span>}
+        subtitle={<span className="flex flex-wrap gap-2"><Badge tone="brand">{q.category ? CATEGORY_LABEL[q.category] : dsaLabel ?? q.subject?.name ?? "Subject"}</Badge><Badge>Level {q.difficulty}</Badge>{q.difficultySource === "AI" && <Badge tone="amber">AI-rated</Badge>}<Badge>{q.source.toLowerCase().replace("_", " ")}</Badge>{q.active ? <Badge tone="green">active</Badge> : <Badge tone="red">inactive</Badge>}</span>}
         actions={<ActionButton className="btn-outline" action={toggleQuestion.bind(null, q.id)}>{q.active ? "Retire question" : "Activate question"}</ActionButton>}
       />
       <div className="grid gap-6 xl:grid-cols-2">
@@ -30,7 +32,7 @@ export default async function QuestionPage({ params }: { params: { id: string } 
           <p className="mt-3 text-xs text-ink-400">Served {q.timesServed}× · {q.timesServed ? Math.round((q.timesCorrect / q.timesServed) * 100) : 0}% correct · tags: {q.tags.join(", ") || "—"}</p>
         </Card>
         <Card title="Edit">
-          <QuestionForm q={{ id: q.id, category: q.category, subjectName: q.subjectId ? q.subject?.name ?? "Subject" : null, difficulty: q.difficulty, stem: q.stem, options, answer: q.answer, explanation: q.explanation, tags: q.tags, active: q.active }} />
+          <QuestionForm q={{ id: q.id, category: q.category, subjectName: dsaLabel ?? (q.subjectId ? q.subject?.name ?? "Subject" : null), difficulty: q.difficulty, stem: q.stem, options, answer: q.answer, explanation: q.explanation, tags: q.tags, active: q.active }} />
         </Card>
       </div>
     </>

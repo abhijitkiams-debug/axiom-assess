@@ -6,6 +6,7 @@ import type { AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
 import { CATEGORIES } from "@/lib/bank/types";
 import { exportHeader } from "@/lib/export-columns";
+import { DSA_SECTIONS } from "@/lib/engine/dsa";
 import { neutralise } from "@/lib/sheets";
 import { groupFileName, parseGroupFilter } from "@/lib/groups";
 
@@ -27,15 +28,17 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const filter = parseGroupFilter({ college: sp.get("college"), batch: sp.get("batch"), dept: sp.get("dept") }, scope);
   const rows = await rankings(a.id, filter);
   const college = filter.collegeId ? await prisma.college.findUnique({ where: { id: filter.collegeId }, select: { code: true } }) : null;
-  const subjects = await prisma.subject.findMany({ where: { id: { in: Object.keys((a.subjectMix ?? {}) as object) } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const dsa = a.kind === "DSA_LLD";
+  // DSA + LLD: sections stand in for subjects, "Overall" is the total out of 100, Variant goes last (dsa-lld FR-7).
+  const subjects = dsa ? DSA_SECTIONS.map((x) => ({ id: x.key as string, name: x.label })) : await prisma.subject.findMany({ where: { id: { in: Object.keys((a.subjectMix ?? {}) as object) } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   // "Rank" is the combined rank (FR-031a); "Correct"/"Total" count IQ questions only.
-  const header = exportHeader(subjects);
+  const header = [...exportHeader(subjects), ...(dsa ? ["Variant"] : [])];
   const lines = rows.map((r) => {
     const cs = (r.categoryScores ?? {}) as Record<string, { accuracy: number }>;
     const ss = (r.subjectScores ?? {}) as Partial<SubjectScores>;
     return [
       r.rank, r.candidate.name, r.candidate.loginId ?? "", r.candidate.email ?? "", r.candidate.rollNumber, r.candidate.college?.code, r.candidate.department, r.candidate.batch,
-      r.correctCount, (r.items as unknown as AttemptItem[]).filter((i) => !i.s).length, Math.round((r.accuracy ?? 0) * 1000) / 10, r.iq, r.normPercentile, r.cohortPercentile,
+      r.correctCount, (r.items as unknown as AttemptItem[]).filter((i) => dsa || !i.s).length, Math.round((r.accuracy ?? 0) * 1000) / 10, r.iq, r.normPercentile, r.cohortPercentile,
       ...subjects.flatMap((s) => {
         const v = ss[s.id];
         return v ? [v.score, Math.round(v.percent * 10) / 10, v.passed === null ? "" : v.passed ? "pass" : "fail"] : ["", "", ""];
@@ -43,6 +46,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       ...(subjects.length ? [r.combined ?? ""] : []),
       r.integrityScore, r.violationCount, r.status, r.startedAt.toISOString(), r.submittedAt?.toISOString(), r.certificateCode,
       ...CATEGORIES.map((c) => (cs[c] ? Math.round(cs[c].accuracy * 1000) / 10 : "")),
+      ...(dsa ? [r.variant ?? ""] : []),
     ].map(esc).join(",");
   });
   await audit(u.id, "export", "assessment", a.id, { rows: rows.length });

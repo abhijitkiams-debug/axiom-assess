@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { HIRING_ROLES } from "@/lib/access";
 import { CATEGORIES, CATEGORY_LABEL, type QOption } from "@/lib/bank/types";
+import { DSA_SECTION } from "@/lib/engine/dsa";
 import QuestionView from "@/components/QuestionView";
 import { Badge, Card, Empty, PageHeader } from "@/components/ui";
 
@@ -35,7 +36,7 @@ export default async function Questions({ searchParams }: { searchParams: { cat?
         kicker="Content"
         title="Question bank"
         subtitle={`${total.toLocaleString()} matching · ${counts.reduce((a, c) => a + c._count, 0).toLocaleString()} active across ${counts.length} domains · ${sourceCounts.map((s) => `${s._count} ${s.source.toLowerCase().replace("_", " ")}`).join(" · ")}`}
-        actions={<><Link href="/console/questions/ai" className="btn-outline">✦ AI draft</Link><Link href="/console/questions/new" className="btn-primary">New question</Link></>}
+        actions={<><Link href="/console/questions/dsa" className="btn-outline">DSA + LLD</Link><Link href="/console/questions/ai" className="btn-outline">✦ AI draft</Link><Link href="/console/questions/new" className="btn-primary">New question</Link></>}
       />
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
         {CATEGORIES.map((c) => (
@@ -59,7 +60,7 @@ export default async function Questions({ searchParams }: { searchParams: { cat?
           {rows.map((q) => {
             const p = q.timesServed ? Math.round((q.timesCorrect / q.timesServed) * 100) : null;
             return (
-              <Card key={q.id} title={<span className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">{q.code}</span><Badge tone="brand">{q.category ? CATEGORY_LABEL[q.category] : q.subject?.name ?? "Subject"}</Badge><Badge>L{q.difficulty}</Badge>{q.difficultySource === "AI" && <Badge tone="amber">AI</Badge>}{q.source !== "GENERATED" && <Badge tone="amber">{q.source.replace("_", " ").toLowerCase()}</Badge>}{!q.active && <Badge tone="red">inactive</Badge>}</span>} action={<Link href={`/console/questions/${q.id}`} className="text-xs font-semibold text-brand-600">Open →</Link>}>
+              <Card key={q.id} title={<span className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">{q.code}</span><Badge tone="brand">{q.category ? CATEGORY_LABEL[q.category] : q.dsaSection ? `DSA + LLD · Test ${q.dsaVariant} · ${DSA_SECTION[q.dsaSection].label}` : q.subject?.name ?? "Subject"}</Badge><Badge>L{q.difficulty}</Badge>{q.difficultySource === "AI" && <Badge tone="amber">AI</Badge>}{q.source !== "GENERATED" && <Badge tone="amber">{q.source.replace("_", " ").toLowerCase()}</Badge>}{!q.active && <Badge tone="red">inactive</Badge>}</span>} action={<Link href={`/console/questions/${q.id}`} className="text-xs font-semibold text-brand-600">Open →</Link>}>
                 <QuestionView id={q.id} stem={q.stem} figure={q.figure} options={q.options as unknown as QOption[]} answer={q.answer} compact />
                 <div className="mt-3 text-xs text-ink-400">Served {q.timesServed}× {p !== null && `· ${p}% correct`}</div>
               </Card>

@@ -8,6 +8,7 @@ import { categoryBreakdown, estimateAbility, normCdf, thetaToIq, type ScoredItem
 import { apportion } from "../src/lib/engine/select";
 import { makeLoginId } from "../src/lib/students";
 import { seedPlan } from "../src/lib/seed-mode";
+import { DSA_LLD_QUESTIONS } from "../src/lib/bank/dsa-lld-questions";
 
 const prisma = new PrismaClient();
 const DEMO_PASSWORD = process.env.SEED_PASSWORD || "Passw0rd!";
@@ -102,6 +103,25 @@ async function main() {
     })),
   });
   console.log(`Aptitude subject: ${aptRes.count} new questions (${APT.length} total in demo set).`);
+
+  /* ---------------- DSA + LLD bank (specs/features/dsa-lld); idempotent on code, edits in the bank survive ---------------- */
+  const dsaRes = await prisma.question.createMany({
+    skipDuplicates: true,
+    data: DSA_LLD_QUESTIONS.map((q) => ({
+      code: q.code,
+      dsaVariant: q.variant,
+      dsaSection: q.section,
+      difficulty: q.difficulty,
+      difficultySource: "AUTHOR" as const,
+      stem: q.stem,
+      options: q.options as unknown as Prisma.InputJsonValue,
+      answer: q.answer,
+      explanation: q.explanation,
+      tags: q.tags,
+      source: "MANUAL" as const,
+    })),
+  });
+  console.log(`DSA + LLD: ${dsaRes.count} new questions (${DSA_LLD_QUESTIONS.length} in the set).`);
 
   const settings = [
     { key: "platform", value: { name: "Axiom Assess", supportEmail: "support@example.com", certificateSignatory: "Director of Assessments" } },

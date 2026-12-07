@@ -5,6 +5,8 @@ import { prisma } from "../db";
 import { candidateWhere, type GroupFilter } from "../groups";
 import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
 import { cohortPercentile, combinedScore, overallSubjectPct, rankRows, scorePaper, type SubjectScores } from "./subjects";
+import { assembleDsaPaper, ensureVariant } from "./dsa-server";
+import { dsaSubjects, finishDsaScores } from "./dsa";
 import { EVENT_RULES, ONCE_PER_ATTEMPT, STRIKE_TYPES, TAB_SWITCH_LIMIT, parseProctoring, shouldRecordEvent, tabSwitchOutcome } from "./config";
 
 export const GRACE_MS = 15_000; // network grace after the deadline
@@ -17,28 +19,38 @@ export function windowState(a: { startsAt: Date; endsAt: Date }, now = new Date(
   return "open";
 }
 
-/** Assessments assigned to a candidate (published, not archived). */
+/** Assessments assigned to a candidate (published, not archived): through a group, or named on it. */
 export async function assessmentsForCandidate(userId: string) {
   const u = await prisma.user.findUnique({ where: { id: userId } });
-  if (!u?.collegeId) return [];
+  if (!u) return [];
+  const byGroup: Prisma.AssessmentWhereInput[] = u.collegeId
+    ? [{
+        assignments: {
+          some: {
+            collegeId: u.collegeId,
+            // "" means all; otherwise branch/batch match without case, like the option lists.
+            AND: [
+              { OR: [{ department: "" }, { department: { equals: u.department?.trim() ?? "", mode: "insensitive" } }] },
+              { OR: [{ batch: "" }, { batch: { equals: u.batch?.trim() ?? "", mode: "insensitive" } }] },
+            ],
+          },
+        },
+      }]
+    : [];
   return prisma.assessment.findMany({
     where: {
       published: true,
       archived: false,
-      assignments: {
-        some: {
-          collegeId: u.collegeId,
-          // "" means all; otherwise branch/batch match without case, like the option lists.
-          AND: [
-            { OR: [{ department: "" }, { department: { equals: u.department?.trim() ?? "", mode: "insensitive" } }] },
-            { OR: [{ batch: "" }, { batch: { equals: u.batch?.trim() ?? "", mode: "insensitive" } }] },
-          ],
-        },
-      },
+      OR: [...byGroup, { candidates: { some: { userId } } }],
     },
     orderBy: { startsAt: "asc" },
     include: { attempts: { where: { candidateId: userId } } },
   });
+}
+
+/** A DSA + LLD assessment that hasn't closed is open to this candidate (variant is fixed at login then). */
+export async function hasOpenDsa(userId: string) {
+  return (await assessmentsForCandidate(userId)).some((a) => a.kind === "DSA_LLD" && windowState(a) !== "closed");
 }
 
 export async function canTake(userId: string, assessmentId: string) {
@@ -68,8 +80,12 @@ export async function startOrResume(
   if (proctoring.identityCheck && !ctx.identityPhoto) return { error: "Take your photo first, then start the test." };
 
   let items;
+  let variant: number | null = null;
   try {
-    items = await assemblePaper(a.questionCount, a.categoryMix as Record<string, number>, a.difficultyMix as Record<string, number>, (a.subjectMix ?? {}) as Record<string, number>);
+    if (a.kind === "DSA_LLD") {
+      variant = await ensureVariant(userId); // server-side only; nothing from the browser picks the variant
+      items = await assembleDsaPaper(variant, a.perSection);
+    } else items = await assemblePaper(a.questionCount, a.categoryMix as Record<string, number>, a.difficultyMix as Record<string, number>, (a.subjectMix ?? {}) as Record<string, number>);
   } catch (e) {
     if (e instanceof Error && e.message.startsWith("Question bank too small")) return { error: "This test can't start right now. Contact the hiring team that invited you." };
     throw e;
@@ -83,6 +99,7 @@ export async function startOrResume(
           assessmentId,
           candidateId: userId,
           deadlineAt: deadline,
+          variant,
           items: items as unknown as Prisma.InputJsonValue,
           identityPhoto: ctx.identityPhoto ?? null,
           identityConfirmed: !!ctx.identityPhoto,
@@ -140,14 +157,33 @@ export async function finalizeAttempt(attemptId: string, status: AttemptStatus, 
       where: { id: { in: items.map((i) => i.q) } },
       select: { id: true, answer: true, difficulty: true, timesServed: true, timesCorrect: true, options: true, category: true },
     });
+    const { assessment } = await tx.attempt.findUniqueOrThrow({ where: { id: attemptId }, select: { assessment: { select: { iqWeight: true, kind: true } } } });
+    const dsa = assessment.kind === "DSA_LLD";
     const subjectIds = Array.from(new Set(items.map((i) => i.s).filter((s): s is string => !!s)));
-    const subjects = new Map(
-      (await tx.subject.findMany({ where: { id: { in: subjectIds } }, select: { id: true, name: true, marksCorrect: true, marksWrong: true, passPercent: true } })).map((s) => [s.id, s] as const),
-    );
+    const subjects = dsa
+      ? dsaSubjects(items)
+      : new Map((await tx.subject.findMany({ where: { id: { in: subjectIds } }, select: { id: true, name: true, marksCorrect: true, marksWrong: true, passPercent: true } })).map((s) => [s.id, s] as const));
     const r = scorePaper(items, answers, qs.map((q) => ({ ...q, options: q.options as unknown[] })), subjects);
-    const { assessment } = await tx.attempt.findUniqueOrThrow({ where: { id: attemptId }, select: { assessment: { select: { iqWeight: true } } } });
     const hasSubjects = Object.keys(r.subjectScores).length > 0;
     if (r.correctIds.length) await tx.question.updateMany({ where: { id: { in: r.correctIds } }, data: { timesCorrect: { increment: 1 } } });
+    if (dsa) {
+      // Section scores and the total out of 100, all on the server (FR-6).
+      const d = finishDsaScores(r.subjectScores);
+      const correct = Object.values(d.sections).reduce((n, x) => n + x.correct, 0);
+      return tx.attempt.update({
+        where: { id: attemptId },
+        data: {
+          status,
+          submittedAt: new Date(),
+          correctCount: correct,
+          accuracy: items.length ? correct / items.length : 0,
+          subjectScores: d.sections as unknown as Prisma.InputJsonValue,
+          combinedScore: d.total,
+          certificateCode: randomBytes(6).toString("hex").toUpperCase(),
+          terminationReason: reason ?? null,
+        },
+      });
+    }
     return tx.attempt.update({
       where: { id: attemptId },
       data: {
@@ -231,10 +267,12 @@ export async function rankings(assessmentId: string, filter: GroupFilter = {}) {
     include: { candidate: { select: { id: true, name: true, email: true, loginId: true, rollNumber: true, department: true, batch: true, college: { select: { name: true, code: true } } } } },
     orderBy: [{ ability: "desc" }, { correctCount: "desc" }, { submittedAt: "asc" }],
   });
-  const a = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, iqWeight: true } });
-  const mixed = Object.keys((a?.subjectMix ?? {}) as object).length > 0;
+  const a = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, iqWeight: true, kind: true } });
+  const dsa = a?.kind === "DSA_LLD";
+  const mixed = dsa || Object.keys((a?.subjectMix ?? {}) as object).length > 0;
   // FR-031a: recomputed from stored parts so a later iqWeight edit re-ranks old attempts. Old attempts without subjectScores fall back to IQ.
-  const withCombined = rows.map((r) => ({ ...r, combined: mixed ? combinedScore(r.normPercentile, overallSubjectPct(r.subjectScores as SubjectScores | null), a?.iqWeight ?? 50) : null }));
+  // DSA + LLD: the stored total out of 100 (dsa-lld FR-6).
+  const withCombined = rows.map((r) => ({ ...r, combined: dsa ? r.combinedScore : mixed ? combinedScore(r.normPercentile, overallSubjectPct(r.subjectScores as SubjectScores | null), a?.iqWeight ?? 50) : null }));
   if (mixed) withCombined.sort((x, y) => (y.combined ?? -1) - (x.combined ?? -1)); // stable: ties keep the DB order
   return rankRows(withCombined, (r) => (mixed ? Math.round((r.combined ?? -1) * 10) : Math.round((r.ability ?? -9) * 1000))).map((r) => {
     return { ...r, cohortPercentile: cohortPercentile(r.rank, rows.length), cohortSize: rows.length };

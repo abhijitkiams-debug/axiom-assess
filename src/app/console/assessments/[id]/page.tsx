@@ -8,6 +8,7 @@ import { rankings, windowState } from "@/lib/engine/attempt";
 import { activeSubjectsForForm, type AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
 import { questionBreakdown } from "@/lib/subjects";
+import { DSA_SECTIONS } from "@/lib/engine/dsa";
 import { parseProctoring } from "@/lib/engine/config";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
 import { toIstInput } from "@/lib/time";
@@ -16,7 +17,7 @@ import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader, Stat, Tabs, fmtDate, integrityTone, statusTone } from "@/components/ui";
 import { firstParam, mergeValues, NOT_SET, parseGroupFilter } from "@/lib/groups";
 import { collegeGroups, groupOptions } from "@/lib/groups-server";
-import { deleteAssessment, removeAssignment, setAssessmentFlag } from "../../actions";
+import { addAssessmentCandidate, deleteAssessment, removeAssessmentCandidate, removeAssignment, setAssessmentFlag } from "../../actions";
 import DeleteForever from "@/components/DeleteForever";
 import { addTeamMemberForm, removeTeamMember } from "../../people-actions";
 
@@ -98,6 +99,14 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
             <Card title="Paper blueprint">
+              {a.kind === "DSA_LLD" ? (
+                <ul className="space-y-2 text-sm">
+                  {DSA_SECTIONS.map((x) => (
+                    <li key={x.key} className="flex justify-between"><span>{x.label}</span><span className="tabular-nums text-ink-500">{a.perSection} questions · {x.points} points</span></li>
+                  ))}
+                  <li className="pt-2 text-xs text-ink-500">Each candidate gets one of three fixed variants. Total 100 points.</li>
+                </ul>
+              ) : (<>
               <ul className="space-y-2 text-sm">
                 {Object.entries(a.categoryMix as Record<string, number>).map(([c, wgt]) => (
                   <li key={c} className="flex justify-between"><span>{CATEGORY_LABEL[c as Category]}</span><span className="tabular-nums text-ink-500">weight {wgt}</span></li>
@@ -108,6 +117,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
                   <span key={d} className="rounded-lg bg-ink-50 px-2 py-1">L{d}: {p}%</span>
                 ))}
               </div>
+              </>)}
             </Card>
             <Card title="Proctoring configuration">
               <div className="flex flex-wrap gap-2">
@@ -141,6 +151,8 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
               },
               subjectMix: (a.subjectMix ?? {}) as Record<string, number>,
               iqWeight: a.iqWeight,
+              kind: a.kind,
+              perSection: a.perSection,
               id: a.id,
               title: a.title,
               description: a.description,
@@ -169,6 +181,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
       )}
 
       {tab === "assignments" && <Assignments a={a} scope={scope} canEdit={canEdit} />}
+      {tab === "assignments" && isHiringAdmin(u) && <NamedCandidates assessmentId={a.id} dsa={a.kind === "DSA_LLD"} />}
       {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} sort={searchParams.sort} />}
       {tab === "team" && isHiringAdmin(u) && <Team assessmentId={a.id} />}
     </>
@@ -249,6 +262,59 @@ function Assignments({ a, scope, canEdit }: { a: { id: string; assignments: { id
   );
 }
 
+async function NamedCandidates({ assessmentId, dsa }: { assessmentId: string; dsa: boolean }) {
+  const named = await prisma.assessmentCandidate.findMany({
+    where: { assessmentId },
+    orderBy: { createdAt: "asc" },
+    include: { user: { select: { id: true, name: true, loginId: true, email: true, dsaVariant: { select: { variant: true, source: true } }, attempts: { where: { assessmentId }, select: { id: true }, take: 1 } } } },
+  });
+  return (
+    <div className="mt-6 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+      <Card title="Named candidates" pad={false}>
+        {named.length === 0 ? (
+          <div className="p-5"><Empty title="No one named yet" body="Add a candidate by login ID or email to give them this test, with or without a college." /></div>
+        ) : (
+          <table className="table">
+            <thead><tr><th>Candidate</th>{dsa && <th>Variant</th>}<th>Added</th><th><span className="sr-only">Remove</span></th></tr></thead>
+            <tbody>
+              {named.map((n) => (
+                <tr key={n.id}>
+                  <td><Link href={`/console/candidates/${n.user.id}`} className="font-semibold hover:underline">{n.user.name}</Link><div className="text-xs text-ink-400">{n.user.loginId ?? n.user.email}</div></td>
+                  {dsa && <td>{n.user.dsaVariant ? <>Test {n.user.dsaVariant.variant} <span className="text-xs text-ink-400">{n.user.dsaVariant.source === "HR" ? "set by HR" : "auto"}</span></> : <span className="text-ink-400">Set at first login</span>}</td>}
+                  <td className="text-xs text-ink-500">{fmtDate(n.createdAt, false)}</td>
+                  <td className="text-right">{n.user.attempts.length ? <span className="text-xs text-ink-400">Started</span> : <ActionButton className="btn-ghost btn-sm text-rose-600" action={removeAssessmentCandidate.bind(null, assessmentId, n.user.id)} confirm={`Remove ${n.user.name} from this test?`}>Remove</ActionButton>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      <Card title="Add a candidate">
+        <ActionForm action={addAssessmentCandidate} className="space-y-4">
+          <input type="hidden" name="assessmentId" value={assessmentId} />
+          <div>
+            <label className="label" htmlFor="named-who">Login ID or email</label>
+            <input id="named-who" name="who" className="input" required maxLength={200} autoComplete="off" />
+          </div>
+          {dsa && (
+            <div>
+              <label className="label" htmlFor="named-variant">Variant</label>
+              <select id="named-variant" name="variant" className="input" defaultValue="auto">
+                <option value="auto">Auto (spread evenly)</option>
+                <option value="1">Test 1</option>
+                <option value="2">Test 2</option>
+                <option value="3">Test 3</option>
+              </select>
+              <span className="mt-1 block text-xs text-ink-400">A candidate keeps one variant for good. A pick has no effect if they already have one.</span>
+            </div>
+          )}
+          <Submit>Add candidate</Submit>
+        </ActionForm>
+      </Card>
+    </div>
+  );
+}
+
 async function Results({ assessmentId, scope, negative, college, batch, dept, sort, readOnly = false }: { assessmentId: string; scope?: string; negative: number; college?: string; batch?: string; dept?: string; sort?: string; readOnly?: boolean }) {
   // Server authority: a College Admin's scope wins over ?college=; unknown values just match nothing.
   const filter = parseGroupFilter({ college, batch, dept }, scope);
@@ -257,10 +323,12 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, so
   const rows = await rankings(assessmentId, filter);
   const opts = await groupOptions({ assessmentId, collegeId: scope });
   // Subject columns: names and scores only, never question text (BR-008).
-  const asm = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, questionCount: true } });
+  const asm = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, questionCount: true, kind: true } });
+  const dsa = asm?.kind === "DSA_LLD";
   const mixKeys = Object.keys((asm?.subjectMix ?? {}) as object);
-  const subjects = await prisma.subject.findMany({ where: { id: { in: mixKeys } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
-  const hasIq = (asm?.questionCount ?? 0) > 0;
+  // DSA + LLD: the three sections take the place of subjects (dsa-lld FR-7).
+  const subjects = dsa ? DSA_SECTIONS.map((x) => ({ id: x.key as string, name: x.label })) : await prisma.subject.findMany({ where: { id: { in: mixKeys } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const hasIq = !dsa && (asm?.questionCount ?? 0) > 0;
   // Sorting only reorders rows; the Rank column stays the combined rank. Unknown values fall back to overall.
   const sortKey = (sort === "iq" && hasIq) || subjects.some((s) => s.id === sort) ? sort! : "overall";
   if (sortKey !== "overall") {
@@ -268,7 +336,7 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, so
     rows.sort((x, y) => val(y) - val(x));
   }
   const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", sort: sortKey === "overall" ? undefined : sortKey, ...(scope ? {} : { college }), batch, dept, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
-  const iqIds = (r: (typeof rows)[number]) => (r.items as unknown as AttemptItem[]).filter((i) => !i.s).map((i) => i.q);
+  const iqIds = (r: (typeof rows)[number]) => (r.items as unknown as AttemptItem[]).filter((i) => dsa || !i.s).map((i) => i.q);
   const others = await prisma.attempt.findMany({ where: { assessmentId, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) }, include: { candidate: { select: { id: true, name: true, college: { select: { code: true } } } } } });
   const exportQs = new URLSearchParams(Object.entries({ ...(scope ? {} : { college }), batch, dept }).filter((e): e is [string, string] => !!e[1])).toString();
   const exportHref = `/api/export/assessment/${assessmentId}${exportQs ? `?${exportQs}` : ""}`;
@@ -305,7 +373,7 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, so
         ) : (
           <div className="overflow-x-auto">
             <table className="table">
-              <thead><tr><th>Rank</th><th>Candidate</th><th>College</th><th>Branch · Batch</th><th className="text-right">Correct</th>{negative > 0 && <th className="text-right">Raw score</th>}<th className="text-right">IQ</th>{subjects.map((s) => <th key={s.id} className="text-right">{s.name}</th>)}{subjects.length > 0 && <th className="text-right">Overall</th>}<th className="text-right">Cohort %ile</th><th>Integrity</th><th /></tr></thead>
+              <thead><tr><th>Rank</th><th>Candidate</th><th>College</th><th>Branch · Batch</th>{dsa && <th>Variant</th>}<th className="text-right">Correct</th>{negative > 0 && <th className="text-right">Raw score</th>}{!dsa && <th className="text-right">IQ</th>}{subjects.map((s) => <th key={s.id} className="text-right">{s.name}</th>)}{subjects.length > 0 && <th className="text-right">{dsa ? "Total" : "Overall"}</th>}<th className="text-right">Cohort %ile</th><th>Integrity</th><th /></tr></thead>
               <tbody>
                 {rows.map((r) => {
                   const ids = iqIds(r);
@@ -319,12 +387,13 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, so
                       <td><Link href={`/console/candidates/${r.candidate.id}`} className="font-semibold hover:underline">{r.candidate.name}</Link><div className="text-xs text-ink-400">{readOnly ? r.candidate.rollNumber : (r.candidate.rollNumber ?? r.candidate.email)}</div></td>
                       <td>{r.candidate.college?.code}</td>
                       <td className="text-xs text-ink-500">{r.candidate.department ?? "—"} · {r.candidate.batch ?? "—"}</td>
+                      {dsa && <td>{r.variant ? `Test ${r.variant}` : "—"}</td>}
                       <td className="text-right tabular-nums">{r.correctCount}/{total}</td>
                       {negative > 0 && <td className="text-right tabular-nums">{total ? ((r.correctCount ?? 0) - negative * wrong).toFixed(2) : "—"}</td>}
-                      <td className="text-right font-display text-lg font-semibold tabular-nums">{r.iq ?? "—"}</td>
+                      {!dsa && <td className="text-right font-display text-lg font-semibold tabular-nums">{r.iq ?? "—"}</td>}
                       {subjects.map((s) => {
                         const v = ss[s.id];
-                        return <td key={s.id} className="text-right tabular-nums">{v ? <>{v.score}/{v.max} · {Math.round(v.percent)}%{v.passed !== null && <Badge className="ml-1" tone={v.passed ? "green" : "red"}>{v.passed ? "pass" : "fail"}</Badge>}</> : "—"}</td>;
+                        return <td key={s.id} className="whitespace-nowrap text-right tabular-nums">{v ? <>{v.score}/{v.max} · {Math.round(v.percent)}%{v.passed !== null && <Badge className="ml-1" tone={v.passed ? "green" : "red"}>{v.passed ? "pass" : "fail"}</Badge>}</> : "—"}</td>;
                       })}
                       {subjects.length > 0 && <td className="text-right tabular-nums">{r.combined ?? "—"}</td>}
                       <td className="text-right tabular-nums">{r.cohortPercentile}</td>

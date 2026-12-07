@@ -4,6 +4,9 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- DSA + LLD tests (specs/features/dsa-lld): a new test type with three fixed variants (Test 1, 2, 3), each Medium DSA 35, Hard DSA 45 and Low-Level Design 20 points (6 multiple-choice questions per section, 54 seeded). A candidate gets one variant for good: HR's pick, or round robin at first login once a DSA test is open to them. Scored on the server, capped, total out of 100.
+- Named candidates: HR can give any assessment to specific candidates by login ID or email, with or without a college (Assignments tab).
+- Results, CSV export, candidate result and certificate show the variant, section scores and total; Question Bank → DSA + LLD shows each variant's questions and candidates. Question stems render ```code``` blocks.
 - Proctoring data retention: the Super Admin chooses (Settings → Proctoring data) to delete flags, snapshots and ID photos 7–365 days after a test ends; runs daily, with "Delete now" (specs/features/data-cleanup).
 - Super Admin can permanently delete an assessment or a candidate, with typed confirmation.
 ### Fixed

@@ -33,6 +33,22 @@ enum DifficultySource {
   DEFAULT
 }
 
+enum AssessmentKind {
+  APTITUDE
+  DSA_LLD
+}
+
+enum DsaSection {
+  MEDIUM_DSA
+  HARD_DSA
+  LLD
+}
+
+enum VariantSource {
+  HR
+  AUTO
+}
+
 enum QuestionSource {
   GENERATED
   AI_DRAFT
@@ -102,6 +118,8 @@ model User {
   resume              ResumeFile?
   commentsAbout       Comment[] @relation("CommentsAbout")
   commentsBy          Comment[] @relation("CommentsBy")
+  dsaVariant          CandidateVariant? @relation("CandidateVariant")
+  namedOn             AssessmentCandidate[] @relation("NamedOnAssessment")
 
   @@index([role, collegeId])
   @@index([collegeId, department, batch])
@@ -126,11 +144,14 @@ model Question {
   active       Boolean          @default(true)
   timesServed  Int              @default(0)
   timesCorrect Int              @default(0)
+  dsaVariant   Int? // 1..3, DSA + LLD questions only (no category, no subject)
+  dsaSection   DsaSection?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
   @@index([category, difficulty, active])
   @@index([subjectId, difficulty, active])
+  @@index([dsaVariant, dsaSection, active])
 }
 
 model Assessment {
@@ -157,12 +178,15 @@ model Assessment {
   negativeMarking    Float    @default(0)
   proctoring         Json // ProctoringConfig
   archived           Boolean  @default(false)
+  kind               AssessmentKind @default(APTITUDE)
+  perSection         Int      @default(6) // DSA_LLD: questions per section
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   assignments AssessmentAssignment[]
   attempts    Attempt[]
   members     AssessmentMember[]
+  candidates  AssessmentCandidate[]
 
   @@index([startsAt, endsAt])
 }
@@ -217,6 +241,7 @@ model Attempt {
   certificateCode   String?       @unique
   terminationReason String?
   proctorPurgedAt   DateTime? // flags and ID photo deleted by the retention setting (data-cleanup)
+  variant           Int? // DSA + LLD variant this paper came from
 
   events   ProctorEvent[]
   comments Comment[]
@@ -358,4 +383,31 @@ model PilotRequest {
   note         String?  @db.Text
   createdAt    DateTime @default(now())
   @@index([createdAt])
+}
+
+/// One DSA + LLD variant per candidate, fixed once (specs/features/dsa-lld).
+model CandidateVariant {
+  id        String        @id @default(cuid())
+  userId    String        @unique
+  user      User          @relation("CandidateVariant", fields: [userId], references: [id], onDelete: Cascade)
+  variant   Int
+  source    VariantSource
+  setById   String?
+  createdAt DateTime      @default(now())
+
+  @@index([variant])
+}
+
+/// A candidate named on an assessment directly (in addition to group assignments).
+model AssessmentCandidate {
+  id           String     @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation("NamedOnAssessment", fields: [userId], references: [id], onDelete: Cascade)
+  addedById    String?
+  createdAt    DateTime   @default(now())
+
+  @@unique([assessmentId, userId])
+  @@index([userId])
 }

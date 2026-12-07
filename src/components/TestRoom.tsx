@@ -1,10 +1,11 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Figure from "./Figure";
 import { Proctor, type ProctorStatus } from "@/lib/proctor-client";
 import { BANNER, tabWarning } from "@/lib/proctor-messages";
 import { isSplitWindow } from "@/lib/split-window";
+import Stem from "@/components/Stem";
 import type { ProctoringConfig } from "@/lib/engine/config";
 import type { Figure as FigureSpec, QOption } from "@/lib/bank/types";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
@@ -13,6 +14,7 @@ interface PaperItem {
   n: number;
   id: string;
   category: Category;
+  section?: string; // DSA + LLD section heading
   stem: string;
   figure: FigureSpec | null;
   options: QOption[];
@@ -395,13 +397,13 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
           <div className="mb-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <span className="font-display text-3xl font-semibold text-ink-900">{q.n}</span>
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">of {paper.length} · {CATEGORY_LABEL[q.category]}</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">of {paper.length} · {q.section ?? CATEGORY_LABEL[q.category]}</span>
             </div>
             <button className={`btn-sm ${cur?.f ? "btn bg-amber-100 text-amber-800" : "btn-ghost"}`} onClick={() => save(q.id, { f: !cur?.f })} aria-pressed={!!cur?.f}>
               ⚑ {cur?.f ? "Marked" : "Mark for later"}
             </button>
           </div>
-          <p className="whitespace-pre-wrap text-[17px] leading-relaxed text-ink-800">{q.stem}</p>
+          <Stem text={q.stem} className="space-y-2 text-[17px] leading-relaxed text-ink-800" />
           {q.figure && (
             <div className="mt-6 rounded-2xl bg-ink-50 p-5">
               <Figure spec={q.figure} size={q.figure.kind === "matrix" ? 270 : 160} uid={`f-${q.id}`} />
@@ -452,9 +454,11 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
             <div className="grid grid-cols-6 gap-1.5">
               {paper.map((p, i) => {
                 const a = answers[p.id];
+                const heading = p.section && p.section !== paper[i - 1]?.section ? p.section : null;
                 return (
+                  <Fragment key={p.id}>
+                  {heading && <div className="col-span-6 mt-2 text-[11px] font-semibold uppercase tracking-wider text-brand-700 first:mt-0">{heading}</div>}
                   <button
-                    key={p.id}
                     onClick={() => go(i)}
                     aria-label={`Question ${i + 1}${a?.a ? ", answered" : ""}${a?.f ? ", marked" : ""}`}
                     className={`relative h-9 rounded-lg text-xs font-semibold tabular-nums transition ${i === idx ? "ring-2 ring-brand-500 ring-offset-1" : ""} ${a?.a ? "bg-ink-900 text-white" : "bg-ink-100 text-ink-600 hover:bg-ink-200"}`}
@@ -462,6 +466,7 @@ export default function TestRoom({ attemptId, title, paper, initialAnswers, init
                     {i + 1}
                     {a?.f && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white" />}
                   </button>
+                  </Fragment>
                 );
               })}
             </div>

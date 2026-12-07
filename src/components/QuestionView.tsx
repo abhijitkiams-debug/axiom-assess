@@ -1,11 +1,12 @@
 import Figure from "./Figure";
+import Stem from "./Stem";
 import type { Figure as FigureSpec, QOption } from "@/lib/bank/types";
 
 /** Read-only rendering of a question; marks the answer when provided. */
 export default function QuestionView({ id, stem, figure, options, answer, compact }: { id: string; stem: string; figure?: unknown; options: QOption[]; answer?: string; compact?: boolean }) {
   return (
     <div>
-      <p className={`whitespace-pre-wrap leading-relaxed text-ink-800 ${compact ? "text-sm" : "text-[15px]"}`}>{stem}</p>
+      <Stem text={stem} className={`space-y-2 leading-relaxed text-ink-800 ${compact ? "text-sm" : "text-[15px]"}`} />
       {figure ? (
         <div className="mt-4 rounded-xl bg-ink-50 p-4">
           <Figure spec={figure as FigureSpec} size={compact ? 150 : 210} uid={`q-${id}`} />

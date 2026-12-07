@@ -24,6 +24,8 @@ export interface AssessmentFormValues {
   proctoring: ProctoringConfig;
   subjectMix: Record<string, number>;
   iqWeight: number;
+  kind: "APTITUDE" | "DSA_LLD";
+  perSection: number;
   groups: { colleges: string[]; branches: string[]; batches: string[] };
 }
 
@@ -61,6 +63,8 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
   const [iqCount, setIqCount] = useState(v.questionCount);
   const [subj, setSubj] = useState<Record<string, number>>(v.subjectMix);
   const [weight, setWeight] = useState(v.iqWeight);
+  const [kind, setKind] = useState(v.kind);
+  const dsa = kind === "DSA_LLD";
   const hasSubjects = Object.values(subj).some((n) => n > 0);
   const both = hasSubjects && iqCount > 0;
   const total = Object.values(diff).reduce((a, b) => a + Number(b || 0), 0);
@@ -78,6 +82,18 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
       }
     >
       {v.id && <input type="hidden" name="id" value={v.id} />}
+      <section>
+        <h3 className="mb-3 text-sm font-semibold">Test type {locked && <span className="font-normal text-amber-600">(locked)</span>}</h3>
+        <input type="hidden" name="kind" value={kind} />
+        <div role="radiogroup" aria-label="Test type" className="grid gap-3 sm:grid-cols-2">
+          {([["APTITUDE", "Aptitude & subjects", "Reasoning questions by category, plus optional subjects."], ["DSA_LLD", "DSA + LLD", "Three fixed variants; each candidate sits one. Medium DSA 35, Hard DSA 45, LLD 20 = 100 points."]] as const).map(([k, label, hint]) => (
+            <button key={k} type="button" role="radio" aria-checked={kind === k} disabled={locked} onClick={() => setKind(k)} className={`rounded-xl border p-3 text-left transition ${kind === k ? "border-brand-500 bg-brand-50" : "border-ink-100 hover:bg-ink-50"} disabled:cursor-not-allowed disabled:opacity-60`}>
+              <span className="block text-sm font-semibold text-ink-800">{label}</span>
+              <span className="block text-xs text-ink-500">{hint}</span>
+            </button>
+          ))}
+        </div>
+      </section>
       <section className="grid gap-5 md:grid-cols-2">
         <div className="md:col-span-2">
           <label className="label">Title</label>
@@ -103,6 +119,13 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
           <label className="label">Duration (minutes)</label>
           <input type="number" name="durationMinutes" className="input" defaultValue={v.durationMinutes} min={5} max={300} required />
         </div>
+        {dsa ? (
+          <div>
+            <label className="label" htmlFor="per-section">Questions per section {locked && <span className="normal-case text-amber-600">(locked)</span>}</label>
+            <input id="per-section" type="number" name="perSection" className="input" defaultValue={v.perSection} min={1} max={6} required readOnly={locked} />
+            <span className="mt-1 block text-xs text-ink-400">From each section&apos;s pool of 6. 6 = all 18 questions.</span>
+          </div>
+        ) : (<>
         <div>
           <label className="label">{subjects.length ? "IQ questions per candidate" : "Questions per candidate"} {locked && <span className="normal-case text-amber-600">(locked)</span>}</label>
           <input type="number" name="questionCount" className="input" value={iqCount} onChange={(e) => setIqCount(Number(e.target.value))} min={hasSubjects ? 0 : 5} max={200} required readOnly={locked} />
@@ -113,10 +136,12 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
           <input type="number" step="0.05" name="negativeMarking" className="input" defaultValue={v.negativeMarking} min={0} max={1} />
           <span className="mt-1 block text-xs text-ink-400">Affects the raw score only — IQ is estimated from response patterns.</span>
         </div>
+        </>)}
       </section>
 
       <GroupPicker options={groupOptions} value={v.groups} collegeAdmin={collegeAdmin} canAdd={canAddCollege} />
 
+      {!dsa && (<>
       <section>
         <h3 className="mb-1 text-sm font-semibold">Category weighting</h3>
         <p className="mb-3 text-xs text-ink-500">Relative weights (0 = exclude). Questions are apportioned across categories by weight.{locked && " Locked because candidates have started."}</p>
@@ -164,6 +189,7 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
           ))}
         </div>
       </section>
+      </>)}
 
       <section>
         <h3 className="mb-3 text-sm font-semibold">Proctoring</h3>

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { audit, checkPassword, startSession } from "@/lib/auth";
 import { homeFor } from "@/lib/session";
+import { hasOpenDsa } from "@/lib/engine/attempt";
+import { ensureVariant } from "@/lib/engine/dsa-server";
 import { rateLimit, rateLimitRefund } from "@/lib/ratelimit";
 import { parseIdentifier } from "@/lib/identifier";
 
@@ -34,5 +36,13 @@ export async function POST(req: Request) {
   await startSession({ id: user.id, role: user.role, name: user.name, email: user.email, loginId: user.loginId, collegeId: user.collegeId });
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await audit(user.id, "login", "user", user.id, { ip });
+  // DSA + LLD: fix the candidate's variant at login once such a test is open to them (dsa-lld FR-3). Never blocks the login.
+  if (user.role === "CANDIDATE") {
+    try {
+      if (await hasOpenDsa(user.id)) await ensureVariant(user.id);
+    } catch (e) {
+      console.error("[dsa] variant at login failed; it will be set when the test opens", e);
+    }
+  }
   return NextResponse.json({ redirect: user.mustChangePassword ? "/account/password" : homeFor(user.role) });
 }

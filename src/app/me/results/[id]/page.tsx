@@ -6,6 +6,7 @@ import { rankings, type AnswerMap } from "@/lib/engine/attempt";
 import { iqBand } from "@/lib/engine/scoring";
 import { CATEGORY_LABEL, type Category, type QOption } from "@/lib/bank/types";
 import type { AttemptItem } from "@/lib/engine/select";
+import { DSA_SECTIONS, isDsaSection } from "@/lib/engine/dsa";
 import { overallSubjectPct, type SubjectScores } from "@/lib/engine/subjects";
 import ProfileCard from "@/components/ProfileCard";
 import QuestionView from "@/components/QuestionView";
@@ -79,6 +80,8 @@ export default async function ResultPage({ params, searchParams }: { params: { i
   const hasIq = at.iq !== null; // null on subject-only tests
   const subjectList = Object.values((at.subjectScores ?? {}) as Partial<SubjectScores>) as SubjectScores[string][]; // absent on older attempts
   const overall = overallSubjectPct(at.subjectScores as SubjectScores | null);
+  const dsa = (at.items as unknown as AttemptItem[]).some((i) => isDsaSection(i.s)); // dsa-lld: the exact total out of 100
+  if (dsa) subjectList.sort((x, y) => DSA_SECTIONS.findIndex((s) => s.label === x.name) - DSA_SECTIONS.findIndex((s) => s.label === y.name)); // jsonb does not keep key order
 
   let review: { id: string; stem: string; figure: unknown; options: QOption[]; answer: string; explanation: string; mine: string | null }[] = [];
   // BR-008: subject questions (items with `s`) never reach candidates, not even in review; only IQ items are reviewed.
@@ -103,7 +106,7 @@ export default async function ResultPage({ params, searchParams }: { params: { i
             <div className="grain absolute inset-0" />
             <div className="relative">
               <div className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-300">{hasIq ? "Estimated IQ" : "Overall score"}</div>
-              <div className="mt-2 font-display text-8xl font-semibold leading-none tracking-tight">{hasIq ? iq : overall === null ? "—" : `${Math.round(overall)}%`}</div>
+              <div className="mt-2 font-display text-8xl font-semibold leading-none tracking-tight">{hasIq ? iq : dsa && at.combinedScore !== null ? <>{at.combinedScore}<span className="text-3xl text-ink-400"> / 100</span></> : overall === null ? "—" : `${Math.round(overall)}%`}</div>
               {hasIq && <div className="mt-3 inline-flex rounded-full bg-white/10 px-3 py-1 text-sm font-semibold">{band.label}</div>}
               <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
                 {hasIq && <div><dt className="text-ink-400">Percentile</dt><dd className="mt-1 font-display text-2xl font-semibold">{at.normPercentile}</dd></div>}
@@ -149,7 +152,7 @@ export default async function ResultPage({ params, searchParams }: { params: { i
       {(review.length > 0 || hiddenSubject) && (
         <section className="mt-10">
           <h2 className="mb-4 font-display text-2xl font-semibold">Your answers</h2>
-          {hiddenSubject && <p className="mb-4 text-sm text-ink-500">Subject questions aren&apos;t shown here.</p>}
+          {hiddenSubject && <p className="mb-4 text-sm text-ink-500">{dsa ? "Test questions aren\u2019t shown here." : "Subject questions aren\u2019t shown here."}</p>}
           <div className="space-y-4">
             {review.map((r, i) => (
               <div key={r.id} className="card p-6">

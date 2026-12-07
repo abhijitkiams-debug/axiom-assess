@@ -213,3 +213,9 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - Audit rows record ids and counts only, no names or emails.
 - The daily purge runs inside the web process (no new endpoint, nothing callable from outside).
 - Risk accepted by the owner: deletes are permanent (no undo); a deleted certificate's verify link shows "not found".
+
+## dsa-lld (2026-12-07)
+- Variant is decided only on the server; no request field carries it. Candidates cannot see or change it before the paper.
+- Answers are accepted only for questions on the candidate's own paper; keys frozen on the paper; DSA questions are never shown in candidate review.
+- Named-candidate actions require HR or Super Admin and are audited. Lookup is by exact login ID or email among candidates; no enumeration beyond "no candidate with …".
+- Login hook failures are logged and do not block sign-in; the variant is then set when the test opens.

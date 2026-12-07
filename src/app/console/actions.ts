@@ -27,6 +27,7 @@ import { MAX_QUESTION_ROWS, validateQuestionRows } from "@/lib/question-import";
 import { AI_PROVIDERS, getAiSettings, getBaseUrl, saveAiSettings as storeAi, saveEmailSettings as storeEmail } from "@/lib/settings";
 import { confirmMatches, parseRetentionDays } from "@/lib/retention";
 import { getRetention, logPurge, purgeProctoring, setRetention } from "@/lib/retention-server";
+import { dsaShortfall, ensureVariant } from "@/lib/engine/dsa-server";
 
 export type ActionResult = { ok?: boolean; error?: string; message?: string; data?: unknown } | undefined;
 
@@ -440,6 +441,10 @@ const shortfallMessage = (short: { name: string; requested: number; available: n
 export async function saveAssessment(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await anyAdmin();
   const id = str(f, "id");
+  // DSA + LLD (specs/features/dsa-lld): fixed sections, no IQ mix, no subjects.
+  const dsa = str(f, "kind") === "DSA_LLD";
+  const perSection = dsa ? Math.round(num(f, "perSection", 6)) : 6;
+  if (dsa && (perSection < 1 || perSection > 6)) return { error: "Questions per section must be from 1 to 6." };
   const categoryMix: Record<string, number> = {};
   for (const c of CATEGORIES) {
     const w = num(f, `cat_${c}`, 0);
@@ -465,9 +470,9 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
     if (!Number.isInteger(n) || n < 0 || n > 200) return { error: "Each subject question count must be a whole number from 0 to 200." };
     if (n > 0) subjectMix[k.slice(5)] = n;
   }
-  const hasSubjects = Object.keys(subjectMix).length > 0;
-  const iqCount = Math.round(num(f, "questionCount", 30));
-  const hasIq = iqCount > 0;
+  const hasSubjects = !dsa && Object.keys(subjectMix).length > 0;
+  const iqCount = dsa ? 3 * perSection : Math.round(num(f, "questionCount", 30));
+  const hasIq = !dsa && iqCount > 0;
   const iqWeightRaw = num(f, "iqWeight", 50);
   if (hasSubjects && hasIq && (!Number.isInteger(iqWeightRaw) || iqWeightRaw < 0 || iqWeightRaw > 100)) return { error: "IQ weight must be a whole number from 0 to 100." };
   const iqWeight = hasSubjects && hasIq ? iqWeightRaw : 50;
@@ -489,10 +494,13 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
     certificateEnabled: f.get("certificateEnabled") === "on",
     showReview: f.get("showReview") === "on",
     proctoring: proctoring as unknown as Prisma.InputJsonValue,
+    kind: dsa ? ("DSA_LLD" as const) : ("APTITUDE" as const),
+    perSection,
+    ...(dsa ? { categoryMix: {}, subjectMix: {}, negativeMarking: 0, iqWeight: 0 } : {}),
   };
   if (data.title.length < 3) return { error: "Title is required." };
   if (data.durationMinutes < 5 || data.durationMinutes > 300) return { error: "Duration must be between 5 and 300 minutes." };
-  if (!iqCountOk(data.questionCount, hasSubjects)) return { error: hasSubjects ? "IQ question count must be 0 or between 5 and 200." : "Question count must be between 5 and 200." };
+  if (!dsa && !iqCountOk(data.questionCount, hasSubjects)) return { error: hasSubjects ? "IQ question count must be 0 or between 5 and 200." : "Question count must be between 5 and 200." };
   if (hasIq && !Object.keys(categoryMix).length) return { error: "Select at least one question category." };
   const existing = id ? await loadAssessmentForEdit(u, id) : null;
   if (hasSubjects) {
@@ -502,13 +510,18 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
     const known = await prisma.subject.findMany({ where: { id: { in: ids } }, select: { id: true, active: true } });
     if (known.length !== ids.length || known.some((s) => !s.active && !kept.has(s.id))) return { error: "One or more selected subjects do not exist or are not active." };
   }
-  if (!Object.values(difficultyMix).some((v) => v > 0)) return { error: "Difficulty mix needs at least one non-zero level." };
+  if (!dsa && !Object.values(difficultyMix).some((v) => v > 0)) return { error: "Difficulty mix needs at least one non-zero level." };
   if (isNaN(startsAt.getTime()) || isNaN(endsAt.getTime()) || endsAt <= startsAt) return { error: "The availability window is invalid (end must be after start)." };
   const available = hasIq ? await prisma.question.count({ where: { active: true, category: { in: Object.keys(categoryMix) as Category[] } } }) : 0;
   if (hasIq && available < data.questionCount) return { error: `Only ${available} active questions exist in the selected categories.` };
 
   if (id && existing) {
     const started = await prisma.attempt.count({ where: { assessmentId: id } });
+    if (started && (existing.kind !== data.kind || existing.perSection !== perSection)) return { error: "Candidates have already started this assessment — its type and questions per section are locked." };
+    if (existing.published && dsa) {
+      const short = await dsaShortfall(perSection);
+      if (short.length) return { error: dsaShortMessage(short) };
+    }
     if (started && (existing.questionCount !== data.questionCount || !sameMix(existing.categoryMix, categoryMix) || !sameMix(existing.subjectMix, subjectMix) || existing.iqWeight !== data.iqWeight)) {
       return { error: "Candidates have already started this assessment — question count, category mix, subjects and IQ weight are locked." };
     }
@@ -527,10 +540,12 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
   if (!id || f.get("groupsChanged") === "1") {
     const colleges = u.role === "COLLEGE_ADMIN" ? (u.collegeId ? [u.collegeId] : []) : [...new Set(f.getAll("colleges").map(String))];
     const opts = colleges.length ? await collegeGroups(colleges) : [];
-    if (!opts.length || opts.length !== colleges.length) return { error: "Choose at least one college." };
-    const g = expandGroups(opts, f.getAll("branches").map(String), f.getAll("batches").map(String));
+    // Hiring admins may leave groups empty and name candidates on the Assignments tab instead (dsa-lld FR-9).
+    const namedOnly = !colleges.length && u.role !== "COLLEGE_ADMIN";
+    if (!namedOnly && (!opts.length || opts.length !== colleges.length)) return { error: "Choose at least one college." };
+    const g = namedOnly ? { rows: [], unknown: [] } : expandGroups(opts, f.getAll("branches").map(String), f.getAll("batches").map(String));
     if (g.unknown.length) return { error: `${g.unknown.join(", ")} isn't a branch or batch of any chosen college.` };
-    if (!g.rows.length) return { error: "None of the chosen colleges has those branches and batches." };
+    if (!namedOnly && !g.rows.length) return { error: "None of the chosen colleges has those branches and batches." };
     rows = g.rows;
     if (id) {
       const old = await prisma.assessmentAssignment.findMany({ where: { assessmentId: id, ...own }, select: { collegeId: true, department: true, batch: true } });
@@ -574,6 +589,10 @@ export async function setAssessmentFlag(id: string, flag: "published" | "results
   // College admins can publish results for their own assessments only; platform-wide results are controlled by the Super Admin.
   if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("Forbidden");
   if (flag === "published" && value) {
+    if (a.kind === "DSA_LLD") {
+      const short = await dsaShortfall(a.perSection);
+      if (short.length) return { error: dsaShortMessage(short) };
+    }
     const short = await subjectShortfall((a.subjectMix ?? {}) as Record<string, number>);
     if (short.length) return { error: shortfallMessage(short) };
   }
@@ -636,8 +655,8 @@ export async function saveQuestion(_: ActionResult, f: FormData): Promise<Action
   const id = str(f, "id");
   const difficulty = Math.round(num(f, "difficulty", 3));
   const existing = id ? await prisma.question.findUnique({ where: { id } }) : null;
-  // A subject question keeps its subject and never gains a category (exactly one of the two).
-  const isSubject = !!existing?.subjectId;
+  // A subject or DSA + LLD question keeps its subject / variant and section and never gains a category.
+  const isSubject = !!existing?.subjectId || !!existing?.dsaSection;
   const category = (isSubject ? existing?.category : str(f, "category")) as Category;
   if (!isSubject && !CATEGORIES.includes(category)) return { error: "Choose a valid category." };
   const oldOptions = (existing?.options ?? []) as unknown as QOption[];
@@ -1004,4 +1023,42 @@ export async function deleteCandidate(_: ActionResult, f: FormData): Promise<Act
   await audit(u.id, "delete", "candidate", id, { attempts: c._count.attempts });
   revalidatePath("/console/candidates");
   redirect("/console/candidates");
+}
+
+const dsaShortMessage = (short: { variant: number; section: string; have: number }[]) =>
+  `Not enough active DSA + LLD questions: ${short.map((x) => `Test ${x.variant} ${x.section} has ${x.have}`).join(", ")}.`;
+
+// ---- dsa-lld FR-9: candidates named on an assessment (hiring admins) ----
+
+export async function addAssessmentCandidate(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireRole(...HIRING_ROLES);
+  const assessmentId = str(f, "assessmentId");
+  const who = str(f, "who");
+  if (!isId(assessmentId) || !who) return { error: "Enter a login ID or email." };
+  const a = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { kind: true } });
+  if (!a) return { error: "Assessment not found." };
+  const c = await prisma.user.findFirst({ where: { role: "CANDIDATE", OR: [{ loginId: { equals: who, mode: "insensitive" } }, { email: { equals: who, mode: "insensitive" } }] }, select: { id: true, name: true } });
+  if (!c) return { error: `No candidate with login ID or email "${who}".` };
+  await prisma.assessmentCandidate.upsert({ where: { assessmentId_userId: { assessmentId, userId: c.id } }, update: {}, create: { assessmentId, userId: c.id, addedById: u.id } });
+  let note = "";
+  if (a.kind === "DSA_LLD") {
+    const pick = Number(str(f, "variant"));
+    // HR's pick applies only if the candidate has no variant yet (BR-2); Auto waits for login or first open.
+    if ([1, 2, 3].includes(pick)) {
+      const v = await ensureVariant(c.id, { variant: pick, setById: u.id });
+      note = v === pick ? ` on Test ${v}` : `; they already sit Test ${v}, which can't change`;
+    }
+  }
+  await audit(u.id, "add-candidate", "assessment", assessmentId, { userId: c.id });
+  revalidatePath(`/console/assessments/${assessmentId}`);
+  return { ok: true, message: `Added ${c.name}${note}.` };
+}
+
+export async function removeAssessmentCandidate(assessmentId: string, userId: string) {
+  const u = await requireRole(...HIRING_ROLES);
+  if (!isId(assessmentId) || !isId(userId)) return { error: "Not found." };
+  if (await prisma.attempt.count({ where: { assessmentId, candidateId: userId } })) return { error: "They have started this test, so they stay on it." };
+  await prisma.assessmentCandidate.deleteMany({ where: { assessmentId, userId } });
+  await audit(u.id, "remove-candidate", "assessment", assessmentId, { userId });
+  revalidatePath(`/console/assessments/${assessmentId}`);
 }
