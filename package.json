@@ -12,6 +12,7 @@
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "bank:verify": "tsx scripts/verify-bank.ts",
+    "bank:verify-dsa": "tsx scripts/verify-dsa-bank.ts",
     "setup": "prisma db push && tsx prisma/seed.ts",
     "postinstall": "node scripts/copy-mediapipe.mjs",
     "test": "node --import tsx --test \"tests/**/*.test.ts\""

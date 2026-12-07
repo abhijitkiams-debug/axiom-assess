@@ -2,18 +2,24 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { HIRING_ROLES } from "@/lib/access";
-import { DSA_SECTIONS, DSA_VARIANTS } from "@/lib/engine/dsa";
+import { DSA_SECTION, DSA_SECTIONS, DSA_VARIANTS, isDsaSection } from "@/lib/engine/dsa";
 import type { SubjectScores } from "@/lib/engine/subjects";
 import { Badge, Card, Empty, PageHeader, statusTone } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
 /** dsa-lld FR-8: each variant's questions by section, and who sits it with how they did. */
-export default async function DsaVariants({ searchParams }: { searchParams: { v?: string } }) {
+const PAGE = 20;
+
+export default async function DsaVariants({ searchParams }: { searchParams: { v?: string; s?: string; page?: string } }) {
   await requireRole(...HIRING_ROLES);
   const v = DSA_VARIANTS.find((x) => String(x) === searchParams.v) ?? 1;
-  const [questions, perVariant, people] = await Promise.all([
-    prisma.question.findMany({ where: { dsaVariant: v }, orderBy: { code: "asc" }, select: { id: true, code: true, stem: true, dsaSection: true, active: true } }),
+  const sec = isDsaSection(searchParams.s) ? searchParams.s : "MEDIUM_DSA";
+  const page = Math.max(1, Math.floor(Number(searchParams.page)) || 1);
+  // dsa-lld-bank FR-8: counts for every section, one page of one section's questions (pools hold ~340 each).
+  const [questions, sectionCounts, perVariant, people] = await Promise.all([
+    prisma.question.findMany({ where: { dsaVariant: v, dsaSection: sec }, orderBy: [{ source: "desc" }, { code: "asc" }], skip: (page - 1) * PAGE, take: PAGE, select: { id: true, code: true, stem: true, active: true, source: true } }),
+    prisma.question.groupBy({ by: ["dsaSection", "active"], where: { dsaVariant: v }, _count: true }),
     prisma.candidateVariant.groupBy({ by: ["variant"], _count: true }),
     prisma.candidateVariant.findMany({
       where: { variant: v },
@@ -31,6 +37,9 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
   const count = (x: number) => perVariant.find((p) => p.variant === x)?._count ?? 0;
   const done = people.filter((p) => ["SUBMITTED", "AUTO_SUBMITTED"].includes(p.user.attempts[0]?.status ?? "")).length;
   const firstLine = (s: string) => s.split("\n")[0].slice(0, 140);
+  const cnt = (k: string, active?: boolean) => sectionCounts.filter((c) => c.dsaSection === k && (active === undefined || c.active === active)).reduce((a, c) => a + c._count, 0);
+  const total = cnt(sec);
+  const href = (p: Record<string, string | number>) => `?${new URLSearchParams({ v: String(v), s: sec, ...Object.fromEntries(Object.entries(p).map(([k, x]) => [k, String(x)])) })}`;
 
   return (
     <>
@@ -45,28 +54,40 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
       </nav>
 
       <div className="grid gap-6 xl:grid-cols-[1fr_1.2fr]">
-        <div className="space-y-6">
-          {DSA_SECTIONS.map((s) => {
-            const qs = questions.filter((q) => q.dsaSection === s.key);
-            const active = qs.filter((q) => q.active).length;
-            return (
-              <Card key={s.key} title={<span className="flex items-center gap-2">{s.label} <Badge>{s.points} points</Badge>{active < 6 && <Badge tone="amber">{active}/6 active</Badge>}</span>} pad={false}>
-                {qs.length === 0 ? (
-                  <div className="p-5"><Empty title="No questions in this section" /></div>
-                ) : (
-                  <ul className="divide-y divide-ink-100 text-sm">
-                    {qs.map((q) => (
-                      <li key={q.id} className="flex items-start justify-between gap-3 px-5 py-3">
-                        <span><span className="font-mono text-xs text-ink-400">{q.code}</span> {firstLine(q.stem)}{!q.active && <Badge className="ml-2" tone="red">inactive</Badge>}</span>
-                        <Link href={`/console/questions/${q.id}`} className="shrink-0 text-xs font-semibold text-brand-600">Open →</Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-            );
-          })}
-        </div>
+        <Card
+          title={<span className="flex flex-wrap items-center gap-2">{DSA_SECTION[sec].label} <Badge>{DSA_SECTION[sec].points} points</Badge></span>}
+          action={<Link href={`/console/questions?dsa=${v}:${sec}`} className="text-xs font-semibold text-brand-600">Filter in Question Bank →</Link>}
+          pad={false}
+        >
+          <nav aria-label="Sections" className="flex flex-wrap gap-2 border-b border-ink-100 px-5 py-3">
+            {DSA_SECTIONS.map((x) => (
+              <Link key={x.key} href={`?${new URLSearchParams({ v: String(v), s: x.key })}`} aria-current={x.key === sec ? "page" : undefined} className={x.key === sec ? "btn-dark btn-sm" : "btn-outline btn-sm"}>
+                {x.label} · {cnt(x.key, true)}/{cnt(x.key)} active
+              </Link>
+            ))}
+          </nav>
+          {questions.length === 0 ? (
+            <div className="p-5"><Empty title="No questions in this section" /></div>
+          ) : (
+            <ul className="divide-y divide-ink-100 text-sm">
+              {questions.map((q) => (
+                <li key={q.id} className="flex items-start justify-between gap-3 px-5 py-3">
+                  <span><span className="font-mono text-xs text-ink-400">{q.code}</span> {firstLine(q.stem)}{q.source !== "GENERATED" && <Badge className="ml-2">hand-written</Badge>}{!q.active && <Badge className="ml-2" tone="red">inactive</Badge>}</span>
+                  <Link href={`/console/questions/${q.id}`} className="shrink-0 text-xs font-semibold text-brand-600">Open →</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {total > PAGE && (
+            <div className="flex items-center justify-between border-t border-ink-100 px-5 py-3 text-sm">
+              <span className="text-ink-500">Page {page} of {Math.ceil(total / PAGE)}</span>
+              <span className="flex gap-2">
+                {page > 1 && <Link className="btn-outline btn-sm" href={href({ page: page - 1 })}>← Previous</Link>}
+                {page * PAGE < total && <Link className="btn-outline btn-sm" href={href({ page: page + 1 })}>Next →</Link>}
+              </span>
+            </div>
+          )}
+        </Card>
 
         <Card title={`Candidates on Test ${v} · ${done} of ${people.length} finished`} pad={false}>
           {people.length === 0 ? (

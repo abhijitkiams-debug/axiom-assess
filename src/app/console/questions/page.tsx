@@ -4,17 +4,21 @@ import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { HIRING_ROLES } from "@/lib/access";
 import { CATEGORIES, CATEGORY_LABEL, type QOption } from "@/lib/bank/types";
-import { DSA_SECTION } from "@/lib/engine/dsa";
+import { DSA_SECTION, DSA_SECTIONS, DSA_VARIANTS, isDsaSection } from "@/lib/engine/dsa";
 import QuestionView from "@/components/QuestionView";
 import { Badge, Card, Empty, PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 const PAGE = 20;
 
-export default async function Questions({ searchParams }: { searchParams: { cat?: string; subject?: string; d?: string; src?: string; status?: string; q?: string; page?: string } }) {
+export default async function Questions({ searchParams }: { searchParams: { cat?: string; subject?: string; d?: string; src?: string; status?: string; q?: string; page?: string; dsa?: string } }) {
   await requireRole(...HIRING_ROLES);
   const page = Math.max(1, Number(searchParams.page) || 1);
+  // dsa-lld-bank FR-8: "all", "<variant>" or "<variant>:<section>"; anything else is ignored.
+  const [dv, ds] = (searchParams.dsa ?? "").split(":");
+  const dsaWhere: Prisma.QuestionWhereInput = dv === "all" ? { dsaVariant: { not: null } } : (DSA_VARIANTS as readonly number[]).includes(Number(dv)) ? { dsaVariant: Number(dv), ...(isDsaSection(ds) ? { dsaSection: ds } : {}) } : {};
   const where: Prisma.QuestionWhereInput = {
+    ...dsaWhere,
     ...(searchParams.cat ? { category: searchParams.cat as QuestionCategory } : {}),
     ...(searchParams.subject ? { subjectId: searchParams.subject } : {}),
     ...(searchParams.d ? { difficulty: Number(searchParams.d) } : {}),
@@ -50,6 +54,7 @@ export default async function Questions({ searchParams }: { searchParams: { cat?
         <div className="min-w-[200px] flex-1"><label className="label">Search</label><input name="q" defaultValue={searchParams.q} className="input" placeholder="Code or text" /></div>
         <div><label className="label">Domain</label><select name="cat" defaultValue={searchParams.cat} className="input"><option value="">All</option>{CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></div>
         <div><label className="label">Subject</label><select name="subject" defaultValue={searchParams.subject} className="input"><option value="">All</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+        <div><label className="label" htmlFor="f-dsa">DSA + LLD</label><select id="f-dsa" name="dsa" defaultValue={searchParams.dsa} className="input"><option value="">Any</option><option value="all">All DSA + LLD</option>{DSA_VARIANTS.map((v) => <optgroup key={v} label={`Test ${v}`}><option value={String(v)}>Test {v}, all sections</option>{DSA_SECTIONS.map((x) => <option key={x.key} value={`${v}:${x.key}`}>Test {v} · {x.label}</option>)}</optgroup>)}</select></div>
         <div><label className="label">Difficulty</label><select name="d" defaultValue={searchParams.d} className="input"><option value="">All</option>{[1, 2, 3, 4, 5].map((d) => <option key={d}>{d}</option>)}</select></div>
         <div><label className="label">Source</label><select name="src" defaultValue={searchParams.src} className="input"><option value="">All</option><option value="GENERATED">Generated</option><option value="AI_DRAFT">AI draft</option><option value="MANUAL">Manual</option></select></div>
         <div><label className="label">Status</label><select name="status" defaultValue={searchParams.status} className="input"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>

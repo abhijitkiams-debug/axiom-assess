@@ -9,6 +9,7 @@ import { apportion } from "../src/lib/engine/select";
 import { makeLoginId } from "../src/lib/students";
 import { seedPlan } from "../src/lib/seed-mode";
 import { DSA_LLD_QUESTIONS } from "../src/lib/bank/dsa-lld-questions";
+import { buildDsaBank, DSA_GEN_PREFIX } from "../src/lib/bank/dsa";
 
 const prisma = new PrismaClient();
 const DEMO_PASSWORD = process.env.SEED_PASSWORD || "Passw0rd!";
@@ -122,6 +123,31 @@ async function main() {
     })),
   });
   console.log(`DSA + LLD: ${dsaRes.count} new questions (${DSA_LLD_QUESTIONS.length} in the set).`);
+
+  /* ---------------- DSA + LLD generated bank, 3,000 (specs/features/dsa-lld-bank); insert-only, so HR edits survive ---------------- */
+  const genHave = await prisma.question.count({ where: { code: { startsWith: DSA_GEN_PREFIX } } });
+  const gen = genHave >= 3000 ? [] : buildDsaBank();
+  let genNew = 0;
+  for (let i = 0; i < gen.length; i += 500) {
+    const r = await prisma.question.createMany({
+      skipDuplicates: true,
+      data: gen.slice(i, i + 500).map((q) => ({
+        code: q.code,
+        dsaVariant: q.variant,
+        dsaSection: q.section,
+        difficulty: q.difficulty,
+        difficultySource: "AUTHOR" as const,
+        stem: q.stem,
+        options: q.options as unknown as Prisma.InputJsonValue,
+        answer: q.answer,
+        explanation: q.explanation,
+        tags: q.tags,
+        source: "GENERATED" as const,
+      })),
+    });
+    genNew += r.count;
+  }
+  console.log(genHave >= 3000 ? `DSA + LLD generated bank already has ${genHave} — skipping.` : `DSA + LLD generated bank: ${genNew} new questions.`);
 
   const settings = [
     { key: "platform", value: { name: "Axiom Assess", supportEmail: "support@example.com", certificateSignatory: "Director of Assessments" } },

@@ -28,6 +28,7 @@ per module. Last updated: 2026-12-04
 | `src/lib/comments.ts`, `comments-server.ts` | Comment edit/delete rules and loading | `canEditComment`, `loadComments` |
 | `src/lib/ai.ts`, `ai-provider.ts` | AI provider adapters (ADR-002): question drafting, difficulty rating, profile suggestions | `suggestProfile` |
 | `src/lib/engine/`, `src/lib/bank/` | Paper selection, scoring (IRT), generated question bank | |
+| `src/lib/bank/dsa/` (build, medium, hard, lld), `scripts/verify-dsa-bank.ts` | 3,000 generated DSA + LLD questions and the Python check | |
 | `src/lib/engine/dsa.ts`, `dsa-server.ts`, `src/lib/bank/dsa-lld-questions.ts`, `src/app/console/questions/dsa` | DSA + LLD: sections and scoring, variant assignment and paper, the 54 seeded questions, the admin variant view | |
 | `src/lib/mail.ts`, `credentials.ts`, `students.ts`, `sheets.ts` | Student import, credentials, email delivery, spreadsheets | |
 | `src/lib/groups.ts` | Pure college × branch × batch helpers: option merge, group expansion, filter parsing, Prisma filter, export file name | `expandGroups`, `parseGroupFilter`, `candidateWhere` |

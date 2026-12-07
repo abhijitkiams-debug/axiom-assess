@@ -4,6 +4,8 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- DSA + LLD question bank grows by 3,000 generated multiple-choice questions (1,000 each for Medium DSA, Hard DSA and LLD; ~333 per section per variant), built from 47 templates with computed answers; every DSA snippet is checked by running it in Python (`npm run bank:verify-dsa`). Papers on the same variant now rarely share a question (specs/features/dsa-lld-bank).
+- Question Bank: DSA + LLD filter by variant and section; the DSA + LLD view pages through each section with active counts.
 - DSA + LLD tests (specs/features/dsa-lld): a new test type with three fixed variants (Test 1, 2, 3), each Medium DSA 35, Hard DSA 45 and Low-Level Design 20 points (6 multiple-choice questions per section, 54 seeded). A candidate gets one variant for good: HR's pick, or round robin at first login once a DSA test is open to them. Scored on the server, capped, total out of 100.
 - Named candidates: HR can give any assessment to specific candidates by login ID or email, with or without a college (Assignments tab).
 - Results, CSV export, candidate result and certificate show the variant, section scores and total; Question Bank → DSA + LLD shows each variant's questions and candidates. Question stems render ```code``` blocks.
