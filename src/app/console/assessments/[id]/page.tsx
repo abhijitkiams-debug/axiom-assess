@@ -8,7 +8,7 @@ import { rankings, windowState } from "@/lib/engine/attempt";
 import { activeSubjectsForForm, type AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
 import { questionBreakdown } from "@/lib/subjects";
-import { DSA_SECTION, DSA_SECTIONS, DSA_POINTS, paperSections } from "@/lib/engine/dsa";
+import { DSA_SECTION, DSA_POINTS, paperSections, resultSections } from "@/lib/engine/dsa";
 import { parseProctoring } from "@/lib/engine/config";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
 import { toIstInput } from "@/lib/time";
@@ -326,8 +326,8 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, so
   const asm = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, questionCount: true, kind: true } });
   const dsa = asm?.kind === "DSA_LLD";
   const mixKeys = Object.keys((asm?.subjectMix ?? {}) as object);
-  // DSA + LLD: the three sections take the place of subjects (dsa-lld FR-7).
-  const subjects = dsa ? DSA_SECTIONS.map((x) => ({ id: x.key as string, name: x.label })) : await prisma.subject.findMany({ where: { id: { in: mixKeys } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  // DSA + LLD: the sections take the place of subjects (dsa-lld FR-7); Hard DSA only for old results (dsa-lld-25).
+  const subjects = dsa ? resultSections(rows.map((r) => r.subjectScores)).map((x) => ({ id: x.key as string, name: x.label })) : await prisma.subject.findMany({ where: { id: { in: mixKeys } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   const hasIq = !dsa && (asm?.questionCount ?? 0) > 0;
   // Sorting only reorders rows; the Rank column stays the combined rank. Unknown values fall back to overall.
   const sortKey = (sort === "iq" && hasIq) || subjects.some((s) => s.id === sort) ? sort! : "overall";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DSA_SECTIONS, DSA_PAPER_SIZE, DSA_POINTS, paperSections, variantFromSeq, dsaSubjects, finishDsaScores } from "../../src/lib/engine/dsa";
+import { DSA_SECTIONS, DSA_PAPER_SIZE, DSA_POINTS, paperSections, resultSections, variantFromSeq, dsaSubjects, finishDsaScores } from "../../src/lib/engine/dsa";
 import { scorePaper } from "../../src/lib/engine/subjects";
 
 test("bank sections keep their order; the paper is 25 × 4 = 100 (dsa-lld-25)", () => {
@@ -55,4 +55,11 @@ test("finishDsaScores caps sections at their max and the total at 100", () => {
   const r = finishDsaScores({ MEDIUM_DSA: { name: "x", correct: 9, wrong: 0, unanswered: 0, score: 99, max: 36, percent: 100, passed: null } });
   assert.equal(r.sections.MEDIUM_DSA.score, 36);
   assert.equal(r.total, 36);
+});
+
+test("resultSections: Hard DSA column only when an old result has it", () => {
+  const keys = (x: unknown[]) => resultSections(x).map((s) => s.key);
+  assert.deepEqual(keys([{ MEDIUM_DSA: {}, LLD: {} }, null, undefined]), ["MEDIUM_DSA", "LLD"]);
+  assert.deepEqual(keys([]), ["MEDIUM_DSA", "LLD"]);
+  assert.deepEqual(keys([{ MEDIUM_DSA: {} }, { MEDIUM_DSA: {}, HARD_DSA: {}, LLD: {} }]), ["MEDIUM_DSA", "HARD_DSA", "LLD"]);
 });

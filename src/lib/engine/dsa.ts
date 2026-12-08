@@ -20,6 +20,10 @@ export const DSA_POINTS = 4;
 export const paperSections = (dsaCount: number) =>
   ([{ key: "MEDIUM_DSA", n: dsaCount }, { key: "LLD", n: DSA_PAPER_SIZE - dsaCount }] as { key: DsaSectionKey; n: number }[]).filter((s) => s.n > 0);
 
+/** Result columns: Medium DSA and LLD, plus Hard DSA only when an old result in `scores` has it. */
+export const resultSections = (scores: unknown[]) =>
+  DSA_SECTIONS.filter((s) => s.key !== "HARD_DSA" || scores.some((x) => !!x && typeof x === "object" && "HARD_DSA" in x));
+
 /** Round robin from a 1-based database sequence value. */
 export const variantFromSeq = (n: number) => ((n - 1) % DSA_VARIANTS.length) + 1;
 

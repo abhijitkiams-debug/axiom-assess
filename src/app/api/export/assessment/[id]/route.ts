@@ -6,7 +6,7 @@ import type { AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
 import { CATEGORIES } from "@/lib/bank/types";
 import { exportHeader } from "@/lib/export-columns";
-import { DSA_SECTIONS } from "@/lib/engine/dsa";
+import { resultSections } from "@/lib/engine/dsa";
 import { neutralise } from "@/lib/sheets";
 import { groupFileName, parseGroupFilter } from "@/lib/groups";
 
@@ -30,7 +30,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const college = filter.collegeId ? await prisma.college.findUnique({ where: { id: filter.collegeId }, select: { code: true } }) : null;
   const dsa = a.kind === "DSA_LLD";
   // DSA + LLD: sections stand in for subjects, "Overall" is the total out of 100, Variant goes last (dsa-lld FR-7).
-  const subjects = dsa ? DSA_SECTIONS.map((x) => ({ id: x.key as string, name: x.label })) : await prisma.subject.findMany({ where: { id: { in: Object.keys((a.subjectMix ?? {}) as object) } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const subjects = dsa ? resultSections(rows.map((r) => r.subjectScores)).map((x) => ({ id: x.key as string, name: x.label })) : await prisma.subject.findMany({ where: { id: { in: Object.keys((a.subjectMix ?? {}) as object) } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   // "Rank" is the combined rank (FR-031a); "Correct"/"Total" count IQ questions only.
   const header = [...exportHeader(subjects), ...(dsa ? ["Variant"] : [])];
   const lines = rows.map((r) => {

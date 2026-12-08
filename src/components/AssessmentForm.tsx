@@ -90,7 +90,7 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
         <input type="hidden" name="kind" value={kind} />
         <div role="radiogroup" aria-label="Test type" className="grid gap-3 sm:grid-cols-2">
           {([["APTITUDE", "Aptitude & subjects", "Reasoning questions by category, plus optional subjects."], ["DSA_LLD", "DSA + LLD", "Three fixed variants; each candidate sits one. 25 medium questions, DSA and LLD, 4 points each = 100 points."]] as const).map(([k, label, hint]) => (
-            <button key={k} type="button" role="radio" aria-checked={kind === k} disabled={locked} onClick={() => { setKind(k); if (k === "DSA_LLD" && !durationTouched) setDuration(30); }} className={`rounded-xl border p-3 text-left transition ${kind === k ? "border-brand-500 bg-brand-50" : "border-ink-100 hover:bg-ink-50"} disabled:cursor-not-allowed disabled:opacity-60`}>
+            <button key={k} type="button" role="radio" aria-checked={kind === k} disabled={locked} onClick={() => { setKind(k); if (!v.id && !durationTouched) setDuration(k === "DSA_LLD" ? 30 : v.durationMinutes); }} className={`rounded-xl border p-3 text-left transition ${kind === k ? "border-brand-500 bg-brand-50" : "border-ink-100 hover:bg-ink-50"} disabled:cursor-not-allowed disabled:opacity-60`}>
               <span className="block text-sm font-semibold text-ink-800">{label}</span>
               <span className="block text-xs text-ink-500">{hint}</span>
             </button>

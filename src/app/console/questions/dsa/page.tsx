@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { HIRING_ROLES } from "@/lib/access";
-import { DSA_SECTION, DSA_SECTIONS, DSA_VARIANTS, isDsaSection } from "@/lib/engine/dsa";
+import { DSA_SECTION, DSA_SECTIONS, DSA_VARIANTS, isDsaSection, resultSections } from "@/lib/engine/dsa";
 import type { SubjectScores } from "@/lib/engine/subjects";
 import { Badge, Card, Empty, PageHeader, statusTone } from "@/components/ui";
 
@@ -36,6 +36,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
   ]);
   const count = (x: number) => perVariant.find((p) => p.variant === x)?._count ?? 0;
   const done = people.filter((p) => ["SUBMITTED", "AUTO_SUBMITTED"].includes(p.user.attempts[0]?.status ?? "")).length;
+  const cols = resultSections(people.map((p) => p.user.attempts[0]?.subjectScores));
   const firstLine = (s: string) => s.split("\n")[0].slice(0, 140);
   const cnt = (k: string, active?: boolean) => sectionCounts.filter((c) => c.dsaSection === k && (active === undefined || c.active === active)).reduce((a, c) => a + c._count, 0);
   const total = cnt(sec);
@@ -95,7 +96,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
           ) : (
             <div className="overflow-x-auto">
               <table className="table">
-                <thead><tr><th>Candidate</th><th>Set by</th><th>Status</th>{DSA_SECTIONS.map((s) => <th key={s.key} className="text-right">{s.label}</th>)}<th className="text-right">Total</th></tr></thead>
+                <thead><tr><th>Candidate</th><th>Set by</th><th>Status</th>{cols.map((s) => <th key={s.key} className="text-right">{s.label}</th>)}<th className="text-right">Total</th></tr></thead>
                 <tbody>
                   {people.map((p) => {
                     const at = p.user.attempts[0];
@@ -105,7 +106,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
                         <td><Link href={`/console/candidates/${p.user.id}`} className="font-semibold hover:underline">{p.user.name}</Link><div className="text-xs text-ink-400">{p.user.loginId ?? p.user.email}</div></td>
                         <td className="text-xs text-ink-500">{p.source === "HR" ? "HR" : "Auto"}</td>
                         <td>{at ? <Link href={`/console/attempts/${at.id}`} title={at.assessment.title}><Badge tone={statusTone(at.status)}>{at.status.replace("_", " ").toLowerCase()}</Badge></Link> : <span className="text-xs text-ink-400">Not started</span>}</td>
-                        {DSA_SECTIONS.map((s) => <td key={s.key} className="text-right tabular-nums">{ss[s.key] ? `${ss[s.key]!.score}/${ss[s.key]!.max}` : "—"}</td>)}
+                        {cols.map((s) => <td key={s.key} className="text-right tabular-nums">{ss[s.key] ? `${ss[s.key]!.score}/${ss[s.key]!.max}` : "—"}</td>)}
                         <td className="text-right font-semibold tabular-nums">{at?.combinedScore ?? "—"}</td>
                       </tr>
                     );
