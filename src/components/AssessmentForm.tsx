@@ -25,7 +25,7 @@ export interface AssessmentFormValues {
   subjectMix: Record<string, number>;
   iqWeight: number;
   kind: "APTITUDE" | "DSA_LLD";
-  perSection: number;
+  dsaCount: number;
   groups: { colleges: string[]; branches: string[]; batches: string[] };
 }
 
@@ -64,6 +64,9 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
   const [subj, setSubj] = useState<Record<string, number>>(v.subjectMix);
   const [weight, setWeight] = useState(v.iqWeight);
   const [kind, setKind] = useState(v.kind);
+  const [duration, setDuration] = useState<number | string>(v.durationMinutes);
+  const [durationTouched, setDurationTouched] = useState(false);
+  const [dsaCount, setDsaCount] = useState(v.dsaCount);
   const dsa = kind === "DSA_LLD";
   const hasSubjects = Object.values(subj).some((n) => n > 0);
   const both = hasSubjects && iqCount > 0;
@@ -86,8 +89,8 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
         <h3 className="mb-3 text-sm font-semibold">Test type {locked && <span className="font-normal text-amber-600">(locked)</span>}</h3>
         <input type="hidden" name="kind" value={kind} />
         <div role="radiogroup" aria-label="Test type" className="grid gap-3 sm:grid-cols-2">
-          {([["APTITUDE", "Aptitude & subjects", "Reasoning questions by category, plus optional subjects."], ["DSA_LLD", "DSA + LLD", "Three fixed variants; each candidate sits one. Medium DSA 35, Hard DSA 45, LLD 20 = 100 points."]] as const).map(([k, label, hint]) => (
-            <button key={k} type="button" role="radio" aria-checked={kind === k} disabled={locked} onClick={() => setKind(k)} className={`rounded-xl border p-3 text-left transition ${kind === k ? "border-brand-500 bg-brand-50" : "border-ink-100 hover:bg-ink-50"} disabled:cursor-not-allowed disabled:opacity-60`}>
+          {([["APTITUDE", "Aptitude & subjects", "Reasoning questions by category, plus optional subjects."], ["DSA_LLD", "DSA + LLD", "Three fixed variants; each candidate sits one. 25 medium questions, DSA and LLD, 4 points each = 100 points."]] as const).map(([k, label, hint]) => (
+            <button key={k} type="button" role="radio" aria-checked={kind === k} disabled={locked} onClick={() => { setKind(k); if (k === "DSA_LLD" && !durationTouched) setDuration(30); }} className={`rounded-xl border p-3 text-left transition ${kind === k ? "border-brand-500 bg-brand-50" : "border-ink-100 hover:bg-ink-50"} disabled:cursor-not-allowed disabled:opacity-60`}>
               <span className="block text-sm font-semibold text-ink-800">{label}</span>
               <span className="block text-xs text-ink-500">{hint}</span>
             </button>
@@ -117,13 +120,13 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
         </div>
         <div>
           <label className="label">Duration (minutes)</label>
-          <input type="number" name="durationMinutes" className="input" defaultValue={v.durationMinutes} min={5} max={300} required />
+          <input type="number" name="durationMinutes" className="input" value={duration} onChange={(e) => { setDuration(e.target.value); setDurationTouched(true); }} min={5} max={300} required />
         </div>
         {dsa ? (
           <div>
-            <label className="label" htmlFor="per-section">Questions per section {locked && <span className="normal-case text-amber-600">(locked)</span>}</label>
-            <input id="per-section" type="number" name="perSection" className="input" defaultValue={v.perSection} min={1} max={6} required readOnly={locked} />
-            <span className="mt-1 block text-xs text-ink-400">From each section&apos;s pool of 6. 6 = all 18 questions.</span>
+            <label className="label" htmlFor="dsa-count">DSA questions {locked && <span className="normal-case text-amber-600">(locked)</span>}</label>
+            <input id="dsa-count" type="number" name="dsaCount" className="input" value={dsaCount} onChange={(e) => setDsaCount(Number(e.target.value))} min={0} max={25} step={1} required readOnly={locked} aria-describedby="dsa-split" />
+            <span id="dsa-split" className="mt-1 block text-xs text-ink-400">LLD questions: {Math.max(0, 25 - (Number.isFinite(dsaCount) ? dsaCount : 0))} · 25 questions · 4 points each · 100 points</span>
           </div>
         ) : (<>
         <div>

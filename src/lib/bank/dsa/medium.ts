@@ -5,8 +5,8 @@ import type { DsaDraft, DsaFamily } from "./types";
 
 type Val = number | string;
 const pyVal = (v: Val) => (typeof v === "string" ? `'${v}'` : String(v));
-const pyList = (a: readonly Val[]) => `[${a.map(pyVal).join(", ")}]`;
-const fence = (src: string) => "```python\n" + src + "\n```";
+export const pyList = (a: readonly Val[]) => `[${a.map(pyVal).join(", ")}]`;
+export const fence = (src: string) => "```python\n" + src + "\n```";
 
 /** Wrong options: unique, not the correct one, at least 3 (throw so the builder retries). */
 function wrongs(correct: string, cands: string[]): string[] {
@@ -16,7 +16,7 @@ function wrongs(correct: string, cands: string[]): string[] {
   return out;
 }
 
-function draft(id: string, topic: string, inputs: unknown, d: Omit<DsaDraft, "tags" | "signature" | "distractors"> & { wrong: string[] }): DsaDraft {
+export function draft(id: string, topic: string, inputs: unknown, d: Omit<DsaDraft, "tags" | "signature" | "distractors"> & { wrong: string[] }): DsaDraft {
   return {
     stem: d.stem,
     correct: d.correct,

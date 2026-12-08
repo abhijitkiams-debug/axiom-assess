@@ -1,6 +1,6 @@
 # SPEC: 1,000 candidates taking a test at the same time
 
-Status: Approved (2026-12-08)
+Status: Done (2026-12-08)
 
 ## Problem
 Load test on live, 2026-12-07: 1,000 candidates started a DSA + LLD test within one minute and answered

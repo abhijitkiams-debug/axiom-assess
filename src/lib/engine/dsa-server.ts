@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "../db";
-import { DSA_SECTIONS, DSA_VARIANTS, sequenceCreator } from "./dsa";
+import { DSA_SECTION, DSA_VARIANTS, paperSections, sequenceCreator } from "./dsa";
 import type { AttemptItem } from "./select";
 
 // `db push` does not manage sequences; create it on first use.
@@ -32,21 +32,22 @@ export async function ensureVariant(userId: string, pick?: { variant: number; se
   return (await prisma.candidateVariant.findUniqueOrThrow({ where: { userId }, select: { variant: true } })).variant;
 }
 
-/** Builds the paper from the candidate's variant only: N per section, sections in order, shuffled within. */
-export async function assembleDsaPaper(variant: number, perSection: number): Promise<AttemptItem[]> {
+/** Builds the 25-question paper from the candidate's variant only: DSA then LLD, shuffled within (dsa-lld-25). */
+export async function assembleDsaPaper(variant: number, dsaCount: number): Promise<AttemptItem[]> {
   const out: AttemptItem[] = [];
-  for (const s of DSA_SECTIONS) {
+  for (const { key, n } of paperSections(dsaCount)) {
+    const s = { key };
     const pool = await prisma.question.findMany({ where: { dsaVariant: variant, dsaSection: s.key, active: true }, select: { id: true, options: true, answer: true } });
-    if (pool.length < perSection) throw new Error("Question bank too small for DSA + LLD");
-    const picked = pool.map((q) => ({ q, r: Math.random() })).sort((a, b) => a.r - b.r).slice(0, perSection).map((x) => x.q);
+    if (pool.length < n) throw new Error("Question bank too small for DSA + LLD");
+    const picked = pool.map((q) => ({ q, r: Math.random() })).sort((a, b) => a.r - b.r).slice(0, n).map((x) => x.q);
     for (const q of picked) out.push({ q: q.id, o: (q.options as { id: string }[]).map((o) => o.id), s: s.key, k: q.answer });
   }
   return out;
 }
 
-/** Sections of any variant that are short of `perSection` active questions (publish check, BR-5). */
-export async function dsaShortfall(perSection: number) {
+/** Paper sections of any variant short of the active questions the split needs (publish check, FR-005). */
+export async function dsaShortfall(dsaCount: number) {
   const rows = await prisma.question.groupBy({ by: ["dsaVariant", "dsaSection"], where: { dsaVariant: { not: null }, active: true }, _count: true });
   const have = new Map(rows.map((r) => [`${r.dsaVariant}:${r.dsaSection}`, r._count]));
-  return DSA_VARIANTS.flatMap((v) => DSA_SECTIONS.map((s) => ({ variant: v, section: s.label, have: have.get(`${v}:${s.key}`) ?? 0 }))).filter((x) => x.have < perSection);
+  return DSA_VARIANTS.flatMap((v) => paperSections(dsaCount).map((s) => ({ variant: v, section: DSA_SECTION[s.key].label, have: have.get(`${v}:${s.key}`) ?? 0, n: s.n }))).filter((x) => x.have < x.n);
 }

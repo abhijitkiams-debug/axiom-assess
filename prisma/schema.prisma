@@ -179,7 +179,8 @@ model Assessment {
   proctoring         Json // ProctoringConfig
   archived           Boolean  @default(false)
   kind               AssessmentKind @default(APTITUDE)
-  perSection         Int      @default(6) // DSA_LLD: questions per section
+  perSection         Int      @default(6) // unused since dsa-lld-25 (TECH_DEBT); dsaCount replaces it
+  dsaCount           Int      @default(20) // DSA_LLD: medium DSA questions of 25; LLD gets the rest
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

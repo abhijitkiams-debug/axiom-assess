@@ -13,9 +13,11 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 - Proctoring data retention: the Super Admin chooses (Settings → Proctoring data) to delete flags, snapshots and ID photos 7–365 days after a test ends; runs daily, with "Delete now" (specs/features/data-cleanup).
 - Super Admin can permanently delete an assessment or a candidate, with typed confirmation.
 ### Changed
+- DSA + LLD tests are now 25 medium multiple-choice questions, 4 points each, out of 100. HR sets the DSA / LLD split (default 20 + 5); new tests default to 30 minutes. Hard DSA is no longer drawn. The medium bank gains 1,000 string and graph questions, Python-checked; every DSA + LLD assessment switches to the new format (specs/features/dsa-lld-25).
 - The app now runs as several Node processes in one container (`WEB_CONCURRENCY`, default up to 4) with a set database pool (`DB_POOL_SIZE`); rate limits and the proctoring de-bounce are shared through Postgres, and background work runs once (specs/features/concurrent-load).
 - Load test kept in `scripts/loadtest/` with a README and pass/fail targets.
 ### Fixed
+- DSA + LLD test start no longer times out when hundreds of candidates start at once; the variant is assigned in one batch transaction (specs/features/concurrent-load).
 - DSA + LLD test start no longer fails with an error for one candidate right after a deploy when several start at once (specs/bugs/dsa-variant-seq-race).
 - Proctoring: a test window made smaller than the screen (half screen, Split View) is covered and counts as a strike like leaving the tab (warning 1, warning 2, then the test ends); a face partly out of the camera view is flagged after ~3 s and counts toward ending the test (specs/bugs/split-screen-half-face).
 - Identity photo: taken from the live camera view (was a frozen frame from Setup), cropped instead of stretched, 480×360; a circle guides the face and "Take photo" waits until one face is inside it (specs/bugs/face-photo-stale).

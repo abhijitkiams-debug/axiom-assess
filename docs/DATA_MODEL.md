@@ -173,7 +173,7 @@ Plain passwords: never in the DB, logs, AuditLog or EmailLog (BR-004). SMTP and 
 Schema changes only through `prisma/schema.prisma`, recorded here and, when significant, as an ADR. Changing `SETTINGS_KEY` later makes saved secrets unreadable (re-enter them).
 
 ### DSA + LLD (dsa-lld, 2026-12-07)
-- `Assessment.kind` (`APTITUDE` default | `DSA_LLD`), `Assessment.perSection` (1–6, default 6).
+- `Assessment.kind` (`APTITUDE` default | `DSA_LLD`), `Assessment.dsaCount` (0–25, default 20): medium DSA questions on a 25-question DSA + LLD paper, LLD gets the rest (specs/features/dsa-lld-25). `Assessment.perSection` is no longer read (TECH_DEBT #10).
 - `Question.dsaVariant` (1–3) and `Question.dsaSection` (`MEDIUM_DSA` | `HARD_DSA` | `LLD`); such questions have no category and no subject. Index `(dsaVariant, dsaSection, active)`.
 - `CandidateVariant` (new): one row per candidate (`userId` unique, cascade delete), `variant` 1–3, `source` `HR` | `AUTO`, `setById`. Never updated.
 - `AssessmentCandidate` (new): named candidates per assessment, unique `(assessmentId, userId)`, cascade on both.

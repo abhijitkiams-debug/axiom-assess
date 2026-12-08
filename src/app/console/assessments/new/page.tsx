@@ -26,7 +26,7 @@ export default async function NewAssessment() {
             subjectMix: {},
             iqWeight: 50,
             kind: "APTITUDE",
-            perSection: 6,
+            dsaCount: 20,
             title: "",
             description: "",
             instructions: "Answer every question. You can navigate freely and flag questions for review. Keep your face visible and remain in full-screen mode.",

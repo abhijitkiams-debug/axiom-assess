@@ -55,7 +55,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
 
       <div className="grid gap-6 xl:grid-cols-[1fr_1.2fr]">
         <Card
-          title={<span className="flex flex-wrap items-center gap-2">{DSA_SECTION[sec].label} <Badge>{DSA_SECTION[sec].points} points</Badge></span>}
+          title={<span className="flex flex-wrap items-center gap-2">{DSA_SECTION[sec].label} <Badge>{sec === "HARD_DSA" ? "not on new papers" : "4 points each"}</Badge></span>}
           action={<Link href={`/console/questions?cat=${sec}&t=${v}`} className="text-xs font-semibold text-brand-600">Filter in Question Bank →</Link>}
           pad={false}
         >

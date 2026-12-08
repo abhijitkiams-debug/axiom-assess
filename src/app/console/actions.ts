@@ -28,6 +28,7 @@ import { AI_PROVIDERS, getAiSettings, getBaseUrl, saveAiSettings as storeAi, sav
 import { confirmMatches, parseRetentionDays } from "@/lib/retention";
 import { getRetention, logPurge, purgeProctoring, setRetention } from "@/lib/retention-server";
 import { dsaShortfall, ensureVariant } from "@/lib/engine/dsa-server";
+import { DSA_PAPER_SIZE } from "@/lib/engine/dsa";
 
 export type ActionResult = { ok?: boolean; error?: string; message?: string; data?: unknown } | undefined;
 
@@ -441,10 +442,10 @@ const shortfallMessage = (short: { name: string; requested: number; available: n
 export async function saveAssessment(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await anyAdmin();
   const id = str(f, "id");
-  // DSA + LLD (specs/features/dsa-lld): fixed sections, no IQ mix, no subjects.
+  // DSA + LLD (specs/features/dsa-lld-25): 25 questions, HR splits DSA / LLD; no IQ mix, no subjects.
   const dsa = str(f, "kind") === "DSA_LLD";
-  const perSection = dsa ? Math.round(num(f, "perSection", 6)) : 6;
-  if (dsa && (perSection < 1 || perSection > 6)) return { error: "Questions per section must be from 1 to 6." };
+  const dsaCount = dsa ? num(f, "dsaCount", 20) : 20;
+  if (dsa && (!Number.isInteger(dsaCount) || dsaCount < 0 || dsaCount > DSA_PAPER_SIZE)) return { error: `DSA questions must be a whole number from 0 to ${DSA_PAPER_SIZE}.` };
   const categoryMix: Record<string, number> = {};
   for (const c of CATEGORIES) {
     const w = num(f, `cat_${c}`, 0);
@@ -471,7 +472,7 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
     if (n > 0) subjectMix[k.slice(5)] = n;
   }
   const hasSubjects = !dsa && Object.keys(subjectMix).length > 0;
-  const iqCount = dsa ? 3 * perSection : Math.round(num(f, "questionCount", 30));
+  const iqCount = dsa ? DSA_PAPER_SIZE : Math.round(num(f, "questionCount", 30));
   const hasIq = !dsa && iqCount > 0;
   const iqWeightRaw = num(f, "iqWeight", 50);
   if (hasSubjects && hasIq && (!Number.isInteger(iqWeightRaw) || iqWeightRaw < 0 || iqWeightRaw > 100)) return { error: "IQ weight must be a whole number from 0 to 100." };
@@ -495,7 +496,7 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
     showReview: f.get("showReview") === "on",
     proctoring: proctoring as unknown as Prisma.InputJsonValue,
     kind: dsa ? ("DSA_LLD" as const) : ("APTITUDE" as const),
-    perSection,
+    dsaCount,
     ...(dsa ? { categoryMix: {}, subjectMix: {}, negativeMarking: 0, iqWeight: 0 } : {}),
   };
   if (data.title.length < 3) return { error: "Title is required." };
@@ -517,9 +518,9 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
 
   if (id && existing) {
     const started = await prisma.attempt.count({ where: { assessmentId: id } });
-    if (started && (existing.kind !== data.kind || existing.perSection !== perSection)) return { error: "Candidates have already started this assessment — its type and questions per section are locked." };
+    if (started && (existing.kind !== data.kind || existing.dsaCount !== dsaCount)) return { error: "Candidates have already started this assessment — its type and DSA / LLD split are locked." };
     if (existing.published && dsa) {
-      const short = await dsaShortfall(perSection);
+      const short = await dsaShortfall(dsaCount);
       if (short.length) return { error: dsaShortMessage(short) };
     }
     if (started && (existing.questionCount !== data.questionCount || !sameMix(existing.categoryMix, categoryMix) || !sameMix(existing.subjectMix, subjectMix) || existing.iqWeight !== data.iqWeight)) {
@@ -590,7 +591,7 @@ export async function setAssessmentFlag(id: string, flag: "published" | "results
   if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("Forbidden");
   if (flag === "published" && value) {
     if (a.kind === "DSA_LLD") {
-      const short = await dsaShortfall(a.perSection);
+      const short = await dsaShortfall(a.dsaCount);
       if (short.length) return { error: dsaShortMessage(short) };
     }
     const short = await subjectShortfall((a.subjectMix ?? {}) as Record<string, number>);

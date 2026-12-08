@@ -1,4 +1,4 @@
-import { DSA_SECTION, isDsaSection } from "./dsa";
+import { DSA_POINTS, DSA_SECTION, isDsaSection } from "./dsa";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { CATEGORIES, type Category } from "../bank/types";
@@ -81,7 +81,7 @@ export function toClientPaper(
       n: idx + 1,
       id: q.id,
       category: q.category,
-      section: isDsaSection(it.s) ? `${DSA_SECTION[it.s].label} · ${DSA_SECTION[it.s].points} points` : undefined,
+      section: isDsaSection(it.s) ? `${DSA_SECTION[it.s].label} · ${DSA_POINTS} points each` : undefined,
       stem: q.stem,
       figure: q.figure,
       options: it.o.map((oid) => opts.find((o) => o.id === oid)).filter(Boolean).map((o) => ({ id: o!.id, text: o!.text, figure: o!.figure })),

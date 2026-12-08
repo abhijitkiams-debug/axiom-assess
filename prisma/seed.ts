@@ -9,7 +9,7 @@ import { apportion } from "../src/lib/engine/select";
 import { makeLoginId } from "../src/lib/students";
 import { seedPlan } from "../src/lib/seed-mode";
 import { DSA_LLD_QUESTIONS } from "../src/lib/bank/dsa-lld-questions";
-import { buildDsaBank, DSA_GEN_PREFIX } from "../src/lib/bank/dsa";
+import { buildDsaBank, DSA_GEN_PREFIX, DSA_GEN_TOTAL } from "../src/lib/bank/dsa";
 
 const prisma = new PrismaClient();
 const DEMO_PASSWORD = process.env.SEED_PASSWORD || "Passw0rd!";
@@ -124,9 +124,9 @@ async function main() {
   });
   console.log(`DSA + LLD: ${dsaRes.count} new questions (${DSA_LLD_QUESTIONS.length} in the set).`);
 
-  /* ---------------- DSA + LLD generated bank, 3,000 (specs/features/dsa-lld-bank); insert-only, so HR edits survive ---------------- */
+  /* ---------------- DSA + LLD generated bank, 4,000 (specs/features/dsa-lld-bank, dsa-lld-25); insert-only, so HR edits survive ---------------- */
   const genHave = await prisma.question.count({ where: { code: { startsWith: DSA_GEN_PREFIX } } });
-  const gen = genHave >= 3000 ? [] : buildDsaBank();
+  const gen = genHave >= DSA_GEN_TOTAL ? [] : buildDsaBank();
   let genNew = 0;
   for (let i = 0; i < gen.length; i += 500) {
     const r = await prisma.question.createMany({
@@ -147,7 +147,11 @@ async function main() {
     });
     genNew += r.count;
   }
-  console.log(genHave >= 3000 ? `DSA + LLD generated bank already has ${genHave} — skipping.` : `DSA + LLD generated bank: ${genNew} new questions.`);
+  console.log(genHave >= DSA_GEN_TOTAL ? `DSA + LLD generated bank already has ${genHave} — skipping.` : `DSA + LLD generated bank: ${genNew} new questions.`);
+
+  // dsa-lld-25 FR-006: every DSA + LLD assessment is a 25-question paper (the split comes from dsaCount, default 20).
+  const dsa25 = await prisma.assessment.updateMany({ where: { kind: "DSA_LLD", questionCount: { not: 25 } }, data: { questionCount: 25 } });
+  if (dsa25.count) console.log(`DSA + LLD: ${dsa25.count} assessment(s) switched to 25 questions.`);
 
   const settings = [
     { key: "platform", value: { name: "Axiom Assess", supportEmail: "support@example.com", certificateSignatory: "Director of Assessments" } },

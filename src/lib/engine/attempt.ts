@@ -85,7 +85,7 @@ export async function startOrResume(
   try {
     if (a.kind === "DSA_LLD") {
       variant = await ensureVariant(userId); // server-side only; nothing from the browser picks the variant
-      items = await assembleDsaPaper(variant, a.perSection);
+      items = await assembleDsaPaper(variant, a.dsaCount);
     } else items = await assemblePaper(a.questionCount, a.categoryMix as Record<string, number>, a.difficultyMix as Record<string, number>, (a.subjectMix ?? {}) as Record<string, number>);
   } catch (e) {
     if (e instanceof Error && e.message.startsWith("Question bank too small")) return { error: "This test can't start right now. Contact the hiring team that invited you." };

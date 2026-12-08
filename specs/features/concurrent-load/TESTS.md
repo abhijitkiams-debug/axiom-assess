@@ -98,3 +98,22 @@ outside the app process (Railway edge or the generator itself). Not yet proven; 
 
 Next fix (FR-5): assign the variant in one SQL statement, no interactive transaction. Next run: sample
 pg_stat_activity and database CPU, and size the generator, to split app, database and edge time.
+
+## AC-2 on live, run 3 (2026-12-08, commit 3766ca2, 4 processes) — PASS
+Owner's go-ahead: "Yes, fix and re-run". Fix: `ensureVariant` runs as one batch transaction (advisory lock +
+`INSERT … SELECT … WHERE NOT EXISTS`), no interactive transaction and no 5 s timer. Local first: 1,000/1,000,
+no errors, variants 334/333/333, one row per user. Same live generator and settings as runs 1-2; all test data
+(1,000 users and attempts, 1 assessment, 1 college; 3,048 question counters restored) and the service deleted after.
+
+| Step | p50 / p95 / p99 ms | Run 2 |
+|---|---|---|
+| Home | 70 / 648 / 1,598 | 478 / 8,035 / 10,277 |
+| Start | 168 / 346 / 610 | 399 / 3,285 / 7,443 |
+| Test room | 66 / 236 / 408 | 255 / 7,279 / 10,704 |
+| Save answer | 40 / 792 / 1,874 | 63 / 2,370 / 6,806 |
+| Heartbeat | 44 / 912 / 1,677 | 120 / 3,332 / 6,927 |
+| Submit / result p95 | 288 / 152 | 1,058 / 830 |
+1,000 / 1,000 finished, 0 failed requests, peak in-flight 568, 175 s. All 9 targets PASS.
+
+Database (pg_stat_activity every 10 s from the app container): at most 3 busy connections, rest idle in the pool;
+the database is not the limit. Generator CPU stayed under one core (load average ≤ 0.6), so its numbers are real.

@@ -8,7 +8,7 @@ import { rankings, windowState } from "@/lib/engine/attempt";
 import { activeSubjectsForForm, type AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
 import { questionBreakdown } from "@/lib/subjects";
-import { DSA_SECTIONS } from "@/lib/engine/dsa";
+import { DSA_SECTION, DSA_SECTIONS, DSA_POINTS, paperSections } from "@/lib/engine/dsa";
 import { parseProctoring } from "@/lib/engine/config";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
 import { toIstInput } from "@/lib/time";
@@ -101,8 +101,8 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
             <Card title="Paper blueprint">
               {a.kind === "DSA_LLD" ? (
                 <ul className="space-y-2 text-sm">
-                  {DSA_SECTIONS.map((x) => (
-                    <li key={x.key} className="flex justify-between"><span>{x.label}</span><span className="tabular-nums text-ink-500">{a.perSection} questions · {x.points} points</span></li>
+                  {paperSections(a.dsaCount).map((x) => (
+                    <li key={x.key} className="flex justify-between"><span>{DSA_SECTION[x.key].label}</span><span className="tabular-nums text-ink-500">{x.n} questions · {x.n * DSA_POINTS} points</span></li>
                   ))}
                   <li className="pt-2 text-xs text-ink-500">Each candidate gets one of three fixed variants. Total 100 points.</li>
                 </ul>
@@ -152,7 +152,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
               subjectMix: (a.subjectMix ?? {}) as Record<string, number>,
               iqWeight: a.iqWeight,
               kind: a.kind,
-              perSection: a.perSection,
+              dsaCount: a.dsaCount,
               id: a.id,
               title: a.title,
               description: a.description,
