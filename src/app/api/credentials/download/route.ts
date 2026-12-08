@@ -36,7 +36,9 @@ export async function POST(req: Request) {
   const rows = await liveCredentials(students, collegeScope(u));
   if (!rows.length) return fail("All of these students have already changed their password.", 410);
 
-  const xlsx = await writeSheet(["Name", "Roll number", "Login ID", "Email", "Temporary password"], rows.map((s) => [s.name, s.rollNumber ?? "", s.loginId, s.email ?? "", s.password]));
+  const colleges = await prisma.college.findMany({ where: { id: { in: [...new Set(rows.map((s) => s.collegeId))] } }, select: { id: true, name: true } });
+  const collegeName = new Map(colleges.map((c) => [c.id, c.name]));
+  const xlsx = await writeSheet(["Name", "College", "Roll number", "Login ID", "Email", "Temporary password"], rows.map((s) => [s.name, collegeName.get(s.collegeId) ?? "", s.rollNumber ?? "", s.loginId, s.email ?? "", s.password]));
   return new NextResponse(new Uint8Array(xlsx), {
     headers: {
       "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { candidateWhere } from "@/lib/students";
 import { collegeScope, requireRole } from "@/lib/auth";
 import ImportCandidates from "@/components/ImportCandidates";
-import { SendSelected } from "@/components/SendCredentials";
+import { SelectPage, SendSelected } from "@/components/SendCredentials";
 import ResetPasswordButton from "@/components/ResetPasswordButton";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader } from "@/components/ui";
@@ -16,13 +17,8 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
   const scope = collegeScope(u);
   const page = Math.max(1, Number(searchParams.page) || 1);
   const q = searchParams.q?.trim();
-  const where = {
-    role: "CANDIDATE" as const,
-    ...(scope ? { collegeId: scope } : searchParams.college ? { collegeId: searchParams.college } : {}),
-    ...(searchParams.dept ? { department: searchParams.dept } : {}),
-    ...(searchParams.batch ? { batch: searchParams.batch } : {}),
-    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }, { rollNumber: { contains: q, mode: "insensitive" as const } }, { loginId: { contains: q, mode: "insensitive" as const } }] } : {}),
-  };
+  const filter = { q, college: searchParams.college, dept: searchParams.dept, batch: searchParams.batch };
+  const where = candidateWhere(scope, filter);
   const [total, rows, colleges] = await Promise.all([
     prisma.user.count({ where }),
     prisma.user.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * PAGE, take: PAGE, include: { college: { select: { code: true } }, _count: { select: { attempts: true } } } }),
@@ -43,12 +39,12 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
             <div><label className="label">Batch</label><select name="batch" defaultValue={searchParams.batch} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
             <button className="btn-dark">Filter</button>
           </form>
-          {rows.length > 0 && <SendSelected />}
+          {rows.length > 0 && <SendSelected key={JSON.stringify(filter)} total={total} onPage={rows.length} filter={filter} />}
           {rows.length === 0 ? <Empty title="No candidates match" body="Upload an Excel or CSV sheet to add candidates." /> : (
             <Card pad={false}>
               <div className="overflow-x-auto">
                 <table className="table">
-                  <thead><tr><th className="w-8"><span className="sr-only">Select</span></th><th>Name</th><th>College</th><th>Dept · Batch</th><th>Login ID</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
+                  <thead><tr><th className="w-8"><SelectPage /></th><th>Name</th><th>College</th><th>Dept · Batch</th><th>Login ID</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
                   <tbody>
                     {rows.map((c) => (
                       <tr key={c.id}>

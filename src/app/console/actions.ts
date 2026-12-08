@@ -15,7 +15,7 @@ import { validateQuestion } from "@/lib/bank";
 import { SubjectInput, SubjectDraftRequest, iqCountOk, sameMix } from "@/lib/subjects";
 import { DEFAULT_PROCTORING, type ProctoringConfig } from "@/lib/engine/config";
 import { readSheet, SheetError } from "@/lib/sheets";
-import { collegeCodeOk, collegeRollKey, generatePassword, ID_IN_USE, isUniqueViolation, looksLikeUrl, makeLoginId, splitResetEligible, tokenCounterKey, validateStudentRows } from "@/lib/students";
+import { candidateWhere, collegeCodeOk, collegeRollKey, generatePassword, ID_IN_USE, isUniqueViolation, looksLikeUrl, makeLoginId, splitResetEligible, tokenCounterKey, validateStudentRows } from "@/lib/students";
 import { rateLimit } from "@/lib/ratelimit";
 import { seal } from "@/lib/secrets";
 import { EXPIRED, liveCredentials, openCredentials, type CredentialRow } from "@/lib/credentials";
@@ -344,33 +344,21 @@ async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
     if (cap) return { error: cap };
   } else {
     // FR-013: passwords can only be emailed when generated in this action, so reset them first.
-    const found = await prisma.user.findMany({
-      where: { id: { in: v.userIds! }, role: "CANDIDATE", collegeId: scope ? scope : { not: null }, active: true },
-      select: { id: true, name: true, loginId: true, email: true, collegeId: true, rollNumber: true, department: true, batch: true, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true }, take: 1 } },
-    });
-    const split = splitResetEligible(found.filter((x) => x.loginId && x.collegeId).map((x) => ({ ...x, inProgress: x.attempts.length > 0 })), { toCollege: v.toCollege });
+    const split = splitResetEligible(await resettable(v.userIds!, scope), { toCollege: v.toCollege });
     Object.assign(skippedReset, split.skipped);
     if (v.toCollege) { // the sheet needs somewhere to go, checked before anything is reset
       const colleges = await prisma.college.findMany({ where: { id: { in: [...new Set(split.eligible.map((x) => x.collegeId!))] } }, select: { name: true, placementContactEmail: true } });
       const missing = colleges.filter((c) => !c.placementContactEmail).map((c) => c.name);
       if (missing.length) return { error: `Add a placement contact email first for: ${missing.join(", ")}. Nothing was reset.` };
     }
-    const plan = split.eligible.map((x) => ({ x, password: generatePassword(), hash: "" }));
+    const plan = split.eligible.map((x) => ({ x }));
     if (!plan.length) return { error: "No eligible students selected (students mid-attempt, without an email, or with an unusable name are skipped). Nothing was reset." };
     const cap = await dailyCapError(plan.map((p) => ({ collegeId: p.x.collegeId!, email: p.x.email })), v);
     if (cap) return { error: cap };
     try { await tx.transport.verify?.(); } catch (e) { // before any reset: a dead mail server must not cost anyone their password
       return { error: mailErrorCategory(`${(e as { code?: string })?.code ?? ""} ${(e as Error)?.message ?? ""}`) + " Nothing was reset." };
     }
-    for (let i = 0; i < plan.length; i += HASH_CHUNK) await Promise.all(plan.slice(i, i + HASH_CHUNK).map(async (p) => { p.hash = await hashPassword(p.password); }));
-    rows = [];
-    for (let i = 0; i < plan.length; i += BATCH) {
-      const chunk = plan.slice(i, i + BATCH);
-      try {
-        await prisma.$transaction(chunk.map((p) => prisma.user.update({ where: { id: p.x.id }, data: { passwordHash: p.hash, mustChangePassword: true }, select: { id: true } })));
-        for (const p of chunk) rows.push({ userId: p.x.id, name: p.x.name, loginId: p.x.loginId!, email: p.x.email ?? undefined, collegeId: p.x.collegeId!, password: p.password, rollNumber: p.x.rollNumber ?? undefined, department: p.x.department ?? undefined, batch: p.x.batch ?? undefined });
-      } catch { /* this chunk keeps its old passwords and is not emailed */ }
-    }
+    rows = await applyResets(plan.map((p) => p.x));
     reset = rows.length;
     resetIds = rows.map((r) => r.userId);
     if (!rows.length) return { error: "Passwords could not be reset. Nothing was sent." };
@@ -393,6 +381,68 @@ async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
 }
 
 /** Send from an upload result (`token`) or from selected students (`userIds`, which resets their passwords first). */
+type Resettable = { id: string; name: string; loginId: string | null; email: string | null; collegeId: string | null; rollNumber: string | null; department: string | null; batch: string | null; inProgress: boolean };
+
+/** Active candidates among `ids` inside the actor's scope, with a login ID and college. */
+async function resettable(ids: string[], scope: string | undefined): Promise<Resettable[]> {
+  const found = await prisma.user.findMany({
+    where: { id: { in: ids }, role: "CANDIDATE", collegeId: scope ? scope : { not: null }, active: true },
+    select: { id: true, name: true, loginId: true, email: true, collegeId: true, rollNumber: true, department: true, batch: true, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true }, take: 1 } },
+  });
+  return found.filter((x) => x.loginId && x.collegeId).map(({ attempts, ...x }) => ({ ...x, inProgress: attempts.length > 0 }));
+}
+
+/** New temporary passwords, saved in chunks; a chunk that fails keeps its old passwords and is left out. */
+async function applyResets(users: Resettable[]): Promise<CredentialRow[]> {
+  const plan = users.map((x) => ({ x, password: generatePassword(), hash: "" }));
+  for (let i = 0; i < plan.length; i += HASH_CHUNK) await Promise.all(plan.slice(i, i + HASH_CHUNK).map(async (p) => { p.hash = await hashPassword(p.password); }));
+  const rows: CredentialRow[] = [];
+  for (let i = 0; i < plan.length; i += BATCH) {
+    const chunk = plan.slice(i, i + BATCH);
+    try {
+      await prisma.$transaction(chunk.map((p) => prisma.user.update({ where: { id: p.x.id }, data: { passwordHash: p.hash, mustChangePassword: true }, select: { id: true } })));
+      for (const p of chunk) rows.push({ userId: p.x.id, name: p.x.name, loginId: p.x.loginId!, email: p.x.email ?? undefined, collegeId: p.x.collegeId!, password: p.password, rollNumber: p.x.rollNumber ?? undefined, department: p.x.department ?? undefined, batch: p.x.batch ?? undefined });
+    } catch { /* this chunk keeps its old passwords */ }
+  }
+  return rows;
+}
+
+const filterSchema = z.object({ q: z.string().max(200).optional(), college: z.string().max(40).optional(), dept: z.string().max(120).optional(), batch: z.string().max(40).optional() });
+
+/** Ids of every candidate matching the Candidates filter in the actor's scope ("Select all N matching"). */
+export async function matchingCandidateIds(input: unknown): Promise<ActionResult> {
+  const u = await anyAdmin();
+  const p = filterSchema.safeParse(input);
+  if (!p.success) return { error: "Invalid filter." };
+  const ids = await prisma.user.findMany({ where: candidateWhere(collegeScope(u), p.data), select: { id: true }, orderBy: { name: "asc" }, take: MAX_SEND + 1 });
+  if (ids.length > MAX_SEND) return { error: `More than ${MAX_SEND.toLocaleString()} students match. Narrow the filter.` };
+  return { ok: true, data: { ids: ids.map((x) => x.id) } };
+}
+
+const downloadSchema = z.object({ userIds: z.array(z.string().max(40)).min(1, "Select at least one student.").max(MAX_SEND) });
+
+/** "Reset passwords and download": resets, then hands back a sealed token for POST /api/credentials/download. Sends nothing. */
+export async function resetForDownload(input: unknown): Promise<ActionResult> {
+  const u = await anyAdmin();
+  const p = downloadSchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0].message };
+  if (sending.has(u.id)) return { error: "A reset is already running. Wait for it to finish." };
+  sending.add(u.id);
+  try {
+    if (!await rateLimit(`export:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many exports. Try again in a few minutes." };
+    // toCollege: true only waives the email check; a download needs no email.
+    const split = splitResetEligible(await resettable(p.data.userIds, collegeScope(u)), { toCollege: true });
+    if (!split.eligible.length) return { error: "No eligible students selected (disabled students and students mid-test are skipped). Nothing was reset." };
+    const rows = await applyResets(split.eligible);
+    if (!rows.length) return { error: "Passwords could not be reset." };
+    const token = seal({ students: rows }, "credentials", { ttlSec: 3600, actorId: u.id });
+    await audit(u.id, "export-credentials", "credentials", tokenCounterKey(token) ?? "", { count: rows.length, resetIds: rows.map((r) => r.userId) });
+    revalidatePath("/console/candidates");
+    const skipped = p.data.userIds.length - rows.length;
+    return { ok: true, data: { token, summary: `${rows.length} password(s) reset${skipped ? `, ${skipped} skipped (disabled, mid-test or unusable name)` : ""}.` } };
+  } finally { sending.delete(u.id); }
+}
+
 export async function sendCredentials(input: unknown): Promise<ActionResult> {
   const u = await anyAdmin();
   const p = sendSchema.safeParse(input);

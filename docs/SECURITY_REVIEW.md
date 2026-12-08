@@ -219,3 +219,9 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - Answers are accepted only for questions on the candidate's own paper; keys frozen on the paper; DSA questions are never shown in candidate review.
 - Named-candidate actions require HR or Super Admin and are audited. Lookup is by exact login ID or email among candidates; no enumeration beyond "no candidate with …".
 - Login hook failures are logged and do not block sign-in; the variant is then set when the test opens.
+
+## bulk-credentials-export (2026-12-08)
+- Same roles as "Reset passwords and send" (Super Admin, HR, College Admin). Scope is re-resolved on the server for every call; a College Admin's scope overrides any `college` filter and any ids sent from the browser (verified: a tampered RVU id from the NIT admin reset nothing).
+- Passwords are new, hashed in the DB; plain text exists only in the 1-hour actor-bound sealed token and the no-store download response. Nothing new is logged; the audit row holds the count and ids only.
+- "Select all matching" returns ids only, capped at 5,000. Exports are rate-limited (5 per 10 minutes per admin) and share the per-admin in-flight lock with sending.
+- Risk accepted by the owner: exporting resets the selected students' passwords.

@@ -150,3 +150,17 @@ export function validateStudentRows(
   }
   return { valid, rejected, newBranches, newBatches };
 }
+
+export type CandidateFilter = { q?: string; college?: string; dept?: string; batch?: string };
+
+/** The Candidates page filter. A College Admin's scope always wins over the `college` param. */
+export function candidateWhere(scope: string | undefined, f: CandidateFilter) {
+  const q = f.q?.trim();
+  return {
+    role: "CANDIDATE" as const,
+    ...(scope ? { collegeId: scope } : f.college ? { collegeId: f.college } : {}),
+    ...(f.dept ? { department: f.dept } : {}),
+    ...(f.batch ? { batch: f.batch } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }, { rollNumber: { contains: q, mode: "insensitive" as const } }, { loginId: { contains: q, mode: "insensitive" as const } }] } : {}),
+  };
+}
