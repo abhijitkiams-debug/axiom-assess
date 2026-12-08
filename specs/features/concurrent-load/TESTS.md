@@ -73,3 +73,28 @@ transaction also bumped `timesServed` on its 18 questions; ~330 starts per test 
 burst queued on row locks while holding pool connections (likely also the home page's slow tail).
 Fix (FR-5): the counter bump runs after the transaction as its own statement. Re-run pending.
 
+
+## AC-2 on live, run 2 (2026-12-08, commit fb1b353, 4 processes)
+Owner's go-ahead: "Yes, deploy and re-run". Same generator and settings as run 1. Deleted after the run, with
+all test data (1,000 users, 997 attempts, 1 assessment, 1 college; 3,046 question counters restored).
+
+| Step | p50 / p95 / p99 ms | Run 1 |
+|---|---|---|
+| Home | 478 / 8,035 / 10,277 | 92 / 3,081 / 5,351 |
+| Start | 399 / 3,285 / 7,443 | 192 / 1,137 / 7,987 |
+| Test room | 255 / 7,279 / 10,704 | 83 / 768 / 944 |
+| Save answer | 63 / 2,370 / 6,806 | 41 / 511 / 1,834 |
+| Heartbeat | 120 / 3,332 / 6,927 | 50 / 631 / 1,624 |
+| Submit / result p95 | 1,058 / 830 | 140 / 105 |
+997 / 1,000 finished, peak in-flight 1,053. Failure rate 0.01%. Worse than run 1.
+
+Cause of the 3 drops: P2028 again, now in `ensureVariant`'s interactive transaction (advisory lock + nextval +
+insert), 5.03-5.27 s against the 5 s limit. Prisma's timer includes waiting for a pool connection, so any
+interactive transaction can starve in a start burst.
+
+Server time (Railway HTTP log `upstreamRqDuration`, load-test requests only; the 5,000-line cap kept 2 minutes):
+05:09 p95 315 ms, 05:10 p95 1,901 ms, max 4,420 ms. The generator saw p95 up to 8 s, so part of the delay sits
+outside the app process (Railway edge or the generator itself). Not yet proven; database CPU was not measured.
+
+Next fix (FR-5): assign the variant in one SQL statement, no interactive transaction. Next run: sample
+pg_stat_activity and database CPU, and size the generator, to split app, database and edge time.

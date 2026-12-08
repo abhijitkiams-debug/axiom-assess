@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "../db";
-import { DSA_SECTIONS, DSA_VARIANTS, sequenceCreator, variantFromSeq } from "./dsa";
+import { DSA_SECTIONS, DSA_VARIANTS, sequenceCreator } from "./dsa";
 import type { AttemptItem } from "./select";
 
 // `db push` does not manage sequences; create it on first use.
@@ -11,27 +11,25 @@ const ensureSequence = sequenceCreator(() => prisma.$executeRawUnsafe(`CREATE SE
  * An existing row always wins; `pick` (HR's choice) only applies when there is none.
  * A per-candidate advisory lock serialises concurrent calls, so a race neither creates two rows
  * nor burns a sequence number (which would skew the even spread). ON CONFLICT stays as a backstop.
+ * One batch transaction, not an interactive one: no 5 s Prisma timer to run out in a start burst (concurrent-load FR-5).
  */
 export async function ensureVariant(userId: string, pick?: { variant: number; setById: string }): Promise<number> {
   const have = await prisma.candidateVariant.findUnique({ where: { userId }, select: { variant: true } });
   if (have) return have.variant;
   await ensureSequence();
-  return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dsa-variant:${userId}`}))`;
-    const won = await tx.candidateVariant.findUnique({ where: { userId }, select: { variant: true } });
-    if (won) return won.variant;
-    let variant: number;
-    if (pick && (DSA_VARIANTS as readonly number[]).includes(pick.variant)) variant = pick.variant;
-    else {
-      const [r] = await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('dsa_variant_seq') AS n`;
-      variant = variantFromSeq(Number(r.n));
-    }
-    await tx.$executeRaw`
+  const picked = pick && (DSA_VARIANTS as readonly number[]).includes(pick.variant) ? pick.variant : null;
+  await prisma.$transaction([
+    prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dsa-variant:${userId}`}))`,
+    // COALESCE is lazy, so nextval runs only without a pick; NOT EXISTS stops it after a lost race.
+    // The round robin mirrors variantFromSeq.
+    prisma.$executeRaw`
       INSERT INTO "CandidateVariant" (id, "userId", variant, source, "setById", "createdAt")
-      VALUES (${`cv_${userId}`}, ${userId}, ${variant}, ${pick ? "HR" : "AUTO"}::"VariantSource", ${pick?.setById ?? null}, now())
-      ON CONFLICT ("userId") DO NOTHING`;
-    return (await tx.candidateVariant.findUniqueOrThrow({ where: { userId }, select: { variant: true } })).variant;
-  });
+      SELECT ${`cv_${userId}`}, ${userId}, COALESCE(${picked}::int, ((nextval('dsa_variant_seq') - 1) % ${DSA_VARIANTS.length}) + 1),
+             ${pick ? "HR" : "AUTO"}::"VariantSource", ${pick?.setById ?? null}, now()
+      WHERE NOT EXISTS (SELECT 1 FROM "CandidateVariant" WHERE "userId" = ${userId})
+      ON CONFLICT ("userId") DO NOTHING`,
+  ]);
+  return (await prisma.candidateVariant.findUniqueOrThrow({ where: { userId }, select: { variant: true } })).variant;
 }
 
 /** Builds the paper from the candidate's variant only: N per section, sections in order, shuffled within. */
