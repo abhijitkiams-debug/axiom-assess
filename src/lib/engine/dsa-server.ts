@@ -1,9 +1,10 @@
 import "server-only";
 import { prisma } from "../db";
-import { DSA_SECTIONS, DSA_VARIANTS, variantFromSeq } from "./dsa";
+import { DSA_SECTIONS, DSA_VARIANTS, sequenceCreator, variantFromSeq } from "./dsa";
 import type { AttemptItem } from "./select";
 
-let seqReady = false;
+// `db push` does not manage sequences; create it on first use.
+const ensureSequence = sequenceCreator(() => prisma.$executeRawUnsafe(`CREATE SEQUENCE IF NOT EXISTS dsa_variant_seq`));
 
 /**
  * The candidate's variant, set once and never changed (BR-1, BR-2).
@@ -14,11 +15,7 @@ let seqReady = false;
 export async function ensureVariant(userId: string, pick?: { variant: number; setById: string }): Promise<number> {
   const have = await prisma.candidateVariant.findUnique({ where: { userId }, select: { variant: true } });
   if (have) return have.variant;
-  if (!seqReady) {
-    // `db push` does not manage sequences; create it on first use.
-    await prisma.$executeRawUnsafe(`CREATE SEQUENCE IF NOT EXISTS dsa_variant_seq`);
-    seqReady = true;
-  }
+  await ensureSequence();
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dsa-variant:${userId}`}))`;
     const won = await tx.candidateVariant.findUnique({ where: { userId }, select: { variant: true } });

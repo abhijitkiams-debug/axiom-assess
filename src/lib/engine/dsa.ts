@@ -15,6 +15,24 @@ export const isDsaSection = (k: unknown): k is DsaSectionKey => typeof k === "st
 /** Round robin from a 1-based database sequence value. */
 export const variantFromSeq = (n: number) => ((n - 1) % DSA_VARIANTS.length) + 1;
 
+/**
+ * Runs `create` until it succeeds once. Postgres' CREATE ... IF NOT EXISTS can still fail with
+ * 23505 / 42P07 when two sessions race; that means it exists, so it counts as success (dsa-variant-seq-race).
+ */
+export function sequenceCreator(create: () => Promise<unknown>) {
+  let ready = false;
+  return async () => {
+    if (ready) return;
+    try {
+      await create();
+    } catch (e) {
+      const pg = (e as { meta?: { code?: unknown } }).meta?.code;
+      if (pg !== "23505" && pg !== "42P07") throw e;
+    }
+    ready = true;
+  };
+}
+
 /** Each section scored like a subject: its points spread over the questions it has on this paper, no negative marking. */
 export function dsaSubjects(items: AttemptItem[]) {
   const counts: Record<string, number> = {};
