@@ -54,6 +54,22 @@ active connection, 11–12 idle.
 All targets PASS: 0 dropped, 0.00% failed; answer p95 13 ms / p99 85 ms; heartbeat 15 / 96 ms; pages p95
 18–107 ms. All 1,000 attempts SUBMITTED with a score. `npm test` 286 pass, 0 fail; tsc, lint, build clean.
 
-## AC-2 on live: not run yet
-Needs the owner's go-ahead (BR-2) and a generator that isn't behind a home connection (finding 3).
+## AC-2 on live, run 1 (2026-12-08, commit 4ea16a9, 4 processes)
+Owner's go-ahead: "Yes, run it". Generator: temporary Railway service `loadgen-temp` in Southeast Asia
+(same region as the app), 1,000 users, 60 s ramp, normal pace. Deleted after the run, with all test data.
+
+| Step | p50 / p95 / p99 ms | Before (1 process, home generator) |
+|---|---|---|
+| Save answer | 41 / 511 / 1,834 | 6,900 / 33,500 / 60,000 |
+| Heartbeat | 50 / 631 / 1,624 | 6,900 / 36,900 / 60,000 |
+| Home | 92 / 3,081 / 5,351 | 5,200 / 35,100 / 47,700 |
+| Start | 192 / 1,137 / 7,987 | 4,600 / 35,900 / 39,500 |
+| Test room | 83 / 768 / 944 | 4,400 / 32,500 / 38,400 |
+| Submit / result p95 | 140 / 105 | 20,900 / 23,100 |
+999 / 1,000 finished (before 748). Targets: 7 PASS, 2 FAIL — one candidate dropped, and home p95 3.08 s (> 3 s).
+
+Cause of the drop: one start failed with P2028, its transaction ran 7.5 s, past Prisma's 5 s limit. The start
+transaction also bumped `timesServed` on its 18 questions; ~330 starts per test share those rows, so a
+burst queued on row locks while holding pool connections (likely also the home page's slow tail).
+Fix (FR-5): the counter bump runs after the transaction as its own statement. Re-run pending.
 

@@ -109,12 +109,16 @@ export async function startOrResume(
           userAgent: ctx.ua?.slice(0, 300) ?? null,
         },
       });
-      await tx.question.updateMany({ where: { id: { in: items.map((i) => i.q) } }, data: { timesServed: { increment: 1 } } });
       if (ctx.identityPhoto) {
         await tx.proctorEvent.create({ data: { attemptId: created.id, type: "IDENTITY", severity: "INFO", message: EVENT_RULES.IDENTITY.label, snapshot: ctx.identityPhoto } });
       }
       return created;
     });
+    // Outside the transaction (concurrent-load FR-5): many starts share questions, and holding these row
+    // locks for the whole transaction made a burst of starts queue past Prisma's 5 s limit. It's a stat only.
+    await prisma.question
+      .updateMany({ where: { id: { in: items.map((i) => i.q) } }, data: { timesServed: { increment: 1 } } })
+      .catch((e) => console.error("[start] timesServed update failed", e));
     return { attempt, resumed: false };
   } catch (e) {
     // unique(assessmentId, candidateId) — a concurrent start won the race
