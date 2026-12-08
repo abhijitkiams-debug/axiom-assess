@@ -38,8 +38,8 @@ async function setup(n: number) {
   const col = await prisma.college.create({ data: { name: TITLE, code: CODE } });
   const now = Date.now();
   const a = await prisma.assessment.create({ data: {
-    title: TITLE, description: "Synthetic load test. Safe to delete.", createdById: admin.id, kind: "DSA_LLD", perSection: 6,
-    durationMinutes: 60, questionCount: 18, categoryMix: {}, difficultyMix: {}, startsAt: new Date(now - 3600_000), endsAt: new Date(now + 6 * 3600_000),
+    title: TITLE, description: "Synthetic load test. Safe to delete.", createdById: admin.id, kind: "DSA_LLD", dsaCount: 20,
+    durationMinutes: 60, questionCount: 25, categoryMix: {}, difficultyMix: {}, startsAt: new Date(now - 3600_000), endsAt: new Date(now + 6 * 3600_000),
     published: true, proctoring: { webcam: false, microphone: false, fullscreen: false, identityCheck: false, blockCopyPaste: false, snapshotIntervalSec: 45, maxViolations: 0, noiseSensitivity: 3 },
   } });
   await prisma.assessmentAssignment.create({ data: { assessmentId: a.id, collegeId: col.id } });
