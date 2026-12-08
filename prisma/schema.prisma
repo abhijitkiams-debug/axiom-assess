@@ -280,6 +280,13 @@ model AuditLog {
   @@index([createdAt])
 }
 
+model RateLimit { // shared fixed-window limiter, one row per key (concurrent-load FR-4)
+  key     String   @id
+  n       Int
+  resetAt DateTime
+  @@index([resetAt])
+}
+
 model Setting {
   key       String   @id
   value     Json

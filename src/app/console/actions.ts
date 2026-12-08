@@ -152,7 +152,7 @@ const MAX_STUDENT_ROWS = 5000;
 export async function importStudents(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await anyAdmin();
   if (importing.has(u.id)) return { error: "An import is already running. Wait for it to finish." };
-  if (!rateLimit(`import:u:${u.id}`, 3, 10 * 60_000)) return { error: "Too many imports. Try again in a few minutes." };
+  if (!await rateLimit(`import:u:${u.id}`, 3, 10 * 60_000)) return { error: "Too many imports. Try again in a few minutes." };
   importing.add(u.id);
   try { return await runImport(u, f); } finally { importing.delete(u.id); }
 }
@@ -324,7 +324,7 @@ async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
     if (e instanceof MailConfigError) return { error: e.message };
     throw e;
   }
-  if (!rateLimit(`mail:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many sends. Try again in a few minutes." };
+  if (!await rateLimit(`mail:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many sends. Try again in a few minutes." };
   const scope = collegeScope(u);
   let rows: CredentialRow[];
   let token = v.token;
@@ -421,7 +421,7 @@ export async function sendTestEmail(): Promise<ActionResult> {
     if (e instanceof MailConfigError) return { error: e.message };
     throw e;
   }
-  if (!rateLimit(`mail:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many sends. Try again in a few minutes." };
+  if (!await rateLimit(`mail:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many sends. Try again in a few minutes." };
   const me = await prisma.user.findUnique({ where: { id: u.id }, select: { email: true } });
   if (!me?.email) return { error: "Your account has no email address to send the test to." };
   const res = await sendBatch(
@@ -694,7 +694,7 @@ const questionImporting = new Set<string>(); // shortcut: per process, like the 
 export async function importQuestions(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await hiringOnly();
   if (questionImporting.has(u.id)) return { error: "An import is already running. Wait for it to finish." };
-  if (!rateLimit(`qimport:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many imports. Try again in a few minutes." };
+  if (!await rateLimit(`qimport:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many imports. Try again in a few minutes." };
   questionImporting.add(u.id);
   try {
     const subject = await prisma.subject.findUnique({ where: { id: str(f, "subjectId") } });
@@ -800,7 +800,7 @@ export async function aiDraftSubject(_: ActionResult, f: FormData): Promise<Acti
   const p = SubjectDraftRequest.safeParse({ subjectId: str(f, "subjectId"), count: num(f, "count", 5), difficulty: num(f, "difficulty", 3), requirements: str(f, "requirements") });
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Check the form." };
   if (!(await aiEnabled())) return { error: "AI is not configured. Set it up under Settings → AI." };
-  if (!rateLimit(`aidraft:u:${u.id}`, 10, 10 * 60_000)) return { error: "Too many drafting requests. Try again in a few minutes." };
+  if (!await rateLimit(`aidraft:u:${u.id}`, 10, 10 * 60_000)) return { error: "Too many drafting requests. Try again in a few minutes." };
   const subject = await prisma.subject.findUnique({ where: { id: p.data.subjectId } });
   if (!subject || !subject.active) return { error: "Subject not found or inactive." };
   const res = await draftSubjectQuestions(subject, p.data.count, p.data.difficulty, p.data.requirements);

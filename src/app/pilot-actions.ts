@@ -21,7 +21,7 @@ export async function submitPilotRequest(_prev: PilotState, form: FormData): Pro
   if ("errors" in r) return { errors: r.errors, values };
   // Counted after validation, so fixing a typo never uses up a try.
   const ip = headers().get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!rateLimit(`pilot:${ip}`, PILOT_LIMIT.n, PILOT_LIMIT.windowMs)) return { error: "You've sent a few already. Try again in an hour.", values };
+  if (!await rateLimit(`pilot:${ip}`, PILOT_LIMIT.n, PILOT_LIMIT.windowMs)) return { error: "You've sent a few already. Try again in an hour.", values };
   try {
     await prisma.pilotRequest.create({ data: r.data });
   } catch {

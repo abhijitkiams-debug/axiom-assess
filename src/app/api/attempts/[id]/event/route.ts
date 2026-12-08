@@ -18,7 +18,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid event" }, { status: 400 });
   // Strikes (tab switch, split screen) are never throttled: a dropped one would let a candidate dodge the limit.
-  if (!STRIKE_TYPES.has(parsed.data.type) && !rateLimit(`ev:${r.attempt.id}`, 40, 60_000)) return NextResponse.json({ ok: true, throttled: true });
+  if (!STRIKE_TYPES.has(parsed.data.type) && !await rateLimit(`ev:${r.attempt.id}`, 40, 60_000)) return NextResponse.json({ ok: true, throttled: true });
   const res = await logEvent(r.attempt.id, parsed.data.type, parsed.data.message, parsed.data.snapshot ?? null);
   return NextResponse.json(res);
 }

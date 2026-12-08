@@ -36,7 +36,8 @@ per module. Last updated: 2026-12-04
 | `src/components/CollegePicker.tsx` | College select (single or multi) with "+ Add college" for Super Admin and HR | `CollegePicker` |
 | `src/components/GroupPicker.tsx` | "Who takes this": colleges, branches, batches and the live group summary in the assessment form | `GroupPicker` |
 | `prisma/` | Schema and demo seed | `schema.prisma`, `seed.ts` |
-| `scripts/` | Container entrypoint, backfill, bank verification | `docker-entrypoint.sh` |
+| `scripts/` | Container entrypoint, multi-process launcher, backfill, bank verification | `docker-entrypoint.sh`, `serve.mjs` |
+| `scripts/loadtest/` | Synthetic load test: setup/cleanup inside the container, generator with target checks | `README.md` |
 | `tests/unit/` | Unit tests for pure logic | `*.test.ts` |
 
 ## Data flow

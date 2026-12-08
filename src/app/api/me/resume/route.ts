@@ -18,7 +18,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 export async function POST(req: Request) {
   const u = await apiUser("CANDIDATE");
   if (!u) return fail("Not found", 404);
-  if (!rateLimit(`resume:${u.id}`, 5, 10 * 60_000)) return fail("Too many uploads. Try again in a few minutes.", 429);
+  if (!await rateLimit(`resume:${u.id}`, 5, 10 * 60_000)) return fail("Too many uploads. Try again in a few minutes.", 429);
   // Required, so the body is bounded before it is read (Node stops reading at Content-Length); browsers always send it for FormData.
   const len = Number(req.headers.get("content-length"));
   if (!Number.isFinite(len) || len <= 0) return fail("Upload could not be read. Try again.", 411);

@@ -4,6 +4,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- DSA + LLD now sits inside Domain and Subject: Question Bank shows Medium DSA, Hard DSA and LLD as domain tiles and Domain options, "DSA + LLD" as a Subject option, and a Test 1/2/3 filter; the Subjects page lists DSA + LLD with its section counts (specs/features/dsa-lld-placement).
 - DSA + LLD question bank grows by 3,000 generated multiple-choice questions (1,000 each for Medium DSA, Hard DSA and LLD; ~333 per section per variant), built from 47 templates with computed answers; every DSA snippet is checked by running it in Python (`npm run bank:verify-dsa`). Papers on the same variant now rarely share a question (specs/features/dsa-lld-bank).
 - Question Bank: DSA + LLD filter by variant and section; the DSA + LLD view pages through each section with active counts.
 - DSA + LLD tests (specs/features/dsa-lld): a new test type with three fixed variants (Test 1, 2, 3), each Medium DSA 35, Hard DSA 45 and Low-Level Design 20 points (6 multiple-choice questions per section, 54 seeded). A candidate gets one variant for good: HR's pick, or round robin at first login once a DSA test is open to them. Scored on the server, capped, total out of 100.
@@ -11,7 +12,11 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 - Results, CSV export, candidate result and certificate show the variant, section scores and total; Question Bank → DSA + LLD shows each variant's questions and candidates. Question stems render ```code``` blocks.
 - Proctoring data retention: the Super Admin chooses (Settings → Proctoring data) to delete flags, snapshots and ID photos 7–365 days after a test ends; runs daily, with "Delete now" (specs/features/data-cleanup).
 - Super Admin can permanently delete an assessment or a candidate, with typed confirmation.
+### Changed
+- The app now runs as several Node processes in one container (`WEB_CONCURRENCY`, default up to 4) with a set database pool (`DB_POOL_SIZE`); rate limits and the proctoring de-bounce are shared through Postgres, and background work runs once (specs/features/concurrent-load).
+- Load test kept in `scripts/loadtest/` with a README and pass/fail targets.
 ### Fixed
+- DSA + LLD test start no longer fails with an error for one candidate right after a deploy when several start at once (specs/bugs/dsa-variant-seq-race).
 - Proctoring: a test window made smaller than the screen (half screen, Split View) is covered and counts as a strike like leaving the tab (warning 1, warning 2, then the test ends); a face partly out of the camera view is flagged after ~3 s and counts toward ending the test (specs/bugs/split-screen-half-face).
 - Identity photo: taken from the live camera view (was a frozen frame from Setup), cropped instead of stretched, 480×360; a circle guides the face and "Take photo" waits until one face is inside it (specs/bugs/face-photo-stale).
 ### Added

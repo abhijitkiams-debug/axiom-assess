@@ -9,4 +9,4 @@ npx tsx scripts/backfill.ts
 echo "[axiom] Seeding (skipped automatically if data already exists)…"
 npx tsx prisma/seed.ts
 echo "[axiom] Starting on http://localhost:${PORT:-3100}"
-exec npx next start -p "${PORT:-3100}"
+exec node scripts/serve.mjs # several processes on one port (WEB_CONCURRENCY)

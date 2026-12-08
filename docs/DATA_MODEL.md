@@ -180,3 +180,8 @@ Schema changes only through `prisma/schema.prisma`, recorded here and, when sign
 - `Attempt.variant`: the variant the paper was drawn from (null for aptitude).
 - Postgres sequence `dsa_variant_seq` (created on first use, not by `db push`) drives the round robin.
 - Generated bank (dsa-lld-bank, 2026-12-07): no schema change. 3,000 more DSA/LLD questions, codes `DSAG-MED-`, `DSAG-HARD-`, `DSAG-LLD-` + 4 digits, `source = "GENERATED"`, inserted once by the seed (skipped when 3,000 `DSAG-` rows exist).
+
+### Rate limits (concurrent-load, 2026-12-08)
+- `RateLimit` (`key` text PK, `n` int, `resetAt` timestamptz, index on `resetAt`): one fixed window per key,
+  counted in one `INSERT … ON CONFLICT … RETURNING n`, shared by every server process. Expired rows are
+  deleted by the hourly background tick. Created by `db push`; no data migration.

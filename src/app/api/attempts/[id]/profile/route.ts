@@ -10,7 +10,7 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
   const a = await prisma.attempt.findUnique({ where: { id: r.attempt.id }, include: { assessment: { select: { resultsPublished: true } } } });
   if (!a || !a.assessment.resultsPublished || !["SUBMITTED", "AUTO_SUBMITTED"].includes(a.status) || a.iq === null) return NextResponse.json({ error: "Results not available" }, { status: 403 });
   if (a.aiProfile) return NextResponse.json({ profile: a.aiProfile });
-  if (!rateLimit(`profile:${a.id}`, 3, 60_000)) return NextResponse.json({ error: "Please wait" }, { status: 429 });
+  if (!await rateLimit(`profile:${a.id}`, 3, 60_000)) return NextResponse.json({ error: "Please wait" }, { status: 429 });
   const text = await cognitiveProfile(r.user.name, a.iq, a.accuracy ?? 0, (a.categoryScores ?? {}) as Record<string, { correct: number; total: number; accuracy: number }>);
   await prisma.attempt.update({ where: { id: a.id }, data: { aiProfile: text } });
   return NextResponse.json({ profile: text });

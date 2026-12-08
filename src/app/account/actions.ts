@@ -10,7 +10,7 @@ import type { ActionResult } from "@/app/console/actions";
 export async function changePassword(_: ActionResult, f: FormData): Promise<ActionResult> {
   const s = await getSession();
   if (!s) redirect("/login");
-  if (!rateLimit(`pw:${s.id}`, 8, 60_000)) return { error: "Too many attempts. Please wait a minute." };
+  if (!await rateLimit(`pw:${s.id}`, 8, 60_000)) return { error: "Too many attempts. Please wait a minute." };
   const current = String(f.get("current") ?? "");
   const next = String(f.get("next") ?? "");
   const confirm = String(f.get("confirm") ?? "");

@@ -139,7 +139,7 @@ export async function addComment(_: ActionResult, f: FormData): Promise<ActionRe
     if (!at || at.candidateId !== candidateId) return { error: "Attempt not found." };
     if (isTeamRole(u) && !(await teamAssessmentIds(u.id)).includes(at.assessmentId)) return { error: "Attempt not found." };
   }
-  if (!rateLimit(`comment:${u.id}`, 30, 60_000)) return { error: "Too many comments. Try again in a minute." };
+  if (!await rateLimit(`comment:${u.id}`, 30, 60_000)) return { error: "Too many comments. Try again in a minute." };
   const c = await prisma.comment.create({ data: { candidateId, authorId: u.id, attemptId, text: t.text }, select: { id: true } });
   await audit(u.id, "comment.add", "comment", c.id, { candidateId, attemptId }); // ids only, never the text (BR-006)
   revalidatePath(`/console/candidates/${candidateId}`);

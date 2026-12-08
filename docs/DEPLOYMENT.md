@@ -209,6 +209,17 @@ sends mail over SMTP (nodemailer).
 
 `NODE_ENV` is set by the image; don't add it.
 
+Optional, for capacity (concurrent-load):
+| Variable | Default | Meaning |
+|---|---|---|
+| `WEB_CONCURRENCY` | CPU count, at most 4 | Node processes serving the app (`scripts/serve.mjs`); only worker 1 runs background timers |
+| `DB_POOL_SIZE` | `10` | Database connections per process. Keep `WEB_CONCURRENCY × DB_POOL_SIZE` + ~10 under Postgres' `max_connections` (100 on Railway) |
+
+Each process uses ~300 MB, so 4 need ~1.2 GB of the plan's memory. Rate limits live in Postgres (`RateLimit`),
+so they hold across processes. Client IPs come from `x-forwarded-for`, which Railway's proxy sets (checked
+2026-12-08); behind a proxy that passes a client's own header through, the per-IP login limit would be
+bypassable. Load testing: `scripts/loadtest/README.md`.
+
 ### 8.4 First deploy and checks
 1. Deploy. The log should show `[axiom] Applying database schema…`, the
    3,000-question bank, `Created Super Admin <email>`, then `Ready`.

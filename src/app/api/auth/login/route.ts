@@ -21,18 +21,18 @@ export async function POST(req: Request) {
   const id = parseIdentifier(parsed.data.identifier);
   const key = "email" in id ? id.email : id.loginId;
   // Per-IP counts every attempt; separate namespace from the account bucket.
-  if (!rateLimit(`login-ip:${ip}`, 20, 60_000)) return tooMany();
+  if (!await rateLimit(`login-ip:${ip}`, 20, 60_000)) return tooMany();
   const user = await prisma.user.findUnique({ where: id });
   // One bucket per account (email and login ID share it); unknown identifiers get their own so a 429 reveals nothing.
   const acct = `login-acct:${user ? `u:${user.id}` : `n:${key}`}`;
   // Count before the (slow) compare so parallel requests cannot all pass; refunded on success.
-  if (!rateLimit(acct, 8, 60_000)) return tooMany();
+  if (!await rateLimit(acct, 8, 60_000)) return tooMany();
   // constant-ish time: always run a bcrypt compare
   const ok = await checkPassword(parsed.data.password, user?.passwordHash ?? "$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinva");
   if (!user || !ok || !user.active) {
     return NextResponse.json({ error: "That login ID or password isn't right. Check both and try again." }, { status: 401 });
   }
-  rateLimitRefund(acct); // a correct password does not use up the budget
+  await rateLimitRefund(acct); // a correct password does not use up the budget
   await startSession({ id: user.id, role: user.role, name: user.name, email: user.email, loginId: user.loginId, collegeId: user.collegeId });
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await audit(user.id, "login", "user", user.id, { ip });
