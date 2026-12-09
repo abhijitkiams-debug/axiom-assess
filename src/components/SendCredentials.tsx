@@ -169,8 +169,13 @@ export function SendSelected({ total, onPage, filter, canDelete = false }: { tot
       <div className="flex flex-wrap gap-2">
         <button className="btn-outline btn-sm" disabled={pending || busy || (!o.toStudents && !o.toCollege)}>{pending ? "Sending…" : "Reset passwords and send"}</button>
         <button type="button" className="btn-outline btn-sm" disabled={pending || busy} onClick={download}>{busy ? "Working…" : "Reset passwords and download"}</button>
-        {canDelete && <button type="button" className="btn-danger btn-sm" disabled={pending || busy} onClick={remove}>{busy ? "Working…" : "Delete selected"}</button>}
       </div>
+      {canDelete && (
+        <div className="space-y-2 border-t border-ink-100 pt-3">
+          <div className="text-xs font-semibold text-ink-600">Delete selected students (permanent, with their results)</div>
+          <button type="button" className="btn-danger btn-sm" disabled={pending || busy} onClick={remove}>{busy ? "Working…" : "Delete selected"}</button>
+        </div>
+      )}
       {del.error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{del.error}</p>}
       {del.summary && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{del.summary}</p>}
       <Result out={out} pending={pending} retry={() => run(retryCredentials, { token: last.current.token, toStudents: last.current.toStudents, toCollege: last.current.toCollege })} />

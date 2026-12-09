@@ -1076,7 +1076,7 @@ export async function deleteCandidate(_: ActionResult, f: FormData): Promise<Act
   redirect("/console/candidates");
 }
 
-const deleteManySchema = z.object({ userIds: z.array(z.string().max(40)).min(1, "Select at least one student.").max(MAX_SEND), confirm: z.string().max(40) });
+const deleteManySchema = z.object({ userIds: z.array(z.string().max(40)).min(1, "Select at least one student.").max(MAX_SEND), confirm: z.string().max(500) });
 
 /** bulk-student-delete: Super Admin and HR delete selected students, as the single delete does; anyone mid-test is skipped. */
 export async function deleteCandidates(input: unknown): Promise<ActionResult> {
