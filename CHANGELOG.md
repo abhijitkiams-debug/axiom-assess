@@ -4,6 +4,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- Candidates: "Delete selected" for Super Admin and HR deletes the selected students (or all matching, up to 5,000) with their results, after typing `DELETE <count>`; anyone mid-test is skipped (specs/features/bulk-student-delete).
 - Candidates: "Select all" on the page, "Select all N matching" across pages, and "Reset passwords and download": one .xlsx of Name, College, Roll number, Login ID, Email and a fresh password for every selected student (specs/features/bulk-credentials-export). The credentials sheet gains a College column.
 - DSA + LLD now sits inside Domain and Subject: Question Bank shows Medium DSA, Hard DSA and LLD as domain tiles and Domain options, "DSA + LLD" as a Subject option, and a Test 1/2/3 filter; the Subjects page lists DSA + LLD with its section counts (specs/features/dsa-lld-placement).
 - DSA + LLD question bank grows by 3,000 generated multiple-choice questions (1,000 each for Medium DSA, Hard DSA and LLD; ~333 per section per variant), built from 47 templates with computed answers; every DSA snippet is checked by running it in Python (`npm run bank:verify-dsa`). Papers on the same variant now rarely share a question (specs/features/dsa-lld-bank).

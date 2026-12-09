@@ -39,7 +39,7 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
             <div><label className="label">Batch</label><select name="batch" defaultValue={searchParams.batch} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
             <button className="btn-dark">Filter</button>
           </form>
-          {rows.length > 0 && <SendSelected key={JSON.stringify(filter)} total={total} onPage={rows.length} filter={filter} />}
+          {rows.length > 0 && <SendSelected key={JSON.stringify(filter)} total={total} onPage={rows.length} filter={filter} canDelete={u.role !== "COLLEGE_ADMIN"} />}
           {rows.length === 0 ? <Empty title="No candidates match" body="Upload an Excel or CSV sheet to add candidates." /> : (
             <Card pad={false}>
               <div className="overflow-x-auto">

@@ -1,7 +1,8 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import DownloadCredentials, { downloadCredentials } from "./DownloadCredentials";
-import { matchingCandidateIds, resetForDownload, retryCredentials, sendCredentials, type ActionResult, type SendResult } from "@/app/console/actions";
+import { deleteCandidates, matchingCandidateIds, resetForDownload, retryCredentials, sendCredentials, type ActionResult, type SendResult } from "@/app/console/actions";
 
 type Out = { error?: string; res?: SendResult & { summary: string }; token?: string };
 type Opts = { toStudents: boolean; toCollege: boolean };
@@ -84,7 +85,9 @@ type Filter = { q?: string; college?: string; dept?: string; batch?: string };
  * Candidates page: row checkboxes (name="sel", form="send-sel") feed this form, or "Select all N matching" takes the whole filter.
  * Both actions reset passwords, so they confirm first. Keyed on the filter by the page, so a new filter clears "all matching".
  */
-export function SendSelected({ total, onPage, filter }: { total: number; onPage: number; filter: Filter }) {
+export function SendSelected({ total, onPage, filter, canDelete = false }: { total: number; onPage: number; filter: Filter; canDelete?: boolean }) {
+  const router = useRouter();
+  const [del, setDel] = useState<{ error?: string; summary?: string }>({});
   const { out, pending, run, last } = useSender();
   const [o, setO] = useState<Opts>({ toStudents: true, toCollege: false });
   const [all, setAll] = useState(false);
@@ -119,6 +122,28 @@ export function SendSelected({ total, onPage, filter }: { total: number; onPage:
     });
   }
 
+  /** bulk-student-delete: typed confirmation, then the server deletes and skips anyone mid-test. */
+  function remove() {
+    start(async () => {
+      const userIds = await selected();
+      if (!userIds) return;
+      const word = `DELETE ${userIds.length}`;
+      const typed = window.prompt(`Permanently delete ${userIds.length} student(s) and all their results, certificates and proctoring data? This cannot be undone.\n\nType ${word} to confirm.`);
+      if (typed === null) return;
+      try {
+        const r = await deleteCandidates({ userIds, confirm: typed });
+        if (r?.error) return setDel({ error: r.error });
+        const { deleted, skipped } = r?.data as { deleted: number; skipped: number };
+        setDel({ summary: `Deleted ${deleted} student(s).${skipped ? ` Skipped ${skipped} mid-test.` : ""}` });
+        setAll(false);
+        document.querySelectorAll<HTMLInputElement>('input[name="sel"][form="send-sel"]').forEach((b) => { b.checked = false; });
+        router.refresh();
+      } catch {
+        setDel({ error: "Delete failed. Try again." });
+      }
+    });
+  }
+
   return (
     <form
       id="send-sel"
@@ -144,7 +169,10 @@ export function SendSelected({ total, onPage, filter }: { total: number; onPage:
       <div className="flex flex-wrap gap-2">
         <button className="btn-outline btn-sm" disabled={pending || busy || (!o.toStudents && !o.toCollege)}>{pending ? "Sending…" : "Reset passwords and send"}</button>
         <button type="button" className="btn-outline btn-sm" disabled={pending || busy} onClick={download}>{busy ? "Working…" : "Reset passwords and download"}</button>
+        {canDelete && <button type="button" className="btn-danger btn-sm" disabled={pending || busy} onClick={remove}>{busy ? "Working…" : "Delete selected"}</button>}
       </div>
+      {del.error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{del.error}</p>}
+      {del.summary && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{del.summary}</p>}
       <Result out={out} pending={pending} retry={() => run(retryCredentials, { token: last.current.token, toStudents: last.current.toStudents, toCollege: last.current.toCollege })} />
       {out.token && <DownloadCredentials token={out.token} />}
       {dl.error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{dl.error}</p>}

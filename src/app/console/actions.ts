@@ -25,7 +25,7 @@ import { subjectShortfall } from "@/lib/engine/select";
 import { aiEnabled, draftQuestions, draftSubjectQuestions, proctorSummary, rateDifficulty, testConnection } from "@/lib/ai";
 import { MAX_QUESTION_ROWS, validateQuestionRows } from "@/lib/question-import";
 import { AI_PROVIDERS, getAiSettings, getBaseUrl, saveAiSettings as storeAi, saveEmailSettings as storeEmail } from "@/lib/settings";
-import { confirmMatches, parseRetentionDays } from "@/lib/retention";
+import { bulkDeleteWord, confirmMatches, parseRetentionDays } from "@/lib/retention";
 import { getRetention, logPurge, purgeProctoring, setRetention } from "@/lib/retention-server";
 import { dsaShortfall, ensureVariant } from "@/lib/engine/dsa-server";
 import { DSA_PAPER_SIZE } from "@/lib/engine/dsa";
@@ -1074,6 +1074,28 @@ export async function deleteCandidate(_: ActionResult, f: FormData): Promise<Act
   await audit(u.id, "delete", "candidate", id, { attempts: c._count.attempts });
   revalidatePath("/console/candidates");
   redirect("/console/candidates");
+}
+
+const deleteManySchema = z.object({ userIds: z.array(z.string().max(40)).min(1, "Select at least one student.").max(MAX_SEND), confirm: z.string().max(40) });
+
+/** bulk-student-delete: Super Admin and HR delete selected students, as the single delete does; anyone mid-test is skipped. */
+export async function deleteCandidates(input: unknown): Promise<ActionResult> {
+  const u = await requireRole(...HIRING_ROLES);
+  const p = deleteManySchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Invalid request." };
+  const word = bulkDeleteWord(p.data.userIds.length);
+  if (!confirmMatches(p.data.confirm, word)) return { error: `Type ${word} exactly to confirm.` };
+  const found = await prisma.user.findMany({ where: { id: { in: p.data.userIds }, role: "CANDIDATE" }, select: { id: true, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true }, take: 1 } } });
+  const ids = found.filter((c) => !c.attempts.length).map((c) => c.id);
+  const skipped = found.length - ids.length;
+  // cascades: attempts (with flags, photos, certificates), profile, resume, comments about them; re-checks mid-test at delete time
+  const [, del] = await prisma.$transaction([
+    prisma.emailLog.deleteMany({ where: { userId: { in: ids } } }),
+    prisma.user.deleteMany({ where: { id: { in: ids }, role: "CANDIDATE", attempts: { none: { status: "IN_PROGRESS" } } } }),
+  ]);
+  await audit(u.id, "delete-bulk", "candidate", undefined, { count: del.count, skipped, ids });
+  revalidatePath("/console/candidates");
+  return { ok: true, data: { deleted: del.count, skipped } };
 }
 
 const dsaShortMessage = (short: { variant: number; section: string; have: number }[]) =>

@@ -19,3 +19,12 @@ test("confirmMatches: exact text after trimming, case-sensitive", () => {
   assert.equal(confirmMatches("campus drive 2026", "Campus Drive 2026"), false);
   assert.equal(confirmMatches("", ""), false);
 });
+
+test("bulk delete confirm: DELETE <count>, exact (bulk-student-delete FR-003)", async () => {
+  const { bulkDeleteWord, confirmMatches } = await import("../../src/lib/retention");
+  assert.equal(bulkDeleteWord(73), "DELETE 73");
+  assert.ok(confirmMatches(" DELETE 73 ", bulkDeleteWord(73)));
+  assert.ok(!confirmMatches("DELETE 72", bulkDeleteWord(73)));
+  assert.ok(!confirmMatches("delete 73", bulkDeleteWord(73)));
+  assert.ok(!confirmMatches("", bulkDeleteWord(73)));
+});

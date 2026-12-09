@@ -12,3 +12,6 @@ export const purgeCutoff = (days: number, now = new Date()) => new Date(now.getT
 
 /** The admin typed the name exactly (outer spaces ignored). */
 export const confirmMatches = (typed: string, expected: string) => expected.length > 0 && typed.trim() === expected;
+
+/** What the admin types to confirm a bulk student delete (bulk-student-delete FR-003). */
+export const bulkDeleteWord = (n: number) => `DELETE ${n}`;

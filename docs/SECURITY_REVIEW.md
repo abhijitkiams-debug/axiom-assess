@@ -225,3 +225,9 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - Passwords are new, hashed in the DB; plain text exists only in the 1-hour actor-bound sealed token and the no-store download response. Nothing new is logged; the audit row holds the count and ids only.
 - "Select all matching" returns ids only, capped at 5,000. Exports are rate-limited (5 per 10 minutes per admin) and share the per-admin in-flight lock with sending.
 - Risk accepted by the owner: exporting resets the selected students' passwords.
+
+## bulk-student-delete (2026-12-09)
+- New permission, approved by the owner: HR can now delete students (in bulk only); single delete stays Super Admin. College Admins, Interviewers and Viewers are refused by the server (`requireRole(...HIRING_ROLES)`), not just hidden.
+- The server filters the requested ids to role CANDIDATE, caps them at 5,000, and requires the typed text `DELETE <count>`. Anyone with an attempt in progress is skipped, re-checked inside the delete statement.
+- One audit row per bulk delete holds the actor, count, skipped count and ids; no personal data beyond ids.
+- Permanent by design (same cascades as the single delete); there is no undo.
