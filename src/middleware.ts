@@ -24,7 +24,7 @@ export async function middleware(req: NextRequest) {
   if (needs) {
     if (!user) {
       const url = new URL("/login", req.url);
-      url.searchParams.set("next", pathname);
+      url.searchParams.set("next", pathname + req.nextUrl.search); // keep ?college= from a test link
       return NextResponse.redirect(url);
     }
     if (!needs.includes(user.role)) return NextResponse.redirect(new URL(homeFor(user.role), req.url));

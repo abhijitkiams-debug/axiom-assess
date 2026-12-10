@@ -19,6 +19,9 @@ import { firstParam, mergeValues, NOT_SET, parseGroupFilter } from "@/lib/groups
 import { collegeGroups, groupOptions } from "@/lib/groups-server";
 import { addAssessmentCandidate, deleteAssessment, removeAssessmentCandidate, removeAssignment, setAssessmentFlag } from "../../actions";
 import DeleteForever from "@/components/DeleteForever";
+import CopyLink from "@/components/CopyLink";
+import { testLinkUrl } from "@/lib/test-link";
+import { getBaseUrl } from "@/lib/settings";
 import { RetestPanel, type RetestRow } from "@/components/RetestPanel";
 import { driveStudentWhere } from "@/lib/drive-access";
 import { addTeamMemberForm, removeTeamMember } from "../../people-actions";
@@ -182,8 +185,8 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
         </Card>
       )}
 
-      {tab === "assignments" && <Assignments a={a} scope={scope} canEdit={canEdit} />}
-      {tab === "assignments" && isHiringAdmin(u) && <NamedCandidates assessmentId={a.id} dsa={a.kind === "DSA_LLD"} />}
+      {tab === "assignments" && <Assignments a={a} scope={scope} canEdit={canEdit} origin={isHiringAdmin(u) ? await getBaseUrl() : undefined} />}
+      {tab === "assignments" && isHiringAdmin(u) && <NamedCandidates assessmentId={a.id} dsa={a.kind === "DSA_LLD"} origin={await getBaseUrl()} />}
       {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} role={searchParams.role} sort={searchParams.sort} />}
       {tab === "results" && isHiringAdmin(u) && <RetestCard assessmentId={a.id} />}
       {tab === "team" && isHiringAdmin(u) && <Team assessmentId={a.id} />}
@@ -239,7 +242,8 @@ async function Team({ assessmentId }: { assessmentId: string }) {
   );
 }
 
-function Assignments({ a, scope, canEdit }: { a: { id: string; assignments: { id: string; collegeId: string; department: string; batch: string; college: { name: string; code: string } }[] }; scope?: string; canEdit: boolean }) {
+/** origin is set only for Super Admin/HR: they get a test link per college (test-link). */
+function Assignments({ a, scope, canEdit, origin }: { a: { id: string; assignments: { id: string; collegeId: string; department: string; batch: string; college: { name: string; code: string } }[] }; scope?: string; canEdit: boolean; origin?: string }) {
   const visible = a.assignments.filter((x) => !scope || x.collegeId === scope);
   const edit = canEdit ? <Link href={`/console/assessments/${a.id}?tab=settings`} className="btn-outline btn-sm">Edit groups</Link> : undefined;
   return (
@@ -248,14 +252,14 @@ function Assignments({ a, scope, canEdit }: { a: { id: string; assignments: { id
         <div className="p-5"><Empty title="Not assigned yet" body={canEdit ? "Choose colleges, branches and batches under Who takes this in Settings." : undefined} /></div>
       ) : (
         <table className="table">
-          <thead><tr><th>College</th><th>Branch</th><th>Batch</th><th><span className="sr-only">Remove</span></th></tr></thead>
+          <thead><tr><th>College</th><th>Branch</th><th>Batch</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {visible.map((x) => (
               <tr key={x.id}>
                 <td className="font-semibold">{x.college.name} <span className="text-xs text-ink-400">{x.college.code}</span></td>
                 <td>{x.department || <span className="text-ink-400">All</span>}</td>
                 <td>{x.batch || <span className="text-ink-400">All</span>}</td>
-                <td className="text-right"><ActionButton className="btn-ghost btn-sm text-rose-600" action={removeAssignment.bind(null, x.id)} confirm="Remove this assignment?">Remove</ActionButton></td>
+                <td className="text-right"><div className="flex items-start justify-end gap-2">{origin && <CopyLink url={testLinkUrl(origin, a.id, x.college.code)} />}<ActionButton className="btn-ghost btn-sm text-rose-600" action={removeAssignment.bind(null, x.id)} confirm="Remove this assignment?">Remove</ActionButton></div></td>
               </tr>
             ))}
           </tbody>
@@ -265,7 +269,7 @@ function Assignments({ a, scope, canEdit }: { a: { id: string; assignments: { id
   );
 }
 
-async function NamedCandidates({ assessmentId, dsa }: { assessmentId: string; dsa: boolean }) {
+async function NamedCandidates({ assessmentId, dsa, origin }: { assessmentId: string; dsa: boolean; origin: string }) {
   const named = await prisma.assessmentCandidate.findMany({
     where: { assessmentId },
     orderBy: { createdAt: "asc" },
@@ -273,7 +277,7 @@ async function NamedCandidates({ assessmentId, dsa }: { assessmentId: string; ds
   });
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-      <Card title="Named candidates" pad={false}>
+      <Card title="Named candidates" pad={false} action={named.length ? <CopyLink url={testLinkUrl(origin, assessmentId)} /> : undefined}>
         {named.length === 0 ? (
           <div className="p-5"><Empty title="No one named yet" body="Add a candidate by login ID or email to give them this test, with or without a college." /></div>
         ) : (
