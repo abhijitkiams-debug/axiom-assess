@@ -164,7 +164,34 @@ export function validateStudentRows(
   return { valid, rejected, newBranches, newBatches };
 }
 
-export type CandidateFilter = { q?: string; college?: string; dept?: string; batch?: string; jobRole?: string };
+/** roles-upload: a sheet with roll numbers and roles but no names only updates existing students' job roles. */
+export const isRolesOnlySheet = (headers: string[]) => headers.includes("roll number") && headers.includes("roles") && !headers.includes("name");
+
+/** roles-upload: match rows to the college's existing students; never creates. Blank roles = leave as is; a repeated roll keeps the later row. */
+export function validateRoleRows(
+  rows: { row: number; cells: Record<string, string> }[],
+  ctx: { collegeId: string; byCollegeRoll: Map<string, ExistingStudent>; jobRoles: KnownRole[] },
+): { valid: { row: number; userId: string; roleIds: string[] }[]; rejected: { row: number; reason: string }[]; unchanged: number } {
+  const byUser = new Map<string, { row: number; userId: string; roleIds: string[]; roll: string }>();
+  const rejected: { row: number; reason: string }[] = [];
+  let unchanged = 0;
+  for (const { row, cells } of rows) {
+    const roll = (cells["roll number"] ?? "").trim();
+    if (!roll) { rejected.push({ row, reason: "Roll number is required." }); continue; }
+    const s = ctx.byCollegeRoll.get(collegeRollKey(ctx.collegeId, roll));
+    if (!s || s.role !== "CANDIDATE") { rejected.push({ row, reason: "No student with this roll number." }); continue; }
+    const roles = parseRoleCell(cells["roles"] ?? "", ctx.jobRoles);
+    if ("error" in roles) { rejected.push({ row, reason: roles.error }); continue; }
+    if (!roles.ids.length) { unchanged++; continue; }
+    const prev = byUser.get(s.id);
+    if (prev) rejected.push({ row: prev.row, reason: `Roll number ${prev.roll} appears again later in this file; the later row was used.` });
+    byUser.delete(s.id); // re-insert so the later row keeps file order
+    byUser.set(s.id, { row, userId: s.id, roleIds: roles.ids, roll });
+  }
+  return { valid: [...byUser.values()].map(({ row, userId, roleIds }) => ({ row, userId, roleIds })), rejected: rejected.sort((a, b) => a.row - b.row), unchanged };
+}
+
+export type CandidateFilter ={ q?: string; college?: string; dept?: string; batch?: string; jobRole?: string };
 
 /** The Candidates page filter. A College Admin's scope always wins over the `college` param. */
 export function candidateWhere(scope: string | undefined, f: CandidateFilter) {

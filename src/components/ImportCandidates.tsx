@@ -53,7 +53,7 @@ export default function ImportCandidates({ colleges, canAdd }: { colleges: Colle
       <div>
         <label className="label">…or paste CSV</label>
         <textarea name="csv" className="input h-32 font-mono text-xs" placeholder={"name,roll number,email,department,batch\nAsha Rao,CSE101,asha@college.edu,CSE,2026"} />
-        <span className="mt-1 block text-xs text-ink-400">Required: name, roll number. Optional: email, department (branch), batch. New branches and batches are added to the college. Passwords are generated; students sign in with their login ID (college code-roll number).</span>
+        <span className="mt-1 block text-xs text-ink-400">Required: name, roll number. Optional: email, department (branch), batch. New branches and batches are added to the college. Passwords are generated; students sign in with their login ID (college code-roll number).{canAdd && " To change only job roles, upload just roll number and roles (no name column): existing students' roles are replaced, nothing else changes and no one is added or removed."}</span>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="resetExisting" /> Reset passwords for existing students</label>
       <Submit pending="Importing…" disabled={canAdd && !chosen[0]}>Import students</Submit>

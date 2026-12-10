@@ -15,7 +15,7 @@ import { validateQuestion } from "@/lib/bank";
 import { SubjectInput, SubjectDraftRequest, iqCountOk, sameMix } from "@/lib/subjects";
 import { DEFAULT_PROCTORING, type ProctoringConfig } from "@/lib/engine/config";
 import { readSheet, SheetError } from "@/lib/sheets";
-import { candidateWhere, collegeCodeOk, collegeRollKey, generatePassword, ID_IN_USE, isUniqueViolation, looksLikeUrl, makeLoginId, splitResetEligible, tokenCounterKey, validateStudentRows } from "@/lib/students";
+import { candidateWhere, collegeCodeOk, collegeRollKey, generatePassword, ID_IN_USE, isRolesOnlySheet, isUniqueViolation, looksLikeUrl, makeLoginId, splitResetEligible, tokenCounterKey, validateRoleRows, validateStudentRows } from "@/lib/students";
 import { rateLimit } from "@/lib/ratelimit";
 import { seal } from "@/lib/secrets";
 import { EXPIRED, liveCredentials, openCredentials, type CredentialRow } from "@/lib/credentials";
@@ -175,14 +175,17 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
     if (e instanceof SheetError) return { error: e.message };
     throw e;
   }
-  for (const h of ["name", "roll number"]) if (!sheet.headers.includes(h)) return { error: `The sheet needs a "${h}" column.` };
+  const rolesOnly = isRolesOnlySheet(sheet.headers);
+  for (const h of rolesOnly ? [] : ["name", "roll number"]) if (!sheet.headers.includes(h)) return { error: `The sheet needs a "${h}" column.` };
   if (!sheet.rows.length) return { error: "The sheet has no student rows." };
+  if (rolesOnly && u.role === "COLLEGE_ADMIN") return { error: "Only HR can update roles." };
 
   const resetExisting = f.get("resetExisting") === "on";
   // The server decides the college: a College Admin's own, never a form value; Super Admin/HR must pick an existing active one.
   const collegeId = u.role === "COLLEGE_ADMIN" ? u.collegeId : str(f, "collegeId");
   const college = collegeId ? await prisma.college.findFirst({ where: { id: collegeId, ...(u.role === "COLLEGE_ADMIN" ? {} : { active: true }) }, select: { id: true, code: true, departments: true, batches: true } }) : null;
   if (!college) return { error: u.role === "COLLEGE_ADMIN" ? "Your college was not found." : "Choose a college." };
+  if (rolesOnly) return updateRolesOnly(u, college.id, sheet.rows);
 
   const wantedIds = new Set<string>();
   const wantedEmails = new Set<string>();
@@ -271,6 +274,33 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
       credentials: token,
       preview: creds.slice(0, 20).map((c) => ({ name: c.name, loginId: c.loginId, email: c.email })),
     },
+  };
+}
+
+/** roles-upload: roll number + roles, no names. Overwrites matched students' roles; creates and deletes no students, touches no other field. */
+async function updateRolesOnly(u: SessionUser, collegeId: string, rows: { row: number; cells: Record<string, string> }[]): Promise<ActionResult> {
+  const [inCollege, jobRoles] = await Promise.all([
+    prisma.user.findMany({ where: { role: "CANDIDATE", collegeId }, select: { id: true, role: true, collegeId: true, rollNumber: true, loginId: true }, orderBy: { createdAt: "asc" } }),
+    prisma.jobRole.findMany({ select: { id: true, name: true, active: true } }),
+  ]);
+  const byCollegeRoll = new Map<string, (typeof inCollege)[number]>();
+  for (const x of inCollege) if (x.rollNumber) { const k = collegeRollKey(collegeId, x.rollNumber); if (!byCollegeRoll.has(k)) byCollegeRoll.set(k, x); } // oldest wins, as in the full import
+  const { valid, rejected, unchanged } = validateRoleRows(rows, { collegeId, byCollegeRoll, jobRoles });
+  const write = (v: (typeof valid)[number]) => prisma.user.update({ where: { id: v.userId }, data: { jobRoles: { deleteMany: {}, create: v.roleIds.map((roleId) => ({ roleId })) } }, select: { id: true } });
+  let updated = 0;
+  for (let i = 0; i < valid.length; i += BATCH) {
+    const chunk = valid.slice(i, i + BATCH);
+    try { await prisma.$transaction(chunk.map(write)); updated += chunk.length; } catch {
+      for (const v of chunk) { try { await write(v); updated++; } catch { rejected.push({ row: v.row, reason: "This row could not be saved." }); } }
+    }
+  }
+  rejected.sort((a, b) => a.row - b.row);
+  await audit(u.id, "import.roles", "students", collegeId, { updated, unchanged, rejected: rejected.length });
+  revalidatePath("/console/candidates");
+  return {
+    ok: true,
+    message: `Roles updated for ${updated} student${updated === 1 ? "" : "s"}.${unchanged ? ` ${unchanged} left as they were (blank roles).` : ""}${rejected.length ? ` ${rejected.length} row${rejected.length === 1 ? "" : "s"} skipped.` : ""}`,
+    data: { created: 0, updated, rejectedCount: rejected.length, rejected: rejected.slice(0, 200), credentials: "", preview: [], newBranches: [], newBatches: [] },
   };
 }
 
