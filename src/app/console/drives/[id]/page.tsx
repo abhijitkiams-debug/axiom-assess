@@ -1,0 +1,195 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/db";
+import { collegeScope, requireRole } from "@/lib/auth";
+import { isHiringAdmin, isId } from "@/lib/access";
+import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { Badge, Card, Empty, PageHeader, Tabs, fmtDate } from "@/components/ui";
+import { DECISION_LABEL, DRIVE_TONE } from "@/lib/drives";
+import { comparison, leaderboard, loadBoard, type Board } from "@/lib/drives-server";
+import { addRound, moveRound, removeRound, setDriveStatus, updateDrive } from "../../drive-actions";
+
+export const dynamic = "force-dynamic";
+
+const TABS = ["Rounds", "Leaderboard", "Colleges"] as const;
+
+/** hiring-drives Parts 2 and 4: rounds, leaderboard and college comparison. College Admins see their college only, read-only. */
+export default async function DrivePage({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string; college?: string } }) {
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  if (!isId(params.id)) notFound();
+  const scope = collegeScope(u);
+  const hr = isHiringAdmin(u);
+  const b = await loadBoard(params.id, scope);
+  if (!b) notFound();
+  const tab = TABS.find((t) => t.toLowerCase() === searchParams.tab) ?? "Rounds";
+  const { drive } = b;
+  const base = `/console/drives/${drive.id}`;
+  const college = !scope && typeof searchParams.college === "string" ? searchParams.college : undefined;
+  return (
+    <>
+      <PageHeader
+        kicker={<Link href="/console/drives" className="hover:underline">Drives</Link>}
+        title={drive.title}
+        subtitle={<>{drive.role.name} · {drive.colleges.map((c) => c.college.name).join(", ")} · <Badge tone={DRIVE_TONE[drive.status]}>{drive.status.toLowerCase()}</Badge></>}
+        actions={hr ? (
+          <div className="flex gap-2">
+            {drive.status !== "RUNNING" && <ActionButton className="btn-primary btn-sm" action={setDriveStatus.bind(null, drive.id, "RUNNING")} confirm="Run the drive? Students admitted to a round can then open its test during the test's window.">Run drive</ActionButton>}
+            {drive.status === "RUNNING" && <ActionButton action={setDriveStatus.bind(null, drive.id, "CLOSED")} confirm="Close the drive? Its round tests stop opening through the drive.">Close drive</ActionButton>}
+          </div>
+        ) : undefined}
+      />
+      <Tabs items={TABS.map((t) => ({ href: `${base}?tab=${t.toLowerCase()}`, label: t }))} active={tab} />
+      {tab === "Rounds" && <RoundsTab b={b} hr={hr} />}
+      {tab === "Leaderboard" && <LeaderboardTab b={b} college={college} />}
+      {tab === "Colleges" && <CollegesTab b={b} />}
+      {tab === "Rounds" && hr && <SettingsCard id={drive.id} title={drive.title} selected={drive.colleges.map((c) => c.collegeId)} />}
+    </>
+  );
+}
+
+async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
+  const { drive, rounds, students } = b;
+  const tests = hr ? await prisma.assessment.findMany({ where: { archived: false }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, published: true } }) : [];
+  return (
+    <div className={hr ? "grid gap-6 xl:grid-cols-[1fr_360px]" : ""}>
+      {rounds.length === 0 ? <Empty title="No rounds yet" body={hr ? "Add round 1, usually the aptitude test." : undefined} /> : (
+        <Card pad={false}>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>#</th><th>Round</th><th>Test window</th><th className="text-right">In round</th><th className="text-right">Cleared</th><th className="text-right">Pending</th>{hr && <th><span className="sr-only">Actions</span></th>}</tr></thead>
+              <tbody>
+                {rounds.map((r, i) => {
+                  const inRound = students.filter((s) => s.cells[i].admitted);
+                  const cleared = inRound.filter((s) => s.cells[i].decision === "SHORTLISTED" || s.cells[i].decision === "PASS").length;
+                  const pending = inRound.filter((s) => !s.cells[i].decision).length;
+                  return (
+                    <tr key={r.id}>
+                      <td className="tabular-nums">{r.order}</td>
+                      <td>
+                        <Link href={`/console/drives/${drive.id}/rounds/${r.id}`} className="font-semibold hover:underline">{r.title}</Link>
+                        <div className="text-xs text-ink-500">{r.kind === "INTERVIEW" ? "Interview · Pass / Fail" : r.assessment ? <>Test: {r.assessment.title}{!r.assessment.published && " (not published)"}</> : <span className="text-rose-700">Test removed. Remove this round and add another.</span>}</div>
+                      </td>
+                      <td className="text-xs">{r.assessment ? `${fmtDate(r.assessment.startsAt)} – ${fmtDate(r.assessment.endsAt)}` : "—"}</td>
+                      <td className="text-right tabular-nums">{inRound.length}</td>
+                      <td className="text-right tabular-nums">{cleared}</td>
+                      <td className="text-right tabular-nums">{pending}</td>
+                      {hr && (
+                        <td className="whitespace-nowrap text-right">
+                          <span className="inline-flex gap-1">
+                            {i > 0 && <ActionButton className="btn-ghost btn-sm" action={moveRound.bind(null, r.id, "up")}><span aria-label={`Move ${r.title} up`}>↑</span></ActionButton>}
+                            {i < rounds.length - 1 && <ActionButton className="btn-ghost btn-sm" action={moveRound.bind(null, r.id, "down")}><span aria-label={`Move ${r.title} down`}>↓</span></ActionButton>}
+                            <ActionButton className="btn-ghost btn-sm" action={removeRound.bind(null, r.id)} confirm={`Remove round ${r.order} (${r.title})?`}>Remove</ActionButton>
+                          </span>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+      {hr && (
+        <Card title={`Add round ${rounds.length + 1}`}>
+          <ActionForm action={addRound} className="space-y-3">
+            <input type="hidden" name="driveId" value={drive.id} />
+            <div><label className="label" htmlFor="r-kind">Type</label>
+              <select id="r-kind" name="kind" className="input"><option value="TEST">Test</option><option value="INTERVIEW">Interview (Pass / Fail)</option></select></div>
+            <div><label className="label" htmlFor="r-test">Test (for a test round)</label>
+              <select id="r-test" name="assessmentId" className="input"><option value="">Choose…</option>{tests.map((t) => <option key={t.id} value={t.id}>{t.title}{t.published ? "" : " (draft)"}</option>)}</select></div>
+            <div><label className="label" htmlFor="r-title">Round title (optional)</label><input id="r-title" name="title" className="input" maxLength={120} placeholder="Defaults to the test's title" /></div>
+            {rounds.length > 0 && <p className="text-xs text-ink-500">Round 2 and later: only students shortlisted in the previous round take the test, so it must not be assigned to colleges.</p>}
+            <Submit>Add round</Submit>
+          </ActionForm>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+async function SettingsCard({ id, title, selected }: { id: string; title: string; selected: string[] }) {
+  const colleges = await prisma.college.findMany({ where: { OR: [{ active: true }, { id: { in: selected } }] }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  return (
+    <Card title="Drive settings" className="mt-6">
+      <ActionForm action={updateDrive} className="grid gap-3 md:grid-cols-2">
+        <input type="hidden" name="id" value={id} />
+        <div><label className="label" htmlFor="s-title">Title</label><input id="s-title" name="title" className="input" defaultValue={title} required minLength={2} maxLength={120} /></div>
+        <fieldset>
+          <legend className="label">Colleges</legend>
+          <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-ink-100 p-2">
+            {colleges.map((c) => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="colleges" value={c.id} defaultChecked={selected.includes(c.id)} /> {c.name}</label>)}
+          </div>
+          <p className="mt-1 text-xs text-ink-500">Removing a college keeps its students&apos; decisions; they just stop joining round 1.</p>
+        </fieldset>
+        <div><Submit>Save drive</Submit></div>
+      </ActionForm>
+    </Card>
+  );
+}
+
+function LeaderboardTab({ b, college }: { b: Board; college?: string }) {
+  const rows = leaderboard(b).filter((r) => !college || r.collegeId === college);
+  const multi = b.drive.colleges.length > 1;
+  return (
+    <Card pad={false}>
+      <div className="flex flex-wrap items-end justify-between gap-3 p-4">
+        {multi ? (
+          <form method="get" className="flex items-end gap-2">
+            <input type="hidden" name="tab" value="leaderboard" />
+            <div><label className="label" htmlFor="lb-college">College</label>
+              <select id="lb-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{b.drive.colleges.map((c) => <option key={c.collegeId} value={c.collegeId}>{c.college.name}</option>)}</select></div>
+            <button className="btn-dark btn-sm">Apply</button>
+          </form>
+        ) : <span />}
+        <a className="btn-outline btn-sm" href={`/api/export/drive/${b.drive.id}${college ? `?college=${encodeURIComponent(college)}` : ""}`}>Export CSV</a>
+      </div>
+      {rows.length === 0 ? <div className="p-5"><Empty title="No one has reached a round yet" /></div> : (
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead><tr><th className="text-right">Rank</th><th>Student</th><th>College</th><th>Reached</th>{b.rounds.map((r) => <th key={r.id}>{r.order}. {r.title}</th>)}<th className="text-right">Avg %ile</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.userId}>
+                  <td className="text-right tabular-nums">{r.rank}</td>
+                  <td><Link href={`/console/candidates/${r.userId}`} className="font-semibold hover:underline">{r.name}</Link><div className="font-mono text-xs text-ink-400">{r.rollNumber ?? ""}</div></td>
+                  <td className="text-xs">{r.collegeName}</td>
+                  <td>{r.selected ? <Badge tone="green">Selected</Badge> : `Round ${r.reached + 1}`}</td>
+                  {r.cells.map((c, i) => <td key={i} className="whitespace-nowrap text-xs">{c.score != null && <span className="tabular-nums">{Math.round(c.score)} · </span>}{c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "—"}</td>)}
+                  <td className="text-right tabular-nums">{r.avgPercentile ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="px-4 pb-4 text-xs text-ink-500">Order: selected first, then the furthest round reached (stopped students after the rest), then the average percentile across test rounds.</p>
+    </Card>
+  );
+}
+
+function CollegesTab({ b }: { b: Board }) {
+  const rows = comparison(b);
+  if (!rows.length) return <Empty title="No students yet" body={`Students of these colleges with the ${b.drive.role.name} role join round 1.`} />;
+  return (
+    <Card pad={false}>
+      <div className="overflow-x-auto">
+        <table className="table">
+          <thead><tr><th>College</th><th className="text-right">Eligible</th><th className="text-right">Sat round 1</th>{b.rounds.map((r) => <th key={r.id} className="text-right">Cleared {r.order}</th>)}<th className="text-right">Selected</th><th className="text-right">Avg round-1 score</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.college}>
+                <td className="font-semibold">{r.college}</td>
+                <td className="text-right tabular-nums">{r.eligible}</td>
+                <td className="text-right tabular-nums">{r.sat1}</td>
+                {r.cleared.map((n, i) => <td key={i} className="text-right tabular-nums">{n}</td>)}
+                <td className="text-right tabular-nums">{r.selected}</td>
+                <td className="text-right tabular-nums">{r.avgR1 ?? "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}

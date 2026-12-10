@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { collegeScope, requireRole } from "@/lib/auth";
+import { trailFor } from "@/lib/drives-server";
+import { DECISION_LABEL } from "@/lib/drives";
 import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole } from "@/lib/access";
 import { ActionForm, Submit } from "@/components/forms";
 import { HrResumeUpload, JobRolesEditor } from "@/components/StudentHrTools";
@@ -36,6 +38,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
   if (!c) notFound();
   const hr = isHiringAdmin(u);
   const roleOptions = hr ? await prisma.jobRole.findMany({ where: { OR: [{ active: true }, { students: { some: { userId: params.id } } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, active: true } }) : [];
+  const trails = team ? [] : await trailFor(params.id, collegeScope(u)); // hiring-drives: per-student trail
   const beforeRaw = new Date(searchParams.before ?? "");
   const thread = view === "full" ? await loadComments(u, { candidateId: params.id }, { take: 200, before: isNaN(beforeRaw.getTime()) ? undefined : beforeRaw }, team ? await teamAssessmentIds(u.id) : undefined) : { rows: [], olderBefore: null };
   let p: Profile = EMPTY_PROFILE;
@@ -131,6 +134,27 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
                   </ActionForm>
                 </div>
               )}
+            </Card>
+          )}
+          {trails.length > 0 && (
+            <Card title="Drives" pad={false}>
+              <ul className="divide-y divide-ink-100 text-sm">
+                {trails.map((t) => (
+                  <li key={t.drive.id} className="px-5 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <Link href={`/console/drives/${t.drive.id}`} className="font-medium hover:underline">{t.drive.title}</Link>
+                      <span className="text-xs text-ink-500">{t.drive.role}{t.student.selected && <> · <Badge tone="green">Selected</Badge></>}</span>
+                    </div>
+                    <ol className="mt-2 flex flex-wrap gap-2 text-xs">
+                      {t.rounds.map((r, i) => {
+                        const c = t.student.cells[i];
+                        const tone = c.decision === "SHORTLISTED" || c.decision === "PASS" ? "green" : c.decision ? "red" : c.admitted ? "amber" : "gray";
+                        return <li key={r.id}><Badge tone={tone}>{r.order}. {r.title}: {c.score != null ? `${Math.round(c.score)} · ` : ""}{c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "Not reached"}</Badge></li>;
+                      })}
+                    </ol>
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
           <Card title="Attempts" pad={false}>

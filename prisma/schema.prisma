@@ -91,6 +91,7 @@ model College {
   users       User[]
   assessments Assessment[]           @relation("CollegeOwnedAssessments")
   assignments AssessmentAssignment[]
+  drives      DriveCollege[]
 }
 
 model User {
@@ -117,6 +118,7 @@ model User {
   profile             CandidateProfile?
   resume              ResumeFile?
   jobRoles            StudentJobRole[]
+  roundDecisions      RoundDecision[]   @relation("RoundDecisions")
   commentsAbout       Comment[] @relation("CommentsAbout")
   commentsBy          Comment[] @relation("CommentsBy")
   dsaVariant          CandidateVariant? @relation("CandidateVariant")
@@ -189,6 +191,7 @@ model Assessment {
   attempts    Attempt[]
   members     AssessmentMember[]
   candidates  AssessmentCandidate[]
+  driveRounds DriveRound[]
 
   @@index([startsAt, endsAt])
 }
@@ -429,6 +432,7 @@ model JobRole {
   active    Boolean          @default(true)
   createdAt DateTime         @default(now())
   students  StudentJobRole[]
+  drives    Drive[]
 }
 
 model StudentJobRole {
@@ -439,4 +443,76 @@ model StudentJobRole {
 
   @@id([userId, roleId])
   @@index([roleId])
+}
+
+// hiring-drives Part 2: one drive per job role, over one or more colleges, with ordered rounds.
+enum DriveStatus {
+  DRAFT
+  RUNNING
+  CLOSED
+}
+
+enum RoundKind {
+  TEST
+  INTERVIEW
+}
+
+enum RoundDecisionKind {
+  SHORTLISTED
+  NOT_SHORTLISTED
+  PASS
+  FAIL
+}
+
+model Drive {
+  id          String         @id @default(cuid())
+  title       String
+  roleId      String
+  role        JobRole        @relation(fields: [roleId], references: [id])
+  status      DriveStatus    @default(DRAFT)
+  createdById String
+  createdAt   DateTime       @default(now())
+  colleges    DriveCollege[]
+  rounds      DriveRound[]
+}
+
+model DriveCollege {
+  driveId   String
+  drive     Drive   @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  collegeId String
+  college   College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  @@id([driveId, collegeId])
+  @@index([collegeId])
+}
+
+model DriveRound {
+  id           String          @id @default(cuid())
+  driveId      String
+  drive        Drive           @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  order        Int // 1..n, kept contiguous
+  title        String
+  kind         RoundKind
+  assessmentId String?
+  assessment   Assessment?     @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  shareToken   String?         @unique
+  decisions    RoundDecision[]
+
+  @@unique([driveId, order])
+  @@unique([driveId, assessmentId])
+  @@index([assessmentId])
+}
+
+model RoundDecision {
+  roundId     String
+  round       DriveRound        @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User              @relation("RoundDecisions", fields: [userId], references: [id], onDelete: Cascade)
+  decision    RoundDecisionKind
+  note        String            @default("")
+  decidedById String
+  decidedAt   DateTime          @default(now())
+
+  @@id([roundId, userId])
+  @@index([userId])
 }

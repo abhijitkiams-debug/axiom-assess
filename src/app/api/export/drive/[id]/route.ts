@@ -1,0 +1,36 @@
+import { NextResponse } from "next/server";
+import { apiUser, audit, collegeScope } from "@/lib/auth";
+import { isId } from "@/lib/access";
+import { neutralise } from "@/lib/sheets";
+import { DECISION_LABEL } from "@/lib/drives";
+import { leaderboard, loadBoard } from "@/lib/drives-server";
+
+const esc = (v: unknown) => {
+  const s = neutralise(v === null || v === undefined ? "" : String(v));
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** hiring-drives Part 4: drive leaderboard as CSV (College Admins get their college only). */
+export async function GET(req: Request, { params }: { params: { id: string } }) {
+  const u = await apiUser("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  if (!u || !isId(params.id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const scope = collegeScope(u);
+  const b = await loadBoard(params.id, scope);
+  if (!b) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const college = scope ? undefined : new URL(req.url).searchParams.get("college") ?? undefined;
+  const rows = leaderboard(b).filter((r) => !college || r.collegeId === college);
+  const head = ["Rank", "Name", "Roll no", "Login", "College", "Reached", ...b.rounds.flatMap((r) => (r.kind === "TEST" ? [`R${r.order} score`, `R${r.order} decision`] : [`R${r.order} decision`, `R${r.order} note`])), "Avg percentile"];
+  const lines = rows.map((r) => [
+    r.rank, r.name, r.rollNumber, r.loginId, r.collegeName, r.selected ? "Selected" : `Round ${r.reached + 1}`,
+    ...r.cells.flatMap((c, i) => {
+      const d = c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "";
+      return b.rounds[i].kind === "TEST" ? [c.score != null ? Math.round(c.score) : "", d] : [d, c.note ?? ""];
+    }),
+    r.avgPercentile ?? "",
+  ].map(esc).join(","));
+  await audit(u.id, "export", "drive", b.drive.id, { rows: rows.length });
+  const name = b.drive.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60) || "drive";
+  return new NextResponse([head.map(esc).join(","), ...lines].join("\n"), {
+    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}-leaderboard.csv"`, "cache-control": "no-store" },
+  });
+}

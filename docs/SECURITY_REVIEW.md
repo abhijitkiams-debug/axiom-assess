@@ -237,3 +237,10 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - Resume links: parsed with `new URL()`, http/https only, max 500 characters; `javascript:` and `data:` are refused on the server. Rendered with `target="_blank" rel="noopener noreferrer"`.
 - HR resume upload (`POST /api/resume/[userId]`) reuses the candidate upload's checks (Content-Length bound before reading, 5 MB, type sniffed from bytes, sanitised name), targets candidates only, rate-limited 20 per 10 minutes per admin, audited. No AI extraction on HR uploads.
 - "Select all matching" applies the role filter on the server (`matchingCandidateIds`), so bulk resets and deletes never widen beyond the filtered set.
+
+## hiring-drives Parts 2-4: drives, rounds, share links (2026-12-10)
+- Writes (drives, rounds, decisions, links) are server actions behind `requireRole("SUPER_ADMIN","HR")`; inputs are checked (`isId`, zod for decisions, at most 5,000 ids).
+- College Admins read drives that include their college, through `loadBoard(id, collegeScope(u))`: students, decisions and the CSV are limited to their college. Interviewer and Viewer roles have no drive pages (middleware + `requireRole`).
+- `/s/[token]` is public by design (owner decision): a 192-bit random token per round, revocable and replaceable, rate-limited 60/min per IP, `noindex`. It shows only name, college and roll number of SHORTLISTED/PASS students; no emails, scores or notes.
+- Students reach later-round tests only through a SHORTLISTED/PASS decision in the round before, in a RUNNING drive; the normal one-attempt rule and the test window still apply.
+- CSV cells pass through `neutralise` against formula injection; exports are audited.

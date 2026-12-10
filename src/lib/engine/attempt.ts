@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "crypto";
 import type { Attempt, AttemptStatus, Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import { driveTestsFor } from "../drive-access";
 import { rateLimit } from "../ratelimit";
 import { candidateWhere, type GroupFilter } from "../groups";
 import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
@@ -38,11 +39,12 @@ export async function assessmentsForCandidate(userId: string) {
         },
       }]
     : [];
+  const viaDrive = u.role === "CANDIDATE" ? await driveTestsFor(u) : []; // hiring-drives: shortlisted students reach later rounds
   return prisma.assessment.findMany({
     where: {
       published: true,
       archived: false,
-      OR: [...byGroup, { candidates: { some: { userId } } }],
+      OR: [...byGroup, { candidates: { some: { userId } } }, ...(viaDrive.length ? [{ id: { in: viaDrive } }] : [])],
     },
     orderBy: { startsAt: "asc" },
     include: { attempts: { where: { candidateId: userId } } },

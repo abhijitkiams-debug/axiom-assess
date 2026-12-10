@@ -27,6 +27,7 @@ import { MAX_QUESTION_ROWS, validateQuestionRows } from "@/lib/question-import";
 import { AI_PROVIDERS, getAiSettings, getBaseUrl, saveAiSettings as storeAi, saveEmailSettings as storeEmail } from "@/lib/settings";
 import { bulkDeleteWord, confirmMatches, parseRetentionDays } from "@/lib/retention";
 import { parseResumeUrl, roleNameError } from "@/lib/job-roles";
+import { isLaterRoundTest } from "@/lib/drive-access";
 import { getRetention, logPurge, purgeProctoring, setRetention } from "@/lib/retention-server";
 import { dsaShortfall, ensureVariant } from "@/lib/engine/dsa-server";
 import { DSA_PAPER_SIZE } from "@/lib/engine/dsa";
@@ -626,6 +627,8 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
     }
   }
 
+  // hiring-drives: a test in round 2+ of a drive is drive-only (owner decision); no college assignments.
+  if (id && rows?.length && (await isLaterRoundTest(id))) return { error: "This test is round 2 or later of a hiring drive, so only shortlisted students take it. It can't be assigned to colleges." };
   const saved = await prisma.$transaction(async (tx) => {
     const s = id
       ? await tx.assessment.update({ where: { id }, data })

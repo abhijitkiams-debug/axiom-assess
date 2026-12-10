@@ -25,6 +25,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         ...(hiring ? [{ href: "/console/colleges", label: "Colleges", icon: "▦" }] : []),
         ...platformItems.filter((i) => i.href !== "/console/settings"),
         { href: "/console/candidates", label: "Candidates", icon: "☰" },
+        { href: "/console/drives", label: "Drives", icon: "⇶" },
         { href: "/console/monitor", label: "Live Monitor", icon: "●" },
         { href: "/console/violations", label: "Proctoring Review", icon: "⚑" },
         { href: "/console/results", label: "Results & Rankings", icon: "▲" },

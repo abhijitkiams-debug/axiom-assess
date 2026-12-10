@@ -1,0 +1,87 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { decideRound, roundLink } from "@/app/console/drive-actions";
+
+type Row = { userId: string; name: string; rollNumber: string | null; collegeName: string; score: number | null; percentile: number | null; status: string; decision: string | null; note: string };
+type Res = { ok?: boolean; error?: string; message?: string; data?: { token?: string | null } };
+
+const LABEL: Record<string, string> = { SHORTLISTED: "Shortlisted", NOT_SHORTLISTED: "Not shortlisted", PASS: "Pass", FAIL: "Fail" };
+
+/** hiring-drives Parts 2-3: pick students and set Shortlisted / Not shortlisted (tests) or Pass / Fail with a note (interviews). */
+export function RoundDecisions({ roundId, kind, rows, canEdit }: { roundId: string; kind: "TEST" | "INTERVIEW"; rows: Row[]; canEdit: boolean }) {
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [note, setNote] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const choices = kind === "TEST" ? ["SHORTLISTED", "NOT_SHORTLISTED"] : ["PASS", "FAIL"];
+  const all = rows.length > 0 && sel.size === rows.length;
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const decide = (decision: string) => start(async () => {
+    const r = (await decideRound({ roundId, userIds: [...sel], decision, ...(kind === "INTERVIEW" && note.trim() ? { note: note.trim() } : {}) })) as Res;
+    setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: r.message ?? "Saved." });
+    if (!r.error) { setSel(new Set()); setNote(""); }
+  });
+  return (
+    <div>
+      {canEdit && (
+        <div className="flex flex-wrap items-end gap-2 border-b border-ink-100 p-4">
+          <span className="text-sm text-ink-600">{sel.size} selected</span>
+          {kind === "INTERVIEW" && (
+            <div className="min-w-[16rem] flex-1"><label className="label" htmlFor="d-note">Note (optional)</label><input id="d-note" className="input" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></div>
+          )}
+          {choices.map((c) => <button key={c} type="button" className={c === "SHORTLISTED" || c === "PASS" ? "btn-primary btn-sm" : "btn-outline btn-sm"} disabled={pending || !sel.size} onClick={() => decide(c)}>{LABEL[c]}</button>)}
+          <button type="button" className="btn-ghost btn-sm" disabled={pending || !sel.size} onClick={() => decide("PENDING")}>Clear decision</button>
+        </div>
+      )}
+      {msg && <p role="status" className={`px-4 pt-3 text-sm ${msg.ok ? "text-emerald-700" : "text-rose-700"}`}>{msg.text}</p>}
+      <div className="overflow-x-auto">
+        <table className="table">
+          <thead>
+            <tr>
+              {canEdit && <th><input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.userId)))} /></th>}
+              <th>Student</th><th>College</th>{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}<th>Decision</th>{kind === "INTERVIEW" && <th>Note</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.userId}>
+                {canEdit && <td><input type="checkbox" aria-label={`Select ${r.name}`} checked={sel.has(r.userId)} onChange={() => toggle(r.userId)} /></td>}
+                <td><a href={`/console/candidates/${r.userId}`} className="font-semibold hover:underline">{r.name}</a><div className="font-mono text-xs text-ink-400">{r.rollNumber ?? ""}</div></td>
+                <td className="text-xs">{r.collegeName}</td>
+                {kind === "TEST" && <><td className="text-xs">{r.status}</td><td className="text-right tabular-nums">{r.score != null ? Math.round(r.score) : "—"}</td><td className="text-right tabular-nums">{r.percentile ?? "—"}</td></>}
+                <td>{r.decision ? LABEL[r.decision] : <span className="text-ink-400">Pending</span>}</td>
+                {kind === "INTERVIEW" && <td className="max-w-xs text-xs">{r.note}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** The round's shareable list link: create, copy, turn off, or replace. */
+export function RoundShareLink({ roundId, token, origin }: { roundId: string; token: string | null; origin: string }) {
+  const [t, setT] = useState(token);
+  const [copied, setCopied] = useState(false);
+  const [pending, start] = useTransition();
+  const run = (op: "create" | "off" | "new") => {
+    if (op === "new" && !confirm("Make a new link? The old link stops working.")) return;
+    if (op === "off" && !confirm("Turn the link off? Anyone holding it loses access.")) return;
+    start(async () => { const r = (await roundLink(roundId, op)) as Res; if (r.error) alert(r.error); else setT(r.data?.token ?? null); });
+  };
+  const url = t ? `${origin}/s/${t}` : "";
+  return t ? (
+    <div className="space-y-2">
+      <input className="input font-mono text-xs" readOnly value={url} aria-label="Shareable list link" onFocus={(e) => e.currentTarget.select()} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary btn-sm" onClick={async () => { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? "Copied" : "Copy link"}</button>
+        <button type="button" className="btn-outline btn-sm" disabled={pending} onClick={() => run("new")}>New link</button>
+        <button type="button" className="btn-ghost btn-sm" disabled={pending} onClick={() => run("off")}>Turn off</button>
+      </div>
+    </div>
+  ) : (
+    <button type="button" className="btn-outline btn-sm" disabled={pending} onClick={() => run("create")}>Create link</button>
+  );
+}

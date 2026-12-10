@@ -189,5 +189,9 @@ Schema changes only through `prisma/schema.prisma`, recorded here and, when sign
 ### Job roles and resume links (hiring-drives Part 1, 2026-12-10)
 - `JobRole { id, name unique, active, createdAt }`: roles students opt for (SDE, Data Analyst). Not the staff `Role` enum. Turned off, never deleted.
 - `StudentJobRole { userId, roleId }`, primary key (userId, roleId), index on roleId; cascades with the user and the role.
+- `Drive { id, title, roleId, status DRAFT|RUNNING|CLOSED, createdById, createdAt }`: a hiring drive for one job role. Only RUNNING drives open tests.
+- `DriveCollege { driveId, collegeId }`, primary key both; cascades with the drive and the college.
+- `DriveRound { id, driveId, order 1..n, title, kind TEST|INTERVIEW, assessmentId?, shareToken? unique }`; unique (driveId, order) and (driveId, assessmentId). The test is set null if it is deleted. A test in round 2+ has no college assignments (enforced in the actions).
+- `RoundDecision { roundId, userId, decision SHORTLISTED|NOT_SHORTLISTED|PASS|FAIL, note, decidedById, decidedAt }`, primary key (roundId, userId), index on userId; cascades with the round and the user. Round 1 is open to students of the drive's colleges holding the role (or anyone with a decision in it); round n to those SHORTLISTED/PASS in round n-1.
 - `CandidateProfile.resumeUrl String?`: an http/https link set by Super Admin or HR (upload sheet or student page).
 - Applied by `db push` at container start; additive only.
