@@ -277,7 +277,7 @@ export async function logEvent(attemptId: string, type: string, message?: string
 export async function rankings(assessmentId: string, filter: GroupFilter = {}) {
   const rows = await prisma.attempt.findMany({
     where: { assessmentId, replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, candidate: candidateWhere(filter) as Prisma.UserWhereInput },
-    include: { candidate: { select: { id: true, name: true, email: true, loginId: true, rollNumber: true, department: true, batch: true, college: { select: { name: true, code: true } }, jobRoles: { select: { role: { select: { name: true } } } } } } },
+    include: { candidate: { select: { id: true, name: true, email: true, loginId: true, rollNumber: true, department: true, batch: true, collegeId: true, college: { select: { name: true, code: true } }, jobRoles: { select: { role: { select: { name: true } } } } } } },
     orderBy: [{ ability: "desc" }, { correctCount: "desc" }, { submittedAt: "asc" }],
   });
   const a = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, iqWeight: true, kind: true } });

@@ -82,7 +82,7 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
             </div>
           )}
         </div>
-        <Card title="Bulk import" className="h-fit">
+        <Card title="Bulk import" className="order-first h-fit xl:order-none">
           <ImportCandidates colleges={colleges.filter((c) => c.active).map(({ id, name, code }) => ({ id, name, code }))} canAdd={!scope} />
         </Card>
         {scope && colleges[0] && (

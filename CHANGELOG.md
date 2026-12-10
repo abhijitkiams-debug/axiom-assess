@@ -4,6 +4,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- Combined ranking (Results & Rankings): Super Admin and HR tick two or more tests and see one list of everyone who took them, ranked by percentile within their own test (then score, then name), with College, Test, Score, Percentile and Test takers; College, Branch, Batch and Role filters; CSV export. A student in two tests counts once, with the better result (specs/features/combined-ranking).
 - Test link: on a test's Assignments tab, Super Admin and HR get "Copy link" for each assigned college (and one for named students). A student who opens it signs in if needed and lands on that test's start screen; a student of another college, or one not set for the test, sees "This link is for <College> students" with a Sign out button. The link grants nothing by itself (specs/features/test-link).
 - Roles upload: Super Admin and HR can upload just `Roll number` and `Roles` (no `Name` column) in the usual student upload to replace existing students' job roles; nothing else changes, unknown roll numbers are skipped and listed, blank roles leave a student as is, and no student is added or removed (specs/features/roles-upload).
 - Re-test: Super Admin and HR can let a student take a test again until a deadline they pick (up to 30 days), even after the test closes. From a test's Results tab, select Terminated, Invalidated, Finished or Did not start students in the new Re-test card, or use "Allow re-test" on one attempt. The old attempt is kept as history, labelled "Replaced by re-test", and stops counting in results, rankings, CSV and certificates; DSA + LLD re-tests draw the next variant; students mid-test are skipped (specs/features/retest).
@@ -24,6 +25,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 - The app now runs as several Node processes in one container (`WEB_CONCURRENCY`, default up to 4) with a set database pool (`DB_POOL_SIZE`); rate limits and the proctoring de-bounce are shared through Postgres, and background work runs once (specs/features/concurrent-load).
 - Load test kept in `scripts/loadtest/` with a README and pass/fail targets.
 ### Fixed
+- Candidates: Bulk import now sits at the top on screens narrower than 1280px instead of below the whole student list (specs/bugs/bulk-import-hidden).
 - DSA + LLD test start no longer times out when hundreds of candidates start at once; the variant is assigned in one batch transaction (specs/features/concurrent-load).
 - DSA + LLD test start no longer fails with an error for one candidate right after a deploy when several start at once (specs/bugs/dsa-variant-seq-race).
 - Proctoring: a test window made smaller than the screen (half screen, Split View) is covered and counts as a strike like leaving the tab (warning 1, warning 2, then the test ends); a face partly out of the camera view is flagged after ~3 s and counts toward ending the test (specs/bugs/split-screen-half-face).
