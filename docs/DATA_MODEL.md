@@ -195,3 +195,7 @@ Schema changes only through `prisma/schema.prisma`, recorded here and, when sign
 - `RoundDecision { roundId, userId, decision SHORTLISTED|NOT_SHORTLISTED|PASS|FAIL, note, decidedById, decidedAt }`, primary key (roundId, userId), index on userId; cascades with the round and the user. Round 1 is open to students of the drive's colleges holding the role (or anyone with a decision in it); round n to those SHORTLISTED/PASS in round n-1.
 - `CandidateProfile.resumeUrl String?`: an http/https link set by Super Admin or HR (upload sheet or student page).
 - Applied by `db push` at container start; additive only.
+
+## retest (2026-12-10)
+- `Attempt.round Int @default(1)` and `Attempt.replacedAt DateTime?`. The unique key is now (assessmentId, candidateId, round), with an index on (assessmentId, replacedAt). The *current* attempt is the one with `replacedAt` null; replaced attempts are history only. `scripts/pre-push.sql` swaps the index before `db push`.
+- `Retest { assessmentId, userId, openUntil, grantedById, updatedAt }`, unique (assessmentId, userId), index on userId; cascades with the test and the student. The student's own test window ends at the later of the test's end and `openUntil`.

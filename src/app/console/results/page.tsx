@@ -15,7 +15,7 @@ export default async function Results() {
   });
   const stats = await prisma.attempt.groupBy({
     by: ["assessmentId"],
-    where: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, assessmentId: { in: list.map((l) => l.id) }, ...(scope ? { candidate: { collegeId: scope } } : {}) },
+    where: { replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, assessmentId: { in: list.map((l) => l.id) }, ...(scope ? { candidate: { collegeId: scope } } : {}) },
     _count: true,
     _avg: { iq: true, integrityScore: true },
     _max: { iq: true },

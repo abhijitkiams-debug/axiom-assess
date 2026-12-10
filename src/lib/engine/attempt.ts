@@ -3,6 +3,7 @@ import { randomBytes } from "crypto";
 import type { Attempt, AttemptStatus, Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { driveTestsFor } from "../drive-access";
+import { retestEndsAt } from "../retest";
 import { rateLimit } from "../ratelimit";
 import { candidateWhere, type GroupFilter } from "../groups";
 import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
@@ -40,15 +41,18 @@ export async function assessmentsForCandidate(userId: string) {
       }]
     : [];
   const viaDrive = u.role === "CANDIDATE" ? await driveTestsFor(u) : []; // hiring-drives: shortlisted students reach later rounds
-  return prisma.assessment.findMany({
+  const list = await prisma.assessment.findMany({
     where: {
       published: true,
       archived: false,
       OR: [...byGroup, { candidates: { some: { userId } } }, ...(viaDrive.length ? [{ id: { in: viaDrive } }] : [])],
     },
     orderBy: { startsAt: "asc" },
-    include: { attempts: { where: { candidateId: userId } } },
+    // Only the current attempt (retest BR-002); replaced ones are admin history.
+    include: { attempts: { where: { candidateId: userId, replacedAt: null } }, retests: { where: { userId }, select: { openUntil: true } } },
   });
+  // retest FR-004: the student's own copy ends at the later of the test's end and their re-test deadline.
+  return list.map(({ retests, ...a }) => ({ ...a, endsAt: retestEndsAt(a.endsAt, retests[0]?.openUntil), retestUntil: retests[0]?.openUntil ?? null }));
 }
 
 /** A DSA + LLD assessment that hasn't closed is open to this candidate (variant is fixed at login then). */
@@ -78,7 +82,10 @@ export async function startOrResume(
     await logEvent(existing.id, "RESUMED", "Candidate resumed the session");
     return { attempt: existing, resumed: true };
   }
-  if (windowState(a) !== "open") return { error: windowState(a) === "upcoming" ? "This test isn't open yet. Check the start time on your home page." : "This test has closed. Contact the hiring team that invited you." };
+  if (windowState(a) !== "open") {
+    if (windowState(a) === "upcoming") return { error: "This test isn't open yet. Check the start time on your home page." };
+    return { error: a.retestUntil && a.retestUntil.getTime() === a.endsAt.getTime() ? `Your re-test closed on ${a.retestUntil.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}.` : "This test has closed. Contact the hiring team that invited you." };
+  }
   const proctoring = parseProctoring(a.proctoring);
   if (proctoring.identityCheck && !ctx.identityPhoto) return { error: "Take your photo first, then start the test." };
 
@@ -97,10 +104,13 @@ export async function startOrResume(
   const deadline = new Date(Math.min(now + a.durationMinutes * 60_000, a.endsAt.getTime()));
   try {
     const attempt = await prisma.$transaction(async (tx) => {
+      // retest: each re-test is the next round; unique(assessmentId, candidateId, round) stops a double start.
+      const round = (await tx.attempt.count({ where: { assessmentId, candidateId: userId } })) + 1;
       const created = await tx.attempt.create({
         data: {
           assessmentId,
           candidateId: userId,
+          round,
           deadlineAt: deadline,
           variant,
           items: items as unknown as Prisma.InputJsonValue,
@@ -123,8 +133,8 @@ export async function startOrResume(
       .catch((e) => console.error("[start] timesServed update failed", e));
     return { attempt, resumed: false };
   } catch (e) {
-    // unique(assessmentId, candidateId) — a concurrent start won the race
-    const again = await prisma.attempt.findUnique({ where: { assessmentId_candidateId: { assessmentId, candidateId: userId } } });
+    // unique(assessmentId, candidateId, round): a concurrent start won the race
+    const again = await prisma.attempt.findFirst({ where: { assessmentId, candidateId: userId, replacedAt: null }, orderBy: { round: "desc" } });
     if (again) return { attempt: again, resumed: true };
     throw e;
   }
@@ -266,7 +276,7 @@ export async function logEvent(attemptId: string, type: string, message?: string
 /** Rankings for an assessment (optionally scoped to a college/batch/branch group). Ties share a rank. */
 export async function rankings(assessmentId: string, filter: GroupFilter = {}) {
   const rows = await prisma.attempt.findMany({
-    where: { assessmentId, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, candidate: candidateWhere(filter) as Prisma.UserWhereInput },
+    where: { assessmentId, replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, candidate: candidateWhere(filter) as Prisma.UserWhereInput },
     include: { candidate: { select: { id: true, name: true, email: true, loginId: true, rollNumber: true, department: true, batch: true, college: { select: { name: true, code: true } }, jobRoles: { select: { role: { select: { name: true } } } } } } },
     orderBy: [{ ability: "desc" }, { correctCount: "desc" }, { submittedAt: "asc" }],
   });

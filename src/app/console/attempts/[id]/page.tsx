@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
-import { CONSOLE_ROLES, isTeamRole } from "@/lib/access";
+import { CONSOLE_ROLES, isHiringAdmin, isTeamRole } from "@/lib/access";
 import { isTeamMember, loadCandidateView, teamAssessmentIds } from "@/lib/access-server";
 import { loadComments } from "@/lib/comments-server";
 import { CommentThread } from "@/components/CommentThread";
@@ -14,6 +14,8 @@ import type { AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
 import { ActionButton } from "@/components/forms";
 import { Badge, Bar, Card, PageHeader, Stat, fmtDate, statusTone } from "@/components/ui";
+import { RetestOne } from "@/components/RetestPanel";
+import { toIstInput } from "@/lib/time";
 import { extendAttempt, generateProctorSummary, invalidateAttempt, reviewEvent, terminateAttempt } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -68,6 +70,12 @@ export default async function AttemptReview({ params }: { params: { id: string }
           </>
         }
       />
+      {at.replacedAt && <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Replaced by re-test on {fmtDate(at.replacedAt)}. This attempt no longer counts in results; it is kept as history.</p>}
+      {isHiringAdmin(u) && !live && !at.replacedAt && (
+        <Card title="Re-test" className="mb-4">
+          <RetestOne assessmentId={at.assessmentId} userId={at.candidateId} defaultUntil={toIstInput(new Date(Date.now() + 24 * 3600_000))} minUntil={toIstInput(new Date())} maxUntil={toIstInput(new Date(Date.now() + 30 * 24 * 3600_000))} />
+        </Card>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Estimated IQ" value={at.iq ?? "—"} hint={at.iq ? `${iqBand(at.iq).label} · norm percentile ${at.normPercentile}` : iqTotal === 0 ? "No IQ questions in this test" : "Not yet scored"} />
         <Stat label="Correct" value={at.correctCount !== null && iqTotal > 0 ? `${at.correctCount}/${iqTotal}` : "—"} tone="ink" hint={at.accuracy !== null && iqTotal > 0 ? `${Math.round((at.accuracy ?? 0) * 100)}% accuracy` : ""} />

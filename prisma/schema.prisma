@@ -119,6 +119,7 @@ model User {
   resume              ResumeFile?
   jobRoles            StudentJobRole[]
   roundDecisions      RoundDecision[]   @relation("RoundDecisions")
+  retests             Retest[]          @relation("Retests")
   commentsAbout       Comment[] @relation("CommentsAbout")
   commentsBy          Comment[] @relation("CommentsBy")
   dsaVariant          CandidateVariant? @relation("CandidateVariant")
@@ -192,6 +193,7 @@ model Assessment {
   members     AssessmentMember[]
   candidates  AssessmentCandidate[]
   driveRounds DriveRound[]
+  retests     Retest[]
 
   @@index([startsAt, endsAt])
 }
@@ -247,11 +249,14 @@ model Attempt {
   terminationReason String?
   proctorPurgedAt   DateTime? // flags and ID photo deleted by the retention setting (data-cleanup)
   variant           Int? // DSA + LLD variant this paper came from
+  round             Int           @default(1) // retest: 1 for the first attempt, +1 per re-test
+  replacedAt        DateTime? // retest: set when a re-test replaces this attempt; kept as history
 
   events   ProctorEvent[]
   comments Comment[]
 
-  @@unique([assessmentId, candidateId])
+  @@unique([assessmentId, candidateId, round])
+  @@index([assessmentId, replacedAt])
   @@index([status, assessmentId])
   @@index([assessmentId, combinedScore])
 }
@@ -514,5 +519,20 @@ model RoundDecision {
   decidedAt   DateTime          @default(now())
 
   @@id([roundId, userId])
+  @@index([userId])
+}
+
+// retest: a Super Admin / HR lets one student take a test again until openUntil (specs/features/retest).
+model Retest {
+  id           String     @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation("Retests", fields: [userId], references: [id], onDelete: Cascade)
+  openUntil    DateTime
+  grantedById  String
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([assessmentId, userId])
   @@index([userId])
 }

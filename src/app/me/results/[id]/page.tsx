@@ -41,7 +41,7 @@ function BellCurve({ iq }: { iq: number }) {
 export default async function ResultPage({ params, searchParams }: { params: { id: string }; searchParams: { auto?: string } }) {
   const u = await requireRole("CANDIDATE");
   const at = await prisma.attempt.findUnique({ where: { id: params.id }, include: { assessment: true, candidate: { select: { collegeId: true } } } });
-  if (!at || at.candidateId !== u.id) notFound();
+  if (!at || at.candidateId !== u.id || at.replacedAt) notFound(); // retest: a replaced result is hidden from the student
 
   const header = (
     <div className="mb-8">

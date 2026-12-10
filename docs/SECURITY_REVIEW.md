@@ -244,3 +244,9 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - `/s/[token]` is public by design (owner decision): a 192-bit random token per round, revocable and replaceable, rate-limited 60/min per IP, `noindex`. It shows only name, college and roll number of SHORTLISTED/PASS students; no emails, scores or notes.
 - Students reach later-round tests only through a SHORTLISTED/PASS decision in the round before, in a RUNNING drive; the normal one-attempt rule and the test window still apply.
 - CSV cells pass through `neutralise` against formula injection; exports are audited.
+
+## retest (2026-12-10)
+- `allowRetest` is a server action behind `requireRole("SUPER_ADMIN","HR")`; input checked by zod (`isId`, at most 5,000 ids) and the deadline must be within (now, now + 30 days]. One audit entry per grant with the student ids and deadline.
+- The Re-test card and button render only for hiring admins; College Admins and team roles never see them.
+- A re-test never deletes data: the old attempt and its proctoring evidence stay, flagged `replacedAt`. Students cannot open a replaced result (`/me/results/[id]` returns 404).
+- A grant for a student the test isn't set for creates an inert Retest row; `canTake` still refuses them.

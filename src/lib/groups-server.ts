@@ -30,7 +30,7 @@ export async function groupOptions(where: { assessmentId?: string; collegeId?: s
     where: {
       role: "CANDIDATE",
       ...(where.collegeId ? { collegeId: where.collegeId } : {}),
-      attempts: { some: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, ...(where.assessmentId ? { assessmentId: where.assessmentId } : {}) } },
+      attempts: { some: { replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, ...(where.assessmentId ? { assessmentId: where.assessmentId } : {}) } },
     },
   });
   const ids = [...new Set(rows.map((r) => r.collegeId).filter((v): v is string => !!v))];

@@ -32,7 +32,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
     prisma.attempt.findMany({
       where: { candidateId: params.id, ...(team ? { assessmentId: { in: await teamAssessmentIds(u.id) } } : {}) },
       orderBy: { startedAt: "desc" },
-      select: { id: true, status: true, iq: true, startedAt: true, assessment: { select: { title: true } } },
+      select: { id: true, status: true, iq: true, startedAt: true, replacedAt: true, assessment: { select: { title: true } } },
     }),
   ]);
   if (!c) notFound();
@@ -167,6 +167,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
                     <span><span className="font-medium">{a.assessment.title}</span> <span className="text-ink-400">· {fmtDate(a.startedAt)}</span></span>
                     <span className="flex items-center gap-3">
                       {a.iq !== null && <span className="tabular-nums text-ink-500">IQ {a.iq}</span>}
+                      {a.replacedAt && <Badge tone="amber">Replaced by re-test</Badge>}
                       <Badge tone={statusTone(a.status)}>{a.status.replace("_", " ").toLowerCase()}</Badge>
                       <Link href={`/console/attempts/${a.id}`} className="text-xs font-semibold text-brand-600">Review →</Link>
                     </span>

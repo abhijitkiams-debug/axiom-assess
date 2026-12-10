@@ -42,6 +42,7 @@ export default async function CandidateHome() {
                   {inProgress ? <Badge tone="brand">in progress</Badge> : <Badge tone={statusTone(w)}>{w}</Badge>}
                 </div>
                 <p className="mt-2 text-sm text-ink-500">{a.description}</p>
+                {a.retestUntil && a.retestUntil > new Date() && !inProgress && <p className="mt-2 text-sm font-medium text-amber-700">Re-test open until {fmtDate(a.retestUntil)}</p>}
                 <dl className="mt-5 grid grid-cols-3 gap-3 rounded-xl bg-ink-50 p-4 text-center">
                   <div><dt className="text-[11px] uppercase tracking-wider text-ink-400">Questions</dt><dd className="font-display text-xl font-semibold">{totalQuestions(a.questionCount, a.subjectMix)}</dd></div>
                   <div><dt className="text-[11px] uppercase tracking-wider text-ink-400">Minutes</dt><dd className="font-display text-xl font-semibold">{a.durationMinutes}</dd></div>

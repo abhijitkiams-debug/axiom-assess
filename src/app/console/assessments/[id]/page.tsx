@@ -19,6 +19,8 @@ import { firstParam, mergeValues, NOT_SET, parseGroupFilter } from "@/lib/groups
 import { collegeGroups, groupOptions } from "@/lib/groups-server";
 import { addAssessmentCandidate, deleteAssessment, removeAssessmentCandidate, removeAssignment, setAssessmentFlag } from "../../actions";
 import DeleteForever from "@/components/DeleteForever";
+import { RetestPanel, type RetestRow } from "@/components/RetestPanel";
+import { driveStudentWhere } from "@/lib/drive-access";
 import { addTeamMemberForm, removeTeamMember } from "../../people-actions";
 
 export const dynamic = "force-dynamic";
@@ -183,6 +185,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
       {tab === "assignments" && <Assignments a={a} scope={scope} canEdit={canEdit} />}
       {tab === "assignments" && isHiringAdmin(u) && <NamedCandidates assessmentId={a.id} dsa={a.kind === "DSA_LLD"} />}
       {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} role={searchParams.role} sort={searchParams.sort} />}
+      {tab === "results" && isHiringAdmin(u) && <RetestCard assessmentId={a.id} />}
       {tab === "team" && isHiringAdmin(u) && <Team assessmentId={a.id} />}
     </>
   );
@@ -338,7 +341,7 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, ro
   }
   const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", sort: sortKey === "overall" ? undefined : sortKey, ...(scope ? {} : { college }), batch, dept, role, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
   const iqIds = (r: (typeof rows)[number]) => (r.items as unknown as AttemptItem[]).filter((i) => dsa || !i.s).map((i) => i.q);
-  const others = await prisma.attempt.findMany({ where: { assessmentId, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) }, include: { candidate: { select: { id: true, name: true, college: { select: { code: true } } } } } });
+  const others = await prisma.attempt.findMany({ where: { assessmentId, replacedAt: null, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) }, include: { candidate: { select: { id: true, name: true, college: { select: { code: true } } } } } });
   const exportQs = new URLSearchParams(Object.entries({ ...(scope ? {} : { college }), batch, dept, role }).filter((e): e is [string, string] => !!e[1])).toString();
   const exportHref = `/api/export/assessment/${assessmentId}${exportQs ? `?${exportQs}` : ""}`;
   return (
@@ -426,5 +429,48 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, ro
         </Card>
       )}
     </div>
+  );
+}
+
+const RETEST_STATUS: Record<string, string> = { SUBMITTED: "Finished", AUTO_SUBMITTED: "Finished", TERMINATED: "Terminated", INVALIDATED: "Invalidated" };
+
+/** retest FR-001, FR-002: students who can be given a re-test (hiring admins only). Mid-test students are left out (BR-003). */
+async function RetestCard({ assessmentId }: { assessmentId: string }) {
+  const sel = { id: true, name: true, loginId: true, email: true, rollNumber: true, college: { select: { code: true } } } as const;
+  const [current, assignments, open, viaDrive] = await Promise.all([
+    prisma.attempt.findMany({ where: { assessmentId, replacedAt: null, status: { not: "IN_PROGRESS" } }, select: { id: true, status: true, candidate: { select: sel } } }),
+    prisma.assessmentAssignment.findMany({ where: { assessmentId }, select: { collegeId: true, department: true, batch: true } }),
+    prisma.retest.findMany({ where: { assessmentId, openUntil: { gt: new Date() } }, select: { userId: true, openUntil: true } }),
+    driveStudentWhere(assessmentId),
+  ]);
+  // Did not start: assigned by group or named, no current attempt (same group match as assessmentsForCandidate).
+  const ci = (v: string) => ({ equals: v, mode: "insensitive" as const });
+  const notStarted = await prisma.user.findMany({
+    where: {
+      role: "CANDIDATE",
+      active: true,
+      attempts: { none: { assessmentId, replacedAt: null } },
+      OR: [
+        { namedOn: { some: { assessmentId } } },
+        ...assignments.map((g) => ({ collegeId: g.collegeId, ...(g.department ? { department: ci(g.department) } : {}), ...(g.batch ? { batch: ci(g.batch) } : {}) })),
+        ...viaDrive,
+      ],
+    },
+    select: sel,
+    orderBy: { name: "asc" },
+    take: 5000,
+  });
+  const openBy = new Map(open.map((r) => [r.userId, r.openUntil]));
+  const who = (c: { loginId: string | null; email: string | null; rollNumber: string | null }) => c.rollNumber ?? c.loginId ?? c.email ?? "";
+  const rows: RetestRow[] = [
+    ...current.map((x) => ({ userId: x.candidate.id, name: x.candidate.name, sub: who(x.candidate), college: x.candidate.college?.code ?? "—", status: RETEST_STATUS[x.status] ?? x.status, attemptId: x.id })),
+    ...notStarted.map((c) => ({ userId: c.id, name: c.name, sub: who(c), college: c.college?.code ?? "—", status: openBy.has(c.id) ? `Re-test open until ${fmtDate(openBy.get(c.id)!)}` : "Did not start", attemptId: null })),
+  ].sort((x, y) => x.status.localeCompare(y.status) || x.name.localeCompare(y.name));
+  const now = new Date();
+  return (
+    <Card title="Re-test" className="mt-6" pad={false}>
+      <p className="px-4 pt-4 text-sm text-ink-500">Let selected students take this test again until a deadline, even after it closes. Their current attempt stays as history and stops counting.</p>
+      <RetestPanel assessmentId={assessmentId} rows={rows} defaultUntil={toIstInput(new Date(now.getTime() + 24 * 3600_000))} minUntil={toIstInput(now)} maxUntil={toIstInput(new Date(now.getTime() + 30 * 24 * 3600_000))} />
+    </Card>
   );
 }

@@ -16,7 +16,7 @@ export default async function Overview() {
   await sweepExpired();
   const college = collegeScope(u);
   const candWhere = { role: "CANDIDATE" as const, ...(college ? { collegeId: college } : {}) };
-  const attemptWhere = college ? { candidate: { collegeId: college } } : {};
+  const attemptWhere = { replacedAt: null, ...(college ? { candidate: { collegeId: college } } : {}) }; // retest: current attempts only
   const assessmentWhere = college ? { OR: [{ collegeId: college }, { assignments: { some: { collegeId: college } } }] } : {};
   const weekAgo = new Date(Date.now() - 7 * 86_400_000);
 
@@ -26,7 +26,7 @@ export default async function Overview() {
     prisma.attempt.count({ where: { ...attemptWhere, submittedAt: { gte: weekAgo } } }),
     prisma.attempt.aggregate({ where: { ...attemptWhere, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] } }, _avg: { iq: true }, _count: true }),
     prisma.attempt.count({ where: { ...attemptWhere, integrityScore: { lt: 80 }, status: { in: ["SUBMITTED", "AUTO_SUBMITTED", "TERMINATED"] } } }),
-    prisma.assessment.findMany({ where: { ...assessmentWhere, archived: false }, orderBy: { startsAt: "asc" }, include: { _count: { select: { attempts: true } } }, take: 8 }),
+    prisma.assessment.findMany({ where: { ...assessmentWhere, archived: false }, orderBy: { startsAt: "asc" }, include: { _count: { select: { attempts: { where: { replacedAt: null } } } } }, take: 8 }),
     prisma.attempt.findMany({ where: { ...attemptWhere, status: { not: "IN_PROGRESS" } }, orderBy: { submittedAt: "desc" }, take: 8, include: { candidate: { select: { name: true, college: { select: { code: true } } } }, assessment: { select: { title: true } } } }),
     isHiringAdmin(u) ? prisma.question.count({ where: { active: true, category: { not: null } } }) : Promise.resolve(0),
   ]);
@@ -98,7 +98,7 @@ async function TeamOverview({ userId, firstName }: { userId: string; firstName: 
   const list = await prisma.assessment.findMany({
     where: { id: { in: await teamAssessmentIds(userId) }, archived: false },
     orderBy: { startsAt: "desc" },
-    select: { id: true, title: true, startsAt: true, endsAt: true, _count: { select: { attempts: true } } },
+    select: { id: true, title: true, startsAt: true, endsAt: true, _count: { select: { attempts: { where: { replacedAt: null } } } } },
   });
   return (
     <>

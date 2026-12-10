@@ -65,7 +65,7 @@ export async function loadBoard(driveId: string, scope?: string, rankCache: Rank
     if (!rankCache.has(aid)) rankCache.set(aid, rankings(aid));
     const [rank, at] = await Promise.all([
       rankCache.get(aid)!,
-      prisma.attempt.findMany({ where: { assessmentId: aid, candidateId: { in: ids } }, select: { candidateId: true, status: true } }),
+      prisma.attempt.findMany({ where: { assessmentId: aid, candidateId: { in: ids }, replacedAt: null }, select: { candidateId: true, status: true } }),
     ]);
     scores.set(r.id, new Map(rank.map((x) => [x.candidateId, { score: x.combined ?? x.iq ?? null, percentile: x.cohortPercentile }])));
     statuses.set(r.id, new Map(at.map((a) => [a.candidateId, a.status])));

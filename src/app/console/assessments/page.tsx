@@ -18,7 +18,7 @@ export default async function Assessments({ searchParams }: { searchParams: { ar
   const list = await prisma.assessment.findMany({
     where: team ? { archived, id: { in: await teamAssessmentIds(u.id) } } : { archived, ...(college ? { OR: [{ collegeId: college }, { assignments: { some: { collegeId: college } } }] } : {}) },
     orderBy: { startsAt: "desc" },
-    include: { college: { select: { code: true } }, _count: { select: { attempts: true, assignments: true } } },
+    include: { college: { select: { code: true } }, _count: { select: { attempts: { where: { replacedAt: null } }, assignments: true } } },
   });
   return (
     <>

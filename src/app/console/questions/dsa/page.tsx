@@ -28,7 +28,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
         user: {
           select: {
             id: true, name: true, loginId: true, email: true,
-            attempts: { where: { assessment: { kind: "DSA_LLD" } }, orderBy: { startedAt: "desc" }, take: 1, select: { id: true, status: true, subjectScores: true, combinedScore: true, assessment: { select: { title: true } } } },
+            attempts: { where: { assessment: { kind: "DSA_LLD" }, replacedAt: null }, orderBy: { startedAt: "desc" }, take: 1, select: { id: true, status: true, subjectScores: true, combinedScore: true, assessment: { select: { title: true } } } },
           },
         },
       },

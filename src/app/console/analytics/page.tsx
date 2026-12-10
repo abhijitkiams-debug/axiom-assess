@@ -69,7 +69,7 @@ export default async function Analytics({ searchParams }: { searchParams: { coll
   const filter = parseGroupFilter({ college, batch, dept }, scope ?? undefined);
   const filtered = !!((!scope && college) || batch || dept);
   const attempts = await prisma.attempt.findMany({
-    where: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, iq: { not: null }, candidate: candidateWhere(filter) },
+    where: { replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, iq: { not: null }, candidate: candidateWhere(filter) },
     select: { iq: true, accuracy: true, integrityScore: true, categoryScores: true, candidate: { select: { department: true, batch: true, college: { select: { code: true } } } } },
   });
   const opts = await groupOptions({ collegeId: scope ?? undefined });

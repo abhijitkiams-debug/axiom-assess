@@ -27,3 +27,16 @@ export async function driveTestsFor(u: { id: string; collegeId: string | null })
 export async function isLaterRoundTest(assessmentId: string): Promise<boolean> {
   return (await prisma.driveRound.count({ where: { assessmentId, order: { gt: 1 } } })) > 0;
 }
+
+/** retest FR-002: students who reach this test through a running drive (round 1 by college + role, round n by a SHORTLISTED/PASS in round n-1). */
+export async function driveStudentWhere(assessmentId: string) {
+  const rounds = await prisma.driveRound.findMany({
+    where: { assessmentId, drive: { status: "RUNNING" } },
+    select: { order: true, drive: { select: { roleId: true, colleges: { select: { collegeId: true } }, rounds: { select: { id: true, order: true } } } } },
+  });
+  return rounds.map((r) => {
+    if (r.order === 1) return { collegeId: { in: r.drive.colleges.map((c) => c.collegeId) }, jobRoles: { some: { roleId: r.drive.roleId } } };
+    const prev = r.drive.rounds.find((x) => x.order === r.order - 1);
+    return { roundDecisions: { some: { roundId: prev?.id ?? "__none__", decision: { in: ["SHORTLISTED" as const, "PASS" as const] } } } };
+  });
+}

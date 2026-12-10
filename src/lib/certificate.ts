@@ -6,7 +6,7 @@ import { DSA_SECTIONS } from "./engine/dsa";
 
 export async function certificateData(where: { id?: string; certificateCode?: string }): Promise<(CertData & { candidateId: string }) | null> {
   const at = await prisma.attempt.findFirst({
-    where: { ...where, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, assessment: { resultsPublished: true, certificateEnabled: true } },
+    where: { ...where, replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, assessment: { resultsPublished: true, certificateEnabled: true } },
     include: { candidate: { include: { college: true } }, assessment: true },
   });
   if (!at || !at.certificateCode) return null;
