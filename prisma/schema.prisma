@@ -116,6 +116,7 @@ model User {
   teamMemberships     AssessmentMember[] @relation("TeamMember")
   profile             CandidateProfile?
   resume              ResumeFile?
+  jobRoles            StudentJobRole[]
   commentsAbout       Comment[] @relation("CommentsAbout")
   commentsBy          Comment[] @relation("CommentsBy")
   dsaVariant          CandidateVariant? @relation("CandidateVariant")
@@ -343,6 +344,7 @@ model CandidateProfile {
   education  Json     @default("[]")   // validated by ProfileInput
   experience Json     @default("[]")
   skills     Json     @default("[]")
+  resumeUrl  String?  // hiring-drives Part 1: link set by HR (http/https only)
   updatedAt  DateTime @updatedAt
 }
 
@@ -418,4 +420,23 @@ model AssessmentCandidate {
 
   @@unique([assessmentId, userId])
   @@index([userId])
+}
+
+// hiring-drives Part 1: job roles students opt for (SDE, Data Analyst, ...). Not the staff Role enum.
+model JobRole {
+  id        String           @id @default(cuid())
+  name      String           @unique
+  active    Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  students  StudentJobRole[]
+}
+
+model StudentJobRole {
+  userId String
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId String
+  role   JobRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
 }

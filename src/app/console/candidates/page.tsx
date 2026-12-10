@@ -12,16 +12,17 @@ import { resetPassword, saveMyCollegeContact, toggleUser } from "../actions";
 export const dynamic = "force-dynamic";
 const PAGE = 50;
 
-export default async function Candidates({ searchParams }: { searchParams: { q?: string; college?: string; dept?: string; batch?: string; page?: string } }) {
+export default async function Candidates({ searchParams }: { searchParams: { q?: string; college?: string; dept?: string; batch?: string; role?: string; page?: string } }) {
   const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   const scope = collegeScope(u);
   const page = Math.max(1, Number(searchParams.page) || 1);
   const q = searchParams.q?.trim();
-  const filter = { q, college: searchParams.college, dept: searchParams.dept, batch: searchParams.batch };
-  const where = candidateWhere(scope, filter);
-  const [total, rows, colleges] = await Promise.all([
+  const filter = { q, college: searchParams.college, dept: searchParams.dept, batch: searchParams.batch, role: searchParams.role };
+  const where = candidateWhere(scope, { ...filter, jobRole: filter.role || undefined });
+  const [total, rows, jobRoles, colleges] = await Promise.all([
     prisma.user.count({ where }),
-    prisma.user.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * PAGE, take: PAGE, include: { college: { select: { code: true } }, _count: { select: { attempts: true } } } }),
+    prisma.user.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * PAGE, take: PAGE, include: { college: { select: { code: true } }, jobRoles: { select: { role: { select: { name: true } } } }, _count: { select: { attempts: true } } } }),
+    prisma.jobRole.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.college.findMany({ where: scope ? { id: scope } : {}, orderBy: { name: "asc" }, select: { id: true, name: true, code: true, active: true, departments: true, batches: true, placementContactName: true, placementContactEmail: true } }),
   ]);
   const depts = Array.from(new Set(colleges.flatMap((c) => c.departments)));
@@ -29,7 +30,7 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
   const qs = (p: number) => `?${new URLSearchParams({ ...(searchParams as Record<string, string>), page: String(p) })}`;
   return (
     <>
-      <PageHeader kicker="People" title="Candidates" subtitle={`${total.toLocaleString()} candidate(s)${scope ? " at your college" : " across all colleges"}.`} />
+      <PageHeader kicker="People" title="Candidates" subtitle={`${total.toLocaleString()} candidate(s)${scope ? " at your college" : " across all colleges"}.`} actions={u.role !== "COLLEGE_ADMIN" ? <Link href="/console/candidates/roles" className="btn-outline btn-sm">Job roles</Link> : undefined} />
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <div className="space-y-4">
           <form className="card flex flex-wrap items-end gap-3 p-4">
@@ -37,6 +38,7 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
             {!scope && <div><label className="label">College</label><select name="college" defaultValue={searchParams.college} className="input"><option value="">All</option>{colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}
             <div><label className="label">Department</label><select name="dept" defaultValue={searchParams.dept} className="input"><option value="">All</option>{depts.map((d) => <option key={d}>{d}</option>)}</select></div>
             <div><label className="label">Batch</label><select name="batch" defaultValue={searchParams.batch} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
+            {jobRoles.length > 0 && <div><label className="label">Role</label><select name="role" defaultValue={searchParams.role} className="input"><option value="">All</option>{jobRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>}
             <button className="btn-dark">Filter</button>
           </form>
           {rows.length > 0 && <SendSelected key={JSON.stringify(filter)} total={total} onPage={rows.length} filter={filter} canDelete={u.role !== "COLLEGE_ADMIN"} />}
@@ -44,13 +46,14 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
             <Card pad={false}>
               <div className="overflow-x-auto">
                 <table className="table">
-                  <thead><tr><th className="w-8"><SelectPage /></th><th>Name</th><th>College</th><th>Dept · Batch</th><th>Login ID</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
+                  <thead><tr><th className="w-8"><SelectPage /></th><th>Name</th><th>College</th><th>Roles</th><th>Dept · Batch</th><th>Login ID</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
                   <tbody>
                     {rows.map((c) => (
                       <tr key={c.id}>
                         <td><input type="checkbox" name="sel" value={c.id} form="send-sel" aria-label={`Select ${c.name}`} /></td>
                         <td><Link href={`/console/candidates/${c.id}`} className="font-semibold hover:underline">{c.name}</Link><div className="text-xs text-ink-400">{c.email ?? ""}</div></td>
                         <td>{c.college?.code}</td>
+                        <td className="text-xs">{c.jobRoles.map((j) => j.role.name).sort().join(", ") || "—"}</td>
                         <td className="text-xs">{c.department ?? "—"} · {c.batch ?? "—"}</td>
                         <td className="font-mono text-xs">{c.loginId ?? "—"}</td>
                         <td className="font-mono text-xs">{c.rollNumber ?? "—"}</td>

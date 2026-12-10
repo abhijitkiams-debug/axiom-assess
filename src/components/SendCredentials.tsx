@@ -79,7 +79,7 @@ export function SelectPage() {
   );
 }
 
-type Filter = { q?: string; college?: string; dept?: string; batch?: string };
+type Filter = { q?: string; college?: string; dept?: string; batch?: string; role?: string };
 
 /**
  * Candidates page: row checkboxes (name="sel", form="send-sel") feed this form, or "Select all N matching" takes the whole filter.

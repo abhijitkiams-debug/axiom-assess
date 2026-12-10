@@ -81,3 +81,12 @@ test("groupFileName never returns an empty base and caps at 120", () => {
   assert.equal(groupFileName("॥॥", []), "export.xlsx");
   assert.equal(groupFileName("a".repeat(200), []), `${"a".repeat(120)}.xlsx`);
 });
+
+test("role filter: parseGroupFilter reads ?role, candidateWhere matches it (hiring-drives AC-1.2)", async () => {
+  const g = await import("../../src/lib/groups");
+  assert.equal(g.parseGroupFilter({ role: "r1" }).jobRole, "r1");
+  assert.equal(g.parseGroupFilter({ role: ["r1", "r2"] }).jobRole, "r1");
+  assert.equal(g.parseGroupFilter({ role: " " }).jobRole, undefined);
+  assert.deepEqual(g.candidateWhere({ jobRole: "r1" }).jobRoles, { some: { roleId: "r1" } });
+  assert.equal(g.candidateWhere({}).jobRoles, undefined);
+});

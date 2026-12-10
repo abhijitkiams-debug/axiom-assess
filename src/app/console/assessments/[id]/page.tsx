@@ -35,7 +35,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
     return (
       <>
         <PageHeader kicker="Team assessment" title={t.title} subtitle={<>{t.description || "No description."} <span className="text-ink-400">{fmtDate(t.startsAt)} → {fmtDate(t.endsAt)}</span></>} actions={<Badge tone="dark">Read-only</Badge>} />
-        <Results assessmentId={t.id} negative={t.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} sort={searchParams.sort} readOnly />
+        <Results assessmentId={t.id} negative={t.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} role={searchParams.role} sort={searchParams.sort} readOnly />
       </>
     );
   }
@@ -182,7 +182,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
 
       {tab === "assignments" && <Assignments a={a} scope={scope} canEdit={canEdit} />}
       {tab === "assignments" && isHiringAdmin(u) && <NamedCandidates assessmentId={a.id} dsa={a.kind === "DSA_LLD"} />}
-      {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} sort={searchParams.sort} />}
+      {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} role={searchParams.role} sort={searchParams.sort} />}
       {tab === "team" && isHiringAdmin(u) && <Team assessmentId={a.id} />}
     </>
   );
@@ -315,11 +315,12 @@ async function NamedCandidates({ assessmentId, dsa }: { assessmentId: string; ds
   );
 }
 
-async function Results({ assessmentId, scope, negative, college, batch, dept, sort, readOnly = false }: { assessmentId: string; scope?: string; negative: number; college?: string; batch?: string; dept?: string; sort?: string; readOnly?: boolean }) {
+async function Results({ assessmentId, scope, negative, college, batch, dept, role, sort, readOnly = false }: { assessmentId: string; scope?: string; negative: number; college?: string; batch?: string; dept?: string; role?: string; sort?: string; readOnly?: boolean }) {
   // Server authority: a College Admin's scope wins over ?college=; unknown values just match nothing.
-  const filter = parseGroupFilter({ college, batch, dept }, scope);
+  const filter = parseGroupFilter({ college, batch, dept, role }, scope);
+  const jobRoles = await prisma.jobRole.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   // Based on what the user set in the URL, not the forced College Admin scope.
-  const filtered = !!((!scope && college) || batch || dept);
+  const filtered = !!((!scope && college) || batch || dept || role);
   const rows = await rankings(assessmentId, filter);
   const opts = await groupOptions({ assessmentId, collegeId: scope });
   // Subject columns: names and scores only, never question text (BR-008).
@@ -335,10 +336,10 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, so
     const val = (r: (typeof rows)[number]) => (sortKey === "iq" ? r.iq : ((r.subjectScores ?? {}) as Partial<SubjectScores>)[sortKey]?.percent) ?? -1;
     rows.sort((x, y) => val(y) - val(x));
   }
-  const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", sort: sortKey === "overall" ? undefined : sortKey, ...(scope ? {} : { college }), batch, dept, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
+  const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", sort: sortKey === "overall" ? undefined : sortKey, ...(scope ? {} : { college }), batch, dept, role, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
   const iqIds = (r: (typeof rows)[number]) => (r.items as unknown as AttemptItem[]).filter((i) => dsa || !i.s).map((i) => i.q);
   const others = await prisma.attempt.findMany({ where: { assessmentId, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) }, include: { candidate: { select: { id: true, name: true, college: { select: { code: true } } } } } });
-  const exportQs = new URLSearchParams(Object.entries({ ...(scope ? {} : { college }), batch, dept }).filter((e): e is [string, string] => !!e[1])).toString();
+  const exportQs = new URLSearchParams(Object.entries({ ...(scope ? {} : { college }), batch, dept, role }).filter((e): e is [string, string] => !!e[1])).toString();
   const exportHref = `/api/export/assessment/${assessmentId}${exportQs ? `?${exportQs}` : ""}`;
   return (
     <div className="space-y-6">
@@ -353,6 +354,10 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, so
           <select id="f-batch" name="batch" defaultValue={batch ?? ""} className="input"><option value="">All</option>{opts.notSetBatch && <option value={NOT_SET}>Not set</option>}{opts.batches.map((b) => <option key={b} value={b}>{b}</option>)}</select></div>
         <div><label className="label" htmlFor="f-dept">Branch</label>
           <select id="f-dept" name="dept" defaultValue={dept ?? ""} className="input"><option value="">All</option>{opts.notSetBranch && <option value={NOT_SET}>Not set</option>}{opts.branches.map((d) => <option key={d} value={d}>{d}</option>)}</select></div>
+        {jobRoles.length > 0 && (
+          <div><label className="label" htmlFor="f-role">Role</label>
+            <select id="f-role" name="role" defaultValue={role ?? ""} className="input"><option value="">All</option>{jobRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
+        )}
         <button type="submit" className="btn-dark btn-sm">Apply</button>
         <span className="text-sm text-ink-500">{rows.length} {rows.length === 1 ? "candidate" : "candidates"}</span>
       </form>
@@ -373,7 +378,7 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, so
         ) : (
           <div className="overflow-x-auto">
             <table className="table">
-              <thead><tr><th>Rank</th><th>Candidate</th><th>College</th><th>Branch · Batch</th>{dsa && <th>Variant</th>}<th className="text-right">Correct</th>{negative > 0 && <th className="text-right">Raw score</th>}{!dsa && <th className="text-right">IQ</th>}{subjects.map((s) => <th key={s.id} className="text-right">{s.name}</th>)}{subjects.length > 0 && <th className="text-right">{dsa ? "Total" : "Overall"}</th>}<th className="text-right">Cohort %ile</th><th>Integrity</th><th /></tr></thead>
+              <thead><tr><th>Rank</th><th>Candidate</th><th>College</th><th>Roles</th><th>Branch · Batch</th>{dsa && <th>Variant</th>}<th className="text-right">Correct</th>{negative > 0 && <th className="text-right">Raw score</th>}{!dsa && <th className="text-right">IQ</th>}{subjects.map((s) => <th key={s.id} className="text-right">{s.name}</th>)}{subjects.length > 0 && <th className="text-right">{dsa ? "Total" : "Overall"}</th>}<th className="text-right">Cohort %ile</th><th>Integrity</th><th /></tr></thead>
               <tbody>
                 {rows.map((r) => {
                   const ids = iqIds(r);
@@ -386,6 +391,7 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, so
                       <td className="font-display text-lg font-semibold">{r.rank}</td>
                       <td><Link href={`/console/candidates/${r.candidate.id}`} className="font-semibold hover:underline">{r.candidate.name}</Link><div className="text-xs text-ink-400">{readOnly ? r.candidate.rollNumber : (r.candidate.rollNumber ?? r.candidate.email)}</div></td>
                       <td>{r.candidate.college?.code}</td>
+                      <td className="text-xs">{r.candidate.jobRoles.map((j) => j.role.name).sort().join(", ") || "—"}</td>
                       <td className="text-xs text-ink-500">{r.candidate.department ?? "—"} · {r.candidate.batch ?? "—"}</td>
                       {dsa && <td>{r.variant ? `Test ${r.variant}` : "—"}</td>}
                       <td className="text-right tabular-nums">{r.correctCount}/{total}</td>

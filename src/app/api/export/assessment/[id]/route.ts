@@ -25,14 +25,14 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   if (!a || (scope && a.collegeId !== scope && !a.assignments.some((x) => x.collegeId === scope))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const sp = new URL(req.url).searchParams;
   // Server authority: a College Admin's ?college= is ignored (the forced scope wins).
-  const filter = parseGroupFilter({ college: sp.get("college"), batch: sp.get("batch"), dept: sp.get("dept") }, scope);
+  const filter = parseGroupFilter({ college: sp.get("college"), batch: sp.get("batch"), dept: sp.get("dept"), role: sp.get("role") }, scope);
   const rows = await rankings(a.id, filter);
   const college = filter.collegeId ? await prisma.college.findUnique({ where: { id: filter.collegeId }, select: { code: true } }) : null;
   const dsa = a.kind === "DSA_LLD";
   // DSA + LLD: sections stand in for subjects, "Overall" is the total out of 100, Variant goes last (dsa-lld FR-7).
   const subjects = dsa ? resultSections(rows.map((r) => r.subjectScores)).map((x) => ({ id: x.key as string, name: x.label })) : await prisma.subject.findMany({ where: { id: { in: Object.keys((a.subjectMix ?? {}) as object) } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   // "Rank" is the combined rank (FR-031a); "Correct"/"Total" count IQ questions only.
-  const header = [...exportHeader(subjects), ...(dsa ? ["Variant"] : [])];
+  const header = [...exportHeader(subjects), ...(dsa ? ["Variant"] : []), "Roles"];
   const lines = rows.map((r) => {
     const cs = (r.categoryScores ?? {}) as Record<string, { accuracy: number }>;
     const ss = (r.subjectScores ?? {}) as Partial<SubjectScores>;
@@ -47,6 +47,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       r.integrityScore, r.violationCount, r.status, r.startedAt.toISOString(), r.submittedAt?.toISOString(), r.certificateCode,
       ...CATEGORIES.map((c) => (cs[c] ? Math.round(cs[c].accuracy * 1000) / 10 : "")),
       ...(dsa ? [r.variant ?? ""] : []),
+      r.candidate.jobRoles.map((j) => j.role.name).sort().join("; "),
     ].map(esc).join(",");
   });
   await audit(u.id, "export", "assessment", a.id, { rows: rows.length });

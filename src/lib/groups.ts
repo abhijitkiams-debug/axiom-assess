@@ -56,24 +56,26 @@ export function removedGroups(old: GroupRow[], next: GroupRow[]): GroupRow[] {
   return old.filter((o) => !next.some((n) => same(o, n)));
 }
 
-export type GroupFilter = { collegeId?: string; batch?: string | null; department?: string | null };
+export type GroupFilter = { collegeId?: string; batch?: string | null; department?: string | null; jobRole?: string };
 
 type Param = string | string[] | null | undefined;
 /** A repeated query param (`?batch=a&batch=b`) arrives as an array; the first value wins (BR-005: never an error). */
 export const firstParam = (v: Param) => (Array.isArray(v) ? v[0] : v) ?? undefined;
 
 export function parseGroupFilter(
-  q: { college?: Param; batch?: Param; dept?: Param },
+  q: { college?: Param; batch?: Param; dept?: Param; role?: Param },
   forcedCollegeId?: string,
 ): GroupFilter {
   const one = (p: Param) => {
     const v = firstParam(p)?.trim();
     return !v ? undefined : v === NOT_SET ? null : v;
   };
+  const jobRole = firstParam(q.role)?.trim(); // hiring-drives Part 1
   return {
     collegeId: forcedCollegeId ?? (firstParam(q.college) || undefined),
     batch: one(q.batch),
     department: one(q.dept),
+    ...(jobRole && { jobRole }),
   };
 }
 
@@ -87,6 +89,7 @@ export function candidateWhere(f: GroupFilter): Record<string, unknown> {
     else if (v !== undefined) where[k] = k === "collegeId" ? v : { equals: v, mode: "insensitive" };
   }
   if (and.length) where.AND = and;
+  if (f.jobRole) where.jobRoles = { some: { roleId: f.jobRole } };
   return where;
 }
 

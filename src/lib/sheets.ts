@@ -1,7 +1,7 @@
 import zlib from "node:zlib";
 import ExcelJS from "exceljs";
 
-export const STUDENT_COLUMNS = ["name", "roll number", "email", "department", "batch"] as const;
+export const STUDENT_COLUMNS = ["name", "roll number", "email", "department", "batch", "roles", "resume link"] as const;
 export const QUESTION_COLUMNS = ["question", "option a", "option b", "option c", "option d", "option e", "correct answer", "difficulty", "explanation"] as const;
 
 export const MAX_SHEET_BYTES = 5 * 1024 * 1024;
@@ -46,6 +46,7 @@ function checkUnpackedSize(buf: Buffer) {
 
 const key = (s: string) => s.toLowerCase().replace(/[\s_]+/g, "");
 const CANON = new Map<string, string>([...STUDENT_COLUMNS, ...QUESTION_COLUMNS].map((c) => [key(c), c]));
+CANON.set("role", "roles"); // hiring-drives: a singular "Role" header still counts
 const canonical = (h: string) => CANON.get(key(h)) ?? h.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Spreadsheet formula-injection guard; the one copy, also used by the results CSV export. */

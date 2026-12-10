@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { audit, getSession } from "@/lib/auth";
+import { apiUser, audit, getSession } from "@/lib/auth";
+import { HIRING_ROLES, isId } from "@/lib/access";
+import { rateLimit } from "@/lib/ratelimit";
+import { readResumeUpload } from "@/lib/resume-upload";
 import { loadCandidateView } from "@/lib/access-server";
 import { prisma } from "@/lib/db";
 import { RESUME_MIME, safeFileName, withExtension, type ResumeKind } from "@/lib/resume";
@@ -26,4 +29,19 @@ export async function GET(_req: Request, { params }: { params: { userId: string 
       "content-security-policy": "sandbox; default-src 'none'",
     },
   });
+}
+
+/** hiring-drives Part 1: Super Admin and HR upload a student's resume (replaces any existing one). No AI suggestions. */
+export async function POST(req: Request, { params }: { params: { userId: string } }) {
+  const u = await apiUser(...HIRING_ROLES);
+  if (!u || !isId(params.userId)) return notFound();
+  const c = await prisma.user.findUnique({ where: { id: params.userId }, select: { role: true } });
+  if (!c || c.role !== "CANDIDATE") return notFound();
+  const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers: { "cache-control": "no-store" } });
+  if (!await rateLimit(`resume-hr:${u.id}`, 20, 10 * 60_000)) return fail("Too many uploads. Try again in a few minutes.", 429);
+  const up = await readResumeUpload(req);
+  if ("error" in up) return fail(up.error, up.status);
+  const r = await prisma.resumeFile.upsert({ where: { userId: params.userId }, create: { userId: params.userId, ...up.data }, update: up.data, select: { name: true, size: true } });
+  await audit(u.id, "resume.upload.hr", "resume", params.userId, { kind: up.data.kind, size: r.size });
+  return NextResponse.json({ resume: r }, { headers: { "cache-control": "no-store" } });
 }

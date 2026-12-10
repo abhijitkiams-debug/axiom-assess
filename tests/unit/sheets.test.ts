@@ -61,7 +61,7 @@ test("writeSheet neutralises formulas and round-trips", async () => {
 });
 
 test("column sets", () => {
-  assert.deepEqual([...STUDENT_COLUMNS], ["name", "roll number", "email", "department", "batch"]);
+  assert.deepEqual([...STUDENT_COLUMNS], ["name", "roll number", "email", "department", "batch", "roles", "resume link"]);
   assert.equal(QUESTION_COLUMNS.length, 9);
 });
 
@@ -168,4 +168,13 @@ test("xlsx: bytes prepended before the zip are rejected", async () => {
   const z = zipOf([["a.xml", Buffer.from("<a/>")]]);
   const prefixed = Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), Buffer.alloc(60), z]);
   await assert.rejects(readSheet(prefixed, "a.xlsx"), /too large or not a valid/);
+});
+
+test("upload headers Role / Resume_Link / ResumeLink map to roles and resume link (hiring-drives review fix)", async () => {
+  const r = await readSheet(Buffer.from("Name,Roll Number,Role,Resume_Link\nA,1,SDE,https://x.io\n"), "a.csv");
+  assert.equal(r.rows[0].cells["roles"], "SDE");
+  assert.equal(r.rows[0].cells["resume link"], "https://x.io");
+  const s = await readSheet(Buffer.from("name,roll number,ROLES,ResumeLink\nA,1,SDE,https://y.io\n"), "b.csv");
+  assert.equal(s.rows[0].cells["roles"], "SDE");
+  assert.equal(s.rows[0].cells["resume link"], "https://y.io");
 });

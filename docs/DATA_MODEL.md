@@ -185,3 +185,9 @@ Schema changes only through `prisma/schema.prisma`, recorded here and, when sign
 - `RateLimit` (`key` text PK, `n` int, `resetAt` timestamptz, index on `resetAt`): one fixed window per key,
   counted in one `INSERT … ON CONFLICT … RETURNING n`, shared by every server process. Expired rows are
   deleted by the hourly background tick. Created by `db push`; no data migration.
+
+### Job roles and resume links (hiring-drives Part 1, 2026-12-10)
+- `JobRole { id, name unique, active, createdAt }`: roles students opt for (SDE, Data Analyst). Not the staff `Role` enum. Turned off, never deleted.
+- `StudentJobRole { userId, roleId }`, primary key (userId, roleId), index on roleId; cascades with the user and the role.
+- `CandidateProfile.resumeUrl String?`: an http/https link set by Super Admin or HR (upload sheet or student page).
+- Applied by `db push` at container start; additive only.

@@ -15,3 +15,9 @@ test("candidateWhere: blank search adds no OR; a search matches name, email, rol
   assert.equal("OR" in candidateWhere(undefined, { q: "  " }), false);
   assert.equal(candidateWhere(undefined, { q: "nitw" }).OR?.length, 4);
 });
+
+test("candidates role filter; college scope still wins (hiring-drives AC-1.2)", () => {
+  const w = candidateWhere("mine", { college: "other", jobRole: "r1" });
+  assert.equal(w.collegeId, "mine");
+  assert.deepEqual((w as { jobRoles?: unknown }).jobRoles, { some: { roleId: "r1" } });
+});

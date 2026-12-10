@@ -1,5 +1,6 @@
 import { randomInt } from "crypto";
 import { canonical } from "./groups";
+import { parseResumeUrl, parseRoleCell, type KnownRole } from "./job-roles";
 
 /** Candidate login ID: COLLEGECODE-ROLL, upper-cased, whitespace removed. */
 export function makeLoginId(collegeCode: string, roll: string): string {
@@ -65,6 +66,7 @@ export function tokenCounterKey(token: string): string | null {
 export type StudentRow = {
   row: number; name: string; rollNumber: string; collegeId: string; collegeCode: string; loginId: string;
   email?: string; department?: string; batch?: string;
+  jobRoleIds?: string[]; resumeUrl?: string; // hiring-drives Part 1: set only from a non-empty cell, by HR
   userId?: string; // set when the row updates an existing student (same college + roll number)
 };
 export type CollegeInfo = { id: string; code: string; departments: string[]; batches: string[] };
@@ -74,6 +76,8 @@ export type StudentCtx = {
   byCollegeRoll: Map<string, ExistingStudent>; // key: collegeRollKey(collegeId, roll); candidates only
   byLoginId: Map<string, ExistingStudent>; // every user holding one of the sheet's computed login IDs, any role or college
   emailsInUse: Map<string, string>; // lower-case email -> owner's user id
+  jobRoles?: KnownRole[]; // hiring-drives Part 1
+  hrFields?: boolean; // Super Admin/HR: read the roles and resume link columns; absent or false = ignore them
 };
 export const collegeRollKey = (collegeId: string, roll: string | null | undefined) => `${collegeId}|${normRoll(roll)}`;
 /** Neutral: says nothing about who holds the ID (same wording as the write-time unique-violation message). */
@@ -144,14 +148,23 @@ export function validateStudentRows(
     const batch = rawBatch ? canonical(rawBatch, batches) : undefined;
     if (department && !branches.includes(department)) { branches.push(department); newBranches.push(department); }
     if (batch && !batches.includes(batch)) { batches.push(batch); newBatches.push(batch); }
+    let jobRoleIds: string[] | undefined, resumeUrl: string | undefined;
+    if (ctx.hrFields) {
+      const roles = parseRoleCell(cells["roles"] ?? "", ctx.jobRoles ?? []);
+      if ("error" in roles) { no(roles.error); continue; }
+      if (roles.ids.length) jobRoleIds = roles.ids;
+      const link = parseResumeUrl(cells["resume link"] ?? "");
+      if ("error" in link) { no(link.error); continue; }
+      resumeUrl = link.url ?? undefined;
+    }
     seenIds.add(loginId);
     if (email) seenEmails.add(email);
-    valid.push({ row, name, rollNumber: roll, collegeId: college.id, collegeCode: college.code, loginId, email, department, batch, userId: m.userId });
+    valid.push({ row, name, rollNumber: roll, collegeId: college.id, collegeCode: college.code, loginId, email, department, batch, userId: m.userId, jobRoleIds, resumeUrl });
   }
   return { valid, rejected, newBranches, newBatches };
 }
 
-export type CandidateFilter = { q?: string; college?: string; dept?: string; batch?: string };
+export type CandidateFilter = { q?: string; college?: string; dept?: string; batch?: string; jobRole?: string };
 
 /** The Candidates page filter. A College Admin's scope always wins over the `college` param. */
 export function candidateWhere(scope: string | undefined, f: CandidateFilter) {
@@ -161,6 +174,7 @@ export function candidateWhere(scope: string | undefined, f: CandidateFilter) {
     ...(scope ? { collegeId: scope } : f.college ? { collegeId: f.college } : {}),
     ...(f.dept ? { department: f.dept } : {}),
     ...(f.batch ? { batch: f.batch } : {}),
+    ...(f.jobRole ? { jobRoles: { some: { roleId: f.jobRole } } } : {}),
     ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }, { rollNumber: { contains: q, mode: "insensitive" as const } }, { loginId: { contains: q, mode: "insensitive" as const } }] } : {}),
   };
 }

@@ -26,6 +26,7 @@ import { aiEnabled, draftQuestions, draftSubjectQuestions, proctorSummary, rateD
 import { MAX_QUESTION_ROWS, validateQuestionRows } from "@/lib/question-import";
 import { AI_PROVIDERS, getAiSettings, getBaseUrl, saveAiSettings as storeAi, saveEmailSettings as storeEmail } from "@/lib/settings";
 import { bulkDeleteWord, confirmMatches, parseRetentionDays } from "@/lib/retention";
+import { parseResumeUrl, roleNameError } from "@/lib/job-roles";
 import { getRetention, logPurge, purgeProctoring, setRetention } from "@/lib/retention-server";
 import { dsaShortfall, ensureVariant } from "@/lib/engine/dsa-server";
 import { DSA_PAPER_SIZE } from "@/lib/engine/dsa";
@@ -191,6 +192,8 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   }
   const pick = { id: true, role: true, collegeId: true, rollNumber: true, loginId: true } as const;
   // SPEC §14: existing students are matched by college + stored roll number; login IDs are only checked for clashes.
+  const hrFields = u.role !== "COLLEGE_ADMIN"; // hiring-drives Part 1: only Super Admin/HR set roles and resume links
+  const jobRoles = hrFields ? await prisma.jobRole.findMany({ select: { id: true, name: true, active: true } }) : [];
   const [inCollege, idHolders, mailOwners, groupsInUse] = await Promise.all([
     prisma.user.findMany({ where: { role: "CANDIDATE", collegeId: college.id }, select: pick, orderBy: { createdAt: "asc" } }),
     prisma.user.findMany({ where: { loginId: { in: [...wantedIds] } }, select: pick }),
@@ -206,7 +209,10 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
     byCollegeRoll,
     byLoginId: new Map(idHolders.map((x) => [x.loginId!, x])),
     emailsInUse: new Map(mailOwners.map((x) => [x.email!.toLowerCase(), x.id])),
+    jobRoles,
+    hrFields,
   });
+  const ignoredHr = !hrFields && sheet.rows.some(({ cells }) => (cells["roles"] ?? "").trim() || (cells["resume link"] ?? "").trim());
 
   // Hash everything first, in small sequential chunks (bcrypt is CPU-bound; 500 at once starves the server).
   const plan = valid.map((r) => ({ r, userId: r.userId, password: undefined as string | undefined, hash: "" }));
@@ -218,9 +224,11 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
     // Blank cells never erase what is already stored.
     const common = { name: p.r.name, rollNumber: p.r.rollNumber, ...(p.r.email && { email: p.r.email }), ...(p.r.department && { department: p.r.department }), ...(p.r.batch && { batch: p.r.batch }) };
     const secret = p.password ? { passwordHash: p.hash, mustChangePassword: true } : {};
+    const roleCreate = p.r.jobRoleIds?.map((roleId) => ({ roleId }));
+    const url = p.r.resumeUrl;
     return p.userId
-      ? prisma.user.update({ where: { id: p.userId }, data: { ...common, ...secret }, select: { id: true } })
-      : prisma.user.create({ data: { ...common, ...secret, loginId: p.r.loginId, role: "CANDIDATE", collegeId: p.r.collegeId } as Prisma.UserUncheckedCreateInput, select: { id: true } });
+      ? prisma.user.update({ where: { id: p.userId }, data: { ...common, ...secret, ...(roleCreate && { jobRoles: { deleteMany: {}, create: roleCreate } }), ...(url && { profile: { upsert: { create: { resumeUrl: url }, update: { resumeUrl: url } } } }) }, select: { id: true } })
+      : prisma.user.create({ data: { ...common, ...secret, loginId: p.r.loginId, role: "CANDIDATE", collegeId: p.r.collegeId, ...(roleCreate && { jobRoles: { create: roleCreate } }), ...(url && { profile: { create: { resumeUrl: url } } }) } as Prisma.UserUncheckedCreateInput, select: { id: true } });
   };
   // Credentials are collected only for rows that were really committed, so a failing batch never loses the others.
   const creds: { userId: string; name: string; loginId: string; email?: string; collegeId: string; password: string }[] = [];
@@ -255,7 +263,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   const token = creds.length ? seal({ students: creds }, "credentials", { ttlSec: 3600, actorId: u.id }) : "";
   return {
     ok: true,
-    message: `${created} created, ${updated} updated, ${rejected.length} rejected.`,
+    message: `${created} created, ${updated} updated, ${rejected.length} rejected.${ignoredHr ? " Roles and resume links are set by HR; those columns were ignored." : ""}`,
     data: {
       created, updated, rejectedCount: rejected.length, newBranches, newBatches,
       rejected: rejected.slice(0, 200),
@@ -407,14 +415,15 @@ async function applyResets(users: Resettable[]): Promise<CredentialRow[]> {
   return rows;
 }
 
-const filterSchema = z.object({ q: z.string().max(200).optional(), college: z.string().max(40).optional(), dept: z.string().max(120).optional(), batch: z.string().max(40).optional() });
+const filterSchema = z.object({ q: z.string().max(200).optional(), college: z.string().max(40).optional(), dept: z.string().max(120).optional(), batch: z.string().max(40).optional(), role: z.string().max(40).optional() });
 
 /** Ids of every candidate matching the Candidates filter in the actor's scope ("Select all N matching"). */
 export async function matchingCandidateIds(input: unknown): Promise<ActionResult> {
   const u = await anyAdmin();
   const p = filterSchema.safeParse(input);
   if (!p.success) return { error: "Invalid filter." };
-  const ids = await prisma.user.findMany({ where: candidateWhere(collegeScope(u), p.data), select: { id: true }, orderBy: { name: "asc" }, take: MAX_SEND + 1 });
+  const { role, ...rest } = p.data;
+  const ids = await prisma.user.findMany({ where: candidateWhere(collegeScope(u), { ...rest, jobRole: role || undefined }), select: { id: true }, orderBy: { name: "asc" }, take: MAX_SEND + 1 });
   if (ids.length > MAX_SEND) return { error: `More than ${MAX_SEND.toLocaleString()} students match. Narrow the filter.` };
   return { ok: true, data: { ids: ids.map((x) => x.id) } };
 }
@@ -1134,4 +1143,57 @@ export async function removeAssessmentCandidate(assessmentId: string, userId: st
   await prisma.assessmentCandidate.deleteMany({ where: { assessmentId, userId } });
   await audit(u.id, "remove-candidate", "assessment", assessmentId, { userId });
   revalidatePath(`/console/assessments/${assessmentId}`);
+}
+
+// ---- hiring-drives Part 1: job roles (Super Admin and HR) ----
+
+export async function addJobRole(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireRole(...HIRING_ROLES);
+  const name = str(f, "name");
+  const bad = roleNameError(name);
+  if (bad) return { error: bad };
+  const clash = await prisma.jobRole.findFirst({ where: { name: { equals: name, mode: "insensitive" } }, select: { name: true } });
+  if (clash) return { error: `A role named "${clash.name}" already exists.` };
+  const r = await prisma.jobRole.create({ data: { name }, select: { id: true } });
+  await audit(u.id, "jobrole.add", "jobrole", r.id, { name });
+  revalidatePath("/console/candidates/roles");
+  return { ok: true, message: `Added ${name}.` };
+}
+
+export async function setJobRoleActive(id: string, active: boolean) {
+  const u = await requireRole(...HIRING_ROLES);
+  if (!isId(id)) return;
+  await prisma.jobRole.update({ where: { id }, data: { active } });
+  await audit(u.id, "jobrole.active", "jobrole", id, { active });
+  revalidatePath("/console/candidates/roles");
+}
+
+/** Replaces a student's roles with the given set (unknown ids are dropped). */
+export async function setStudentJobRoles(userId: string, roleIds: string[]): Promise<ActionResult> {
+  const u = await requireRole(...HIRING_ROLES);
+  if (!isId(userId) || !Array.isArray(roleIds) || roleIds.length > 50) return { error: "Invalid request." };
+  const c = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!c || c.role !== "CANDIDATE") return { error: "Candidate not found." };
+  const ids = (await prisma.jobRole.findMany({ where: { id: { in: roleIds.filter(isId) } }, select: { id: true } })).map((r) => r.id);
+  await prisma.$transaction([
+    prisma.studentJobRole.deleteMany({ where: { userId } }),
+    prisma.studentJobRole.createMany({ data: ids.map((roleId) => ({ userId, roleId })) }),
+  ]);
+  await audit(u.id, "jobrole.assign", "candidate", userId, { roleIds: ids });
+  revalidatePath(`/console/candidates/${userId}`);
+  return { ok: true, message: "Roles saved." };
+}
+
+export async function saveResumeUrl(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await requireRole(...HIRING_ROLES);
+  const userId = str(f, "userId");
+  if (!isId(userId)) return { error: "Candidate not found." };
+  const p = parseResumeUrl(str(f, "url"));
+  if ("error" in p) return { error: p.error };
+  const c = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!c || c.role !== "CANDIDATE") return { error: "Candidate not found." };
+  await prisma.candidateProfile.upsert({ where: { userId }, create: { userId, resumeUrl: p.url }, update: { resumeUrl: p.url } });
+  await audit(u.id, "resume.link", "candidate", userId, { set: !!p.url });
+  revalidatePath(`/console/candidates/${userId}`);
+  return { ok: true, message: p.url ? "Resume link saved." : "Resume link removed." };
 }

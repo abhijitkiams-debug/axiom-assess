@@ -1,0 +1,49 @@
+import Link from "next/link";
+import { prisma } from "@/lib/db";
+import { requireRole } from "@/lib/auth";
+import { HIRING_ROLES } from "@/lib/access";
+import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { Badge, Card, Empty, PageHeader } from "@/components/ui";
+import { addJobRole, setJobRoleActive } from "../../actions";
+
+export const dynamic = "force-dynamic";
+
+/** hiring-drives Part 1: the job roles students opt for. Turning a role off hides it from uploads and pickers; students keep it. */
+export default async function JobRoles() {
+  await requireRole(...HIRING_ROLES);
+  const roles = await prisma.jobRole.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { students: true } } } });
+  return (
+    <>
+      <PageHeader kicker={<Link href="/console/candidates" className="hover:underline">Candidates</Link>} title="Job roles" subtitle="Roles students opt for. Use these names in the Roles column of the upload sheet." />
+      <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
+        {roles.length === 0 ? <Empty title="No roles yet" body="Add a role such as SDE or Data Analyst." /> : (
+          <Card pad={false}>
+            <table className="table">
+              <thead><tr><th>Role</th><th className="text-right">Students</th><th>Status</th><th><span className="sr-only">Action</span></th></tr></thead>
+              <tbody>
+                {roles.map((r) => (
+                  <tr key={r.id}>
+                    <td className="font-medium">{r.name}</td>
+                    <td className="text-right">{r._count.students.toLocaleString()}</td>
+                    <td>{r.active ? <Badge tone="green">active</Badge> : <Badge>off</Badge>}</td>
+                    <td className="text-right">
+                      <ActionButton className="btn-ghost btn-sm" action={setJobRoleActive.bind(null, r.id, !r.active)} confirm={r.active ? `Turn off ${r.name}? It disappears from uploads and pickers; students who have it keep it.` : undefined}>
+                        {r.active ? "Turn off" : "Turn on"}
+                      </ActionButton>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
+        <Card title="Add a role">
+          <ActionForm action={addJobRole} className="space-y-3">
+            <div><label className="label" htmlFor="role-name">Name</label><input id="role-name" name="name" className="input" required minLength={2} maxLength={60} placeholder="SDE" /></div>
+            <Submit>Add role</Submit>
+          </ActionForm>
+        </Card>
+      </div>
+    </>
+  );
+}

@@ -4,6 +4,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- Job roles: Super Admin and HR keep a list of roles (Candidates → Job roles); the student upload sheet takes `Roles` (several, `;`-separated) and `Resume link` columns; Candidates and test results filter by role and show a Roles column; the results CSV gains Roles; HR can upload a resume file or save a resume link on a student's page (specs/features/hiring-drives, Part 1).
 - Candidates: "Delete selected" for Super Admin and HR deletes the selected students (or all matching, up to 5,000) with their results, after typing `DELETE <count>`; anyone mid-test is skipped (specs/features/bulk-student-delete).
 - Candidates: "Select all" on the page, "Select all N matching" across pages, and "Reset passwords and download": one .xlsx of Name, College, Roll number, Login ID, Email and a fresh password for every selected student (specs/features/bulk-credentials-export). The credentials sheet gains a College column.
 - DSA + LLD now sits inside Domain and Subject: Question Bank shows Medium DSA, Hard DSA and LLD as domain tiles and Domain options, "DSA + LLD" as a Subject option, and a Test 1/2/3 filter; the Subjects page lists DSA + LLD with its section counts (specs/features/dsa-lld-placement).

@@ -2,9 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
-import { CONSOLE_ROLES, isSuperAdmin, isTeamRole } from "@/lib/access";
+import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole } from "@/lib/access";
+import { ActionForm, Submit } from "@/components/forms";
+import { HrResumeUpload, JobRolesEditor } from "@/components/StudentHrTools";
 import DeleteForever from "@/components/DeleteForever";
-import { deleteCandidate } from "../../actions";
+import { deleteCandidate, saveResumeUrl } from "../../actions";
 import { loadCandidateView, teamAssessmentIds } from "@/lib/access-server";
 import { loadComments } from "@/lib/comments-server";
 import { CommentThread } from "@/components/CommentThread";
@@ -21,7 +23,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
   if (view !== "full" && view !== "fields") notFound(); // 404, not 403: do not reveal the candidate exists
   const team = isTeamRole(u);
   const [c, row, resume, attempts] = await Promise.all([
-    prisma.user.findUnique({ where: { id: params.id }, select: { name: true, email: true, loginId: true, department: true, batch: true, college: { select: { name: true } } } }),
+    prisma.user.findUnique({ where: { id: params.id }, select: { name: true, email: true, loginId: true, department: true, batch: true, college: { select: { name: true } }, jobRoles: { select: { roleId: true, role: { select: { name: true } } } } } }),
     prisma.candidateProfile.findUnique({ where: { userId: params.id } }),
     view === "full" ? prisma.resumeFile.findUnique({ where: { userId: params.id }, select: { name: true, size: true, uploadedAt: true } }) : null, // never the bytes
     // Team roles see only attempts on their team assessments; hiring admins and the college admin (already scoped by the view) see all.
@@ -32,6 +34,8 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
     }),
   ]);
   if (!c) notFound();
+  const hr = isHiringAdmin(u);
+  const roleOptions = hr ? await prisma.jobRole.findMany({ where: { OR: [{ active: true }, { students: { some: { userId: params.id } } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, active: true } }) : [];
   const beforeRaw = new Date(searchParams.before ?? "");
   const thread = view === "full" ? await loadComments(u, { candidateId: params.id }, { take: 200, before: isNaN(beforeRaw.getTime()) ? undefined : beforeRaw }, team ? await teamAssessmentIds(u.id) : undefined) : { rows: [], olderBefore: null };
   let p: Profile = EMPTY_PROFILE;
@@ -94,6 +98,13 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
           )}
         </div>
         <div className="space-y-6">
+          <Card title="Roles">
+            {hr ? (
+              <JobRolesEditor userId={params.id} options={roleOptions} selected={c.jobRoles.map((j) => j.roleId)} />
+            ) : (
+              <p className="text-sm text-ink-700">{c.jobRoles.length ? c.jobRoles.map((j) => j.role.name).sort().join(", ") : "No roles"}</p>
+            )}
+          </Card>
           {view === "full" && (
             <Card title="Resume">
               {resume ? (
@@ -103,6 +114,22 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
                 </p>
               ) : (
                 <p className="text-sm text-ink-500">No resume uploaded</p>
+              )}
+              {row?.resumeUrl && (
+                <p className="mt-2 text-sm">
+                  <a className="font-semibold text-brand-700 hover:underline" href={row.resumeUrl} target="_blank" rel="noopener noreferrer">Open resume link</a>
+                </p>
+              )}
+              {hr && (
+                <div className="mt-4 space-y-4 border-t border-ink-100 pt-4">
+                  <HrResumeUpload userId={params.id} />
+                  <ActionForm action={saveResumeUrl} className="space-y-2">
+                    <input type="hidden" name="userId" value={params.id} />
+                    <label className="label" htmlFor="resume-url">Resume link</label>
+                    <input id="resume-url" name="url" type="url" className="input" maxLength={500} defaultValue={row?.resumeUrl ?? ""} placeholder="https://drive.google.com/…" />
+                    <Submit className="btn-outline btn-sm">Save link</Submit>
+                  </ActionForm>
+                </div>
               )}
             </Card>
           )}

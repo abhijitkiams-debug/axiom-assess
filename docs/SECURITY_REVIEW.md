@@ -231,3 +231,9 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - The server filters the requested ids to role CANDIDATE, caps them at 5,000, and requires the typed text `DELETE <count>`. Anyone with an attempt in progress is skipped, re-checked inside the delete statement.
 - One audit row per bulk delete holds the actor, count, skipped count and ids; no personal data beyond ids.
 - Permanent by design (same cascades as the single delete); there is no undo.
+
+## hiring-drives Part 1: roles and resumes (2026-12-10)
+- Roles list, student roles and resumes are edited by Super Admin and HR only (`requireRole(...HIRING_ROLES)` / `apiUser(...HIRING_ROLES)` on the server). College Admin uploads ignore the Roles and Resume link columns and say so.
+- Resume links: parsed with `new URL()`, http/https only, max 500 characters; `javascript:` and `data:` are refused on the server. Rendered with `target="_blank" rel="noopener noreferrer"`.
+- HR resume upload (`POST /api/resume/[userId]`) reuses the candidate upload's checks (Content-Length bound before reading, 5 MB, type sniffed from bytes, sanitised name), targets candidates only, rate-limited 20 per 10 minutes per admin, audited. No AI extraction on HR uploads.
+- "Select all matching" applies the role filter on the server (`matchingCandidateIds`), so bulk resets and deletes never widen beyond the filtered set.
