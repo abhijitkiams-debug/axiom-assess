@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { decideRound, roundLink } from "@/app/console/drive-actions";
 
-type Row = { userId: string; name: string; rollNumber: string | null; collegeName: string; score: number | null; percentile: number | null; status: string; decision: string | null; note: string };
+type Row = { userId: string; name: string; rollNumber: string | null; collegeName: string; score: number | null; percentile: number | null; status: string; decision: string | null; note: string; changed: boolean };
 type Res = { ok?: boolean; error?: string; message?: string; data?: { token?: string | null } };
 
 const LABEL: Record<string, string> = { SHORTLISTED: "Shortlisted", NOT_SHORTLISTED: "Not shortlisted", PASS: "Pass", FAIL: "Fail" };
@@ -14,6 +14,7 @@ export function RoundDecisions({ roundId, kind, rows, canEdit }: { roundId: stri
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const [topN, setTopN] = useState("");
   const choices = kind === "TEST" ? ["SHORTLISTED", "NOT_SHORTLISTED"] : ["PASS", "FAIL"];
   const all = rows.length > 0 && sel.size === rows.length;
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -27,6 +28,13 @@ export function RoundDecisions({ roundId, kind, rows, canEdit }: { roundId: stri
       {canEdit && (
         <div className="flex flex-wrap items-end gap-2 border-b border-ink-100 p-4">
           <span className="text-sm text-ink-600">{sel.size} selected</span>
+          {kind === "TEST" && (
+            <span className="flex items-end gap-1">
+              <span><label className="label" htmlFor="d-top">Top</label><input id="d-top" type="number" min={1} max={rows.length} className="input w-20" value={topN} onChange={(e) => setTopN(e.target.value)} /></span>
+              {/* rows arrive sorted by score, high first; only students with a score count */}
+              <button type="button" className="btn-outline btn-sm" disabled={!(Number(topN) > 0)} onClick={() => setSel(new Set(rows.filter((r) => r.score != null).slice(0, Number(topN)).map((r) => r.userId)))}>Select top {Number(topN) > 0 ? Number(topN) : "N"}</button>
+            </span>
+          )}
           {kind === "INTERVIEW" && (
             <div className="min-w-[16rem] flex-1"><label className="label" htmlFor="d-note">Note (optional)</label><input id="d-note" className="input" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></div>
           )}
@@ -50,7 +58,7 @@ export function RoundDecisions({ roundId, kind, rows, canEdit }: { roundId: stri
                 <td><a href={`/console/candidates/${r.userId}`} className="font-semibold hover:underline">{r.name}</a><div className="font-mono text-xs text-ink-400">{r.rollNumber ?? ""}</div></td>
                 <td className="text-xs">{r.collegeName}</td>
                 {kind === "TEST" && <><td className="text-xs">{r.status}</td><td className="text-right tabular-nums">{r.score != null ? Math.round(r.score) : "—"}</td><td className="text-right tabular-nums">{r.percentile ?? "—"}</td></>}
-                <td>{r.decision ? LABEL[r.decision] : <span className="text-ink-400">Pending</span>}</td>
+                <td>{r.decision ? LABEL[r.decision] : <span className="text-ink-400">Pending</span>}{r.changed && <div className="text-xs font-medium text-amber-700">Result changed after decision</div>}</td>
                 {kind === "INTERVIEW" && <td className="max-w-xs text-xs">{r.note}</td>}
               </tr>
             ))}

@@ -16,3 +16,10 @@
 - [x] 13. Share link /s/[token] and leaderboard CSV
 - [x] 14. Student page: Drives trail card
 - [ ] 15. Local browser check (Docker on the Mac unresponsive)
+
+# TASKS (spec items missed in Parts 2-4, built 2026-12-10)
+- [x] 16. Round page: "Select top N" (students with a score, highest first)
+- [x] 17. Drive page: "Share the selected list" card (the last round's link, which lists its passes = Selected)
+- [x] 18. Leaderboard and its CSV: Department and Batch filters (tests/unit/drive-extras.test.ts)
+- [x] 19. College comparison: sortable columns (tests/unit/drive-extras.test.ts)
+- [x] 20. "Result changed after decision" on the round page and the student's trail (tests/unit/drive-extras.test.ts)

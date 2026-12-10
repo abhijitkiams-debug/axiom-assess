@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -5,16 +6,20 @@ import { collegeScope, requireRole } from "@/lib/auth";
 import { isHiringAdmin, isId } from "@/lib/access";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader, Tabs, fmtDate } from "@/components/ui";
-import { DECISION_LABEL, DRIVE_TONE } from "@/lib/drives";
+import { DECISION_LABEL, DRIVE_TONE, filterBoardRows, sortComparison } from "@/lib/drives";
+import { mergeValues } from "@/lib/groups";
+import { getBaseUrl } from "@/lib/settings";
+import { RoundShareLink } from "@/components/RoundDecisions";
 import { comparison, leaderboard, loadBoard, type Board } from "@/lib/drives-server";
 import { addRound, moveRound, removeRound, setDriveStatus, updateDrive } from "../../drive-actions";
 
 export const dynamic = "force-dynamic";
 
 const TABS = ["Rounds", "Leaderboard", "Colleges"] as const;
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : undefined);
 
 /** hiring-drives Parts 2 and 4: rounds, leaderboard and college comparison. College Admins see their college only, read-only. */
-export default async function DrivePage({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string; college?: string } }) {
+export default async function DrivePage({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string; college?: string; dept?: string; batch?: string; sort?: string } }) {
   const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   if (!isId(params.id)) notFound();
   const scope = collegeScope(u);
@@ -40,8 +45,8 @@ export default async function DrivePage({ params, searchParams }: { params: { id
       />
       <Tabs items={TABS.map((t) => ({ href: `${base}?tab=${t.toLowerCase()}`, label: t }))} active={tab} />
       {tab === "Rounds" && <RoundsTab b={b} hr={hr} />}
-      {tab === "Leaderboard" && <LeaderboardTab b={b} college={college} />}
-      {tab === "Colleges" && <CollegesTab b={b} />}
+      {tab === "Leaderboard" && <LeaderboardTab b={b} college={college} dept={str(searchParams.dept)} batch={str(searchParams.batch)} />}
+      {tab === "Colleges" && <CollegesTab b={b} sort={str(searchParams.sort) ?? "college"} />}
       {tab === "Rounds" && hr && <SettingsCard id={drive.id} title={drive.title} selected={drive.colleges.map((c) => c.collegeId)} />}
     </>
   );
@@ -104,6 +109,12 @@ async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
           </ActionForm>
         </Card>
       )}
+      {hr && rounds.length > 0 && (
+        <Card title="Share the selected list" className="xl:col-start-2">
+          <p className="mb-3 text-sm text-ink-500">A read-only page of the students who passed the last round ({rounds[rounds.length - 1].title}): name, college and roll number. It is the last round&apos;s link; if you add a round later, share that round&apos;s link instead.</p>
+          <RoundShareLink roundId={rounds[rounds.length - 1].id} token={rounds[rounds.length - 1].shareToken} origin={await getBaseUrl()} />
+        </Card>
+      )}
     </div>
   );
 }
@@ -128,23 +139,28 @@ async function SettingsCard({ id, title, selected }: { id: string; title: string
   );
 }
 
-function LeaderboardTab({ b, college }: { b: Board; college?: string }) {
-  const rows = leaderboard(b).filter((r) => !college || r.collegeId === college);
+function LeaderboardTab({ b, college, dept, batch }: { b: Board; college?: string; dept?: string; batch?: string }) {
+  const rows = filterBoardRows(leaderboard(b), { college, dept, batch });
   const multi = b.drive.colleges.length > 1;
+  const branches = mergeValues(b.students.map((s) => s.department));
+  const batches = mergeValues(b.students.map((s) => s.batch));
+  const qs = new URLSearchParams(Object.entries({ college, dept, batch }).filter((e): e is [string, string] => !!e[1])).toString();
   return (
     <Card pad={false}>
       <div className="flex flex-wrap items-end justify-between gap-3 p-4">
-        {multi ? (
-          <form method="get" className="flex items-end gap-2">
-            <input type="hidden" name="tab" value="leaderboard" />
-            <div><label className="label" htmlFor="lb-college">College</label>
-              <select id="lb-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{b.drive.colleges.map((c) => <option key={c.collegeId} value={c.collegeId}>{c.college.name}</option>)}</select></div>
-            <button className="btn-dark btn-sm">Apply</button>
-          </form>
-        ) : <span />}
-        <a className="btn-outline btn-sm" href={`/api/export/drive/${b.drive.id}${college ? `?college=${encodeURIComponent(college)}` : ""}`}>Export CSV</a>
+        <form method="get" className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="tab" value="leaderboard" />
+          {multi && <div><label className="label" htmlFor="lb-college">College</label>
+            <select id="lb-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{b.drive.colleges.map((c) => <option key={c.collegeId} value={c.collegeId}>{c.college.name}</option>)}</select></div>}
+          <div><label className="label" htmlFor="lb-dept">Department</label>
+            <select id="lb-dept" name="dept" defaultValue={dept ?? ""} className="input"><option value="">All</option>{branches.map((d) => <option key={d}>{d}</option>)}</select></div>
+          <div><label className="label" htmlFor="lb-batch">Batch</label>
+            <select id="lb-batch" name="batch" defaultValue={batch ?? ""} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
+          <button className="btn-dark btn-sm">Apply</button>
+        </form>
+        <a className="btn-outline btn-sm" href={`/api/export/drive/${b.drive.id}${qs ? `?${qs}` : ""}`}>Export CSV</a>
       </div>
-      {rows.length === 0 ? <div className="p-5"><Empty title="No one has reached a round yet" /></div> : (
+      {rows.length === 0 ? <div className="p-5"><Empty title={qs ? "No one matches these filters" : "No one has reached a round yet"} /></div> : (
         <div className="overflow-x-auto">
           <table className="table">
             <thead><tr><th className="text-right">Rank</th><th>Student</th><th>College</th><th>Reached</th>{b.rounds.map((r) => <th key={r.id}>{r.order}. {r.title}</th>)}<th className="text-right">Avg %ile</th></tr></thead>
@@ -168,14 +184,19 @@ function LeaderboardTab({ b, college }: { b: Board; college?: string }) {
   );
 }
 
-function CollegesTab({ b }: { b: Board }) {
-  const rows = comparison(b);
+function CollegesTab({ b, sort }: { b: Board; sort: string }) {
+  const rows = sortComparison(comparison(b), sort);
+  const th = (key: string, label: string, right = true) => (
+    <th className={right ? "text-right" : undefined} aria-sort={sort === key ? (key === "college" ? "ascending" : "descending") : undefined}>
+      <Link href={`?tab=colleges&sort=${key}`} className={`hover:underline ${sort === key ? "font-semibold text-ink-900" : ""}`}>{label}{sort === key ? (key === "college" ? " ↑" : " ↓") : ""}</Link>
+    </th>
+  );
   if (!rows.length) return <Empty title="No students yet" body={`Students of these colleges with the ${b.drive.role.name} role join round 1.`} />;
   return (
     <Card pad={false}>
       <div className="overflow-x-auto">
         <table className="table">
-          <thead><tr><th>College</th><th className="text-right">Eligible</th><th className="text-right">Sat round 1</th>{b.rounds.map((r) => <th key={r.id} className="text-right">Cleared {r.order}</th>)}<th className="text-right">Selected</th><th className="text-right">Avg round-1 score</th></tr></thead>
+          <thead><tr>{th("college", "College", false)}{th("eligible", "Eligible")}{th("sat1", "Sat round 1")}{b.rounds.map((r, i) => <Fragment key={r.id}>{th(`cleared${i + 1}`, `Cleared ${r.order}`)}</Fragment>)}{th("selected", "Selected")}{th("avgR1", "Avg round-1 score")}</tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.college}>

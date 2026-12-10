@@ -149,7 +149,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
                       {t.rounds.map((r, i) => {
                         const c = t.student.cells[i];
                         const tone = c.decision === "SHORTLISTED" || c.decision === "PASS" ? "green" : c.decision ? "red" : c.admitted ? "amber" : "gray";
-                        return <li key={r.id}><Badge tone={tone}>{r.order}. {r.title}: {c.score != null ? `${Math.round(c.score)} · ` : ""}{c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "Not reached"}</Badge></li>;
+                        return <li key={r.id}><Badge tone={tone}>{r.order}. {r.title}: {c.score != null ? `${Math.round(c.score)} · ` : ""}{c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "Not reached"}</Badge>{c.changed && <span className="ml-1 font-medium text-amber-700">Result changed after decision</span>}</li>;
                       })}
                     </ol>
                   </li>

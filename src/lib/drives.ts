@@ -63,4 +63,32 @@ export function collegeComparison(rows: CmpInput[], roundCount: number): CmpRow[
   return [...by.values()].map(({ row, scores }) => ({ ...row, avgR1: avg(scores) })).sort((a, b) => a.college.localeCompare(b.college));
 }
 
-export const DRIVE_TONE = { DRAFT: "gray", RUNNING: "green", CLOSED: "dark" } as const;
+const FINISHED_STATUS = ["SUBMITTED", "AUTO_SUBMITTED"];
+
+/**
+ * §8 "Result changed after decision": the student's current attempt on a test round is not the one the decision was made on
+ * (invalidated/terminated, a re-test under way or finished later, or replaced with nothing new yet). A no-show's Not shortlisted is not a change.
+ */
+export function resultChanged(c: { decision?: Decision; decidedAt?: Date; status?: string; submittedAt?: Date | null }): boolean {
+  if (!c.decision) return false;
+  if (!c.status) return c.decision === "SHORTLISTED" || c.decision === "PASS";
+  if (!FINISHED_STATUS.includes(c.status)) return true;
+  return !!c.submittedAt && !!c.decidedAt && c.submittedAt > c.decidedAt;
+}
+
+/** College comparison column sort: college A-Z, every number high to low (blanks last), ties by college. `clearedN` is round N. */
+export function sortComparison(rows: CmpRow[], key: string): CmpRow[] {
+  const m = /^cleared(\d+)$/.exec(key);
+  const val = (r: CmpRow): number | null =>
+    m ? r.cleared[Number(m[1]) - 1] ?? null : key === "eligible" ? r.eligible : key === "sat1" ? r.sat1 : key === "selected" ? r.selected : key === "avgR1" ? r.avgR1 : null;
+  const numeric = !!m || ["eligible", "sat1", "selected", "avgR1"].includes(key);
+  return [...rows].sort((a, b) => (numeric ? (val(b) ?? -Infinity) - (val(a) ?? -Infinity) : 0) || a.college.localeCompare(b.college));
+}
+
+/** Leaderboard filter: college id exact, branch and batch case-insensitive; empty = all. */
+export function filterBoardRows<T extends { collegeId: string | null; department: string | null; batch: string | null }>(rows: T[], f: { college?: string; dept?: string; batch?: string }): T[] {
+  const eq = (a: string | null, b?: string) => !b || (a ?? "").toLowerCase() === b.toLowerCase();
+  return rows.filter((r) => (!f.college || r.collegeId === f.college) && eq(r.department, f.dept) && eq(r.batch, f.batch));
+}
+
+export const DRIVE_TONE ={ DRAFT: "gray", RUNNING: "green", CLOSED: "dark" } as const;

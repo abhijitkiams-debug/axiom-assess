@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { apiUser, audit, collegeScope } from "@/lib/auth";
 import { isId } from "@/lib/access";
 import { neutralise } from "@/lib/sheets";
-import { DECISION_LABEL } from "@/lib/drives";
+import { DECISION_LABEL, filterBoardRows } from "@/lib/drives";
 import { leaderboard, loadBoard } from "@/lib/drives-server";
 
 const esc = (v: unknown) => {
@@ -17,11 +17,12 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const scope = collegeScope(u);
   const b = await loadBoard(params.id, scope);
   if (!b) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const college = scope ? undefined : new URL(req.url).searchParams.get("college") ?? undefined;
-  const rows = leaderboard(b).filter((r) => !college || r.collegeId === college);
-  const head = ["Rank", "Name", "Roll no", "Login", "College", "Reached", ...b.rounds.flatMap((r) => (r.kind === "TEST" ? [`R${r.order} score`, `R${r.order} decision`] : [`R${r.order} decision`, `R${r.order} note`])), "Avg percentile"];
+  const sp = new URL(req.url).searchParams;
+  const opt = (k: string) => sp.get(k)?.trim().slice(0, 120) || undefined;
+  const rows = filterBoardRows(leaderboard(b), { college: scope ? undefined : opt("college"), dept: opt("dept"), batch: opt("batch") });
+  const head = ["Rank", "Name", "Roll no", "Login", "College", "Department", "Batch", "Reached", ...b.rounds.flatMap((r) => (r.kind === "TEST" ? [`R${r.order} score`, `R${r.order} decision`] : [`R${r.order} decision`, `R${r.order} note`])), "Avg percentile"];
   const lines = rows.map((r) => [
-    r.rank, r.name, r.rollNumber, r.loginId, r.collegeName, r.selected ? "Selected" : `Round ${r.reached + 1}`,
+    r.rank, r.name, r.rollNumber, r.loginId, r.collegeName, r.department, r.batch, r.selected ? "Selected" : `Round ${r.reached + 1}`,
     ...r.cells.flatMap((c, i) => {
       const d = c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "";
       return b.rounds[i].kind === "TEST" ? [c.score != null ? Math.round(c.score) : "", d] : [d, c.note ?? ""];

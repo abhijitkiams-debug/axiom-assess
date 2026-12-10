@@ -25,7 +25,7 @@ export default async function RoundPage({ params }: { params: { id: string; roun
     .filter((s) => s.cells[i].admitted)
     .map((s) => {
       const c = s.cells[i];
-      return { userId: s.userId, name: s.name, rollNumber: s.rollNumber, collegeName: s.collegeName, score: c.score ?? null, percentile: c.percentile ?? null, status: c.status ? STATUS[c.status] ?? c.status : "Not started", decision: c.decision ?? null, note: c.note ?? "" };
+      return { userId: s.userId, name: s.name, rollNumber: s.rollNumber, collegeName: s.collegeName, score: c.score ?? null, percentile: c.percentile ?? null, status: c.status ? STATUS[c.status] ?? c.status : "Not started", decision: c.decision ?? null, note: c.note ?? "", changed: !!c.changed };
     })
     .sort((a, b2) => (b2.score ?? -1) - (a.score ?? -1) || a.name.localeCompare(b2.name));
   const cleared = rows.filter((x) => x.decision === "SHORTLISTED" || x.decision === "PASS").length;
