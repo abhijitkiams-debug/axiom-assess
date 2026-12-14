@@ -124,6 +124,9 @@ model User {
   commentsBy          Comment[] @relation("CommentsBy")
   dsaVariant          CandidateVariant? @relation("CandidateVariant")
   namedOn             AssessmentCandidate[] @relation("NamedOnAssessment")
+  calendar              CalendarConnection?
+  bookingsAsStudent     InterviewBooking[] @relation("BookingStudent")
+  bookingsAsInterviewer InterviewBooking[] @relation("BookingInterviewer")
 
   @@index([role, collegeId])
   @@index([collegeId, department, batch])
@@ -502,6 +505,8 @@ model DriveRound {
   assessment   Assessment?     @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
   shareToken   String?         @unique
   decisions    RoundDecision[]
+  criteria     String[]           @default([]) // interview rounds: scorecard criteria (interview-scheduling)
+  bookings     InterviewBooking[]
 
   @@unique([driveId, order])
   @@unique([driveId, assessmentId])
@@ -520,6 +525,60 @@ model RoundDecision {
 
   @@id([roundId, userId])
   @@index([userId])
+}
+
+// interview-scheduling: Google Calendar per staff user, bookings in interview rounds, interviewer scorecards (ADR-005).
+model CalendarConnection {
+  userId          String    @id
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  googleEmail     String
+  refreshTokenEnc String // seal(token, "google-refresh", { actorId: userId })
+  connectedAt     DateTime  @default(now())
+  revokedAt       DateTime?
+}
+
+enum BookingStatus {
+  BOOKED
+  CANCELLED
+  DONE
+}
+
+enum Recommendation {
+  HIRE
+  NO_HIRE
+  HOLD
+}
+
+model InterviewBooking {
+  id            String        @id @default(cuid())
+  roundId       String
+  round         DriveRound    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       User          @relation("BookingStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  interviewerId String
+  interviewer   User          @relation("BookingInterviewer", fields: [interviewerId], references: [id])
+  startsAt      DateTime
+  minutes       Int
+  status        BookingStatus @default(BOOKED)
+  eventId       String?
+  meetUrl       String?
+  createdById   String
+  createdAt     DateTime      @default(now())
+  scorecard     Scorecard?
+
+  @@unique([roundId, studentId]) // one row per student per round; cancel and rebook reuse it
+  @@index([interviewerId, startsAt])
+  @@index([studentId])
+}
+
+model Scorecard {
+  bookingId      String           @id
+  booking        InterviewBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  ratings        Json // { "<criterion>": 1..5 }, criteria as they were when scored
+  recommendation Recommendation
+  notes          String           @default("")
+  submittedAt    DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 }
 
 // retest: a Super Admin / HR lets one student take a test again until openUntil (specs/features/retest).

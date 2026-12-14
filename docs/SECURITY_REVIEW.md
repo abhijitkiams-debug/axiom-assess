@@ -250,3 +250,12 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - The Re-test card and button render only for hiring admins; College Admins and team roles never see them.
 - A re-test never deletes data: the old attempt and its proctoring evidence stay, flagged `replacedAt`. Students cannot open a replaced result (`/me/results/[id]` returns 404).
 - A grant for a student the test isn't set for creates an inert Retest row; `canTake` still refuses them.
+
+## interview-scheduling (2026-12-12)
+- Google access is per user and opt-in (ADR-005). Scopes are limited to `openid email calendar.events calendar.freebusy`; the app can create, move and delete events and read free/busy, nothing else in Google.
+- Refresh tokens are stored only as `seal(token, "google-refresh", { actorId: userId })` (AES-256-GCM, `SETTINGS_KEY`), bound to their owner. They are never sent to the browser, logged, put in audit metadata or exported. Google error messages carry only the HTTP status, never the response body (unit-tested).
+- OAuth state is `seal(nonce, "google-oauth", { ttlSec: 600, actorId })`: the callback rejects forged, expired or another user's state, so a login swap or CSRF on the callback fails. Both routes require a signed-in SUPER_ADMIN, HR or INTERVIEWER who doesn't have to change their password; redirects are relative.
+- Booking, rescheduling, cancelling and criteria are server actions behind `requireRole("SUPER_ADMIN","HR")`, zod-checked; the student must be admitted to the round (same rule as decisions). Scorecards are written only by the assigned interviewer, HR or Super Admin, and only until HR decides (`canEditScorecard`, unit-tested).
+- Scorecards are readable by HR, Super Admin and the student's own interviewers in that drive (`canSeeScorecard`, unit-tested). College Admins and Viewers never see them; feedback text is not put in audit metadata.
+- Personal data to Google: the student's name and, when present, email go into the calendar event on the interviewer's calendar in the company's Google Workspace, so the student gets the invite (owner decision).
+- Known gap: two HR users booking the same interviewer in the same second can both pass the clash check (TECH_DEBT).

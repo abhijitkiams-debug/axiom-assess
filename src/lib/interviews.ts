@@ -1,0 +1,76 @@
+/** Pure interview-scheduling rules (no auth/db imports, so node:test can load it). specs/features/interview-scheduling */
+import type { Role } from "./session";
+
+export type Recommendation = "HIRE" | "NO_HIRE" | "HOLD";
+export type BookingStatus = "BOOKED" | "CANCELLED" | "DONE";
+
+export const LENGTHS = [30, 45, 60, 90] as const;
+export const REC_LABEL: Record<Recommendation, string> = { HIRE: "Hire", NO_HIRE: "No hire", HOLD: "Hold" };
+export const NOTES_MAX = 2000;
+const IST_OFFSET_MIN = 330;
+
+type Win = { start: Date; end: Date };
+
+/** `date` YYYY-MM-DD and `time` HH:MM in IST → a UTC window. */
+export function parseSlot(date: string, time: string, minutes: number, now = new Date()): Win | { error: string } {
+  if (!(LENGTHS as readonly number[]).includes(minutes)) return { error: "Pick a length of 30, 45, 60 or 90 minutes." };
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const t = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!d || !t) return { error: "Enter a valid date and time." };
+  const [y, mo, da, h, mi] = [+d[1], +d[2], +d[3], +t[1], +t[2]];
+  const utc = Date.UTC(y, mo - 1, da, h, mi) - IST_OFFSET_MIN * 60_000;
+  const back = new Date(utc + IST_OFFSET_MIN * 60_000);
+  if (h > 23 || mi > 59 || back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== da) return { error: "Enter a valid date and time." };
+  if (utc <= now.getTime()) return { error: "Pick a time in the future." };
+  return { start: new Date(utc), end: new Date(utc + minutes * 60_000) };
+}
+
+export const overlaps = (a: Win, b: Win) => a.start < b.end && b.start < a.end;
+
+export function parseCriteria(input: string[]): string[] | { error: string } {
+  const list = input.map((s) => String(s).trim()).filter(Boolean);
+  if (list.length < 1 || list.length > 8) return { error: "Add 1 to 8 criteria." };
+  if (list.some((s) => s.length > 60)) return { error: "Each criterion can be up to 60 characters." };
+  if (new Set(list.map((s) => s.toLowerCase())).size !== list.length) return { error: "Each criterion must be different." };
+  return list;
+}
+
+export function parseScorecard(input: unknown, criteria: string[]): { ratings: Record<string, number>; recommendation: Recommendation; notes: string } | { error: string } {
+  if (!criteria.length) return { error: "HR hasn't set the criteria for this round yet." };
+  const i = (input ?? {}) as { ratings?: unknown; recommendation?: unknown; notes?: unknown };
+  const r = i.ratings && typeof i.ratings === "object" ? (i.ratings as Record<string, unknown>) : {};
+  if (Object.keys(r).length !== criteria.length || !criteria.every((c) => c in r)) return { error: "Rate every criterion." };
+  if (!criteria.every((c) => Number.isInteger(r[c]) && (r[c] as number) >= 1 && (r[c] as number) <= 5)) return { error: "Ratings are whole numbers from 1 to 5." };
+  if (typeof i.recommendation !== "string" || !Object.hasOwn(REC_LABEL, i.recommendation)) return { error: "Choose Hire, No hire or Hold." };
+  const notes = typeof i.notes === "string" ? i.notes.trim() : "";
+  if (notes.length > NOTES_MAX) return { error: "Feedback can be up to 2,000 characters." };
+  return { ratings: Object.fromEntries(criteria.map((c) => [c, r[c] as number])), recommendation: i.recommendation as Recommendation, notes };
+}
+
+const hiring = (role: Role) => role === "SUPER_ADMIN" || role === "HR";
+
+/** HR and Super Admin see all scorecards; an interviewer only for students they interview in this drive. */
+export const canSeeScorecard = (viewer: { id: string; role: Role }, interviewerIds: string[]) =>
+  hiring(viewer.role) || (viewer.role === "INTERVIEWER" && interviewerIds.includes(viewer.id));
+
+/** The assigned interviewer (or HR / Super Admin) may write until HR decides the round. */
+export const canEditScorecard = (viewer: { id: string; role: Role }, booking: { interviewerId: string; status: BookingStatus }, decided: boolean) =>
+  !decided && booking.status !== "CANCELLED" && (hiring(viewer.role) || booking.interviewerId === viewer.id);
+
+export function eventBody(p: { studentName: string; studentEmail: string | null; interviewerEmail: string; driveTitle: string; roundOrder: number; start: Date; end: Date; requestId: string }) {
+  return {
+    summary: `Interview: ${p.studentName} · ${p.driveTitle} round ${p.roundOrder}`,
+    start: { dateTime: p.start.toISOString() },
+    end: { dateTime: p.end.toISOString() },
+    attendees: [{ email: p.interviewerEmail }, ...(p.studentEmail ? [{ email: p.studentEmail }] : [])],
+    conferenceData: { createRequest: { requestId: p.requestId, conferenceSolutionKey: { type: "hangoutsMeet" } } },
+  };
+}
+
+/** The IST `date` (YYYY-MM-DD) and `time` (HH:MM) of an instant: the inverse of parseSlot, for pre-filling a form. */
+export function istParts(d: Date): { date: string; time: string } {
+  const ist = new Date(d.getTime() + IST_OFFSET_MIN * 60_000).toISOString();
+  return { date: ist.slice(0, 10), time: ist.slice(11, 16) };
+}
+
+export const fmtIST =(d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });

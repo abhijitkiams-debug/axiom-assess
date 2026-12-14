@@ -2,14 +2,17 @@
 
 import { useState, useTransition } from "react";
 import { decideRound, roundLink } from "@/app/console/drive-actions";
+import { BookInterview, type BookingRef, type Staff } from "./BookInterview";
 
-type Row = { userId: string; name: string; rollNumber: string | null; collegeName: string; score: number | null; percentile: number | null; status: string; decision: string | null; note: string; changed: boolean };
+/** interview-scheduling: what the round page knows about one student's interview (HR view only). */
+export type InterviewCell = { booking: BookingRef | null; interviewer: string | null; when: string | null; status: string; disconnected: boolean; rec: string | null };
+type Row = { userId: string; name: string; rollNumber: string | null; collegeName: string; score: number | null; percentile: number | null; status: string; decision: string | null; note: string; changed: boolean; interview?: InterviewCell };
 type Res = { ok?: boolean; error?: string; message?: string; data?: { token?: string | null } };
 
 const LABEL: Record<string, string> = { SHORTLISTED: "Shortlisted", NOT_SHORTLISTED: "Not shortlisted", PASS: "Pass", FAIL: "Fail" };
 
 /** hiring-drives Parts 2-3: pick students and set Shortlisted / Not shortlisted (tests) or Pass / Fail with a note (interviews). */
-export function RoundDecisions({ roundId, kind, rows, canEdit }: { roundId: string; kind: "TEST" | "INTERVIEW"; rows: Row[]; canEdit: boolean }) {
+export function RoundDecisions({ roundId, kind, rows, canEdit, interviews }: { roundId: string; kind: "TEST" | "INTERVIEW"; rows: Row[]; canEdit: boolean; interviews?: { staff: Staff[]; enabled: boolean } }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -48,7 +51,7 @@ export function RoundDecisions({ roundId, kind, rows, canEdit }: { roundId: stri
           <thead>
             <tr>
               {canEdit && <th><input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.userId)))} /></th>}
-              <th>Student</th><th>College</th>{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}<th>Decision</th>{kind === "INTERVIEW" && <th>Note</th>}
+              <th>Student</th><th>College</th>{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{kind === "INTERVIEW" && <th>Note</th>}{interviews && <th><span className="sr-only">Booking</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -58,8 +61,17 @@ export function RoundDecisions({ roundId, kind, rows, canEdit }: { roundId: stri
                 <td><a href={`/console/candidates/${r.userId}`} className="font-semibold hover:underline">{r.name}</a><div className="font-mono text-xs text-ink-400">{r.rollNumber ?? ""}</div></td>
                 <td className="text-xs">{r.collegeName}</td>
                 {kind === "TEST" && <><td className="text-xs">{r.status}</td><td className="text-right tabular-nums">{r.score != null ? Math.round(r.score) : "—"}</td><td className="text-right tabular-nums">{r.percentile ?? "—"}</td></>}
+                {interviews && r.interview && (
+                  <>
+                    <td className="text-xs">{r.interview.interviewer ?? "—"}</td>
+                    <td className="whitespace-nowrap text-xs">{r.interview.when ?? "—"}</td>
+                    <td className="text-xs">{r.interview.status}{r.interview.disconnected && <div className="font-medium text-amber-700">Calendar disconnected</div>}</td>
+                    <td className="text-xs">{r.interview.rec && r.interview.booking ? <a href={`/console/interviews/${r.interview.booking.id}`} className="font-semibold hover:underline">{r.interview.rec}</a> : <span className="text-ink-400">—</span>}</td>
+                  </>
+                )}
                 <td>{r.decision ? LABEL[r.decision] : <span className="text-ink-400">Pending</span>}{r.changed && <div className="text-xs font-medium text-amber-700">Result changed after decision</div>}</td>
                 {kind === "INTERVIEW" && <td className="max-w-xs text-xs">{r.note}</td>}
+                {interviews && r.interview && <td><BookInterview roundId={roundId} studentId={r.userId} studentName={r.name} booking={r.interview.booking} staff={interviews.staff} enabled={interviews.enabled} /></td>}
               </tr>
             ))}
           </tbody>

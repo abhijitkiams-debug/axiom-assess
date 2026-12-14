@@ -9,7 +9,7 @@ export interface NavItem {
   icon: string; // a single glyph keeps the bundle light
 }
 
-export default function Sidebar({ items, user, roleLabel }: { items: NavItem[]; user: { name: string; email: string | null; loginId?: string | null }; roleLabel: string }) {
+export default function Sidebar({ items, user, roleLabel, calendarLink }: { items: NavItem[]; user: { name: string; email: string | null; loginId?: string | null }; roleLabel: string; calendarLink?: boolean }) {
   const path = usePathname();
   const isActive = (href: string) => (href === "/console" || href === "/me" ? path === href : path.startsWith(href));
   return (
@@ -32,6 +32,7 @@ export default function Sidebar({ items, user, roleLabel }: { items: NavItem[]; 
         <div className="truncate text-sm font-semibold text-white">{user.name}</div>
         <div className="truncate text-xs text-ink-400">{user.email ?? user.loginId ?? ""}</div>
         <a href="/account/password" className="mt-2 block text-xs text-ink-400 hover:text-white">Change password</a>
+        {calendarLink && <a href="/account/calendar" className="mt-1 block text-xs text-ink-400 hover:text-white">Google Calendar</a>}
         <form action="/api/auth/logout" method="post" className="mt-3">
           <button className="w-full rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-ink-300 hover:bg-white/5 hover:text-white">Sign out</button>
         </form>

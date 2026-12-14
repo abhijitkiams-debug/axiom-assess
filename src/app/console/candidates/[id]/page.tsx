@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
 import { trailFor } from "@/lib/drives-server";
 import { DECISION_LABEL } from "@/lib/drives";
+import { REC_LABEL, type Recommendation } from "@/lib/interviews";
 import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole } from "@/lib/access";
 import { ActionForm, Submit } from "@/components/forms";
 import { HrResumeUpload, JobRolesEditor } from "@/components/StudentHrTools";
@@ -39,6 +40,10 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
   const hr = isHiringAdmin(u);
   const roleOptions = hr ? await prisma.jobRole.findMany({ where: { OR: [{ active: true }, { students: { some: { userId: params.id } } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, active: true } }) : [];
   const trails = team ? [] : await trailFor(params.id, collegeScope(u)); // hiring-drives: per-student trail
+  // interview-scheduling: interviewer recommendations on the trail, HR / Super Admin only.
+  const recs = hr && trails.length
+    ? new Map((await prisma.interviewBooking.findMany({ where: { studentId: params.id, scorecard: { isNot: null } }, select: { id: true, roundId: true, scorecard: { select: { recommendation: true } } } })).map((x) => [x.roundId, x]))
+    : new Map<string, { id: string; scorecard: { recommendation: Recommendation } | null }>();
   const beforeRaw = new Date(searchParams.before ?? "");
   const thread = view === "full" ? await loadComments(u, { candidateId: params.id }, { take: 200, before: isNaN(beforeRaw.getTime()) ? undefined : beforeRaw }, team ? await teamAssessmentIds(u.id) : undefined) : { rows: [], olderBefore: null };
   let p: Profile = EMPTY_PROFILE;
@@ -149,7 +154,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
                       {t.rounds.map((r, i) => {
                         const c = t.student.cells[i];
                         const tone = c.decision === "SHORTLISTED" || c.decision === "PASS" ? "green" : c.decision ? "red" : c.admitted ? "amber" : "gray";
-                        return <li key={r.id}><Badge tone={tone}>{r.order}. {r.title}: {c.score != null ? `${Math.round(c.score)} · ` : ""}{c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "Not reached"}</Badge>{c.changed && <span className="ml-1 font-medium text-amber-700">Result changed after decision</span>}</li>;
+                        return <li key={r.id}><Badge tone={tone}>{r.order}. {r.title}: {c.score != null ? `${Math.round(c.score)} · ` : ""}{c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "Not reached"}</Badge>{c.changed && <span className="ml-1 font-medium text-amber-700">Result changed after decision</span>}{recs.get(r.id)?.scorecard && <Link href={`/console/interviews/${recs.get(r.id)!.id}`} className="ml-1 font-medium text-ink-600 hover:underline">Interviewer: {REC_LABEL[recs.get(r.id)!.scorecard!.recommendation]}</Link>}</li>;
                       })}
                     </ol>
                   </li>

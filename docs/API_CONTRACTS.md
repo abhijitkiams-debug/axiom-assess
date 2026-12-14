@@ -76,6 +76,24 @@ All re-check role (and team or college scope) on the server and write an audit e
 - `src/app/me/profile/actions.ts`: `saveProfile` (Candidate; validated with `ProfileInput`).
 - Errors use `{ error }`; an unknown or out-of-scope candidate or comment returns "not found", never a reason.
 
+## Interview scheduling (2026-12-12)
+Off unless `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` are set (pages then read "Google Calendar is not set up on this server."). Calendar roles: Super Admin, HR, Interviewer.
+
+### GET /api/google/oauth/start (new)
+- Auth: a calendar role that need not change its password; otherwise 303 to `/login`. Google not set up: 303 to `/account/calendar?error=1`.
+- Response: 303 to Google's consent screen (offline access, scopes `openid email calendar.events calendar.freebusy`). `state` is sealed with SETTINGS_KEY, bound to the user, valid 10 minutes.
+
+### GET /api/google/oauth/callback (new)
+- Opens `state` (wrong user, expired or tampered → error), exchanges `code`, stores the refresh token sealed in `CalendarConnection`, audits `calendar.connect` (ids and Google email only).
+- Response: 303 to `/account/calendar?connected=1`, or `?error=1` on any failure. Tokens never reach the browser.
+
+### Server actions (new): src/app/console/interview-actions.ts
+All re-check role on the server, return `{ error }` or `{ ok, message }`, and audit with ids only (never notes or tokens).
+- Super Admin and HR: `setRoundCriteria(roundId, criteria[])` (1-8 items, 1-60 chars, unique ignoring case; interview rounds only); `bookInterview({ roundId, studentId, interviewerId, date, time, minutes })` (student must be admitted to the round; interviewer active, calendar role, connected; IST time in the future; 30/45/60/90 minutes; refused on an app clash or a Google busy time; creates the Google event with a Meet link first, deletes it if the save fails); `rescheduleInterview({ bookingId, … })` (BOOKED and no scorecard yet; moves or recreates the event); `cancelInterview(bookingId)` (deletes the event; still cancels when the calendar is disconnected).
+- The assigned interviewer (or Super Admin / HR): `submitScorecard({ bookingId, ratings, recommendation, notes })` (one 1-5 rating per round criterion, HIRE / NO_HIRE / HOLD, notes up to 2,000 chars; locked once HR decides the round; marks the booking DONE).
+- Any calendar role: `disconnectCalendar()` (revokes at Google, deletes the stored token).
+- Errors use plain sentences, e.g. "This student already has an interview in this round. Reschedule it instead.", "Couldn't reach Google Calendar. The interview was not moved. Try again."
+
 ## Events / Webhooks / Jobs
 None. Email is sent in process from the action (no queue); see TECH_DEBT.
 

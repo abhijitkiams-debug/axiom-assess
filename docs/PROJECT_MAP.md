@@ -1,7 +1,7 @@
 # Project map
 
 Where things live, so work starts in the right module. Keep it short: one line
-per module. Last updated: 2026-12-04
+per module. Last updated: 2026-12-12
 
 ## Stack
 - Language / framework: TypeScript, Next.js 14 (App Router, server actions), React 18, Tailwind
@@ -20,6 +20,9 @@ per module. Last updated: 2026-12-04
 | `src/app/page.tsx`, `src/app/pilot-actions.ts`, `src/lib/pilot.ts` | Public landing page, its 3-question demo (`TryIt`) and the free-pilot form (`PilotForm`) that saves a `PilotRequest` | `submitPilotRequest`, `parsePilot` |
 | `src/app/console/actions.ts` | Phase 1 server actions (students, subjects, questions, assessments, settings, proctoring) | |
 | `src/app/console/people-actions.ts` | Staff users, assessment teams, comments | |
+| `src/app/console/interviews` | Interviewer's interview list and one interview's scorecard page (interview-scheduling) | `page.tsx`, `[bookingId]/page.tsx`, `../interview-actions.ts` |
+| `src/app/account/calendar`, `src/app/api/google/oauth` | Connect / disconnect Google Calendar (per-user OAuth, ADR-005) | `page.tsx`, `start/route.ts`, `callback/route.ts` |
+| `src/lib/interviews.ts`, `google-calendar.ts`, `calendar-server.ts` | Interview rules (pure), Google Calendar client over fetch, token access | |
 | `src/app/console/candidates/[id]` | Candidate page: profile, resume, comments, attempts, by candidate view | `page.tsx` |
 | `src/app/me/` | Candidate portal: assessments, test room, results, certificate, profile | `layout.tsx` |
 | `src/app/api/` | Auth, attempt APIs, exports, templates, credentials download, resume upload (`me/resume`) and download (`resume/[userId]`) | route handlers |

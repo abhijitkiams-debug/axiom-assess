@@ -27,6 +27,10 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-local-only-secret-change-me-0123456789abcdef}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       SETTINGS_KEY: ${SETTINGS_KEY:-}
+      # interview-scheduling: Google Calendar stays off until all three are set
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
       SHOW_DEMO_ACCOUNTS: "1"
       COOKIE_SECURE: "false" # plain http://localhost; set to true behind HTTPS
 

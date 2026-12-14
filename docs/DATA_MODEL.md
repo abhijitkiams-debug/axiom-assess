@@ -199,3 +199,11 @@ Schema changes only through `prisma/schema.prisma`, recorded here and, when sign
 ## retest (2026-12-10)
 - `Attempt.round Int @default(1)` and `Attempt.replacedAt DateTime?`. The unique key is now (assessmentId, candidateId, round), with an index on (assessmentId, replacedAt). The *current* attempt is the one with `replacedAt` null; replaced attempts are history only. `scripts/pre-push.sql` swaps the index before `db push`.
 - `Retest { assessmentId, userId, openUntil, grantedById, updatedAt }`, unique (assessmentId, userId), index on userId; cascades with the test and the student. The student's own test window ends at the later of the test's end and `openUntil`.
+
+## interview-scheduling (2026-12-12)
+Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DESIGN.md, ADR-005.
+- `CalendarConnection { userId PK, googleEmail, refreshTokenEnc, connectedAt, revokedAt? }`: one per staff user who connected Google Calendar. `refreshTokenEnc` is `seal(token, "google-refresh", { actorId: userId })`; never leaves the server. Cascades with the user.
+- `InterviewBooking { id, roundId, studentId, interviewerId, startsAt, minutes, status BOOKED|CANCELLED|DONE, eventId?, meetUrl?, createdById, createdAt }`, unique (roundId, studentId): one row per student per interview round, reused on cancel and rebook. Index (interviewerId, startsAt) for clash checks. Cascades with the round and the student.
+- `Scorecard { bookingId PK, ratings Json {criterion: 1-5}, recommendation HIRE|NO_HIRE|HOLD, notes ≤ 2,000, submittedAt, updatedAt }`: the interviewer's feedback; keeps the criteria it was scored on. Cascades with the booking.
+- `DriveRound.criteria String[]` (default empty): the interview round's scorecard criteria, 1-8.
+- Sensitive: refresh tokens (encrypted) and interview feedback (staff only; College Admins never see it).

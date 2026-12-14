@@ -13,10 +13,13 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     "/console/pilots": { href: "/console/pilots", label: "Pilot requests", icon: "✉" },
   };
   const platformItems = isSuperAdmin(user) ? SUPER_ONLY_PAGES.map((p) => platform[p]) : [];
+  const interviews = hiring || user.role === "INTERVIEWER";
+  const myInterviews: NavItem[] = interviews ? [{ href: "/console/interviews", label: "My interviews", icon: "◷" }] : [];
   const items: NavItem[] = isTeamRole(user)
     ? [
         { href: "/console", label: "Overview", icon: "◎" },
         { href: "/console/assessments", label: "Assessments", icon: "▤" },
+        ...myInterviews,
       ]
     : [
         { href: "/console", label: "Overview", icon: "◎" },
@@ -26,6 +29,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         ...platformItems.filter((i) => i.href !== "/console/settings"),
         { href: "/console/candidates", label: "Candidates", icon: "☰" },
         { href: "/console/drives", label: "Drives", icon: "⇶" },
+        ...myInterviews,
         { href: "/console/monitor", label: "Live Monitor", icon: "●" },
         { href: "/console/violations", label: "Proctoring Review", icon: "⚑" },
         { href: "/console/results", label: "Results & Rankings", icon: "▲" },
@@ -42,7 +46,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   }[user.role];
   return (
     <div className="flex min-h-screen">
-      <Sidebar items={items} user={user} roleLabel={roleLabel} />
+      <Sidebar items={items} user={user} roleLabel={roleLabel} calendarLink={interviews} />
       <div className="min-w-0 flex-1">
         <MobileNav items={items} />
         <main className="mx-auto max-w-7xl px-5 py-8 md:px-10 md:py-10">{children}</main>
