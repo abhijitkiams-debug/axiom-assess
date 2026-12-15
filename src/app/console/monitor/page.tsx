@@ -26,9 +26,9 @@ export default async function Monitor() {
   const now = Date.now();
   return (
     <>
-      <PageHeader kicker="Invigilation" title="Live monitor" subtitle="Candidates currently sitting an assessment. Sorted by integrity — lowest first." actions={<AutoRefresh seconds={10} />} />
+      <PageHeader kicker="Invigilation" title="Live monitor" subtitle="Candidates taking an assessment now, lowest integrity first." actions={<AutoRefresh seconds={10} />} />
       {live.length === 0 ? (
-        <Empty title="Nobody is taking a test right now" body="Live sessions appear here with webcam snapshots, progress and integrity signals as soon as a candidate starts." />
+        <Empty title="Nobody is taking a test right now" body="When a candidate starts, their attempt appears here with snapshots, progress and integrity." />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {live.map((a) => {
@@ -63,7 +63,7 @@ export default async function Monitor() {
                   </div>
                   <div className="mt-3"><Bar value={(answered / total) * 100} tone="brand" /></div>
                   <div className="mt-3 min-h-[1rem] text-xs text-ink-500">
-                    {f ? <span className="text-rose-600">Last flag: {f.type.replace(/_/g, " ").toLowerCase()} · {Math.round((now - f.createdAt.getTime()) / 60000)} min ago</span> : "No violations"} · {a.violationCount} counted
+                    {f ? <span className="text-rose-600">Last flag: {f.type.replace(/_/g, " ").toLowerCase()} · {Math.round((now - f.createdAt.getTime()) / 60000)} min ago</span> : "No flags"} · {a.violationCount} counted
                   </div>
                 </div>
               </Link>

@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION (design-level, covers four shippable parts)
 
-Status: Approved (owner, 2026-12-10)
+Status: Done (2026-12-15, live on Railway)
 
 ## 1. Feature Name
 Hiring drives: roles, rounds, shortlists, interview results, trails and rankings

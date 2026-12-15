@@ -36,7 +36,7 @@ function Histogram({ bins }: { bins: { label: string; n: number }[] }) {
         })}
         <line x1={pad} x2={W} y1={H} y2={H} stroke="#B7BCD1" />
       </svg>
-      <figcaption className="mt-2 text-xs text-ink-500">Number of scored attempts per IQ band. Population norm: mean 100, SD 15.</figcaption>
+      <figcaption className="mt-2 text-xs text-ink-500">Scored attempts per IQ band. Population norm: average 100, SD 15.</figcaption>
     </figure>
   );
 }
@@ -91,7 +91,7 @@ export default async function Analytics({ searchParams }: { searchParams: { coll
       <>
         <PageHeader kicker="Insights" title="Analytics" />
         {filtered && filters}
-        {filtered ? <Empty title="No candidates match these filters." /> : <Empty title="No scored attempts yet" body="Analytics appear once candidates complete assessments." />}
+        {filtered ? <Empty title="No candidates match these filters" body="Widen the filters to see more." /> : <Empty title="No scored attempts yet" body="Charts appear here once candidates finish assessments." />}
       </>
     );
   }
@@ -130,21 +130,21 @@ export default async function Analytics({ searchParams }: { searchParams: { coll
       {filters}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Scored attempts" value={attempts.length} />
-        <Stat label="Mean IQ" value={Math.round(mean)} tone="ink" hint={`SD ${sd.toFixed(1)}`} />
-        <Stat label="Mean accuracy" value={`${Math.round((attempts.reduce((a, b) => a + (b.accuracy ?? 0), 0) / attempts.length) * 100)}%`} tone="mint" />
-        <Stat label="Integrity < 80" value={`${flaggedShare}%`} tone="amber" hint="share of scored attempts" />
+        <Stat label="Average IQ" value={Math.round(mean)} tone="ink" hint={`SD ${sd.toFixed(1)}`} />
+        <Stat label="Average accuracy" value={`${Math.round((attempts.reduce((a, b) => a + (b.accuracy ?? 0), 0) / attempts.length) * 100)}%`} tone="mint" />
+        <Stat label="Integrity under 80" value={`${flaggedShare}%`} tone="amber" hint="Share of scored attempts" />
       </div>
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <Card title="IQ distribution"><Histogram bins={bins} /></Card>
         <Card title="Accuracy by domain">
           <HBars rows={CATEGORIES.filter((c) => cat[c]).map((c) => ({ label: CATEGORY_LABEL[c], value: Math.round((cat[c].c / cat[c].t) * 100), sub: `${cat[c].t} items` })).sort((a, b) => b.value - a.value)} />
         </Card>
-        {!scope && !college && <Card title="Mean IQ by college"><HBars rows={group((a) => a.candidate.college?.code)} unit="" max={145} /></Card>}
-        {!batch && <Card title="Mean IQ by batch"><HBars rows={group((a) => a.candidate.batch ?? undefined)} unit="" max={145} /></Card>}
-        <Card title="Mean IQ by branch"><HBars rows={group((a) => a.candidate.department ?? undefined)} unit="" max={145} /></Card>
+        {!scope && !college && <Card title="Average IQ by college"><HBars rows={group((a) => a.candidate.college?.code)} unit="" max={145} /></Card>}
+        {!batch && <Card title="Average IQ by batch"><HBars rows={group((a) => a.candidate.batch ?? undefined)} unit="" max={145} /></Card>}
+        <Card title="Average IQ by branch"><HBars rows={group((a) => a.candidate.department ?? undefined)} unit="" max={145} /></Card>
         {calibration.length > 0 && (
           <Card title="Item calibration (question bank)">
-            <p className="mb-4 text-xs text-ink-500">Observed proportion correct per authored difficulty level. Levels should decline monotonically; empirical difficulty feeds back into IRT scoring once an item has 40+ exposures.</p>
+            <p className="mb-4 text-xs text-ink-500">Share answered correctly at each set difficulty level. It should fall as the level rises. Once a question has been seen 40 times, its measured difficulty feeds into IRT scoring.</p>
             <HBars
               rows={calibration.sort((a, b) => a.difficulty - b.difficulty).map((c) => {
                 const p = (c._sum.timesCorrect ?? 0) / Math.max(1, c._sum.timesServed ?? 1);

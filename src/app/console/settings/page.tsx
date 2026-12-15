@@ -69,7 +69,7 @@ export default async function Settings() {
                 </select>
               </div>
               <p className="text-xs text-ink-500">Runs once a day. Scores, ranks, certificates and integrity scores are kept.</p>
-              <Submit>Save</Submit>
+              <Submit>Save retention</Submit>
             </ActionForm>
             {due && (
               <div className="mt-4 border-t border-ink-100 pt-4 text-sm">
@@ -86,7 +86,7 @@ export default async function Settings() {
           </Card>
           <Card title="Integrations">
             <div className="flex items-center justify-between text-sm"><span>AI features (profiles, summaries, drafting)</span>{(await aiEnabled()) ? <Badge tone="green">connected</Badge> : <Badge tone="amber">not configured</Badge>}</div>
-            <p className="mt-2 text-xs text-ink-500">Choose a provider and key in the AI provider card above. If nothing is saved there, the server&apos;s <code className="font-mono">ANTHROPIC_API_KEY</code> environment variable is used as a fallback. With no provider, deterministic fallbacks are used.</p>
+            <p className="mt-2 text-xs text-ink-500">Choose a provider and key in the AI provider card above. If nothing is saved there, the server&apos;s <code className="font-mono">ANTHROPIC_API_KEY</code> environment variable is used instead. With no provider at all, the app uses simple built-in rules.</p>
           </Card>
         </div>
         <Card title="Audit log (latest 40)" pad={false}>

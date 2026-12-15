@@ -7,7 +7,7 @@ import { retestEndsAt } from "../retest";
 import { rateLimit } from "../ratelimit";
 import { candidateWhere, type GroupFilter } from "../groups";
 import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
-import { cohortPercentile, combinedScore, overallSubjectPct, rankRows, scorePaper, type SubjectScores } from "./subjects";
+import { cohortPercentile, combinedScore, overallSubjectPct, rankRows, scorePaper, subjectRulesFor, type SubjectRule, type SubjectScores } from "./subjects";
 import { assembleDsaPaper, ensureVariant } from "./dsa-server";
 import { dsaSubjects, finishDsaScores } from "./dsa";
 import { EVENT_RULES, ONCE_PER_ATTEMPT, STRIKE_TYPES, TAB_SWITCH_LIMIT, parseProctoring, shouldRecordEvent, tabSwitchOutcome } from "./config";
@@ -106,6 +106,11 @@ export async function startOrResume(
     const attempt = await prisma.$transaction(async (tx) => {
       // retest: each re-test is the next round; unique(assessmentId, candidateId, round) stops a double start.
       const round = (await tx.attempt.count({ where: { assessmentId, candidateId: userId } })) + 1;
+      // Score on the subject rules in force now, even if HR edits them mid-test (specs/bugs/subject-marks-live).
+      const sIds = a.kind === "DSA_LLD" ? [] : Array.from(new Set((items as AttemptItem[]).map((i) => i.s).filter((s): s is string => !!s)));
+      const subjectRules = sIds.length
+        ? Object.fromEntries((await tx.subject.findMany({ where: { id: { in: sIds } }, select: { id: true, name: true, marksCorrect: true, marksWrong: true, passPercent: true } })).map(({ id, ...r }) => [id, r]))
+        : undefined;
       const created = await tx.attempt.create({
         data: {
           assessmentId,
@@ -114,6 +119,7 @@ export async function startOrResume(
           deadlineAt: deadline,
           variant,
           items: items as unknown as Prisma.InputJsonValue,
+          subjectRules,
           identityPhoto: ctx.identityPhoto ?? null,
           identityConfirmed: !!ctx.identityPhoto,
           systemCheck: (ctx.systemCheck ?? undefined) as Prisma.InputJsonValue | undefined,
@@ -179,7 +185,7 @@ export async function finalizeAttempt(attemptId: string, status: AttemptStatus, 
     const subjectIds = Array.from(new Set(items.map((i) => i.s).filter((s): s is string => !!s)));
     const subjects = dsa
       ? dsaSubjects(items)
-      : new Map((await tx.subject.findMany({ where: { id: { in: subjectIds } }, select: { id: true, name: true, marksCorrect: true, marksWrong: true, passPercent: true } })).map((s) => [s.id, s] as const));
+      : subjectRulesFor(attempt.subjectRules as Record<string, SubjectRule> | null, await tx.subject.findMany({ where: { id: { in: subjectIds } }, select: { id: true, name: true, marksCorrect: true, marksWrong: true, passPercent: true } }));
     const r = scorePaper(items, answers, qs.map((q) => ({ ...q, options: q.options as unknown[] })), subjects);
     const hasSubjects = Object.keys(r.subjectScores).length > 0;
     if (r.correctIds.length) await tx.question.updateMany({ where: { id: { in: r.correctIds } }, data: { timesCorrect: { increment: 1 } } });

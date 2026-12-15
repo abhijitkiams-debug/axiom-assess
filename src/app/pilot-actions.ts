@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
 import { rateLimit } from "@/lib/ratelimit";
+import { clientIp } from "@/lib/client-ip";
 import { PILOT_LIMIT, parsePilot, type PilotField } from "@/lib/pilot";
 
 export type PilotState =
@@ -20,7 +21,7 @@ export async function submitPilotRequest(_prev: PilotState, form: FormData): Pro
   const r = parsePilot(values);
   if ("errors" in r) return { errors: r.errors, values };
   // Counted after validation, so fixing a typo never uses up a try.
-  const ip = headers().get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip = clientIp(headers()) || "unknown";
   if (!await rateLimit(`pilot:${ip}`, PILOT_LIMIT.n, PILOT_LIMIT.windowMs)) return { error: "You've sent a few already. Try again in an hour.", values };
   try {
     await prisma.pilotRequest.create({ data: r.data });

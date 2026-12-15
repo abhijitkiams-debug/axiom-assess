@@ -89,7 +89,7 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
         <h3 className="mb-3 text-sm font-semibold">Test type {locked && <span className="font-normal text-amber-600">(locked)</span>}</h3>
         <input type="hidden" name="kind" value={kind} />
         <div role="radiogroup" aria-label="Test type" className="grid gap-3 sm:grid-cols-2">
-          {([["APTITUDE", "Aptitude & subjects", "Reasoning questions by category, plus optional subjects."], ["DSA_LLD", "DSA + LLD", "Three fixed variants; each candidate sits one. 25 medium questions, DSA and LLD, 4 points each = 100 points."]] as const).map(([k, label, hint]) => (
+          {([["APTITUDE", "Aptitude & subjects", "Reasoning questions by category, plus optional subjects."], ["DSA_LLD", "DSA + LLD", "Three fixed variants. Each candidate takes one: 25 medium DSA and LLD questions, 4 points each, 100 in all."]] as const).map(([k, label, hint]) => (
             <button key={k} type="button" role="radio" aria-checked={kind === k} disabled={locked} onClick={() => { setKind(k); if (!v.id && !durationTouched) setDuration(k === "DSA_LLD" ? 30 : v.durationMinutes); }} className={`rounded-xl border p-3 text-left transition ${kind === k ? "border-brand-500 bg-brand-50" : "border-ink-100 hover:bg-ink-50"} disabled:cursor-not-allowed disabled:opacity-60`}>
               <span className="block text-sm font-semibold text-ink-800">{label}</span>
               <span className="block text-xs text-ink-500">{hint}</span>
@@ -137,7 +137,7 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
         <div>
           <label className="label">Negative marking per wrong answer</label>
           <input type="number" step="0.05" name="negativeMarking" className="input" defaultValue={v.negativeMarking} min={0} max={1} />
-          <span className="mt-1 block text-xs text-ink-400">Affects the raw score only — IQ is estimated from response patterns.</span>
+          <span className="mt-1 block text-xs text-ink-400">Affects the raw score only. IQ is estimated from the pattern of answers.</span>
         </div>
         </>)}
       </section>
@@ -165,7 +165,7 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {subjects.map((s) => (
               <label key={s.id} className="rounded-xl border border-ink-100 p-3">
-                <span className="block text-xs font-semibold text-ink-700">{s.name}{!s.active && <span className="ml-2 font-normal text-amber-600">(inactive: cannot be published)</span>}</span>
+                <span className="block text-xs font-semibold text-ink-700">{s.name}{!s.active && <span className="ml-2 font-normal text-amber-600">(inactive: activate it to publish)</span>}</span>
                 <span className="block text-xs text-ink-500">+{s.marksCorrect} correct, -{s.marksWrong} wrong{s.passPercent != null && `, pass ${s.passPercent}%`}</span>
                 <span className={`block text-xs ${(subj[s.id] ?? 0) > s.available ? "text-amber-600" : "text-ink-400"}`}>{s.available} active questions available</span>
                 <input type="number" name={`subj_${s.id}`} min={0} max={200} className="input mt-2" value={subj[s.id] ?? 0} onChange={(e) => setSubj({ ...subj, [s.id]: Number(e.target.value) })} readOnly={locked} />
@@ -199,7 +199,7 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           <Toggle name="webcam" label="Webcam monitoring" hint="Face presence, multiple faces, camera covered" defaultChecked={v.proctoring.webcam} />
           <Toggle name="microphone" label="Microphone monitoring" hint="Sustained speech / noise detection" defaultChecked={v.proctoring.microphone} />
-          <Toggle name="fullscreen" label="Enforce full-screen" hint="Exiting full-screen is flagged" defaultChecked={v.proctoring.fullscreen} />
+          <Toggle name="fullscreen" label="Require full screen" hint="Leaving full screen is flagged" defaultChecked={v.proctoring.fullscreen} />
           <Toggle name="identityCheck" label="Identity photo" hint="Capture a photo before starting" defaultChecked={v.proctoring.identityCheck} />
           <Toggle name="blockCopyPaste" label="Block copy / paste" hint="Also flags right-click and dev-tools keys" defaultChecked={v.proctoring.blockCopyPaste} />
         </div>
@@ -209,7 +209,7 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
             <input type="number" name="snapshotIntervalSec" className="input" defaultValue={v.proctoring.snapshotIntervalSec} min={0} max={600} />
           </div>
           <div>
-            <label className="label">Auto-terminate after N violations (0 = never)</label>
+            <label className="label">End the attempt after this many flags (0 = never)</label>
             <input type="number" name="maxViolations" className="input" defaultValue={v.proctoring.maxViolations} min={0} max={100} />
           </div>
           <div>
@@ -221,7 +221,7 @@ export default function AssessmentForm({ v, locked, subjects = [], groupOptions,
 
       <section className="grid gap-3 md:grid-cols-2">
         <Toggle name="certificateEnabled" label="Issue certificates" hint="Candidates can download a verifiable certificate once results are published" defaultChecked={v.certificateEnabled} />
-        <Toggle name="showReview" label="Allow answer review" hint="Candidates see correct answers & explanations after results are published" defaultChecked={v.showReview} />
+        <Toggle name="showReview" label="Allow answer review" hint="Candidates see correct answers and explanations after results are published" defaultChecked={v.showReview} />
       </section>
 
       <div className="flex justify-end border-t border-ink-100 pt-6">

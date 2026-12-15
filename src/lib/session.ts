@@ -10,6 +10,7 @@ export interface SessionUser {
   loginId?: string | null;
   collegeId: string | null;
   mustChangePassword?: boolean;
+  iat?: number; // token issue time in seconds, set by verifySession
 }
 
 export const SESSION_COOKIE = "iqp_session";
@@ -41,10 +42,22 @@ export async function verifySession(token: string | undefined): Promise<SessionU
       email: (payload.email as string | null) ?? null,
       loginId: (payload.loginId as string | null | undefined) ?? null,
       collegeId: (payload.collegeId as string | null) ?? null,
+      iat: payload.iat,
     };
   } catch {
     return null;
   }
+}
+
+/** A token issued (JWT iat, seconds) before the last password change is no longer valid. */
+export function tokenRevoked(iat: number | undefined, passwordChangedAt: Date | null): boolean {
+  if (!iat || !passwordChangedAt) return false;
+  return iat < Math.floor(passwordChangedAt.getTime() / 1000); // same second = the fresh session issued with the change
+}
+
+/** Where to send a request with no valid user: a leftover cookie goes through logout so /login can't bounce it back. */
+export function signedOutPath(hasCookie: boolean) {
+  return hasCookie ? "/api/auth/logout" : "/login";
 }
 
 export function homeFor(role: Role) {

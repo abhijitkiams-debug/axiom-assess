@@ -51,7 +51,7 @@ export function RoundDecisions({ roundId, kind, rows, canEdit, interviews }: { r
           <thead>
             <tr>
               {canEdit && <th><input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.userId)))} /></th>}
-              <th>Student</th><th>College</th>{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{kind === "INTERVIEW" && <th>Note</th>}{interviews && <th><span className="sr-only">Booking</span></th>}
+              <th>Candidate</th><th>College</th>{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{kind === "INTERVIEW" && <th>Note</th>}{interviews && <th><span className="sr-only">Booking</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -98,7 +98,7 @@ export function RoundShareLink({ roundId, token, origin }: { roundId: string; to
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary btn-sm" onClick={async () => { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? "Copied" : "Copy link"}</button>
         <button type="button" className="btn-outline btn-sm" disabled={pending} onClick={() => run("new")}>New link</button>
-        <button type="button" className="btn-ghost btn-sm" disabled={pending} onClick={() => run("off")}>Turn off</button>
+        <button type="button" className="btn-ghost btn-sm" disabled={pending} onClick={() => run("off")}>Turn off link</button>
       </div>
     </div>
   ) : (

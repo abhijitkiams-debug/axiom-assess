@@ -16,7 +16,7 @@ function CollegeFields({ c }: { c?: { id: string; name: string; code: string; ci
         <div><label className="label">Code</label><input name="code" className="input uppercase" defaultValue={c?.code} required maxLength={12} /></div>
       </div>
       <div><label className="label">City</label><input name="city" className="input" defaultValue={c?.city ?? ""} /></div>
-      <div><label className="label">Departments (comma separated)</label><input name="departments" className="input" defaultValue={c?.departments.join(", ")} /></div>
+      <div><label className="label">Branches (comma separated)</label><input name="departments" className="input" defaultValue={c?.departments.join(", ")} /></div>
       <div><label className="label">Batches (comma separated)</label><input name="batches" className="input" defaultValue={c?.batches.join(", ")} /></div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label className="label">Placement contact name</label><input name="placementContactName" className="input" maxLength={120} defaultValue={c?.placementContactName ?? ""} /></div>
@@ -34,7 +34,7 @@ export default async function Colleges() {
   });
   return (
     <>
-      <PageHeader kicker="Institutions" title="Colleges" subtitle="Institutions on the platform, with their departments, batches and administrators." />
+      <PageHeader kicker="Colleges" title="Colleges" subtitle="The colleges you hire from, with their branches, batches and admins." />
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-4">
           {colleges.map((c) => (
@@ -50,7 +50,7 @@ export default async function Colleges() {
               <div className="border-t border-ink-100 p-5">
                 <ActionForm action={saveCollege} className="space-y-3">
                   <CollegeFields c={c} />
-                  <div className="flex gap-2"><Submit>Save</Submit>{isSuperAdmin(user) && <ActionButton className="btn-outline" action={toggleCollege.bind(null, c.id)} confirm={c.active ? "Deactivate this college?" : "Activate this college?"}>{c.active ? "Deactivate" : "Activate"}</ActionButton>}</div>
+                  <div className="flex gap-2"><Submit>Save college</Submit>{isSuperAdmin(user) && <ActionButton className="btn-outline" action={toggleCollege.bind(null, c.id)} confirm={c.active ? "Deactivate this college?" : "Activate this college?"}>{c.active ? "Deactivate" : "Activate"}</ActionButton>}</div>
                 </ActionForm>
               </div>
             </details>

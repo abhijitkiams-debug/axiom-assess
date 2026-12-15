@@ -53,7 +53,7 @@ export default function AiDraftPanel({ enabled, subjects }: { enabled: boolean; 
   if (!enabled) {
     return (
       <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-        AI is not configured, so drafting is unavailable. Choose a provider and key in <Link href="/console/settings" className="underline">Settings</Link>. Uploading an Excel sheet still works.
+        AI isn’t set up, so drafting is off. Choose a provider and key in <Link href="/console/settings" className="underline">Settings</Link>. Uploading an Excel sheet still works.
       </p>
     );
   }
@@ -75,7 +75,7 @@ export default function AiDraftPanel({ enabled, subjects }: { enabled: boolean; 
           render={(s) => (s?.data ? <Drafts key={JSON.stringify(s.data).length} data={s.data as DraftData} /> : null)}
         >
           {subjects.length === 0 ? (
-            <p className="text-sm text-ink-600">No active subjects yet. Create one under Subjects first.</p>
+            <p className="text-sm text-ink-600">No active subjects yet. Create one under Subjects, then draft here.</p>
           ) : (
             <>
               <div className="grid gap-3 sm:grid-cols-3">
@@ -106,7 +106,7 @@ export default function AiDraftPanel({ enabled, subjects }: { enabled: boolean; 
         <div><label className="label">How many</label><input name="count" type="number" min={1} max={10} defaultValue={5} className="input" /></div>
       </div>
       <div><label className="label">Guidance (optional)</label><textarea name="guidance" className="input" placeholder="e.g. focus on multi-step percentage problems set in a business context" /></div>
-      <Submit pending="Drafting with Claude… this can take a minute">Generate drafts</Submit>
+      <Submit pending="Drafting… this can take a minute">Generate drafts</Submit>
     </ActionForm>
     </>
   );

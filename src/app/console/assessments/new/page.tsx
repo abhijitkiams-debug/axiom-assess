@@ -14,7 +14,7 @@ export default async function NewAssessment() {
   start.setUTCMinutes(0, 0, 0);
   return (
     <>
-      <PageHeader kicker="Assessments" title="Create assessment" subtitle={collegeAdmin ? "This assessment will belong to your college." : "Platform-wide assessment."} />
+      <PageHeader kicker="Assessments" title="Create assessment" subtitle={collegeAdmin ? "This assessment will belong to your college." : "Shared across colleges. Assign it to the ones you need."} />
       <Card>
         <AssessmentForm
           subjects={await activeSubjectsForForm()}

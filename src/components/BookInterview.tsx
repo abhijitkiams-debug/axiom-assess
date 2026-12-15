@@ -45,7 +45,7 @@ export function BookInterview({ roundId, studentId, studentName, booking, staff,
       )}
       {open && (
         <form onSubmit={submit} className="w-64 space-y-2 rounded-lg border border-ink-100 bg-white p-3">
-          {staff.length === 0 ? <p className="text-xs text-ink-500">No interviewer has connected Google Calendar yet.</p> : (
+          {staff.length === 0 ? <p className="text-xs text-ink-500">No interviewer has connected Google Calendar yet. Ask them to connect it from the sidebar.</p> : (
             <>
               <div><label className="label" htmlFor={`${f}-who`}>Interviewer</label>
                 <select id={`${f}-who`} className="input" value={who} onChange={(e) => setWho(e.target.value)} required>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>

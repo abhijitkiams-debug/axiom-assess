@@ -21,7 +21,7 @@ function useSender() {
         last.current = { token, toStudents: input.toStudents, toCollege: input.toCollege };
         setOut(r?.error ? { error: r.error, token } : { res, token });
       } catch {
-        setOut({ error: "Sending failed. Try again." });
+        setOut({ error: "The emails didn’t send. Try again." });
       }
     });
   }
@@ -48,8 +48,8 @@ function Result({ out, pending, retry }: { out: Out; pending: boolean; retry: ()
 function Options({ o, set }: { o: Opts; set: (o: Opts) => void }) {
   return (
     <div className="space-y-1 text-sm">
-      <label className="flex items-center gap-2"><input type="checkbox" checked={o.toStudents} onChange={(e) => set({ ...o, toStudents: e.target.checked })} /> Email each student that has an email</label>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={o.toCollege} onChange={(e) => set({ ...o, toCollege: e.target.checked })} /> Email the placement contact (.xlsx of students)</label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={o.toStudents} onChange={(e) => set({ ...o, toStudents: e.target.checked })} /> Email each candidate who has an email</label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={o.toCollege} onChange={(e) => set({ ...o, toCollege: e.target.checked })} /> Email the placement contact (.xlsx of candidates)</label>
     </div>
   );
 }
@@ -60,7 +60,7 @@ export function SendFromToken({ token }: { token: string }) {
   const [o, setO] = useState<Opts>({ toStudents: true, toCollege: false });
   return (
     <div className="space-y-2 border-t border-ink-100 pt-3">
-      <div className="text-xs font-semibold text-ink-600">Email credentials</div>
+      <div className="text-xs font-semibold text-ink-600">Email logins</div>
       <Options o={o} set={setO} />
       <button type="button" className="btn-primary btn-sm" disabled={pending || (!o.toStudents && !o.toCollege)} onClick={() => run(sendCredentials, { token, ...o })}>{pending ? "Sending…" : "Send emails"}</button>
       <Result out={out} pending={pending} retry={() => run(retryCredentials, { token: last.current.token ?? token, toStudents: last.current.toStudents, toCollege: last.current.toCollege })} />
@@ -102,7 +102,7 @@ export function SendSelected({ total, onPage, filter, canDelete = false }: { tot
       return (r?.data as { ids: string[] }).ids;
     }
     const ids = new FormData(form.current!).getAll("sel").map(String);
-    if (!ids.length) { window.alert("Select at least one student."); return null; }
+    if (!ids.length) { window.alert("Select at least one candidate."); return null; }
     return ids;
   }
 
@@ -117,7 +117,7 @@ export function SendSelected({ total, onPage, filter, canDelete = false }: { tot
         const { token, summary } = r?.data as { token: string; summary: string };
         setDl({ token, summary, error: (await downloadCredentials(token)) || undefined });
       } catch {
-        setDl({ error: "Export failed. Try again." });
+        setDl({ error: "The download didn’t work. Try again." });
       }
     });
   }
@@ -128,18 +128,18 @@ export function SendSelected({ total, onPage, filter, canDelete = false }: { tot
       const userIds = await selected();
       if (!userIds) return;
       const word = `DELETE ${userIds.length}`;
-      const typed = window.prompt(`Permanently delete ${userIds.length} student(s) and all their results, certificates and proctoring data? This cannot be undone.\n\nType ${word} to confirm.`);
+      const typed = window.prompt(`Permanently delete ${userIds.length} candidate(s) and all their results, certificates and proctoring data? This can’t be undone.\n\nType ${word} to confirm.`);
       if (typed === null) return;
       try {
         const r = await deleteCandidates({ userIds, confirm: typed });
         if (r?.error) return setDel({ error: r.error });
         const { deleted, skipped } = r?.data as { deleted: number; skipped: number };
-        setDel({ summary: `Deleted ${deleted} student(s).${skipped ? ` Skipped ${skipped} mid-test.` : ""}` });
+        setDel({ summary: `Deleted ${deleted} candidate(s).${skipped ? ` Skipped ${skipped} mid-test.` : ""}` });
         setAll(false);
         document.querySelectorAll<HTMLInputElement>('input[name="sel"][form="send-sel"]').forEach((b) => { b.checked = false; });
         router.refresh();
       } catch {
-        setDel({ error: "Delete failed. Try again." });
+        setDel({ error: "The delete didn’t finish. Reload to check, then try again." });
       }
     });
   }
@@ -154,7 +154,7 @@ export function SendSelected({ total, onPage, filter, canDelete = false }: { tot
         start(async () => {
           const userIds = await selected();
           if (!userIds) return;
-          if (!window.confirm(`This resets the password of ${userIds.length} selected student(s) and emails the new one. Their old passwords stop working. Continue?`)) return;
+          if (!window.confirm(`This resets the password of ${userIds.length} selected candidate(s) and emails the new one. Their old passwords stop working. Continue?`)) return;
           run(sendCredentials, { userIds, ...o });
         });
       }}
@@ -164,7 +164,7 @@ export function SendSelected({ total, onPage, filter, canDelete = false }: { tot
           <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Select all {total.toLocaleString()} matching students
         </label>
       )}
-      <div className="text-xs font-semibold text-ink-600">Send credentials to selected students (resets passwords)</div>
+      <div className="text-xs font-semibold text-ink-600">Send logins to selected candidates (resets passwords)</div>
       <Options o={o} set={setO} />
       <div className="flex flex-wrap gap-2">
         <button className="btn-outline btn-sm" disabled={pending || busy || (!o.toStudents && !o.toCollege)}>{pending ? "Sending…" : "Reset passwords and send"}</button>
@@ -172,7 +172,7 @@ export function SendSelected({ total, onPage, filter, canDelete = false }: { tot
       </div>
       {canDelete && (
         <div className="space-y-2 border-t border-ink-100 pt-3">
-          <div className="text-xs font-semibold text-ink-600">Delete selected students (permanent, with their results)</div>
+          <div className="text-xs font-semibold text-ink-600">Delete selected candidates (permanent, with their results)</div>
           <button type="button" className="btn-danger btn-sm" disabled={pending || busy} onClick={remove}>{busy ? "Working…" : "Delete selected"}</button>
         </div>
       )}

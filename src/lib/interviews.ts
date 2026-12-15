@@ -49,13 +49,19 @@ export function parseScorecard(input: unknown, criteria: string[]): { ratings: R
 
 const hiring = (role: Role) => role === "SUPER_ADMIN" || role === "HR";
 
-/** HR and Super Admin see all scorecards; an interviewer only for students they interview in this drive. */
-export const canSeeScorecard = (viewer: { id: string; role: Role }, interviewerIds: string[]) =>
-  hiring(viewer.role) || (viewer.role === "INTERVIEWER" && interviewerIds.includes(viewer.id));
+/** HR and Super Admin see all scorecards; an interviewer only while they hold a live (not cancelled) interview with the student in this drive. */
+export const canSeeScorecard = (viewer: { id: string; role: Role }, bookings: { interviewerId: string; status: BookingStatus }[]) =>
+  hiring(viewer.role) || (viewer.role === "INTERVIEWER" && bookings.some((b) => b.interviewerId === viewer.id && b.status !== "CANCELLED"));
 
-/** The assigned interviewer (or HR / Super Admin) may write until HR decides the round. */
-export const canEditScorecard = (viewer: { id: string; role: Role }, booking: { interviewerId: string; status: BookingStatus }, decided: boolean) =>
-  !decided && booking.status !== "CANCELLED" && (hiring(viewer.role) || booking.interviewerId === viewer.id);
+/** The assigned interviewer (or HR / Super Admin) may write from the interview's start until HR decides the round. */
+export const canEditScorecard = (viewer: { id: string; role: Role }, booking: { interviewerId: string; status: BookingStatus; startsAt: Date }, decided: boolean, now = new Date()) =>
+  !decided && booking.status !== "CANCELLED" && booking.startsAt <= now && (hiring(viewer.role) || booking.interviewerId === viewer.id);
+
+/** Mean of a scorecard's 1-5 ratings to one decimal; null when it has none. */
+export function avgRating(ratings: unknown): number | null {
+  const v = Object.values((ratings ?? {}) as Record<string, unknown>).filter((x): x is number => typeof x === "number");
+  return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
+}
 
 export function eventBody(p: { studentName: string; studentEmail: string | null; interviewerEmail: string; driveTitle: string; roundOrder: number; start: Date; end: Date; requestId: string }) {
   return {

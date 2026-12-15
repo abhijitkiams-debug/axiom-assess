@@ -66,7 +66,7 @@ export default async function Questions({ searchParams }: { searchParams: { cat?
         <div><label className="label">Status</label><select name="status" defaultValue={searchParams.status} className="input"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
         <button className="btn-dark">Filter</button>
       </form>
-      {rows.length === 0 ? <Empty title="No questions match" /> : (
+      {rows.length === 0 ? <Empty title="No questions match" body="Clear the filters, or add a question with New question." /> : (
         <div className="grid gap-4 lg:grid-cols-2">
           {rows.map((q) => {
             const p = q.timesServed ? Math.round((q.timesCorrect / q.timesServed) * 100) : null;

@@ -23,7 +23,7 @@ export async function createStaffUser(_: ActionResult, f: FormData): Promise<Act
   const role = staffRole(str(f, "role"));
   if (!role) return { error: "Choose a role." };
   const collegeId = role === "COLLEGE_ADMIN" ? str(f, "collegeId") : null;
-  if (!z.string().email().safeParse(email).success || name.length < 2) return { error: "Valid name and email are required." };
+  if (!z.string().email().safeParse(email).success || name.length < 2) return { error: "Enter a name of at least 2 characters and a valid email." };
   if (role === "COLLEGE_ADMIN" && !(collegeId && (await prisma.college.findFirst({ where: { id: collegeId, active: true } })))) return { error: "Choose an active college." };
   const pw = str(f, "password") || generatePassword();
   if (pw.length < 8) return { error: "Password must be at least 8 characters." };
@@ -49,7 +49,7 @@ async function guardedUpdate(
     return await prisma.$transaction(
       async (tx) => {
         const target = await tx.user.findUnique({ where: { id: userId } });
-        if (!target) return { error: "User not found." };
+        if (!target) return { error: "This user no longer exists. Reload the page." };
         const refusal = staffChangeAllowed(actor, target, change, await tx.user.count({ where: { role: "SUPER_ADMIN", active: true } }));
         if (refusal) return { error: refusal };
         let newCollege = target.collegeId;
@@ -66,7 +66,7 @@ async function guardedUpdate(
       { isolationLevel: "Serializable" },
     );
   } catch (e) {
-    if (typeof e === "object" && e !== null && (e as { code?: unknown }).code === "P2034") return { error: "Please try again." };
+    if (typeof e === "object" && e !== null && (e as { code?: unknown }).code === "P2034") return { error: "Someone changed this user at the same time. Try again." };
     throw e;
   }
 }
@@ -112,9 +112,9 @@ export async function addTeamMemberForm(_: ActionResult, f: FormData): Promise<A
 
 export async function removeTeamMember(assessmentId: string, userId: string): Promise<ActionResult> {
   const u = await requireRole(...HIRING_ROLES);
-  if (!isId(assessmentId) || !isId(userId)) return { error: "Not a team member." };
+  if (!isId(assessmentId) || !isId(userId)) return { error: "They’re not on this team. Reload the page." };
   const { count } = await prisma.assessmentMember.deleteMany({ where: { assessmentId, userId } });
-  if (count === 0) return { error: "Not a team member." };
+  if (count === 0) return { error: "They’re not on this team. Reload the page." };
   await audit(u.id, "team.remove", "assessment", assessmentId, { assessmentId, userId });
   revalidatePath(`/console/assessments/${assessmentId}`);
   return { ok: true, message: "Removed from the team." };
@@ -173,7 +173,7 @@ export async function deleteComment(commentId: string): Promise<ActionResult> {
   if (!isId(commentId)) return { error: "Comment not found." };
   const c = await ownedComment(u, commentId);
   if (!c) return { error: "Comment not found." };
-  if (!canDeleteComment(c, u, new Date())) return { error: "You cannot delete this comment." };
+  if (!canDeleteComment(c, u, new Date())) return { error: "You can’t delete this comment." };
   await prisma.comment.update({ where: { id: c.id }, data: { deletedAt: new Date() } });
   await audit(u.id, "comment.delete", "comment", c.id, { candidateId: c.candidateId, attemptId: c.attemptId });
   revalidatePath(`/console/candidates/${c.candidateId}`);
@@ -183,7 +183,7 @@ export async function deleteComment(commentId: string): Promise<ActionResult> {
 
 export async function setUserActive(userId: string, active: boolean): Promise<ActionResult> {
   const u = await requireRole("SUPER_ADMIN");
-  if (!isId(userId) || typeof active !== "boolean") return { error: "User not found." };
+  if (!isId(userId) || typeof active !== "boolean") return { error: "This user no longer exists. Reload the page." };
   const r = await guardedUpdate(u, userId, { active }, undefined);
   if ("error" in r) return { error: r.error };
   await audit(u.id, "staff.active", "user", userId, { active });

@@ -84,12 +84,12 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
         }
       />
       <Tabs
-        active={{ overview: "Overview", settings: "Settings", assignments: "Assignments", results: "Results & Rankings", ...(isHiringAdmin(u) ? { team: "Team" } : {}) }[tab] ?? "Overview"}
+        active={{ overview: "Overview", settings: "Settings", assignments: "Assignments", results: "Results", ...(isHiringAdmin(u) ? { team: "Team" } : {}) }[tab] ?? "Overview"}
         items={[
           { href: base, label: "Overview" },
           ...(canEdit ? [{ href: `${base}?tab=settings`, label: "Settings" }] : []),
           { href: `${base}?tab=assignments`, label: "Assignments" },
-          { href: `${base}?tab=results`, label: "Results & Rankings" },
+          { href: `${base}?tab=results`, label: "Results" },
           ...(isHiringAdmin(u) ? [{ href: `${base}?tab=team`, label: "Team" }] : []),
         ]}
       />
@@ -128,7 +128,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
               <div className="flex flex-wrap gap-2">
                 {proctoring.webcam && <Badge tone="brand">Webcam</Badge>}
                 {proctoring.microphone && <Badge tone="brand">Microphone</Badge>}
-                {proctoring.fullscreen && <Badge tone="brand">Full-screen</Badge>}
+                {proctoring.fullscreen && <Badge tone="brand">Full screen</Badge>}
                 {proctoring.identityCheck && <Badge tone="brand">Identity photo</Badge>}
                 {proctoring.blockCopyPaste && <Badge tone="brand">Copy/paste blocked</Badge>}
               </div>
@@ -224,7 +224,7 @@ async function Team({ assessmentId }: { assessmentId: string }) {
       </Card>
       <Card title="Add to team">
         {eligible.length === 0 ? (
-          <p className="text-sm text-ink-500">No active Interviewers or Viewers left to add.</p>
+          <p className="text-sm text-ink-500">Everyone active is already on the team. To add someone new, ask the Super Admin to create their account.</p>
         ) : (
           <ActionForm action={addTeamMemberForm} className="space-y-4">
             <input type="hidden" name="assessmentId" value={assessmentId} />
@@ -249,7 +249,7 @@ function Assignments({ a, scope, canEdit, origin }: { a: { id: string; assignmen
   return (
     <Card title="Who can take this assessment" action={edit} pad={false}>
       {visible.length === 0 ? (
-        <div className="p-5"><Empty title="Not assigned yet" body={canEdit ? "Choose colleges, branches and batches under Who takes this in Settings." : undefined} /></div>
+        <div className="p-5"><Empty title="Not assigned yet" body={canEdit ? "Choose colleges, branches and batches under Who takes this in Settings." : "Colleges, branches and batches appear here once HR assigns them."} /></div>
       ) : (
         <table className="table">
           <thead><tr><th>College</th><th>Branch</th><th>Batch</th><th><span className="sr-only">Actions</span></th></tr></thead>
@@ -381,7 +381,7 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, ro
       </div>
       <Card pad={false}>
         {rows.length === 0 ? (
-          <div className="p-5"><Empty title={filtered ? "No candidates match these filters." : "No scored attempts yet"} /></div>
+          <div className="p-5"><Empty title={filtered ? "No candidates match these filters" : "No scored attempts yet"} body={filtered ? "Widen the filters to see more." : "Candidates appear here, ranked, as they finish."} /></div>
         ) : (
           <div className="overflow-x-auto">
             <table className="table">
@@ -473,7 +473,7 @@ async function RetestCard({ assessmentId }: { assessmentId: string }) {
   const now = new Date();
   return (
     <Card title="Re-test" className="mt-6" pad={false}>
-      <p className="px-4 pt-4 text-sm text-ink-500">Let selected students take this test again until a deadline, even after it closes. Their current attempt stays as history and stops counting.</p>
+      <p className="px-4 pt-4 text-sm text-ink-500">Let selected candidates take this test again until a deadline, even after it closes. Their current attempt stays as history and stops counting.</p>
       <RetestPanel assessmentId={assessmentId} rows={rows} defaultUntil={toIstInput(new Date(now.getTime() + 24 * 3600_000))} minUntil={toIstInput(now)} maxUntil={toIstInput(new Date(now.getTime() + 30 * 24 * 3600_000))} />
     </Card>
   );

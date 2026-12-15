@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
 import { trailFor } from "@/lib/drives-server";
 import { DECISION_LABEL } from "@/lib/drives";
-import { REC_LABEL, type Recommendation } from "@/lib/interviews";
+import { REC_LABEL, avgRating, type Recommendation } from "@/lib/interviews";
 import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole } from "@/lib/access";
 import { ActionForm, Submit } from "@/components/forms";
 import { HrResumeUpload, JobRolesEditor } from "@/components/StudentHrTools";
@@ -42,8 +42,8 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
   const trails = team ? [] : await trailFor(params.id, collegeScope(u)); // hiring-drives: per-student trail
   // interview-scheduling: interviewer recommendations on the trail, HR / Super Admin only.
   const recs = hr && trails.length
-    ? new Map((await prisma.interviewBooking.findMany({ where: { studentId: params.id, scorecard: { isNot: null } }, select: { id: true, roundId: true, scorecard: { select: { recommendation: true } } } })).map((x) => [x.roundId, x]))
-    : new Map<string, { id: string; scorecard: { recommendation: Recommendation } | null }>();
+    ? new Map((await prisma.interviewBooking.findMany({ where: { studentId: params.id, scorecard: { isNot: null } }, select: { id: true, roundId: true, scorecard: { select: { recommendation: true, ratings: true } } } })).map((x) => [x.roundId, x]))
+    : new Map<string, { id: string; scorecard: { recommendation: Recommendation; ratings: unknown } | null }>();
   const beforeRaw = new Date(searchParams.before ?? "");
   const thread = view === "full" ? await loadComments(u, { candidateId: params.id }, { take: 200, before: isNaN(beforeRaw.getTime()) ? undefined : beforeRaw }, team ? await teamAssessmentIds(u.id) : undefined) : { rows: [], olderBefore: null };
   let p: Profile = EMPTY_PROFILE;
@@ -64,7 +64,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
         <div className="space-y-6">
           <Card title="Profile">
             {empty ? (
-              <p className="text-sm text-ink-500">This candidate has not filled in a profile yet.</p>
+              <p className="text-sm text-ink-500">No profile yet. It appears here once the candidate fills it in.</p>
             ) : (
               <div className="space-y-5 text-sm text-ink-700">
                 {p.summary && <p className="whitespace-pre-line leading-relaxed">{p.summary}</p>}
@@ -118,10 +118,10 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
               {resume ? (
                 <p className="text-sm text-ink-700">
                   <span className="font-medium text-ink-900">{resume.name}</span> · {kb(resume.size)} · uploaded {fmtDate(resume.uploadedAt)}{" "}
-                  <a className="font-semibold text-brand-700 hover:underline" href={`/api/resume/${encodeURIComponent(params.id)}`}>Download</a>
+                  <a className="font-semibold text-brand-700 hover:underline" href={`/api/resume/${encodeURIComponent(params.id)}`}>Download resume</a>
                 </p>
               ) : (
-                <p className="text-sm text-ink-500">No resume uploaded</p>
+                <p className="text-sm text-ink-500">No resume yet. It appears here once the candidate uploads one.</p>
               )}
               {row?.resumeUrl && (
                 <p className="mt-2 text-sm">
@@ -154,7 +154,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
                       {t.rounds.map((r, i) => {
                         const c = t.student.cells[i];
                         const tone = c.decision === "SHORTLISTED" || c.decision === "PASS" ? "green" : c.decision ? "red" : c.admitted ? "amber" : "gray";
-                        return <li key={r.id}><Badge tone={tone}>{r.order}. {r.title}: {c.score != null ? `${Math.round(c.score)} · ` : ""}{c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "Not reached"}</Badge>{c.changed && <span className="ml-1 font-medium text-amber-700">Result changed after decision</span>}{recs.get(r.id)?.scorecard && <Link href={`/console/interviews/${recs.get(r.id)!.id}`} className="ml-1 font-medium text-ink-600 hover:underline">Interviewer: {REC_LABEL[recs.get(r.id)!.scorecard!.recommendation]}</Link>}</li>;
+                        return <li key={r.id}><Badge tone={tone}>{r.order}. {r.title}: {c.score != null ? `${Math.round(c.score)} · ` : ""}{c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "Not reached"}</Badge>{c.changed && <span className="ml-1 font-medium text-amber-700">Result changed after decision</span>}{recs.get(r.id)?.scorecard && <Link href={`/console/interviews/${recs.get(r.id)!.id}`} className="ml-1 font-medium text-ink-600 hover:underline">Interviewer: {REC_LABEL[recs.get(r.id)!.scorecard!.recommendation]}{avgRating(recs.get(r.id)!.scorecard!.ratings) != null && ` · ${avgRating(recs.get(r.id)!.scorecard!.ratings)} / 5`}</Link>}</li>;
                       })}
                     </ol>
                   </li>
@@ -164,7 +164,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
           )}
           <Card title="Attempts" pad={false}>
             {attempts.length === 0 ? (
-              <div className="p-5"><Empty title="No attempts" /></div>
+              <div className="p-5"><Empty title="No attempts yet" body="Tests this candidate takes appear here." /></div>
             ) : (
               <ul className="divide-y divide-ink-100 text-sm">
                 {attempts.map((a) => (

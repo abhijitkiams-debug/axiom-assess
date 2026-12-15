@@ -30,12 +30,12 @@ export default async function Results({ searchParams }: { searchParams: SP }) {
   const byId = new Map(stats.map((s) => [s.assessmentId, s]));
   return (
     <>
-      <PageHeader kicker="Outcomes" title="Results & rankings" subtitle="Scored attempts per assessment. Open an assessment to see its full ranking, filter by department and export CSV." />
+      <PageHeader kicker="Outcomes" title="Results" subtitle="Scored attempts per assessment. Open one to see its full ranking, filter by branch and download a CSV." />
       {!scope && list.length > 1 && <Combined tests={list} sp={searchParams} />}
-      {list.length === 0 ? <Empty title="No assessments yet" /> : (
+      {list.length === 0 ? <Empty title="No assessments yet" body="Each assessment appears here with its scores once you create it." /> : (
         <Card pad={false}>
           <table className="table">
-            <thead><tr><th>Assessment</th><th className="text-right">Scored</th><th className="text-right">Mean IQ</th><th className="text-right">Top IQ</th><th className="text-right">Mean integrity</th><th>Visibility</th><th /></tr></thead>
+            <thead><tr><th>Assessment</th><th className="text-right">Scored</th><th className="text-right">Average IQ</th><th className="text-right">Top IQ</th><th className="text-right">Average integrity</th><th>Visibility</th><th /></tr></thead>
             <tbody>
               {list.map((a) => {
                 const s = byId.get(a.id);
@@ -47,7 +47,7 @@ export default async function Results({ searchParams }: { searchParams: SP }) {
                     <td className="text-right tabular-nums">{s?._max.iq ?? "—"}</td>
                     <td className="text-right tabular-nums">{s?._avg.integrityScore ? Math.round(s._avg.integrityScore) : "—"}</td>
                     <td>{a.resultsPublished ? <Badge tone="green">published</Badge> : <Badge tone="amber">withheld</Badge>}</td>
-                    <td className="text-right"><Link href={`/console/assessments/${a.id}?tab=results`} className="btn-outline btn-sm">Rankings</Link></td>
+                    <td className="text-right"><Link href={`/console/assessments/${a.id}?tab=results`} className="btn-outline btn-sm">View ranking</Link></td>
                   </tr>
                 );
               })}
@@ -68,7 +68,7 @@ async function Combined({ tests, sp }: { tests: { id: string; title: string }[];
   const qs = new URLSearchParams(Object.entries({ tests: picked.join(","), ...raw }).filter((e): e is [string, string] => !!e[1])).toString();
   return (
     <Card title="Combined ranking" className="mb-6">
-      <p className="mb-3 text-sm text-ink-500">Pick two or more tests to rank everyone who took them in one list, by percentile within their own test. A student in two tests counts once, with their better result.</p>
+      <p className="mb-3 text-sm text-ink-500">Pick two or more tests to rank everyone who took them in one list, by percentile within their own test. A candidate in two tests counts once, with their better result.</p>
       <form className="space-y-3">
         <fieldset className="grid max-h-48 gap-x-4 gap-y-1 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
           <legend className="sr-only">Tests</legend>
@@ -89,7 +89,7 @@ async function Combined({ tests, sp }: { tests: { id: string; title: string }[];
             <a href={`/api/export/combined?${qs}`} className="btn-outline btn-sm">Download CSV</a>
           </form>
           <p className="text-sm text-ink-600">{data.rows.length.toLocaleString()} student(s) across {data.tests.length} tests{data.rows.length > SHOW ? `; showing the top ${SHOW}, the CSV has everyone` : ""}.{data.noResults.length > 0 && ` No results yet: ${data.noResults.join(", ")}.`}</p>
-          {data.rows.length === 0 ? <Empty title="No one matches" body="No finished attempts in these tests for this filter." /> : (
+          {data.rows.length === 0 ? <Empty title="No one matches" body="No finished attempts in these tests match this filter. Widen the filter to see more." /> : (
             <div className="overflow-x-auto">
               <table className="table">
                 <thead><tr><th className="text-right">Rank</th><th>Name</th><th>College</th><th>Roll</th><th>Branch · Batch</th><th>Roles</th><th>Test</th><th className="text-right">Score</th><th className="text-right">Percentile</th><th className="text-right">Test takers</th></tr></thead>

@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION
 
-Status: Approved (owner, 2026-12-08)
+Status: Done (2026-12-15, live on Railway)
 
 ## 1. Feature Name
 DSA + LLD test: 25 medium questions, 4 points each, 30 minutes

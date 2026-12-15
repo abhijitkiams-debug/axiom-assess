@@ -36,17 +36,17 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
           <form className="card flex flex-wrap items-end gap-3 p-4">
             <div className="min-w-[200px] flex-1"><label className="label">Search</label><input name="q" defaultValue={q} className="input" placeholder="Name, email, roll number or login ID" /></div>
             {!scope && <div><label className="label">College</label><select name="college" defaultValue={searchParams.college} className="input"><option value="">All</option>{colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}
-            <div><label className="label">Department</label><select name="dept" defaultValue={searchParams.dept} className="input"><option value="">All</option>{depts.map((d) => <option key={d}>{d}</option>)}</select></div>
+            <div><label className="label">Branch</label><select name="dept" defaultValue={searchParams.dept} className="input"><option value="">All</option>{depts.map((d) => <option key={d}>{d}</option>)}</select></div>
             <div><label className="label">Batch</label><select name="batch" defaultValue={searchParams.batch} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
             {jobRoles.length > 0 && <div><label className="label">Role</label><select name="role" defaultValue={searchParams.role} className="input"><option value="">All</option>{jobRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>}
             <button className="btn-dark">Filter</button>
           </form>
           {rows.length > 0 && <SendSelected key={JSON.stringify(filter)} total={total} onPage={rows.length} filter={filter} canDelete={u.role !== "COLLEGE_ADMIN"} />}
-          {rows.length === 0 ? <Empty title="No candidates match" body="Upload an Excel or CSV sheet to add candidates." /> : (
+          {rows.length === 0 ? <Empty title="No candidates match" body="Clear the filters, or import an Excel or CSV sheet to add candidates." /> : (
             <Card pad={false}>
               <div className="overflow-x-auto">
                 <table className="table">
-                  <thead><tr><th className="w-8"><SelectPage /></th><th>Name</th><th>College</th><th>Roles</th><th>Dept · Batch</th><th>Login ID</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
+                  <thead><tr><th className="w-8"><SelectPage /></th><th>Name</th><th>College</th><th>Roles</th><th>Branch · Batch</th><th>Login ID</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
                   <tbody>
                     {rows.map((c) => (
                       <tr key={c.id}>

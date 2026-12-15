@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { getSession, signedOut } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { homeFor } from "@/lib/session";
 import { Logo } from "@/components/Logo";
@@ -12,7 +12,7 @@ export const metadata = { title: "Google Calendar" };
 
 export default async function CalendarPage({ searchParams }: { searchParams: { connected?: string; error?: string } }) {
   const s = await getSession();
-  if (!s) redirect("/login");
+  if (!s) signedOut();
   if (s.mustChangePassword) redirect("/account/password");
   if (!(CALENDAR_ROLES as readonly string[]).includes(s.role)) notFound();
   const c = await prisma.calendarConnection.findUnique({ where: { userId: s.id }, select: { googleEmail: true, revokedAt: true } });
@@ -26,11 +26,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: { c
         {searchParams.connected && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Google Calendar connected.</p>}
         {searchParams.error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">Couldn&apos;t connect Google Calendar. Try again.</p>}
         {!ready ? (
-          <p className="rounded-lg bg-ink-50 px-3 py-2 text-sm text-ink-600">Google Calendar is not set up on this server.</p>
+          <p className="rounded-lg bg-ink-50 px-3 py-2 text-sm text-ink-600">Google Calendar isn&apos;t set up on this server yet. Ask the Super Admin to set it up.</p>
         ) : c && !c.revokedAt ? (
           <div className="space-y-4">
             <p className="text-sm">Connected as <span className="font-semibold">{c.googleEmail}</span>.</p>
-            <ActionButton action={disconnectCalendar} confirm="Disconnect Google Calendar? HR can't book new interviews with you until you connect again.">Disconnect</ActionButton>
+            <ActionButton action={disconnectCalendar} confirm="Disconnect Google Calendar? HR can't book new interviews with you until you connect again.">Disconnect calendar</ActionButton>
           </div>
         ) : (
           <div className="space-y-4">
@@ -39,7 +39,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: { c
             <p className="text-xs text-ink-400">The app uses this access only to check when you&apos;re busy and to add, move or remove the interviews HR books.</p>
           </div>
         )}
-        <a href={homeFor(s.role)} className="mt-6 block text-center text-sm text-ink-500 hover:text-ink-800">Back</a>
+        <a href={homeFor(s.role)} className="mt-6 block text-center text-sm text-ink-500 hover:text-ink-800">Back to overview</a>
       </div>
     </main>
   );

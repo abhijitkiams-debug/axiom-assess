@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION
 
-Status: Approved (owner, 2026-12-08)
+Status: Done (2026-12-15, live on Railway)
 
 ## 1. Feature Name
 Bulk export of student logins (with select all)

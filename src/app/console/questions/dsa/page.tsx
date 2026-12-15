@@ -44,7 +44,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
 
   return (
     <>
-      <PageHeader kicker="Question bank" title="DSA + LLD" subtitle="Three fixed variants. Each candidate sits one, for good." actions={<Link href="/console/questions" className="btn-outline">All questions</Link>} />
+      <PageHeader kicker="Question bank" title="DSA + LLD" subtitle="Three fixed variants. Each candidate takes one, for good." actions={<Link href="/console/questions" className="btn-outline">All questions</Link>} />
       <nav aria-label="Variants" className="mb-6 grid gap-3 sm:grid-cols-3">
         {DSA_VARIANTS.map((x) => (
           <Link key={x} href={`?v=${x}`} aria-current={x === v ? "page" : undefined} className={`card p-4 transition hover:shadow-lift ${x === v ? "ring-2 ring-brand-400" : ""}`}>
@@ -57,7 +57,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
       <div className="grid gap-6 xl:grid-cols-[1fr_1.2fr]">
         <Card
           title={<span className="flex flex-wrap items-center gap-2">{DSA_SECTION[sec].label} <Badge>{sec === "HARD_DSA" ? "not on new papers" : "4 points each"}</Badge></span>}
-          action={<Link href={`/console/questions?cat=${sec}&t=${v}`} className="text-xs font-semibold text-brand-600">Filter in Question Bank →</Link>}
+          action={<Link href={`/console/questions?cat=${sec}&t=${v}`} className="text-xs font-semibold text-brand-600">Filter in question bank →</Link>}
           pad={false}
         >
           <nav aria-label="Sections" className="flex flex-wrap gap-2 border-b border-ink-100 px-5 py-3">
@@ -68,7 +68,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
             ))}
           </nav>
           {questions.length === 0 ? (
-            <div className="p-5"><Empty title="No questions in this section" /></div>
+            <div className="p-5"><Empty title="No questions in this section" body="Questions you add to this section appear here." /></div>
           ) : (
             <ul className="divide-y divide-ink-100 text-sm">
               {questions.map((q) => (

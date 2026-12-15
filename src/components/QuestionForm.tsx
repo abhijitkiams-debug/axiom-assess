@@ -25,7 +25,7 @@ export default function QuestionForm({ q }: { q?: { id: string; category: string
             <div key={id} className="flex items-center gap-3">
               <input type="radio" name="answer" value={id} defaultChecked={q ? q.answer === id : id === "a"} className="h-4 w-4 accent-mint-600" aria-label={`Option ${id} is correct`} />
               <span className="w-4 font-mono text-xs uppercase text-ink-400">{id}</span>
-              <input name={`opt_${id}`} className="input" defaultValue={o?.text ?? ""} placeholder={o?.figure ? "(figure option — leave blank to keep the figure)" : `Option ${id.toUpperCase()}`} />
+              <input name={`opt_${id}`} className="input" defaultValue={o?.text ?? ""} placeholder={o?.figure ? "Figure option. Leave blank to keep the figure." : `Option ${id.toUpperCase()}`} />
             </div>
           );
         })}

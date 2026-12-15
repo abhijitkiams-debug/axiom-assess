@@ -259,3 +259,9 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - Scorecards are readable by HR, Super Admin and the student's own interviewers in that drive (`canSeeScorecard`, unit-tested). College Admins and Viewers never see them; feedback text is not put in audit metadata.
 - Personal data to Google: the student's name and, when present, email go into the calendar event on the interviewer's calendar in the company's Google Workspace, so the student gets the invite (owner decision).
 - Known gap: two HR users booking the same interviewer in the same second can both pass the clash check (TECH_DEBT).
+
+## 2026-12-15: client IP and session revocation (specs/bugs/client-ip-session-revoke)
+- **Change:** per-IP rate limits (login, attempt start, pilot form, share page) key on `clientIp()`: Railway's `x-real-ip`, else the right-most `X-Forwarded-For` entry. The client-controlled leftmost value is ignored.
+- **Change:** `User.passwordChangedAt` is set on own change, admin reset, bulk reset and import resets; `getSession` rejects tokens issued before it. The user who changes their own password gets a fresh token.
+- **Residual:** if the app is ever run behind a proxy that neither sets `x-real-ip` nor appends to `X-Forwarded-For`, the IP falls back to "local" for every request (one shared bucket). Deliberate lockout of a known login ID (1 minute) is unchanged.
+- **Related:** a stale cookie for an inactive user now goes through `/api/auth/logout` (GET added; it only clears our own cookie and redirects to /login, so a cross-site GET can at worst sign a user out).

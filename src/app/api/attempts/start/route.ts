@@ -4,6 +4,7 @@ import { apiUser } from "@/lib/auth";
 import { startOrResume } from "@/lib/engine/attempt";
 import { MAX_SNAPSHOT, SNAPSHOT_RE } from "@/lib/attempt-api";
 import { rateLimit } from "@/lib/ratelimit";
+import { clientIp } from "@/lib/client-ip";
 
 const Body = z.object({
   assessmentId: z.string().min(1).max(40),
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
   const res = await startOrResume(u.id, parsed.data.assessmentId, {
     identityPhoto: parsed.data.identityPhoto ?? null,
     systemCheck: parsed.data.systemCheck,
-    ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    ip: clientIp(req.headers),
     ua: req.headers.get("user-agent"),
   });
   if ("error" in res) return NextResponse.json({ error: res.error }, { status: 409 });

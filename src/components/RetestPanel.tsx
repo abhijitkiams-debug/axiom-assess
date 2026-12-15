@@ -20,7 +20,7 @@ export function RetestPanel({ assessmentId, rows, defaultUntil, minUntil, maxUnt
   const allShown = shown.length > 0 && shown.every((r) => sel.has(r.userId));
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const submit = () => {
-    if (!confirm(`Allow a re-test for ${sel.size} student${sel.size === 1 ? "" : "s"}? Their current result stops counting; it stays as history.`)) return;
+    if (!confirm(`Allow a re-test for ${sel.size} candidate${sel.size === 1 ? "" : "s"}? Their current result stops counting and stays as history.`)) return;
     start(async () => {
       const r = (await allowRetest({ assessmentId, userIds: [...sel], openUntil: `${until}:00+05:30` })) as Res;
       setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: r.message ?? "Done." });
@@ -37,10 +37,10 @@ export function RetestPanel({ assessmentId, rows, defaultUntil, minUntil, maxUnt
         <button type="button" className="btn-primary btn-sm" disabled={pending || !sel.size || !until} onClick={submit}>{pending ? "Saving…" : `Allow re-test (${sel.size})`}</button>
       </div>
       {msg && <p role="status" className={`px-4 pt-3 text-sm ${msg.ok ? "text-emerald-700" : "text-rose-700"}`}>{msg.text}</p>}
-      {shown.length === 0 ? <p className="p-5 text-sm text-ink-500">No students here.</p> : (
+      {shown.length === 0 ? <p className="p-5 text-sm text-ink-500">{status ? "No candidates with this status. Choose another status." : "No candidates yet. Assigned candidates appear here."}</p> : (
         <div className="max-h-[28rem] overflow-auto">
           <table className="table">
-            <thead><tr><th><input type="checkbox" aria-label="Select all shown" checked={allShown} onChange={() => setSel((s) => { const n = new Set(s); shown.forEach((r) => (allShown ? n.delete(r.userId) : n.add(r.userId))); return n; })} /></th><th>Student</th><th>College</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th><input type="checkbox" aria-label="Select all shown" checked={allShown} onChange={() => setSel((s) => { const n = new Set(s); shown.forEach((r) => (allShown ? n.delete(r.userId) : n.add(r.userId))); return n; })} /></th><th>Candidate</th><th>College</th><th>Status</th><th /></tr></thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.userId}>

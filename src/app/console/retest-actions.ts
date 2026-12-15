@@ -10,7 +10,7 @@ import type { ActionResult } from "./actions";
 
 const schema = z.object({
   assessmentId: z.string().refine(isId),
-  userIds: z.array(z.string().refine(isId)).min(1, "Select at least one student.").max(5000),
+  userIds: z.array(z.string().refine(isId)).min(1, "Select at least one candidate.").max(5000),
   openUntil: z.string().max(40),
 });
 
@@ -22,7 +22,7 @@ const schema = z.object({
 export async function allowRetest(input: unknown): Promise<ActionResult> {
   const u = await requireRole(...HIRING_ROLES);
   const p = schema.safeParse(input);
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Invalid request." };
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "That didn’t work. Reload the page and try again." };
   const until = parseRetestUntil(p.data.openUntil);
   if ("error" in until) return { error: until.error };
   const { assessmentId } = p.data;

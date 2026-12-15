@@ -79,7 +79,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Estimated IQ" value={at.iq ?? "—"} hint={at.iq ? `${iqBand(at.iq).label} · norm percentile ${at.normPercentile}` : iqTotal === 0 ? "No IQ questions in this test" : "Not yet scored"} />
         <Stat label="Correct" value={at.correctCount !== null && iqTotal > 0 ? `${at.correctCount}/${iqTotal}` : "—"} tone="ink" hint={at.accuracy !== null && iqTotal > 0 ? `${Math.round((at.accuracy ?? 0) * 100)}% accuracy` : ""} />
-        <Stat label="Integrity" value={at.integrityScore} tone={at.integrityScore >= 80 ? "mint" : at.integrityScore >= 55 ? "amber" : "rose"} hint={`${at.violationCount} counted violation(s)`} />
+        <Stat label="Integrity" value={at.integrityScore} tone={at.integrityScore >= 80 ? "mint" : at.integrityScore >= 55 ? "amber" : "rose"} hint={`${at.violationCount} counted flag(s)`} />
         <Stat label="Timing" value={<span className="text-xl">{at.submittedAt ? `${Math.round((at.submittedAt.getTime() - at.startedAt.getTime()) / 60000)} min` : "in progress"}</span>} tone="ink" hint={`Started ${fmtDate(at.startedAt)} · deadline ${fmtDate(at.deadlineAt)}`} />
       </div>
       {at.terminationReason && <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{at.terminationReason}</p>}
@@ -98,7 +98,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
           </Card>
           <Card title="AI proctoring summary" action={<ActionButton action={generateProctorSummary.bind(null, at.id)}>{at.aiProctorSummary ? "Regenerate" : "Generate"}</ActionButton>}>
             <p className="text-sm leading-relaxed text-ink-700">{at.aiProctorSummary ?? "Generate a neutral summary of the proctoring timeline to speed up review."}</p>
-            {!(await aiEnabled()) && <p className="mt-2 text-xs text-ink-400">AI key not configured — a rule-based summary is used.</p>}
+            {!(await aiEnabled()) && <p className="mt-2 text-xs text-ink-400">AI isn’t set up, so a rule-based summary is used.</p>}
           </Card>
           </>}
           {thread && (
@@ -134,7 +134,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
         {!team && <div className="space-y-6">
           <Card title={`Proctoring flags (${flags.length})`} pad={false}>
             {flags.length === 0 ? (
-              <p className="p-5 text-sm text-ink-500">{purged ?? "No flags raised. 🎉"}</p>
+              <p className="p-5 text-sm text-ink-500">{purged ?? "No flags raised."}</p>
             ) : (
               <ul className="max-h-[520px] divide-y divide-ink-100 overflow-y-auto">
                 {flags.map((e) => (

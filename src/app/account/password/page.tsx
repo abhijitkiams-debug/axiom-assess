@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { getSession, signedOut } from "@/lib/auth";
 import { homeFor } from "@/lib/session";
 import { Logo } from "@/components/Logo";
 import { ActionForm, Submit } from "@/components/forms";
@@ -9,7 +8,7 @@ export const metadata = { title: "Change password" };
 
 export default async function ChangePassword() {
   const s = await getSession();
-  if (!s) redirect("/login");
+  if (!s) signedOut();
   return (
     <main className="flex min-h-screen items-center justify-center px-6 py-16">
       <div className="w-full max-w-sm">

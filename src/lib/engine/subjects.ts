@@ -63,6 +63,13 @@ export interface PaperQ {
   category: string | null;
 }
 
+export type SubjectRule = { name: string; marksCorrect: number; marksWrong: number; passPercent: number | null };
+
+/** Rules to score with: those saved when the attempt started win over the live row (specs/bugs/subject-marks-live). */
+export function subjectRulesFor(saved: Record<string, SubjectRule> | null | undefined, live: ({ id: string } & SubjectRule)[]) {
+  return new Map(live.map((s) => [s.id, saved?.[s.id] ?? { name: s.name, marksCorrect: s.marksCorrect, marksWrong: s.marksWrong, passPercent: s.passPercent }] as const));
+}
+
 /** Score one paper. IQ items (no `s`) feed IRT against the live key; subject items score against their `k` snapshot (FR-030). */
 export function scorePaper(
   items: AttemptItem[],

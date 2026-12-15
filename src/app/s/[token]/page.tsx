@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { rateLimit } from "@/lib/ratelimit";
+import { clientIp } from "@/lib/client-ip";
 import { Logo } from "@/components/Logo";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +10,7 @@ export const metadata = { robots: { index: false, follow: false } };
 
 /** hiring-drives Part 2: public read-only list of a round's shortlisted / passed students (name, college, roll no only). */
 export default async function SharedList({ params }: { params: { token: string } }) {
-  const ip = headers().get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip = clientIp(headers()) || "unknown";
   if (typeof params.token !== "string" || params.token.length < 20 || params.token.length > 64 || !(await rateLimit(`share:${ip}`, 60, 60_000))) notFound();
   const r = await prisma.driveRound.findUnique({
     where: { shareToken: params.token },

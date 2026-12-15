@@ -47,7 +47,7 @@ export default async function MyInterviews() {
       {conn?.revokedAt && <p role="alert" className="mb-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Your Google Calendar is disconnected. <a href="/account/calendar" className="font-semibold underline">Connect it again</a>.</p>}
       {rows.length === 0 ? <Empty title="No interviews yet" body="When HR books you for an interview, it shows up here and in your Google Calendar." /> : (
         <div className="space-y-6">
-          <Card title="Upcoming" pad={false}>{upcoming.length ? list(upcoming) : <p className="p-5 text-sm text-ink-500">Nothing coming up.</p>}</Card>
+          <Card title="Upcoming" pad={false}>{upcoming.length ? list(upcoming) : <p className="p-5 text-sm text-ink-500">Nothing coming up. New bookings from HR appear here.</p>}</Card>
           {past.length > 0 && <Card title="Past" pad={false}>{list(past)}</Card>}
         </div>
       )}

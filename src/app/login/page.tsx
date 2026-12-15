@@ -4,6 +4,8 @@ import LoginForm from "./LoginForm";
 import { Logo } from "@/components/Logo";
 
 export const metadata = { title: "Sign in" };
+// Read SHOW_DEMO_ACCOUNTS per request, not at build time (specs/bugs/login-demo-static).
+export const dynamic = "force-dynamic";
 
 export default function LoginPage() {
   return (

@@ -88,7 +88,7 @@ export function CommentThread({
         </div>
       </ActionForm>
       {comments.length === 0 ? (
-        <p className="border-t border-ink-100 px-5 py-4 text-sm text-ink-500">No comments yet.</p>
+        <p className="border-t border-ink-100 px-5 py-4 text-sm text-ink-500">No comments yet. Notes from staff appear here.</p>
       ) : (
         <ul className="divide-y divide-ink-100 border-t border-ink-100">{comments.map((c) => <Item key={c.id} c={c} />)}</ul>
       )}

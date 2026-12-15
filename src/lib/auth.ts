@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
-import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, verifySession, type Role, type SessionUser } from "./session";
+import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, signedOutPath, tokenRevoked, verifySession, type Role, type SessionUser } from "./session";
 
 export type { Role, SessionUser };
 
@@ -22,14 +22,19 @@ export async function getSession(): Promise<SessionUser | null> {
   const token = cookies().get(SESSION_COOKIE)?.value;
   const s = await verifySession(token);
   if (!s) return null;
-  const u = await prisma.user.findUnique({ where: { id: s.id }, select: { id: true, role: true, name: true, email: true, loginId: true, collegeId: true, active: true, mustChangePassword: true } });
-  if (!u || !u.active) return null;
+  const u = await prisma.user.findUnique({ where: { id: s.id }, select: { id: true, role: true, name: true, email: true, loginId: true, collegeId: true, active: true, mustChangePassword: true, passwordChangedAt: true } });
+  if (!u || !u.active || tokenRevoked(s.iat, u.passwordChangedAt)) return null;
   return { id: u.id, role: u.role, name: u.name, email: u.email, loginId: u.loginId, collegeId: u.collegeId, mustChangePassword: u.mustChangePassword };
+}
+
+/** No valid user: clear a leftover cookie via logout, else go to /login (specs/bugs/stale-session-loop). */
+export function signedOut(): never {
+  redirect(signedOutPath(!!cookies().get(SESSION_COOKIE)));
 }
 
 export async function requireRole(...roles: Role[]): Promise<SessionUser> {
   const s = await getSession();
-  if (!s) redirect("/login");
+  if (!s) signedOut();
   if (!roles.includes(s.role)) notFound();
   // Temporary passwords (CSV import, admin reset) must be replaced before anything else.
   if (s.mustChangePassword) redirect("/account/password");

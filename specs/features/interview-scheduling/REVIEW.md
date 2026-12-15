@@ -22,3 +22,6 @@ Real Google behaviour (connect, freeBusy, event create / move / delete, Meet lin
 
 ## Verification after fixes
 Unit 347/347, tsc clean, lint clean, `next build` success, local browser check of finding 4.
+
+## Deferred minors: fixed 2026-12-15
+All four deferred minors are fixed under specs/bugs/interview-scorecard-gaps (cancelled interviewer access, scorecard opens at start time, author shown, average rating on the trail).

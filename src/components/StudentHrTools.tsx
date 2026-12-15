@@ -21,7 +21,7 @@ export function JobRolesEditor({ userId, options, selected }: { userId: string; 
         });
       }}
     >
-      {options.length === 0 ? <p className="text-sm text-ink-500">No job roles yet. Add them under Candidates → Job roles.</p> : (
+      {options.length === 0 ? <p className="text-sm text-ink-500">No job roles yet. Add them under Candidates → Job roles, then pick them here.</p> : (
         <fieldset className="flex flex-wrap gap-x-4 gap-y-2">
           <legend className="sr-only">Roles</legend>
           {options.map((o) => (

@@ -10,13 +10,13 @@ import { open } from "@/lib/secrets";
 import { CalendarDisconnected, createEvent, deleteEvent, googleConfigured, isFree, isFreeExcept, moveEvent, revoke } from "@/lib/google-calendar";
 import { claimBooking, releaseClaim } from "@/lib/interview-claim";
 import { CALENDAR_ROLES, accessFor } from "@/lib/calendar-server";
-import { canEditScorecard, eventBody, overlaps, parseCriteria, parseScorecard, parseSlot } from "@/lib/interviews";
+import { canEditScorecard, eventBody, fmtIST, overlaps, parseCriteria, parseScorecard, parseSlot } from "@/lib/interviews";
 import type { ActionResult } from "./actions";
 
 // specs/features/interview-scheduling: HR books, the interviewer's Google Calendar is blocked, the interviewer scores.
 
 const hiring = () => requireRole(...HIRING_ROLES);
-const NOT_SET_UP = "Google Calendar is not set up on this server.";
+const NOT_SET_UP = "Google Calendar isn’t set up on this server. Ask the Super Admin to set it up.";
 const GOOGLE_DOWN = "Couldn't reach Google Calendar. Nothing was booked. Try again.";
 const id = z.string().max(64);
 const slotSchema = z.object({ interviewerId: id, date: z.string().max(10), time: z.string().max(5), minutes: z.coerce.number().int() });
@@ -52,7 +52,7 @@ async function claimSlot(interviewerId: string, win: { start: Date; end: Date },
 
 export async function setRoundCriteria(roundId: string, criteria: string[]): Promise<ActionResult> {
   const u = await hiring();
-  if (!isId(roundId) || !Array.isArray(criteria) || criteria.length > 50) return { error: "Invalid request." };
+  if (!isId(roundId) || !Array.isArray(criteria) || criteria.length > 50) return { error: "That didn’t work. Reload the page and try again." };
   const round = await prisma.driveRound.findUnique({ where: { id: roundId }, select: { driveId: true, kind: true } });
   if (!round || round.kind !== "INTERVIEW") return { error: "Round not found." };
   const list = parseCriteria(criteria.map(String));
@@ -69,7 +69,7 @@ export async function bookInterview(input: unknown): Promise<ActionResult> {
   const u = await hiring();
   if (!googleConfigured()) return { error: NOT_SET_UP };
   const p = bookSchema.safeParse(input);
-  if (!p.success) return { error: "Invalid request." };
+  if (!p.success) return { error: "That didn’t work. Reload the page and try again." };
   const { roundId, studentId, interviewerId, date, time, minutes } = p.data;
   const win = parseSlot(date, time, minutes);
   if ("error" in win) return win;
@@ -78,9 +78,9 @@ export async function bookInterview(input: unknown): Promise<ActionResult> {
   const b = await loadBoard(round.driveId);
   const i = b ? b.rounds.findIndex((r) => r.id === roundId) : -1;
   const s = b?.students.find((x) => x.userId === studentId);
-  if (!s || i < 0 || !s.cells[i]?.admitted) return { error: "This student isn't in this round." };
+  if (!s || i < 0 || !s.cells[i]?.admitted) return { error: "This candidate isn’t in this round. Reload the page." };
   const student = await prisma.user.findUnique({ where: { id: studentId }, select: { name: true, email: true } });
-  if (!student) return { error: "This student isn't in this round." };
+  if (!student) return { error: "This candidate isn’t in this round. Reload the page." };
 
   // Claim the row first: a second HR user booking this student now is refused before anything reaches Google.
   const claim = await claimBooking(prisma, { roundId, studentId }, { interviewerId, startsAt: win.start, minutes, createdById: u.id });
@@ -109,7 +109,7 @@ export async function bookInterview(input: unknown): Promise<ActionResult> {
   }
   await audit(u.id, "interview.book", "drive", round.driveId, { roundId, studentId, interviewerId, startsAt: win.start.toISOString(), minutes });
   refresh(round.driveId, roundId);
-  return { ok: true, message: `Booked with ${who}.${student.email ? "" : " The student has no email, so only the interviewer was invited."}` };
+  return { ok: true, message: `Booked with ${who}.${student.email ? "" : " The candidate has no email, so only the interviewer was invited."}` };
 }
 
 const rescheduleSchema = slotSchema.extend({ bookingId: id });
@@ -118,7 +118,7 @@ export async function rescheduleInterview(input: unknown): Promise<ActionResult>
   const u = await hiring();
   if (!googleConfigured()) return { error: NOT_SET_UP };
   const p = rescheduleSchema.safeParse(input);
-  if (!p.success) return { error: "Invalid request." };
+  if (!p.success) return { error: "That didn’t work. Reload the page and try again." };
   const { bookingId, interviewerId, date, time, minutes } = p.data;
   const win = parseSlot(date, time, minutes);
   if ("error" in win) return win;
@@ -162,7 +162,7 @@ export async function rescheduleInterview(input: unknown): Promise<ActionResult>
 
 export async function cancelInterview(bookingId: string): Promise<ActionResult> {
   const u = await hiring();
-  if (!isId(bookingId)) return { error: "Invalid request." };
+  if (!isId(bookingId)) return { error: "That didn’t work. Reload the page and try again." };
   const bk = await prisma.interviewBooking.findUnique({ where: { id: bookingId }, include: { round: { select: { driveId: true } } } });
   if (!bk || bk.status !== "BOOKED") return { error: "Only booked interviews can be cancelled." };
   if (bk.eventId) {
@@ -184,15 +184,20 @@ const scoreSchema = z.object({ bookingId: id, ratings: z.record(z.string().max(6
 export async function submitScorecard(input: unknown): Promise<ActionResult> {
   const u = await requireRole(...CALENDAR_ROLES);
   const p = scoreSchema.safeParse(input);
-  if (!p.success) return { error: "Invalid request." };
+  if (!p.success) return { error: "That didn’t work. Reload the page and try again." };
   const bk = await prisma.interviewBooking.findUnique({ where: { id: p.data.bookingId }, include: { round: { select: { driveId: true, criteria: true } } } });
   if (!bk) return { error: "Interview not found." };
   const decided = !!(await prisma.roundDecision.findUnique({ where: { roundId_userId: { roundId: bk.roundId, userId: bk.studentId } }, select: { roundId: true } }));
-  if (!canEditScorecard(u, bk, decided)) return { error: decided ? "HR has already decided this round, so the scorecard is locked." : "Interview not found." };
+  if (!canEditScorecard(u, bk, decided)) {
+    if (decided) return { error: "HR has already decided this round, so the scorecard is locked." };
+    if (bk.status !== "CANCELLED" && bk.startsAt > new Date()) return { error: `The scorecard opens when the interview starts, ${fmtIST(bk.startsAt)}.` };
+    return { error: "Interview not found." };
+  }
   const sc = parseScorecard(p.data, bk.round.criteria);
   if ("error" in sc) return sc;
+  const data = { ...sc, authorId: u.id };
   await prisma.$transaction([
-    prisma.scorecard.upsert({ where: { bookingId: bk.id }, create: { bookingId: bk.id, ...sc }, update: sc }),
+    prisma.scorecard.upsert({ where: { bookingId: bk.id }, create: { bookingId: bk.id, ...data }, update: data }),
     prisma.interviewBooking.update({ where: { id: bk.id }, data: { status: "DONE" } }),
   ]);
   await audit(u.id, "interview.scorecard", "drive", bk.round.driveId, { bookingId: bk.id, recommendation: sc.recommendation });

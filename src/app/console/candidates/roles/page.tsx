@@ -14,12 +14,12 @@ export default async function JobRoles() {
   const roles = await prisma.jobRole.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { students: true } } } });
   return (
     <>
-      <PageHeader kicker={<Link href="/console/candidates" className="hover:underline">Candidates</Link>} title="Job roles" subtitle="Roles students opt for. Use these names in the Roles column of the upload sheet." />
+      <PageHeader kicker={<Link href="/console/candidates" className="hover:underline">Candidates</Link>} title="Job roles" subtitle="Roles candidates apply for. Use these names in the Roles column of the import sheet." />
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
-        {roles.length === 0 ? <Empty title="No roles yet" body="Add a role such as SDE or Data Analyst." /> : (
+        {roles.length === 0 ? <Empty title="No roles yet" body="Roles you add, such as SDE or Data Analyst, appear here." /> : (
           <Card pad={false}>
             <table className="table">
-              <thead><tr><th>Role</th><th className="text-right">Students</th><th>Status</th><th><span className="sr-only">Action</span></th></tr></thead>
+              <thead><tr><th>Role</th><th className="text-right">Candidates</th><th>Status</th><th><span className="sr-only">Action</span></th></tr></thead>
               <tbody>
                 {roles.map((r) => (
                   <tr key={r.id}>
@@ -27,7 +27,7 @@ export default async function JobRoles() {
                     <td className="text-right">{r._count.students.toLocaleString()}</td>
                     <td>{r.active ? <Badge tone="green">active</Badge> : <Badge>off</Badge>}</td>
                     <td className="text-right">
-                      <ActionButton className="btn-ghost btn-sm" action={setJobRoleActive.bind(null, r.id, !r.active)} confirm={r.active ? `Turn off ${r.name}? It disappears from uploads and pickers; students who have it keep it.` : undefined}>
+                      <ActionButton className="btn-ghost btn-sm" action={setJobRoleActive.bind(null, r.id, !r.active)} confirm={r.active ? `Turn off ${r.name}? It leaves imports and pickers. Candidates who have it keep it.` : undefined}>
                         {r.active ? "Turn off" : "Turn on"}
                       </ActionButton>
                     </td>

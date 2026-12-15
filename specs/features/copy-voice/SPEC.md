@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION
 
-Status: Approved (2026-12-04, candidate screens first)
+Status: Done (2026-12-15, candidate and staff screens)
 <!-- Set to "Status: Approved" only after the human approves this spec.
      Code edits are blocked until then. Set "Status: Done" when shipped. -->
 

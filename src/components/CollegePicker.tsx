@@ -46,13 +46,13 @@ export default function CollegePicker({ name, mode, colleges, value, onChange, c
     try {
       const r = await saveCollege(undefined, fd);
       const c = r?.ok ? (r.data as AddedCollege) : undefined;
-      if (!c) return setError(r?.error ?? "Could not add the college.");
+      if (!c) return setError(r?.error ?? "Couldn’t add the college. Try again.");
       setAdded((p) => [...p, c]);
       set(mode === "single" ? [c.id] : [...selected, c.id], c);
       setOpen(false);
       setFields({});
     } catch {
-      setError("Could not add the college.");
+      setError("Couldn’t add the college. Try again.");
     } finally {
       setBusy(false);
     }

@@ -9,7 +9,7 @@ export default async function AiDraftPage() {
   await requireRole(...HIRING_ROLES);
   return (
     <>
-      <PageHeader kicker="Question bank" title="AI-assisted drafting" subtitle="Claude drafts original text items with plausible distractors. Drafts are saved inactive — review and activate each one before it can appear in a paper." />
+      <PageHeader kicker="Question bank" title="AI-assisted drafting" subtitle="AI drafts new text questions with believable wrong options. Drafts are saved inactive. Review and activate each one before it can appear in a paper." />
       <Card className="max-w-4xl"><AiDraftPanel enabled={await aiEnabled()} subjects={await prisma.subject.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })} /></Card>
     </>
   );

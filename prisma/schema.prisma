@@ -99,6 +99,7 @@ model User {
   email              String?   @unique
   loginId            String?   @unique // required for CANDIDATE, enforced in app
   passwordHash       String
+  passwordChangedAt  DateTime? // sessions issued before this are rejected (specs/bugs/client-ip-session-revoke)
   name               String
   role               Role
   collegeId          String?
@@ -127,6 +128,7 @@ model User {
   calendar              CalendarConnection?
   bookingsAsStudent     InterviewBooking[] @relation("BookingStudent")
   bookingsAsInterviewer InterviewBooking[] @relation("BookingInterviewer")
+  scorecardsWritten     Scorecard[]        @relation("ScorecardAuthor")
 
   @@index([role, collegeId])
   @@index([collegeId, department, batch])
@@ -237,6 +239,7 @@ model Attempt {
   normPercentile    Float?
   categoryScores    Json?
   subjectScores     Json? // { subjectId: { name, correct, wrong, unanswered, score, max, percent, passed } }
+  subjectRules      Json? // { subjectId: { name, marksCorrect, marksWrong, passPercent } } as at start (specs/bugs/subject-marks-live)
   combinedScore     Float?
   // proctoring
   integrityScore    Int           @default(100)
@@ -577,6 +580,8 @@ model Scorecard {
   ratings        Json // { "<criterion>": 1..5 }, criteria as they were when scored
   recommendation Recommendation
   notes          String           @default("")
+  authorId       String? // who saved it; null on scorecards from before specs/bugs/interview-scorecard-gaps
+  author         User?            @relation("ScorecardAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   submittedAt    DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 }

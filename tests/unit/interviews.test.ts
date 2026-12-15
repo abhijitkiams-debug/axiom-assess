@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canEditScorecard, canSeeScorecard, eventBody, fmtIST, istParts, overlaps, parseCriteria, parseScorecard, parseSlot } from "../../src/lib/interviews";
+import { avgRating, canEditScorecard, canSeeScorecard, eventBody, fmtIST, istParts, overlaps, parseCriteria, parseScorecard, parseSlot } from "../../src/lib/interviews";
 
 const now = new Date("2026-12-12T06:00:00Z"); // 11:30 am IST
 const at = (iso: string) => new Date(iso);
@@ -49,7 +49,7 @@ test("parseScorecard: ratings match the criteria, 1-5 integers, known recommenda
 });
 
 test("canSeeScorecard: HR, Super Admin and the student's interviewers in this drive only", () => {
-  const ids = ["i1"];
+  const ids = [{ interviewerId: "i1", status: "BOOKED" as const }];
   assert.equal(canSeeScorecard({ id: "h", role: "HR" }, ids), true);
   assert.equal(canSeeScorecard({ id: "s", role: "SUPER_ADMIN" }, ids), true);
   assert.equal(canSeeScorecard({ id: "i1", role: "INTERVIEWER" }, ids), true);
@@ -58,7 +58,7 @@ test("canSeeScorecard: HR, Super Admin and the student's interviewers in this dr
 });
 
 test("canEditScorecard: assigned interviewer or HR, live booking, before HR decides", () => {
-  const b = { interviewerId: "i1", status: "BOOKED" as const };
+  const b = { interviewerId: "i1", status: "BOOKED" as const, startsAt: at("2026-12-12T05:00:00Z") }; // already started
   assert.equal(canEditScorecard({ id: "i1", role: "INTERVIEWER" }, b, false), true);
   assert.equal(canEditScorecard({ id: "h", role: "HR" }, b, false), true);
   assert.equal(canEditScorecard({ id: "i1", role: "INTERVIEWER" }, b, true), false);
@@ -87,4 +87,23 @@ test("istParts gives the IST date and time a form pre-fills with", () => {
 
 test("fmtIST shows India time", () => {
   assert.match(fmtIST(at("2026-12-20T10:00:00Z")), /20 Dec 2026.*0?3:30\s?pm/i);
+});
+
+// specs/bugs/interview-scorecard-gaps
+test("canSeeScorecard: a cancelled booking no longer grants access", () => {
+  assert.equal(canSeeScorecard({ id: "i1", role: "INTERVIEWER" }, [{ interviewerId: "i1", status: "CANCELLED" }]), false);
+  assert.equal(canSeeScorecard({ id: "i1", role: "INTERVIEWER" }, [{ interviewerId: "i1", status: "CANCELLED" }, { interviewerId: "i1", status: "BOOKED" }]), true);
+});
+
+test("canEditScorecard: opens only once the interview has started", () => {
+  const b = { interviewerId: "i1", status: "BOOKED" as const, startsAt: at("2026-12-12T07:00:00Z") };
+  assert.equal(canEditScorecard({ id: "i1", role: "INTERVIEWER" }, b, false, now), false);
+  assert.equal(canEditScorecard({ id: "h", role: "HR" }, b, false, now), false);
+  assert.equal(canEditScorecard({ id: "i1", role: "INTERVIEWER" }, b, false, at("2026-12-12T07:00:00Z")), true);
+});
+
+test("avgRating: mean of the ratings to one decimal, null when none", () => {
+  assert.equal(avgRating({ a: 4, b: 5, c: 4 }), 4.3);
+  assert.equal(avgRating({}), null);
+  assert.equal(avgRating(null), null);
 });

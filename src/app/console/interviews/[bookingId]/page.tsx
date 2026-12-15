@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Interview" };
 
 type Ratings = Record<string, number>;
-type Scored = { scorecard: { ratings: unknown; recommendation: Recommendation; notes: string } | null; interviewer: { name: string } };
+type Scored = { scorecard: { ratings: unknown; recommendation: Recommendation; notes: string; author: { name: string } | null } | null; interviewer: { name: string } };
 const REC_TONE: Record<Recommendation, "green" | "red" | "amber"> = { HIRE: "green", NO_HIRE: "red", HOLD: "amber" };
 
 /** A scorecard, read-only, rendered from its own saved criteria. */
@@ -21,7 +21,7 @@ function ScorecardView({ x }: { x: Scored }) {
   const sc = x.scorecard!;
   return (
     <div className="space-y-3 text-sm">
-      <div className="flex items-center gap-2"><Badge tone={REC_TONE[sc.recommendation]}>{REC_LABEL[sc.recommendation]}</Badge><span className="text-xs text-ink-500">by {x.interviewer.name}</span></div>
+      <div className="flex items-center gap-2"><Badge tone={REC_TONE[sc.recommendation]}>{REC_LABEL[sc.recommendation]}</Badge><span className="text-xs text-ink-500">by {x.interviewer.name}{sc.author && sc.author.name !== x.interviewer.name && <> · written by {sc.author.name}</>}</span></div>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
         {Object.entries((sc.ratings ?? {}) as Ratings).map(([k, v]) => <div key={k} className="contents"><dt className="text-ink-600">{k}</dt><dd className="text-right font-semibold tabular-nums">{v} / 5</dd></div>)}
       </dl>
@@ -40,7 +40,7 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
       student: { select: { name: true, rollNumber: true, college: { select: { name: true } } } },
       interviewer: { select: { name: true } },
       round: { select: { order: true, title: true, criteria: true, driveId: true, drive: { select: { title: true } } } },
-      scorecard: true,
+      scorecard: { include: { author: { select: { name: true } } } },
     },
   });
   if (!bk || (!isHiringAdmin(u) && bk.interviewerId !== u.id)) notFound();
@@ -48,11 +48,11 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
   // Every interview of this student in this drive: who may see them, and the earlier rounds' scorecards.
   const all = await prisma.interviewBooking.findMany({
     where: { studentId: bk.studentId, round: { driveId: bk.round.driveId } },
-    include: { interviewer: { select: { name: true } }, round: { select: { order: true, title: true } }, scorecard: true },
+    include: { interviewer: { select: { name: true } }, round: { select: { order: true, title: true } }, scorecard: { include: { author: { select: { name: true } } } } },
     orderBy: { round: { order: "asc" } },
   });
-  if (!canSeeScorecard(u, all.map((x) => x.interviewerId))) notFound();
-  const earlier = all.filter((x) => x.round.order < bk.round.order && x.scorecard);
+  // A cancelled interviewer still sees their own (cancelled) booking, but no longer the earlier rounds.
+  const earlier = canSeeScorecard(u, all) ? all.filter((x) => x.round.order < bk.round.order && x.scorecard) : [];
   const decision = await prisma.roundDecision.findUnique({ where: { roundId_userId: { roundId: bk.roundId, userId: bk.studentId } }, select: { decision: true } });
   const editable = canEditScorecard(u, bk, !!decision);
 
@@ -72,11 +72,13 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
           </p>
           {editable
             ? <ScorecardForm bookingId={bk.id} criteria={bk.round.criteria} initial={bk.scorecard ? { ratings: bk.scorecard.ratings as Ratings, recommendation: bk.scorecard.recommendation, notes: bk.scorecard.notes } : null} />
-            : bk.scorecard ? <ScorecardView x={bk} /> : <p className="text-sm text-ink-500">No scorecard was sent.</p>}
+            : bk.scorecard ? <ScorecardView x={bk} />
+            : bk.status === "BOOKED" && bk.startsAt > new Date() ? <p className="text-sm text-ink-500">The scorecard opens when the interview starts, {fmtIST(bk.startsAt)}.</p>
+            : <p className="text-sm text-ink-500">No scorecard was sent.</p>}
           {!editable && bk.scorecard && decision && <p className="mt-4 text-xs text-ink-400">Locked: HR has decided this round.</p>}
         </Card>
         <Card title="Earlier rounds">
-          {earlier.length === 0 ? <p className="text-sm text-ink-500">No earlier interview feedback for this student in this drive.</p> : (
+          {earlier.length === 0 ? <p className="text-sm text-ink-500">No earlier interview feedback for this candidate in this drive.</p> : (
             <ol className="space-y-6">
               {earlier.map((x) => <li key={x.id}><div className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Round {x.round.order}: {x.round.title}</div><ScorecardView x={x} /></li>)}
             </ol>

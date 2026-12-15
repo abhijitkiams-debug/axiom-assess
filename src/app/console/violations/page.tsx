@@ -27,11 +27,11 @@ export default async function Violations({ searchParams }: { searchParams: { all
       <PageHeader
         kicker="Integrity"
         title="Proctoring review"
-        subtitle="Attempts with medium or high-severity flags. Open an attempt to view snapshots, confirm or dismiss flags, and invalidate results if needed."
-        actions={<Link className="btn-outline" href={onlyPending ? "?all=1" : "?"}>{onlyPending ? "Show reviewed too" : "Pending only"}</Link>}
+        subtitle="Attempts with medium or high flags. Open one to see snapshots, confirm or dismiss flags, and invalidate the result if needed."
+        actions={<Link className="btn-outline" href={onlyPending ? "?all=1" : "?"}>{onlyPending ? "Show reviewed too" : "Show pending only"}</Link>}
       />
       {attempts.length === 0 ? (
-        <Empty title="Nothing to review" body="No attempts have unreviewed medium/high-severity flags." />
+        <Empty title="Nothing to review" body="Attempts with medium or high flags appear here as candidates take tests." />
       ) : (
         <Card pad={false}>
           <div className="overflow-x-auto">

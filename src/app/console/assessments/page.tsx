@@ -25,7 +25,7 @@ export default async function Assessments({ searchParams }: { searchParams: { ar
       <PageHeader
         kicker="Assessments"
         title="Assessments"
-        subtitle="Create, schedule and assign assessments. Each candidate receives a unique, stratified paper."
+        subtitle="Create, schedule and assign assessments. Each candidate gets a different paper of equal difficulty."
         actions={
           <>
             <Link href={archived ? "/console/assessments" : "/console/assessments?archived=1"} className="btn-outline">{archived ? "Show active" : "Show archived"}</Link>
@@ -34,7 +34,7 @@ export default async function Assessments({ searchParams }: { searchParams: { ar
         }
       />
       {list.length === 0 ? (
-        team ? <Empty title="No assessments here" body="You are not on the team of any assessment yet." /> : <Empty title="No assessments here" body="Create your first assessment to get started." action={<Link className="btn-primary" href="/console/assessments/new">New assessment</Link>} />
+        team ? <Empty title="No assessments here" body="When HR adds you to an assessment team, it appears here." /> : <Empty title="No assessments here" body="Assessments you create appear here. Archived ones stay under Show archived." action={<Link className="btn-primary" href="/console/assessments/new">New assessment</Link>} />
       ) : (
         <Card pad={false}>
           <div className="overflow-x-auto">

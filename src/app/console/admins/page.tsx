@@ -27,11 +27,11 @@ export default async function Users() {
   const collegeOptions = colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>);
   return (
     <>
-      <PageHeader kicker="Access control" title="Users" subtitle="Staff accounts and their roles. Super Admins have full platform control; College Admins see only their own institution." />
+      <PageHeader kicker="Access control" title="Users" subtitle="Staff accounts and their roles. Super Admins control everything. College Admins see only their own college." />
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Card pad={false}>
           <table className="table">
-            <thead><tr><th>Name</th><th>Role</th><th>Institution</th><th>Last login</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Name</th><th>Role</th><th>College</th><th>Last login</th><th>Status</th><th /></tr></thead>
             <tbody>
               {users.map((a) => (
                 <tr key={a.id}>
@@ -47,7 +47,7 @@ export default async function Users() {
                           <input type="hidden" name="userId" value={a.id} />
                           <select name="role" defaultValue={a.role} className="input" aria-label={`Role for ${a.name}`}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
                           <select name="collegeId" defaultValue={a.collegeId ?? ""} className="input" aria-label={`College for ${a.name} (College Admin only)`}><option value="">—</option>{collegeOptions}</select>
-                          <Submit className="btn-outline btn-sm">Change</Submit>
+                          <Submit className="btn-outline btn-sm">Change role</Submit>
                         </ActionForm>
                         <span className="inline-flex gap-2">
                           <ResetPasswordButton action={resetPassword.bind(null, a.id)} />

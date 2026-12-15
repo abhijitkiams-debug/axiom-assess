@@ -54,13 +54,13 @@ async function hiringOnly() {
 
 /** College admins may only touch their own college's records. */
 function assertCollege(u: SessionUser, collegeId: string | null | undefined) {
-  if (u.role === "COLLEGE_ADMIN" && collegeId !== u.collegeId) throw new Error("Forbidden: outside your institution");
+  if (u.role === "COLLEGE_ADMIN" && collegeId !== u.collegeId) throw new Error("You can only manage your own college.");
 }
 
 async function loadAssessmentForEdit(u: SessionUser, id: string) {
   const a = await prisma.assessment.findUnique({ where: { id } });
   if (!a) throw new Error("Assessment not found");
-  if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("Forbidden: only the Super Admin can edit platform-wide assessments");
+  if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("Only the Super Admin can edit assessments shared across colleges.");
   return a;
 }
 
@@ -75,9 +75,9 @@ const validEmail = (e: string) => z.string().email().max(200).safeParse(e).succe
 /** FR-011: a College Admin edits only their own college's placement contact; the college comes from the session, never the form. */
 export async function saveMyCollegeContact(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await requireRole("COLLEGE_ADMIN");
-  if (!u.collegeId) return { error: "Your account is not linked to a college." };
+  if (!u.collegeId) return { error: "Your account isn’t linked to a college. Ask the Super Admin to link it." };
   const data = contactFields(f);
-  if (data.placementContactEmail && !validEmail(data.placementContactEmail)) return { error: "Placement contact email is not valid." };
+  if (data.placementContactEmail && !validEmail(data.placementContactEmail)) return { error: "That placement contact email isn’t valid. Check it and save again." };
   await prisma.college.update({ where: { id: u.collegeId }, data });
   await audit(u.id, "update", "college-contact", u.collegeId, data);
   revalidatePath("/console/candidates");
@@ -96,15 +96,15 @@ export async function saveCollege(_: ActionResult, f: FormData): Promise<ActionR
     ...contactFields(f),
   };
   const current = id ? (await prisma.college.findUnique({ where: { id }, select: { code: true } }))?.code : undefined;
-  if (data.name.length < 3 || !collegeCodeOk(data.code, current)) return { error: "Name (3+ chars) and a 2–12 character code (capital letters and digits only, no hyphen) are required." };
-  if (data.placementContactEmail && !validEmail(data.placementContactEmail)) return { error: "Placement contact email is not valid." };
+  if (data.name.length < 3 || !collegeCodeOk(data.code, current)) return { error: "Enter a name of at least 3 characters and a code of 2–12 capital letters or digits, with no hyphen." };
+  if (data.placementContactEmail && !validEmail(data.placementContactEmail)) return { error: "That placement contact email isn’t valid. Check it and save again." };
   let saved: { id: string; name: string; code: string; departments: string[]; batches: string[] };
   try {
     const c = id ? await prisma.college.update({ where: { id }, data }) : await prisma.college.create({ data });
     await audit(u.id, id ? "update" : "create", "college", c.id, data);
     saved = { id: c.id, name: c.name, code: c.code, departments: c.departments, batches: c.batches };
   } catch {
-    return { error: "A college with that code already exists." };
+    return { error: "A college with that code already exists. Choose another code." };
   }
   revalidatePath("/console/colleges");
   return { ok: true, message: id ? "College updated." : "College created.", data: saved };
@@ -123,8 +123,8 @@ export async function toggleCollege(id: string) {
 export async function toggleUser(id: string) {
   const u = await anyAdmin();
   const target = await prisma.user.findUniqueOrThrow({ where: { id } });
-  if (target.id === u.id) throw new Error("You cannot deactivate yourself");
-  if (target.role !== "CANDIDATE" || !canManageUser(u, target)) throw new Error("Forbidden"); // candidates only; staff go through setUserActive
+  if (target.id === u.id) throw new Error("You can’t deactivate your own account.");
+  if (target.role !== "CANDIDATE" || !canManageUser(u, target)) throw new Error("You don’t have access to this account."); // candidates only; staff go through setUserActive
   assertCollege(u, target.collegeId);
   await prisma.user.update({ where: { id }, data: { active: !target.active } });
   await audit(u.id, target.active ? "deactivate" : "activate", "user", id);
@@ -135,10 +135,10 @@ export async function toggleUser(id: string) {
 export async function resetPassword(id: string): Promise<ActionResult> {
   const u = await anyAdmin();
   const target = await prisma.user.findUniqueOrThrow({ where: { id } });
-  if (!canManageUser(u, target)) return { error: "Forbidden" };
+  if (!canManageUser(u, target)) return { error: "You don’t have access to this account." };
   assertCollege(u, target.collegeId);
   const pw = generatePassword();
-  await prisma.user.update({ where: { id }, data: { passwordHash: await hashPassword(pw), mustChangePassword: true } });
+  await prisma.user.update({ where: { id }, data: { passwordHash: await hashPassword(pw), mustChangePassword: true, passwordChangedAt: new Date() } });
   await audit(u.id, "reset-password", "user", id);
   return { ok: true, message: `New temporary password for ${target.email ?? target.loginId}: ${pw}` };
 }
@@ -177,7 +177,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   }
   const rolesOnly = isRolesOnlySheet(sheet.headers);
   for (const h of rolesOnly ? [] : ["name", "roll number"]) if (!sheet.headers.includes(h)) return { error: `The sheet needs a "${h}" column.` };
-  if (!sheet.rows.length) return { error: "The sheet has no student rows." };
+  if (!sheet.rows.length) return { error: "The sheet has no candidate rows. Add them under the header row and upload again." };
   if (rolesOnly && u.role === "COLLEGE_ADMIN") return { error: "Only HR can update roles." };
 
   const resetExisting = f.get("resetExisting") === "on";
@@ -227,7 +227,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   const write = (p: (typeof plan)[number]) => {
     // Blank cells never erase what is already stored.
     const common = { name: p.r.name, rollNumber: p.r.rollNumber, ...(p.r.email && { email: p.r.email }), ...(p.r.department && { department: p.r.department }), ...(p.r.batch && { batch: p.r.batch }) };
-    const secret = p.password ? { passwordHash: p.hash, mustChangePassword: true } : {};
+    const secret = p.password ? { passwordHash: p.hash, mustChangePassword: true, passwordChangedAt: new Date() } : {};
     const roleCreate = p.r.jobRoleIds?.map((roleId) => ({ roleId }));
     const url = p.r.resumeUrl;
     return p.userId
@@ -299,7 +299,7 @@ async function updateRolesOnly(u: SessionUser, collegeId: string, rows: { row: n
   revalidatePath("/console/candidates");
   return {
     ok: true,
-    message: `Roles updated for ${updated} student${updated === 1 ? "" : "s"}.${unchanged ? ` ${unchanged} left as they were (blank roles).` : ""}${rejected.length ? ` ${rejected.length} row${rejected.length === 1 ? "" : "s"} skipped.` : ""}`,
+    message: `Roles updated for ${updated} candidate${updated === 1 ? "" : "s"}.${unchanged ? ` ${unchanged} left as they were (blank roles).` : ""}${rejected.length ? ` ${rejected.length} row${rejected.length === 1 ? "" : "s"} skipped.` : ""}`,
     data: { created: 0, updated, rejectedCount: rejected.length, rejected: rejected.slice(0, 200), credentials: "", preview: [], newBranches: [], newBatches: [] },
   };
 }
@@ -308,7 +308,7 @@ async function updateRolesOnly(u: SessionUser, collegeId: string, rows: { row: n
 
 const sendSchema = z
   .object({ token: z.string().max(3_000_000).optional(), userIds: z.array(z.string().max(40)).max(MAX_SEND).optional(), toStudents: z.boolean(), toCollege: z.boolean() })
-  .refine((v) => !!v.token !== !!v.userIds?.length, { message: "Send from an upload result or select students." })
+  .refine((v) => !!v.token !== !!v.userIds?.length, { message: "Select candidates, or send from an import result." })
   .refine((v) => v.toStudents || v.toCollege, { message: "Choose who to email." });
 type SendInput = z.infer<typeof sendSchema>;
 
@@ -378,7 +378,7 @@ async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
     const live = await liveCredentials(opened, scope);
     rows = live.filter((r) => !looksLikeUrl(r.name));
     badName = live.length - rows.length;
-    if (!rows.length) return { error: live.length ? "These names can't be emailed." : "All of these students have already changed their password." };
+    if (!rows.length) return { error: live.length ? "These names can’t be emailed. Fix the names, then send again." : "All of these candidates have already changed their password, so there is nothing to send." };
     const cap = await dailyCapError(rows, v);
     if (cap) return { error: cap };
   } else {
@@ -391,7 +391,7 @@ async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
       if (missing.length) return { error: `Add a placement contact email first for: ${missing.join(", ")}. Nothing was reset.` };
     }
     const plan = split.eligible.map((x) => ({ x }));
-    if (!plan.length) return { error: "No eligible students selected (students mid-attempt, without an email, or with an unusable name are skipped). Nothing was reset." };
+    if (!plan.length) return { error: "None of the selected candidates can be emailed. We skip anyone mid-test, without an email, or with an unusable name. Nothing was reset." };
     const cap = await dailyCapError(plan.map((p) => ({ collegeId: p.x.collegeId!, email: p.x.email })), v);
     if (cap) return { error: cap };
     try { await tx.transport.verify?.(); } catch (e) { // before any reset: a dead mail server must not cost anyone their password
@@ -400,7 +400,7 @@ async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
     rows = await applyResets(plan.map((p) => p.x));
     reset = rows.length;
     resetIds = rows.map((r) => r.userId);
-    if (!rows.length) return { error: "Passwords could not be reset. Nothing was sent." };
+    if (!rows.length) return { error: "Passwords couldn’t be reset, so nothing was sent. Try again." };
     token = seal({ students: rows }, "credentials", { ttlSec: 3600, actorId: u.id }); // lets "Retry failed" work without storing passwords
   }
   const batchKey = `tok:${tokenCounterKey(token)}`;
@@ -415,7 +415,7 @@ async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
   await audit(u.id, "send-credentials", "credentials", batchKey, { toStudents: v.toStudents, toCollege: v.toCollege, reset: resetIds.length, resetIds, sent: res.sent.length, failed: res.failed.length });
   revalidatePath("/console/candidates");
   const skipBits = [...(skippedReset.inProgress ? [`${skippedReset.inProgress} skipped (test in progress)`] : []), ...(skippedReset.noEmail ? [`${skippedReset.noEmail} skipped (no email)`] : []), ...(skippedReset.badName + badName ? [`${skippedReset.badName + badName} skipped (unusable name)`] : [])];
-  const bits = [`${res.sent.length} sent`, `${res.failed.length} failed`, ...(res.skipped ? [`${res.skipped} already sent`] : []), ...(res.noEmail ? [`${res.noEmail} students without email`] : []), ...(res.noContact.length ? [`no placement contact for ${res.noContact.join(", ")}`] : []), ...skipBits];
+  const bits = [`${res.sent.length} sent`, `${res.failed.length} failed`, ...(res.skipped ? [`${res.skipped} already sent`] : []), ...(res.noEmail ? [`${res.noEmail} candidates without email`] : []), ...(res.noContact.length ? [`no placement contact for ${res.noContact.join(", ")}`] : []), ...skipBits];
   return { ok: res.failed.length === 0, ...(res.failed.length ? {} : { message: bits.join(", ") + "." }), data: { ...res, token, reset, summary: bits.join(", ") + "." } };
 }
 
@@ -439,7 +439,7 @@ async function applyResets(users: Resettable[]): Promise<CredentialRow[]> {
   for (let i = 0; i < plan.length; i += BATCH) {
     const chunk = plan.slice(i, i + BATCH);
     try {
-      await prisma.$transaction(chunk.map((p) => prisma.user.update({ where: { id: p.x.id }, data: { passwordHash: p.hash, mustChangePassword: true }, select: { id: true } })));
+      await prisma.$transaction(chunk.map((p) => prisma.user.update({ where: { id: p.x.id }, data: { passwordHash: p.hash, mustChangePassword: true, passwordChangedAt: new Date() }, select: { id: true } })));
       for (const p of chunk) rows.push({ userId: p.x.id, name: p.x.name, loginId: p.x.loginId!, email: p.x.email ?? undefined, collegeId: p.x.collegeId!, password: p.password, rollNumber: p.x.rollNumber ?? undefined, department: p.x.department ?? undefined, batch: p.x.batch ?? undefined });
     } catch { /* this chunk keeps its old passwords */ }
   }
@@ -452,14 +452,14 @@ const filterSchema = z.object({ q: z.string().max(200).optional(), college: z.st
 export async function matchingCandidateIds(input: unknown): Promise<ActionResult> {
   const u = await anyAdmin();
   const p = filterSchema.safeParse(input);
-  if (!p.success) return { error: "Invalid filter." };
+  if (!p.success) return { error: "That filter didn’t work. Clear it and try again." };
   const { role, ...rest } = p.data;
   const ids = await prisma.user.findMany({ where: candidateWhere(collegeScope(u), { ...rest, jobRole: role || undefined }), select: { id: true }, orderBy: { name: "asc" }, take: MAX_SEND + 1 });
-  if (ids.length > MAX_SEND) return { error: `More than ${MAX_SEND.toLocaleString()} students match. Narrow the filter.` };
+  if (ids.length > MAX_SEND) return { error: `More than ${MAX_SEND.toLocaleString()} candidates match. Narrow the filter.` };
   return { ok: true, data: { ids: ids.map((x) => x.id) } };
 }
 
-const downloadSchema = z.object({ userIds: z.array(z.string().max(40)).min(1, "Select at least one student.").max(MAX_SEND) });
+const downloadSchema = z.object({ userIds: z.array(z.string().max(40)).min(1, "Select at least one candidate.").max(MAX_SEND) });
 
 /** "Reset passwords and download": resets, then hands back a sealed token for POST /api/credentials/download. Sends nothing. */
 export async function resetForDownload(input: unknown): Promise<ActionResult> {
@@ -472,9 +472,9 @@ export async function resetForDownload(input: unknown): Promise<ActionResult> {
     if (!await rateLimit(`export:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many exports. Try again in a few minutes." };
     // toCollege: true only waives the email check; a download needs no email.
     const split = splitResetEligible(await resettable(p.data.userIds, collegeScope(u)), { toCollege: true });
-    if (!split.eligible.length) return { error: "No eligible students selected (disabled students and students mid-test are skipped). Nothing was reset." };
+    if (!split.eligible.length) return { error: "None of the selected candidates can be reset. We skip disabled accounts and anyone mid-test. Nothing was reset." };
     const rows = await applyResets(split.eligible);
-    if (!rows.length) return { error: "Passwords could not be reset." };
+    if (!rows.length) return { error: "Passwords couldn’t be reset. Try again." };
     const token = seal({ students: rows }, "credentials", { ttlSec: 3600, actorId: u.id });
     await audit(u.id, "export-credentials", "credentials", tokenCounterKey(token) ?? "", { count: rows.length, resetIds: rows.map((r) => r.userId) });
     revalidatePath("/console/candidates");
@@ -501,7 +501,7 @@ export async function retryCredentials(input: unknown): Promise<ActionResult> {
   const u = await anyAdmin();
   const p = sendSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0].message };
-  if (!p.data.token) return { error: "Retry needs the token from the earlier send." };
+  if (!p.data.token) return { error: "This retry has nothing to resend. Send the logins again instead." };
   return guardedSend(u, p.data);
 }
 
@@ -514,7 +514,7 @@ export async function sendTestEmail(): Promise<ActionResult> {
   }
   if (!await rateLimit(`mail:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many sends. Try again in a few minutes." };
   const me = await prisma.user.findUnique({ where: { id: u.id }, select: { email: true } });
-  if (!me?.email) return { error: "Your account has no email address to send the test to." };
+  if (!me?.email) return { error: "Your account has no email address. Add one on the Users page, then send again." };
   const res = await sendBatch(
     [{ kind: "test", to: me.email, subject: "Test email", text: "Your email settings work.", html: "<p>Your email settings work.</p>" }],
     { batchKey: `test:${randomBytes(6).toString("hex")}`, actorId: u.id },
@@ -589,7 +589,7 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
     dsaCount,
     ...(dsa ? { categoryMix: {}, subjectMix: {}, negativeMarking: 0, iqWeight: 0 } : {}),
   };
-  if (data.title.length < 3) return { error: "Title is required." };
+  if (data.title.length < 3) return { error: "Enter a title of at least 3 characters." };
   if (data.durationMinutes < 5 || data.durationMinutes > 300) return { error: "Duration must be between 5 and 300 minutes." };
   if (!dsa && !iqCountOk(data.questionCount, hasSubjects)) return { error: hasSubjects ? "IQ question count must be 0 or between 5 and 200." : "Question count must be between 5 and 200." };
   if (hasIq && !Object.keys(categoryMix).length) return { error: "Select at least one question category." };
@@ -599,12 +599,12 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
     const kept = new Set(Object.keys((existing?.subjectMix ?? {}) as Record<string, number>));
     const ids = Object.keys(subjectMix);
     const known = await prisma.subject.findMany({ where: { id: { in: ids } }, select: { id: true, active: true } });
-    if (known.length !== ids.length || known.some((s) => !s.active && !kept.has(s.id))) return { error: "One or more selected subjects do not exist or are not active." };
+    if (known.length !== ids.length || known.some((s) => !s.active && !kept.has(s.id))) return { error: "A chosen subject is missing or inactive. Remove it, or activate it under Subjects." };
   }
-  if (!dsa && !Object.values(difficultyMix).some((v) => v > 0)) return { error: "Difficulty mix needs at least one non-zero level." };
-  if (isNaN(startsAt.getTime()) || isNaN(endsAt.getTime()) || endsAt <= startsAt) return { error: "The availability window is invalid (end must be after start)." };
+  if (!dsa && !Object.values(difficultyMix).some((v) => v > 0)) return { error: "Set at least one difficulty level above 0." };
+  if (isNaN(startsAt.getTime()) || isNaN(endsAt.getTime()) || endsAt <= startsAt) return { error: "Set a close time after the open time." };
   const available = hasIq ? await prisma.question.count({ where: { active: true, category: { in: Object.keys(categoryMix) as Category[] } } }) : 0;
-  if (hasIq && available < data.questionCount) return { error: `Only ${available} active questions exist in the selected categories.` };
+  if (hasIq && available < data.questionCount) return { error: `Only ${available} active questions exist in the chosen categories. Lower the count or add categories.` };
 
   if (id && existing) {
     const started = await prisma.attempt.count({ where: { assessmentId: id } });
@@ -652,13 +652,13 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
           prisma.user.count({ where: { AND: [lost, { OR: rows.map(match) }] } }),
         ]);
         const n = all - kept;
-        if (n > 0 && f.get("confirmRemoval") !== "on") return { error: `This removes ${n === 1 ? "1 student who hasn't" : `${n} students who haven't`} attempted yet. Tick 'Remove them' to save.` };
+        if (n > 0 && f.get("confirmRemoval") !== "on") return { error: `This removes ${n === 1 ? "1 candidate who hasn't" : `${n} candidates who haven't`} started yet. Tick 'Remove them' to save.` };
       }
     }
   }
 
   // hiring-drives: a test in round 2+ of a drive is drive-only (owner decision); no college assignments.
-  if (id && rows?.length && (await isLaterRoundTest(id))) return { error: "This test is round 2 or later of a hiring drive, so only shortlisted students take it. It can't be assigned to colleges." };
+  if (id && rows?.length && (await isLaterRoundTest(id))) return { error: "This test is round 2 or later of a hiring drive, so only shortlisted candidates take it. Remove the colleges and save again." };
   const saved = await prisma.$transaction(async (tx) => {
     const s = id
       ? await tx.assessment.update({ where: { id }, data })
@@ -680,7 +680,7 @@ export async function setAssessmentFlag(id: string, flag: "published" | "results
   const u = await anyAdmin();
   const a = await prisma.assessment.findUniqueOrThrow({ where: { id } });
   // College admins can publish results for their own assessments only; platform-wide results are controlled by the Super Admin.
-  if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("Forbidden");
+  if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("You can only change your own college’s assessments.");
   if (flag === "published" && value) {
     if (a.kind === "DSA_LLD") {
       const short = await dsaShortfall(a.dsaCount);
@@ -724,7 +724,7 @@ export async function saveSubject(_: ActionResult, f: FormData): Promise<ActionR
     const s = id ? await prisma.subject.update({ where: { id }, data: parsed.data }) : await prisma.subject.create({ data: parsed.data });
     await audit(u.id, id ? "update" : "create", "subject", s.id, parsed.data);
   } catch (e) {
-    if (isUniqueViolation(e)) return { error: "A subject with that name already exists." };
+    if (isUniqueViolation(e)) return { error: "A subject with that name already exists. Choose another name." };
     throw e;
   }
   revalidatePath("/console/subjects");
@@ -791,7 +791,7 @@ export async function importQuestions(_: ActionResult, f: FormData): Promise<Act
   questionImporting.add(u.id);
   try {
     const subject = await prisma.subject.findUnique({ where: { id: str(f, "subjectId") } });
-    if (!subject) return { error: "Subject not found." };
+    if (!subject) return { error: "This subject no longer exists. Reload the page." };
     const file = f.get("file");
     if (!file || typeof file !== "object" || !("arrayBuffer" in file) || (file as File).size === 0) return { error: "Choose an .xlsx or .csv file." };
     let sheet;
@@ -869,7 +869,7 @@ export async function aiDraft(_: ActionResult, f: FormData): Promise<ActionResul
 
 export async function saveAiDrafts(payload: { category: Category; difficulty: number; questions: { stem: string; options: string[]; correctIndex: number; explanation: string }[] }): Promise<ActionResult> {
   const u = await hiringOnly();
-  if (!CATEGORIES.includes(payload.category)) return { error: "Bad category" };
+  if (!CATEGORIES.includes(payload.category)) return { error: "Choose a valid category." };
   const ids = ["a", "b", "c", "d", "e"];
   const count = await prisma.question.count({ where: { source: "AI_DRAFT" } });
   let saved = 0;
@@ -895,7 +895,7 @@ export async function aiDraftSubject(_: ActionResult, f: FormData): Promise<Acti
   if (!(await aiEnabled())) return { error: "AI is not configured. Set it up under Settings → AI." };
   if (!await rateLimit(`aidraft:u:${u.id}`, 10, 10 * 60_000)) return { error: "Too many drafting requests. Try again in a few minutes." };
   const subject = await prisma.subject.findUnique({ where: { id: p.data.subjectId } });
-  if (!subject || !subject.active) return { error: "Subject not found or inactive." };
+  if (!subject || !subject.active) return { error: "This subject is missing or inactive. Activate it under Subjects." };
   const res = await draftSubjectQuestions(subject, p.data.count, p.data.difficulty, p.data.requirements);
   await audit(u.id, "ai-draft", "subject", subject.id, { requested: p.data.count, difficulty: p.data.difficulty, drafted: res.questions.length, dropped: res.dropped, failed: !!res.error });
   if (res.error) return { error: res.error };
@@ -907,7 +907,7 @@ export async function saveSubjectDrafts(payload: { subjectId: string; difficulty
   const subject = await prisma.subject.findUnique({ where: { id: String(payload.subjectId) } });
   const difficulty = Number(payload.difficulty);
   if (subject && !subject.active) return { error: "This subject is inactive. Activate it before saving drafts." };
-  if (!subject || !(difficulty >= 1 && difficulty <= 5 && Number.isInteger(difficulty))) return { error: "Bad subject or difficulty." };
+  if (!subject || !(difficulty >= 1 && difficulty <= 5 && Number.isInteger(difficulty))) return { error: "Choose a subject and a difficulty from 1 to 5." };
   const ids = ["a", "b", "c", "d", "e"]; // stored ids are lowercase; the engine compares raw strings
   const rows = [];
   for (const q of (Array.isArray(payload.questions) ? payload.questions : []).slice(0, 20)) {
@@ -956,7 +956,7 @@ export async function reviewEvent(eventId: string, status: "CONFIRMED" | "DISMIS
 export async function invalidateAttempt(attemptId: string, invalid: boolean) {
   const u = await anyAdmin();
   const at = await loadAttemptScoped(u, attemptId);
-  if (at.status === "IN_PROGRESS") throw new Error("Terminate the live attempt first");
+  if (at.status === "IN_PROGRESS") throw new Error("This attempt is still live. Terminate it first.");
   await prisma.attempt.update({
     where: { id: attemptId },
     data: invalid ? { status: "INVALIDATED", terminationReason: `Invalidated by ${u.name} after proctoring review` } : { status: "SUBMITTED", terminationReason: null },
@@ -977,7 +977,7 @@ export async function terminateAttempt(attemptId: string) {
 export async function extendAttempt(attemptId: string, minutes: number) {
   const u = await anyAdmin();
   const at = await loadAttemptScoped(u, attemptId);
-  if (at.status !== "IN_PROGRESS") throw new Error("Attempt is not live");
+  if (at.status !== "IN_PROGRESS") throw new Error("This attempt has already ended.");
   const m = Math.max(1, Math.min(60, Math.round(minutes)));
   await prisma.attempt.update({ where: { id: attemptId }, data: { deadlineAt: new Date(at.deadlineAt.getTime() + m * 60_000) } });
   await audit(u.id, "extend", "attempt", attemptId, { minutes: m });
@@ -1000,7 +1000,7 @@ export async function generateProctorSummary(attemptId: string) {
 export async function saveSettings(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await superOnly();
   const url = z.string().url().regex(/^https?:\/\//).safeParse(str(f, "baseUrl") || "http://localhost:3100");
-  if (!url.success) return { error: "Platform URL must be an http(s) URL." };
+  if (!url.success) return { error: "Enter a platform URL that starts with http:// or https://." };
   const value = { name: str(f, "name") || "Axiom Assess", supportEmail: str(f, "supportEmail"), certificateSignatory: str(f, "certificateSignatory"), baseUrl: url.data.replace(/\/+$/, "") };
   await prisma.setting.upsert({ where: { key: "platform" }, update: { value }, create: { key: "platform", value } });
   await audit(u.id, "update", "settings", "platform", value);
@@ -1118,13 +1118,13 @@ export async function deleteCandidate(_: ActionResult, f: FormData): Promise<Act
   redirect("/console/candidates");
 }
 
-const deleteManySchema = z.object({ userIds: z.array(z.string().max(40)).min(1, "Select at least one student.").max(MAX_SEND), confirm: z.string().max(500) });
+const deleteManySchema = z.object({ userIds: z.array(z.string().max(40)).min(1, "Select at least one candidate.").max(MAX_SEND), confirm: z.string().max(500) });
 
 /** bulk-student-delete: Super Admin and HR delete selected students, as the single delete does; anyone mid-test is skipped. */
 export async function deleteCandidates(input: unknown): Promise<ActionResult> {
   const u = await requireRole(...HIRING_ROLES);
   const p = deleteManySchema.safeParse(input);
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Invalid request." };
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "That didn’t work. Reload the page and try again." };
   const word = bulkDeleteWord(p.data.userIds.length);
   if (!confirmMatches(p.data.confirm, word)) return { error: `Type ${word} exactly to confirm.` };
   const found = await prisma.user.findMany({ where: { id: { in: p.data.userIds }, role: "CANDIDATE" }, select: { id: true, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true }, take: 1 } } });
@@ -1171,7 +1171,7 @@ export async function addAssessmentCandidate(_: ActionResult, f: FormData): Prom
 
 export async function removeAssessmentCandidate(assessmentId: string, userId: string) {
   const u = await requireRole(...HIRING_ROLES);
-  if (!isId(assessmentId) || !isId(userId)) return { error: "Not found." };
+  if (!isId(assessmentId) || !isId(userId)) return { error: "Candidate or assessment not found. Reload the page." };
   if (await prisma.attempt.count({ where: { assessmentId, candidateId: userId } })) return { error: "They have started this test, so they stay on it." };
   await prisma.assessmentCandidate.deleteMany({ where: { assessmentId, userId } });
   await audit(u.id, "remove-candidate", "assessment", assessmentId, { userId });
@@ -1204,7 +1204,7 @@ export async function setJobRoleActive(id: string, active: boolean) {
 /** Replaces a student's roles with the given set (unknown ids are dropped). */
 export async function setStudentJobRoles(userId: string, roleIds: string[]): Promise<ActionResult> {
   const u = await requireRole(...HIRING_ROLES);
-  if (!isId(userId) || !Array.isArray(roleIds) || roleIds.length > 50) return { error: "Invalid request." };
+  if (!isId(userId) || !Array.isArray(roleIds) || roleIds.length > 50) return { error: "Couldn’t save these roles. Choose up to 50 and try again." };
   const c = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
   if (!c || c.role !== "CANDIDATE") return { error: "Candidate not found." };
   const ids = (await prisma.jobRole.findMany({ where: { id: { in: roleIds.filter(isId) } }, select: { id: true } })).map((r) => r.id);

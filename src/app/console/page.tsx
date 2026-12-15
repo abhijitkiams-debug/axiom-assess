@@ -34,22 +34,22 @@ export default async function Overview() {
   return (
     <>
       <PageHeader
-        kicker={isHiringAdmin(u) ? "Platform overview" : "Institution overview"}
+        kicker={isHiringAdmin(u) ? "Overview" : "College overview"}
         title={`Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${u.name.split(" ")[0]}`}
-        subtitle="Live participation, results and integrity signals across your assessments."
+        subtitle="Who is testing now, how they scored, and what needs review."
         actions={<Link href="/console/assessments/new" className="btn-primary">New assessment</Link>}
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Candidates" value={candidates.toLocaleString()} hint={isHiringAdmin(u) ? `${questions.toLocaleString()} active IQ questions in bank` : "registered at your college"} />
-        <Stat label="Live now" value={live} tone="mint" hint={<Link className="text-brand-600 hover:underline" href="/console/monitor">Open live monitor →</Link>} />
-        <Stat label="Completed (7 days)" value={doneWeek} tone="ink" hint={`${iqAgg._count} scored attempts in total`} />
-        <Stat label="Mean IQ" value={iqAgg._avg.iq ? Math.round(iqAgg._avg.iq) : "—"} tone="amber" hint={<Link className="text-brand-600 hover:underline" href="/console/violations">{flagged} attempt(s) with integrity &lt; 80 →</Link>} />
+        <Stat label="Candidates" value={candidates.toLocaleString()} hint={isHiringAdmin(u) ? `${questions.toLocaleString()} active IQ questions in the bank` : "At your college"} />
+        <Stat label="Testing now" value={live} tone="mint" hint={<Link className="text-brand-600 hover:underline" href="/console/monitor">Open live monitor →</Link>} />
+        <Stat label="Finished, last 7 days" value={doneWeek} tone="ink" hint={`${iqAgg._count} scored attempts in all`} />
+        <Stat label="Average IQ" value={iqAgg._avg.iq ? Math.round(iqAgg._avg.iq) : "—"} tone="amber" hint={<Link className="text-brand-600 hover:underline" href="/console/violations">Review {flagged} with integrity under 80 →</Link>} />
       </div>
 
       <div className="mt-8 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <Card title="Assessment schedule" action={<Link href="/console/assessments" className="text-xs font-semibold text-brand-600">View all</Link>} pad={false}>
           {assessments.length === 0 ? (
-            <div className="p-5"><Empty title="No assessments yet" action={<Link href="/console/assessments/new" className="btn-primary btn-sm">Create one</Link>} /></div>
+            <div className="p-5"><Empty title="No assessments yet" body="Assessments you create appear here with their dates." action={<Link href="/console/assessments/new" className="btn-primary btn-sm">Create assessment</Link>} /></div>
           ) : (
             <table className="table">
               <thead><tr><th>Assessment</th><th>Window</th><th>Status</th><th className="text-right">Attempts</th></tr></thead>
@@ -71,7 +71,7 @@ export default async function Overview() {
         </Card>
         <Card title="Latest submissions" pad={false}>
           {recent.length === 0 ? (
-            <div className="p-5"><Empty title="No submissions yet" /></div>
+            <div className="p-5"><Empty title="No submissions yet" body="Attempts appear here as candidates submit them." /></div>
           ) : (
             <ul className="divide-y divide-ink-100">
               {recent.map((r) => (
@@ -102,10 +102,10 @@ async function TeamOverview({ userId, firstName }: { userId: string; firstName: 
   });
   return (
     <>
-      <PageHeader kicker="Your assessments" title={`Hello, ${firstName}`} subtitle="Read-only results for the assessments you are on the team of." />
+      <PageHeader kicker="Your assessments" title={`Hello, ${firstName}`} subtitle="Results for the assessments you’re on the team of. View only." />
       <Card title="Your assessments" pad={false}>
         {list.length === 0 ? (
-          <div className="p-5"><Empty title="You are not on any assessment team yet" body="HR adds Interviewers and Viewers to an assessment's team. Its results appear here once you are added." /></div>
+          <div className="p-5"><Empty title="You’re not on an assessment team yet" body="When HR adds you to a team, that assessment’s results appear here." /></div>
         ) : (
           <table className="table">
             <thead><tr><th>Assessment</th><th>Window</th><th className="text-right">Attempts</th></tr></thead>

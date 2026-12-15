@@ -7,6 +7,7 @@ import { hasOpenDsa } from "@/lib/engine/attempt";
 import { ensureVariant } from "@/lib/engine/dsa-server";
 import { rateLimit, rateLimitRefund } from "@/lib/ratelimit";
 import { parseIdentifier } from "@/lib/identifier";
+import { clientIp } from "@/lib/client-ip";
 
 const Body = z.object({ identifier: z.string().trim().min(1).max(200), password: z.string().min(1).max(200) });
 
@@ -15,7 +16,7 @@ function tooMany() {
 }
 
 export async function POST(req: Request) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = clientIp(req.headers) || "local";
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Enter your email or login ID and password." }, { status: 400 });
   const id = parseIdentifier(parsed.data.identifier);

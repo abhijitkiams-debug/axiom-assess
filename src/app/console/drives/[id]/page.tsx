@@ -38,7 +38,7 @@ export default async function DrivePage({ params, searchParams }: { params: { id
         subtitle={<>{drive.role.name} · {drive.colleges.map((c) => c.college.name).join(", ")} · <Badge tone={DRIVE_TONE[drive.status]}>{drive.status.toLowerCase()}</Badge></>}
         actions={hr ? (
           <div className="flex gap-2">
-            {drive.status !== "RUNNING" && <ActionButton className="btn-primary btn-sm" action={setDriveStatus.bind(null, drive.id, "RUNNING")} confirm="Run the drive? Students admitted to a round can then open its test during the test's window.">Run drive</ActionButton>}
+            {drive.status !== "RUNNING" && <ActionButton className="btn-primary btn-sm" action={setDriveStatus.bind(null, drive.id, "RUNNING")} confirm="Run the drive? Candidates admitted to a round can then open its test while the test is open.">Run drive</ActionButton>}
             {drive.status === "RUNNING" && <ActionButton action={setDriveStatus.bind(null, drive.id, "CLOSED")} confirm="Close the drive? Its round tests stop opening through the drive.">Close drive</ActionButton>}
           </div>
         ) : undefined}
@@ -57,7 +57,7 @@ async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
   const tests = hr ? await prisma.assessment.findMany({ where: { archived: false }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, published: true } }) : [];
   return (
     <div className={hr ? "grid gap-6 xl:grid-cols-[1fr_360px]" : ""}>
-      {rounds.length === 0 ? <Empty title="No rounds yet" body={hr ? "Add round 1, usually the aptitude test." : undefined} /> : (
+      {rounds.length === 0 ? <Empty title="No rounds yet" body={hr ? "Add round 1, usually the aptitude test." : "Rounds appear here once HR adds them."} /> : (
         <Card pad={false}>
           <div className="overflow-x-auto">
             <table className="table">
@@ -104,7 +104,7 @@ async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
             <div><label className="label" htmlFor="r-test">Test (for a test round)</label>
               <select id="r-test" name="assessmentId" className="input"><option value="">Choose…</option>{tests.map((t) => <option key={t.id} value={t.id}>{t.title}{t.published ? "" : " (draft)"}</option>)}</select></div>
             <div><label className="label" htmlFor="r-title">Round title (optional)</label><input id="r-title" name="title" className="input" maxLength={120} placeholder="Defaults to the test's title" /></div>
-            {rounds.length > 0 && <p className="text-xs text-ink-500">Round 2 and later: only students shortlisted in the previous round take the test, so it must not be assigned to colleges.</p>}
+            {rounds.length > 0 && <p className="text-xs text-ink-500">Round 2 and later: only candidates shortlisted in the previous round take the test, so don’t assign it to colleges.</p>}
             <Submit>Add round</Submit>
           </ActionForm>
         </Card>
@@ -131,7 +131,7 @@ async function SettingsCard({ id, title, selected }: { id: string; title: string
           <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-ink-100 p-2">
             {colleges.map((c) => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="colleges" value={c.id} defaultChecked={selected.includes(c.id)} /> {c.name}</label>)}
           </div>
-          <p className="mt-1 text-xs text-ink-500">Removing a college keeps its students&apos; decisions; they just stop joining round 1.</p>
+          <p className="mt-1 text-xs text-ink-500">Removing a college keeps its candidates&apos; decisions. They just stop joining round 1.</p>
         </fieldset>
         <div><Submit>Save drive</Submit></div>
       </ActionForm>
@@ -152,7 +152,7 @@ function LeaderboardTab({ b, college, dept, batch }: { b: Board; college?: strin
           <input type="hidden" name="tab" value="leaderboard" />
           {multi && <div><label className="label" htmlFor="lb-college">College</label>
             <select id="lb-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{b.drive.colleges.map((c) => <option key={c.collegeId} value={c.collegeId}>{c.college.name}</option>)}</select></div>}
-          <div><label className="label" htmlFor="lb-dept">Department</label>
+          <div><label className="label" htmlFor="lb-dept">Branch</label>
             <select id="lb-dept" name="dept" defaultValue={dept ?? ""} className="input"><option value="">All</option>{branches.map((d) => <option key={d}>{d}</option>)}</select></div>
           <div><label className="label" htmlFor="lb-batch">Batch</label>
             <select id="lb-batch" name="batch" defaultValue={batch ?? ""} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
@@ -160,10 +160,10 @@ function LeaderboardTab({ b, college, dept, batch }: { b: Board; college?: strin
         </form>
         <a className="btn-outline btn-sm" href={`/api/export/drive/${b.drive.id}${qs ? `?${qs}` : ""}`}>Export CSV</a>
       </div>
-      {rows.length === 0 ? <div className="p-5"><Empty title={qs ? "No one matches these filters" : "No one has reached a round yet"} /></div> : (
+      {rows.length === 0 ? <div className="p-5"><Empty title={qs ? "No one matches these filters" : "No one has reached a round yet"} body={qs ? "Widen the filters to see more." : "Candidates appear here once they join round 1."} /></div> : (
         <div className="overflow-x-auto">
           <table className="table">
-            <thead><tr><th className="text-right">Rank</th><th>Student</th><th>College</th><th>Reached</th>{b.rounds.map((r) => <th key={r.id}>{r.order}. {r.title}</th>)}<th className="text-right">Avg %ile</th></tr></thead>
+            <thead><tr><th className="text-right">Rank</th><th>Candidate</th><th>College</th><th>Reached</th>{b.rounds.map((r) => <th key={r.id}>{r.order}. {r.title}</th>)}<th className="text-right">Avg %ile</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.userId}>
@@ -179,7 +179,7 @@ function LeaderboardTab({ b, college, dept, batch }: { b: Board; college?: strin
           </table>
         </div>
       )}
-      <p className="px-4 pb-4 text-xs text-ink-500">Order: selected first, then the furthest round reached (stopped students after the rest), then the average percentile across test rounds.</p>
+      <p className="px-4 pb-4 text-xs text-ink-500">Order: selected first, then the furthest round reached (stopped candidates after the rest), then the average percentile across test rounds.</p>
     </Card>
   );
 }
@@ -191,7 +191,7 @@ function CollegesTab({ b, sort }: { b: Board; sort: string }) {
       <Link href={`?tab=colleges&sort=${key}`} className={`hover:underline ${sort === key ? "font-semibold text-ink-900" : ""}`}>{label}{sort === key ? (key === "college" ? " ↑" : " ↓") : ""}</Link>
     </th>
   );
-  if (!rows.length) return <Empty title="No students yet" body={`Students of these colleges with the ${b.drive.role.name} role join round 1.`} />;
+  if (!rows.length) return <Empty title="No candidates yet" body={`Candidates at these colleges with the ${b.drive.role.name} role join round 1 and appear here.`} />;
   return (
     <Card pad={false}>
       <div className="overflow-x-auto">

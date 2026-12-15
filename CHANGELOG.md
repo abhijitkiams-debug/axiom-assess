@@ -3,6 +3,12 @@
 All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
+### Fixed
+- A deactivated or deleted user with an old session now lands on the login page instead of a redirect loop (specs/bugs/stale-session-loop).
+- `SHOW_DEMO_ACCOUNTS` works in production builds; the login page renders per request (specs/bugs/login-demo-static).
+- Rate limits use the real client address (Railway's `x-real-ip`, else the right-most `X-Forwarded-For`); changing or resetting a password signs out every other session. New column `User.passwordChangedAt` (specs/bugs/client-ip-session-revoke).
+- Subject marks are fixed when an attempt starts; editing a subject mid-test no longer changes how running attempts are scored. New column `Attempt.subjectRules` (specs/bugs/subject-marks-live).
+- Interviews: a cancelled interviewer no longer sees earlier rounds' scorecards; the scorecard opens when the interview starts (until then HR can still cancel or move it); a scorecard shows who wrote it; the student's trail shows the average rating. New column `Scorecard.authorId` (specs/bugs/interview-scorecard-gaps).
 ### Added
 - Interview scheduling: interviewers, HR and Super Admin connect their own Google Calendar once (Account → Google Calendar). On an interview round, HR books each student with an interviewer, date, IST time and length; the app refuses busy times and adds a Google Calendar event with a Meet link for both, and HR can reschedule or cancel. HR sets the round's scorecard criteria; the interviewer rates each 1-5, recommends Hire / No hire / Hold and writes feedback from My interviews. Later-round interviewers read earlier scorecards; HR sees the recommendation on the round page and the student's trail. HR's Pass / Fail still decides; Hold keeps the student Pending. Off unless GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI are set (specs/features/interview-scheduling).
 - Hiring drives, the remaining spec items: "Select top N" on a test round; a "Share the selected list" card on the drive page; Department and Batch filters on the leaderboard and its CSV (which gains Department and Batch columns); sortable College comparison columns; and "Result changed after decision" on the round page and the student's drive trail when the attempt a decision was made on is invalidated, replaced or re-taken (specs/features/hiring-drives).
