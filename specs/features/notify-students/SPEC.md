@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION
 
-Status: Done (2026-12-15)
+Status: Done (2026-12-15; amended to Mailjet, user: "Yes, use Mailjet")
 <!-- Set to "Status: Approved" only after the human approves this spec. -->
 
 ## 1. Feature Name
@@ -23,7 +23,7 @@ SMS / WhatsApp, students replying, reminders before a deadline, emails to studen
 
 ## 5. Functional Requirements
 - FR-1: Each send shows a preview count first: "Email 142 students? 8 have no email and are skipped."
-- FR-2: Sends through Brevo's transactional email API when `BREVO_API_KEY` is set (all app email, credentials included); otherwise the saved SMTP settings as today. Same batches, daily cap and EmailLog (src/lib/mail.ts). The sender is the From address in Settings, which must be a sender verified in Brevo. No passwords are ever included in notify emails.
+- FR-2: Sends through Mailjet's Send API v3.1 when `MAILJET_API_KEY` and `MAILJET_SECRET_KEY` are set (all app email, credentials included); otherwise the saved SMTP settings as today. Same batches, daily cap and EmailLog (src/lib/mail.ts). The sender is the From address in Settings (or `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME`), which must be a sender validated in Mailjet. No passwords are ever included in notify emails.
 - FR-3: A student gets at most one "test is open" and one "next round" email per test/round unless HR presses "Send again", which skips students already emailed in the last hour.
 - FR-4: Results: "Sent 134, failed 0, skipped 8 (no email)" with failed rows retryable, as in credentials email.
 - FR-5: Copy follows specs/features/copy-voice §6.
@@ -31,7 +31,7 @@ SMS / WhatsApp, students replying, reminders before a deadline, emails to studen
 ## 6. Business Rules
 - Super Admin and HR only. College Admins, Interviewers and Viewers never see the buttons.
 - Emails go only to students in scope of that test/round; the server recomputes the list, never trusts the browser.
-- If neither Brevo nor SMTP is set up, buttons show "Set up email in Settings first" and send nothing.
+- If neither Mailjet nor SMTP is set up, buttons show "Set up email in Settings first" and send nothing.
 
 ## 7. User Journey
 HR opens the test's Assignments tab -> "Email students" -> sees the count -> confirms -> sees the result.
@@ -40,10 +40,10 @@ HR opens the test's Assignments tab -> "Email students" -> sees the count -> con
 - Student without email: skipped and listed.
 - Student already started or finished the test: not emailed for "test is open".
 - Interview cancelled before the booked email went out: the student gets only the cancellation.
-- Brevo rejects the key (wrong key, or Brevo's "Authorised IPs" list blocks Railway): every send fails with a clear reason; nothing else breaks.
+- Mailjet rejects the keys, or the sender isn't validated in Mailjet: every send fails with a clear reason; nothing else breaks.
 
 ## 9. Data Requirements
-No schema change: EmailLog already has `kind` and `batchKey`; FR-3 uses batch keys such as `test-open:<assessmentId>` and `next-round:<roundId>`. New env var `BREVO_API_KEY`.
+No schema change: EmailLog already has `kind` and `batchKey`; FR-3 uses batch keys such as `test-open:<assessmentId>` and `next-round:<roundId>`. New env vars `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`.
 
 ## 10. API Requirements
 Server actions only; no new public API.
@@ -60,10 +60,10 @@ Server actions only; no new public API.
 Up to 5,000 students per send within the existing batch limits.
 
 ## 13. Dependencies
-Brevo account with a verified sender; `BREVO_API_KEY` set on the Railway `axiom-assess` service; Brevo's Authorised IPs restriction off (Railway's outbound IPs change).
+Mailjet account with a validated sender; `MAILJET_API_KEY` and `MAILJET_SECRET_KEY` set on the Railway `axiom-assess` service.
 
 ## 14. Open Questions
-None. Decided 2026-12-15: email goes through Brevo.
+None. Decided 2026-12-15: email goes through Mailjet (replaced Brevo the same day at the user's request).
 
 ## 15. Definition of Done
 ACs pass locally with Mailpit, tests added, live send verified once SMTP works.

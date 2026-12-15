@@ -26,8 +26,8 @@ export const isValidRecipient = (s: string) => s.length <= 200 && !/[\s,;<>]/.te
 
 /** Generic, safe-to-show category for an SMTP failure; the detail stays in EmailLog only. */
 export function mailErrorCategory(detail: string): string {
-  if (/^Brevo (401|403)/.test(detail)) return "Brevo rejected the API key, or its Authorised IPs list blocks this server. Check BREVO_API_KEY and Brevo's security settings.";
-  if (/^Brevo/.test(detail)) return "Brevo couldn't send the message. Check that the sender address is verified in Brevo.";
+  if (/^Mailjet (401|403)/.test(detail)) return "Mailjet rejected the API key. Check MAILJET_API_KEY and MAILJET_SECRET_KEY.";
+  if (/^Mailjet/.test(detail)) return "Mailjet couldn't send the message. Check that the sender address is validated in Mailjet.";
   if (/EAUTH|auth|535|534/i.test(detail)) return "The mail server rejected the username or password. Check Settings.";
   if (/TLS|SSL|certificate|EPROTOCOL|STARTTLS/i.test(detail)) return "The secure connection to the mail server failed. Check the security setting.";
   if (/ECONN|ENOTFOUND|ETIMEDOUT|EDNS|ESOCKET|Timed out|timeout|EHOST|ENET/i.test(detail)) return "Couldn't connect to the mail server. Check Settings.";
@@ -68,40 +68,45 @@ export const dbLog: MailLog = {
 
 export class MailConfigError extends Error {}
 
-/** Brevo's transactional email API over HTTPS (specs/features/notify-students): works where outbound SMTP is blocked. */
-export function brevoTransport(apiKey: string, sender: { email: string; name?: string }, f: typeof fetch = fetch): Transport {
-  const call = async (path: string, init: RequestInit) => {
-    const r = await f(`https://api.brevo.com/v3${path}`, { ...init, headers: { "api-key": apiKey, accept: "application/json", "content-type": "application/json" } });
+/** Mailjet's Send API v3.1 over HTTPS (specs/features/notify-students): works where outbound SMTP is blocked. */
+export function mailjetTransport(apiKey: string, secretKey: string, sender: { email: string; name?: string }, f: typeof fetch = fetch): Transport {
+  const auth = `Basic ${Buffer.from(`${apiKey}:${secretKey}`).toString("base64")}`;
+  const call = async (url: string, init: RequestInit) => {
+    const r = await f(url, { ...init, headers: { authorization: auth, accept: "application/json", "content-type": "application/json" } });
     if (!r.ok) {
-      const j = (await r.json().catch(() => ({}))) as { message?: string };
-      throw new Error(`Brevo ${r.status}: ${j.message ?? r.statusText}`.slice(0, 300));
+      const j = (await r.json().catch(() => ({}))) as { ErrorMessage?: string; Messages?: { Errors?: { ErrorMessage?: string }[] }[] };
+      const why = j.Messages?.[0]?.Errors?.[0]?.ErrorMessage ?? j.ErrorMessage ?? r.statusText;
+      throw new Error(`Mailjet ${r.status}: ${why}`.slice(0, 300));
     }
     return r;
   };
   return {
     sendMail: (o) => {
       const atts = o.attachments as { filename: string; content: Buffer }[] | undefined;
-      return call("/smtp/email", {
+      return call("https://api.mailjet.com/v3.1/send", {
         method: "POST",
         body: JSON.stringify({
-          sender, to: [{ email: o.to }], subject: o.subject, textContent: o.text, htmlContent: o.html,
-          ...(atts?.length && { attachment: atts.map((a) => ({ name: a.filename, content: a.content.toString("base64") })) }),
+          Messages: [{
+            From: { Email: sender.email, ...(sender.name && { Name: sender.name }) }, To: [{ Email: o.to }], Subject: o.subject, TextPart: o.text, HTMLPart: o.html,
+            ...(atts?.length && { Attachments: atts.map((a) => ({ ContentType: "application/octet-stream", Filename: a.filename, Base64Content: a.content.toString("base64") })) }),
+          }],
         }),
       });
     },
-    verify: () => call("/account", { method: "GET" }),
+    verify: () => call("https://api.mailjet.com/v3/REST/sender?Limit=1", { method: "GET" }),
   };
 }
 
-/** The mail transport: Brevo when BREVO_API_KEY is set, else the saved SMTP settings. Throws MailConfigError (clear message) when neither is usable. */
+/** The mail transport: Mailjet when MAILJET_API_KEY and MAILJET_SECRET_KEY are set, else the saved SMTP settings. Throws MailConfigError (clear message) when neither is usable. */
 export async function smtpTransport(): Promise<{ transport: Transport; from: string }> {
   const s = await getEmailSettings();
-  const key = process.env.BREVO_API_KEY?.trim();
-  if (key) {
+  const key = process.env.MAILJET_API_KEY?.trim();
+  const secret = process.env.MAILJET_SECRET_KEY?.trim();
+  if (key && secret) {
     const email = cleanHeader(s?.fromAddress || process.env.MAIL_FROM_ADDRESS || "");
-    if (!email) throw new MailConfigError("Brevo is on, but there's no sender address. Set MAIL_FROM_ADDRESS, or the From address in Settings, to a sender verified in Brevo.");
+    if (!email) throw new MailConfigError("Mailjet is on, but there's no sender address. Set MAIL_FROM_ADDRESS, or the From address in Settings, to a sender validated in Mailjet.");
     const name = cleanHeader(s?.fromName || process.env.MAIL_FROM_NAME || "").replace(/["\\]/g, "") || undefined;
-    return { transport: brevoTransport(key, { email, ...(name && { name }) }), from: email };
+    return { transport: mailjetTransport(key, secret, { email, ...(name && { name }) }), from: email };
   }
   if (!s) throw new MailConfigError("Email is not configured. Ask the Super Admin to set it up in Settings.");
   if (s.secretUnreadable) throw new MailConfigError("The saved email password can't be read. Re-enter it in Settings.");

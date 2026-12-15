@@ -1,31 +1,35 @@
 // specs/features/notify-students
 import test from "node:test";
 import assert from "node:assert/strict";
-import { brevoTransport, mailErrorCategory } from "../../src/lib/mail";
+import { mailjetTransport, mailErrorCategory } from "../../src/lib/mail";
 import { buildInterviewEmail, buildNextRoundEmail, buildTestOpenEmail, notifyBatchKey } from "../../src/lib/notify";
 
 const base = "https://axiom.example";
 
-test("brevoTransport posts one transactional email with sender, recipient, bodies and attachment", async () => {
+test("mailjetTransport posts one message with sender, recipient, bodies and attachment", async () => {
   const calls: { url: string; init: RequestInit }[] = [];
-  const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(JSON.stringify({ messageId: "m1" }), { status: 201 }); }) as unknown as typeof fetch;
-  const t = brevoTransport("key-1", { email: "hiring@acme.example", name: "Acme Hiring" }, f);
+  const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(JSON.stringify({ Messages: [{ Status: "success" }] }), { status: 200 }); }) as unknown as typeof fetch;
+  const t = mailjetTransport("key-1", "secret-1", { email: "hiring@acme.example", name: "Acme Hiring" }, f);
   await t.sendMail({ to: "a@b.example", subject: "Hi", text: "T", html: "<p>H</p>", attachments: [{ filename: "x.xlsx", content: Buffer.from("abc") }] });
-  assert.equal(calls[0].url, "https://api.brevo.com/v3/smtp/email");
-  assert.equal((calls[0].init.headers as Record<string, string>)["api-key"], "key-1");
-  const body = JSON.parse(String(calls[0].init.body));
-  assert.deepEqual(body.sender, { email: "hiring@acme.example", name: "Acme Hiring" });
-  assert.deepEqual(body.to, [{ email: "a@b.example" }]);
-  assert.equal(body.textContent, "T");
-  assert.equal(body.htmlContent, "<p>H</p>");
-  assert.deepEqual(body.attachment, [{ name: "x.xlsx", content: Buffer.from("abc").toString("base64") }]);
+  assert.equal(calls[0].url, "https://api.mailjet.com/v3.1/send");
+  assert.equal((calls[0].init.headers as Record<string, string>).authorization, `Basic ${Buffer.from("key-1:secret-1").toString("base64")}`);
+  const m = JSON.parse(String(calls[0].init.body)).Messages[0];
+  assert.deepEqual(m.From, { Email: "hiring@acme.example", Name: "Acme Hiring" });
+  assert.deepEqual(m.To, [{ Email: "a@b.example" }]);
+  assert.equal(m.Subject, "Hi");
+  assert.equal(m.TextPart, "T");
+  assert.equal(m.HTMLPart, "<p>H</p>");
+  assert.equal(m.Attachments[0].Filename, "x.xlsx");
+  assert.equal(m.Attachments[0].Base64Content, Buffer.from("abc").toString("base64"));
 });
 
-test("brevoTransport turns a rejection into an error HR can act on", async () => {
-  const f = (async () => new Response(JSON.stringify({ code: "unauthorized", message: "Key not found" }), { status: 401 })) as unknown as typeof fetch;
-  const t = brevoTransport("bad", { email: "h@a.example" }, f);
-  await assert.rejects(t.sendMail({ to: "a@b.example", subject: "s", text: "t", html: "h" }), (e: Error) => /Brevo 401/.test(e.message));
-  assert.match(mailErrorCategory("Brevo 401: Key not found"), /Brevo/);
+test("mailjetTransport turns a rejection into an error HR can act on", async () => {
+  const f401 = (async () => new Response(JSON.stringify({ ErrorMessage: "API key authentication/authorization failure" }), { status: 401 })) as unknown as typeof fetch;
+  await assert.rejects(mailjetTransport("bad", "bad", { email: "h@a.example" }, f401).sendMail({ to: "a@b.example", subject: "s", text: "t", html: "h" }), (e: Error) => /^Mailjet 401/.test(e.message));
+  assert.match(mailErrorCategory("Mailjet 401: failure"), /Mailjet rejected the API key/);
+  const f400 = (async () => new Response(JSON.stringify({ Messages: [{ Status: "error", Errors: [{ ErrorMessage: "The sender is not validated" }] }] }), { status: 400 })) as unknown as typeof fetch;
+  await assert.rejects(mailjetTransport("k", "s", { email: "h@a.example" }, f400).sendMail({ to: "a@b.example", subject: "s", text: "t", html: "h" }), (e: Error) => /Mailjet 400: The sender is not validated/.test(e.message));
+  assert.match(mailErrorCategory("Mailjet 400: The sender is not validated"), /sender address is validated in Mailjet/);
 });
 
 test("test-open email: name, test, link, closing time, no password", () => {

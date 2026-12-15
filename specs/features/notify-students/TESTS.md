@@ -2,7 +2,7 @@
 
 | AC | Test | Result |
 |---|---|---|
-| Brevo transport (POST, api-key, sender, attachments, 401 message) | tests/unit/notify.test.ts | pass |
+| Mailjet transport (POST v3.1/send, Basic auth, From/To/parts, attachments, 401 and unvalidated-sender messages) | tests/unit/notify.test.ts | pass |
 | AC-1 test-open email: link, IST closing time, no password | tests/unit/notify.test.ts; local Mailpit: 72 emails, one each, from Settings sender | pass |
 | AC-2 next-round email: round N, test link or "book" | tests/unit/notify.test.ts; local Mailpit: 10 emails = 10 SHORTLISTED in round 1 | pass |
 | AC-3 interview booked/moved/cancelled email | tests/unit/notify.test.ts (content only) | pass; not run end to end locally (Google Calendar not configured on the local copy) |
