@@ -16,6 +16,7 @@ export function BookInterview({ roundId, studentId, studentName, booking, staff,
   const [date, setDate] = useState(live?.date ?? "");
   const [time, setTime] = useState(live?.time ?? "");
   const [minutes, setMinutes] = useState(String(live?.minutes ?? 45));
+  const [notify, setNotify] = useState(true);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   if (booking?.status === "DONE") return null;
@@ -27,7 +28,7 @@ export function BookInterview({ roundId, studentId, studentName, booking, staff,
   };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const slot = { interviewerId: who, date, time, minutes: Number(minutes) };
+    const slot = { interviewerId: who, date, time, minutes: Number(minutes), notify };
     start(async () => done((live ? await rescheduleInterview({ bookingId: live.id, ...slot }) : await bookInterview({ roundId, studentId, ...slot })) as Res));
   };
   const cancel = () => {
@@ -55,6 +56,7 @@ export function BookInterview({ roundId, studentId, studentName, booking, staff,
               </div>
               <div><label className="label" htmlFor={`${f}-len`}>Length</label>
                 <select id={`${f}-len`} className="input" value={minutes} onChange={(e) => setMinutes(e.target.value)}>{LENGTHS.map((m) => <option key={m} value={m}>{m} minutes</option>)}</select></div>
+              <label className="flex items-center gap-2 text-xs text-ink-600"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> Email the candidate the details</label>
             </>
           )}
           <div className="flex gap-2">

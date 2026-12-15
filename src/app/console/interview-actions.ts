@@ -11,6 +11,7 @@ import { CalendarDisconnected, createEvent, deleteEvent, googleConfigured, isFre
 import { claimBooking, releaseClaim } from "@/lib/interview-claim";
 import { CALENDAR_ROLES, accessFor } from "@/lib/calendar-server";
 import { canEditScorecard, eventBody, fmtIST, overlaps, parseCriteria, parseScorecard, parseSlot } from "@/lib/interviews";
+import { emailInterview } from "@/lib/notify-server";
 import type { ActionResult } from "./actions";
 
 // specs/features/interview-scheduling: HR books, the interviewer's Google Calendar is blocked, the interviewer scores.
@@ -19,7 +20,7 @@ const hiring = () => requireRole(...HIRING_ROLES);
 const NOT_SET_UP = "Google Calendar isn’t set up on this server. Ask the Super Admin to set it up.";
 const GOOGLE_DOWN = "Couldn't reach Google Calendar. Nothing was booked. Try again.";
 const id = z.string().max(64);
-const slotSchema = z.object({ interviewerId: id, date: z.string().max(10), time: z.string().max(5), minutes: z.coerce.number().int() });
+const slotSchema = z.object({ interviewerId: id, date: z.string().max(10), time: z.string().max(5), minutes: z.coerce.number().int(), notify: z.boolean().optional() });
 
 function refresh(driveId: string, roundId: string) {
   revalidatePath(`/console/drives/${driveId}/rounds/${roundId}`);
@@ -109,7 +110,8 @@ export async function bookInterview(input: unknown): Promise<ActionResult> {
   }
   await audit(u.id, "interview.book", "drive", round.driveId, { roundId, studentId, interviewerId, startsAt: win.start.toISOString(), minutes });
   refresh(round.driveId, roundId);
-  return { ok: true, message: `Booked with ${who}.${student.email ? "" : " The candidate has no email, so only the interviewer was invited."}` };
+  const note = p.data.notify === false ? "" : await emailInterview(u.id, claim.id, "booked");
+  return { ok: true, message: `Booked with ${who}.${note}` };
 }
 
 const rescheduleSchema = slotSchema.extend({ bookingId: id });
@@ -157,10 +159,11 @@ export async function rescheduleInterview(input: unknown): Promise<ActionResult>
   if (created && !same && old) await accessFor(bk.interviewerId).then((a) => deleteEvent(a, old)).catch(() => {});
   await audit(u.id, "interview.reschedule", "drive", bk.round.driveId, { bookingId, interviewerId, startsAt: win.start.toISOString(), minutes });
   refresh(bk.round.driveId, bk.roundId);
-  return { ok: true, message: `Moved to the new time with ${slot.name}.` };
+  const note = p.data.notify === false ? "" : await emailInterview(u.id, bookingId, "moved");
+  return { ok: true, message: `Moved to the new time with ${slot.name}.${note}` };
 }
 
-export async function cancelInterview(bookingId: string): Promise<ActionResult> {
+export async function cancelInterview(bookingId: string, notify = true): Promise<ActionResult> {
   const u = await hiring();
   if (!isId(bookingId)) return { error: "That didn’t work. Reload the page and try again." };
   const bk = await prisma.interviewBooking.findUnique({ where: { id: bookingId }, include: { round: { select: { driveId: true } } } });
@@ -176,7 +179,8 @@ export async function cancelInterview(bookingId: string): Promise<ActionResult> 
   await prisma.interviewBooking.update({ where: { id: bk.id }, data: { status: "CANCELLED" } });
   await audit(u.id, "interview.cancel", "drive", bk.round.driveId, { bookingId });
   refresh(bk.round.driveId, bk.roundId);
-  return { ok: true, message: "Interview cancelled." };
+  const note = notify === false ? "" : await emailInterview(u.id, bk.id, "cancelled");
+  return { ok: true, message: `Interview cancelled.${note}` };
 }
 
 const scoreSchema = z.object({ bookingId: id, ratings: z.record(z.string().max(60), z.number()), recommendation: z.string().max(10), notes: z.string().max(5000) });

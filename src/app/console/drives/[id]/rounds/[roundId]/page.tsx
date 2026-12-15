@@ -11,6 +11,9 @@ import { prisma } from "@/lib/db";
 import { googleConfigured } from "@/lib/google-calendar";
 import { connectedStaff } from "@/lib/calendar-server";
 import { REC_LABEL, fmtIST, istParts } from "@/lib/interviews";
+import { roundStudentWhere } from "@/lib/notify-server";
+import { notifyNextRound } from "@/app/console/notify-actions";
+import NotifyButton from "@/components/NotifyButton";
 
 const BOOKING_LABEL = { BOOKED: "Booked", DONE: "Done", CANCELLED: "Cancelled" } as const;
 
@@ -19,6 +22,18 @@ export const dynamic = "force-dynamic";
 const STATUS: Record<string, string> = { IN_PROGRESS: "In progress", SUBMITTED: "Finished", AUTO_SUBMITTED: "Finished (auto)", TERMINATED: "Terminated", EXPIRED: "Expired" };
 
 /** hiring-drives Parts 2-3: one round's students, scores and decisions; HR decides, College Admins read. */
+/** notify-students AC-2: email candidates who are in this round. */
+async function NotifyRoundCard({ roundId }: { roundId: string }) {
+  const r = await prisma.driveRound.findUniqueOrThrow({ where: { id: roundId }, select: { order: true, kind: true, drive: { select: { roleId: true, colleges: { select: { collegeId: true } }, rounds: { select: { id: true, order: true } } } } } });
+  const where = roundStudentWhere(r);
+  const [count, noEmail] = await Promise.all([prisma.user.count({ where }), prisma.user.count({ where: { ...where, email: null } })]);
+  return (
+    <Card title="Tell candidates they're in">
+      <NotifyButton action={notifyNextRound.bind(null, roundId)} count={count} noEmail={noEmail} what={r.kind === "TEST" ? "an email with this round's test link" : "an email saying the hiring team will book a time"} />
+    </Card>
+  );
+}
+
 export default async function RoundPage({ params }: { params: { id: string; roundId: string } }) {
   const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   if (!isId(params.id) || !isId(params.roundId)) notFound();
@@ -78,6 +93,7 @@ export default async function RoundPage({ params }: { params: { id: string; roun
               <RoundCriteria roundId={r.id} criteria={crit?.criteria ?? []} />
             </Card>
           )}
+          {rows.length > 0 && <NotifyRoundCard roundId={r.id} />}
           <Card title="Share the list">
             <p className="mb-3 text-sm text-ink-500">A read-only page with the {r.kind === "TEST" ? "shortlisted" : "passed"} students: name, college and roll number. No sign-in needed.</p>
             <RoundShareLink roundId={r.id} token={r.shareToken} origin={await getBaseUrl()} />

@@ -19,7 +19,8 @@ import { candidateWhere, collegeCodeOk, collegeRollKey, generatePassword, ID_IN_
 import { rateLimit } from "@/lib/ratelimit";
 import { seal } from "@/lib/secrets";
 import { EXPIRED, liveCredentials, openCredentials, type CredentialRow } from "@/lib/credentials";
-import { buildCollegeEmail, buildStudentEmail, DAILY_COLLEGE_CAP, mailErrorCategory, MailConfigError, MAX_SEND, sendBatch, smtpTransport, type Message, type Transport } from "@/lib/mail";
+import { dailyCapError } from "@/lib/notify-server";
+import { buildCollegeEmail, buildStudentEmail, mailErrorCategory, MailConfigError, MAX_SEND, sendBatch, smtpTransport, type Message, type Transport } from "@/lib/mail";
 import { finalizeAttempt } from "@/lib/engine/attempt";
 import { subjectShortfall } from "@/lib/engine/select";
 import { aiEnabled, draftQuestions, draftSubjectQuestions, proctorSummary, rateDifficulty, testConnection } from "@/lib/ai";
@@ -348,16 +349,6 @@ async function deliver(u: SessionUser, rows: CredentialRow[], o: { toStudents: b
 }
 
 /** Per-college daily cap, counted from EmailLog so it holds across processes. Returns an error message or null. */
-async function dailyCapError(items: { collegeId: string; email?: string | null }[], o: { toStudents: boolean; toCollege: boolean }): Promise<string | null> {
-  const planned = new Map<string, number>();
-  for (const i of items) planned.set(i.collegeId, (planned.get(i.collegeId) ?? 0) + (o.toStudents && i.email ? 1 : 0));
-  if (o.toCollege) for (const k of planned.keys()) planned.set(k, planned.get(k)! + 1);
-  const used = await prisma.emailLog.groupBy({ by: ["collegeId"], where: { collegeId: { in: [...planned.keys()] }, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } }, _count: { _all: true } });
-  const usedBy = new Map(used.map((x) => [x.collegeId, x._count._all]));
-  for (const [id, n] of planned) if ((usedBy.get(id) ?? 0) + n > DAILY_COLLEGE_CAP) return `This would pass the daily limit of ${DAILY_COLLEGE_CAP.toLocaleString()} emails for a college. Try again tomorrow.`;
-  return null;
-}
-
 async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
   let tx: Awaited<ReturnType<typeof smtpTransport>>;
   try { tx = await smtpTransport(); } catch (e) { // before any password reset, so a misconfigured server never costs anyone their password

@@ -23,7 +23,9 @@ import CopyLink from "@/components/CopyLink";
 import { testLinkUrl } from "@/lib/test-link";
 import { getBaseUrl } from "@/lib/settings";
 import { RetestPanel, type RetestRow } from "@/components/RetestPanel";
-import { driveStudentWhere } from "@/lib/drive-access";
+import { notStartedWhere } from "@/lib/notify-server";
+import { notifyTestOpen } from "../../notify-actions";
+import NotifyButton from "@/components/NotifyButton";
 import { addTeamMemberForm, removeTeamMember } from "../../people-actions";
 
 export const dynamic = "force-dynamic";
@@ -187,6 +189,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
 
       {tab === "assignments" && <Assignments a={a} scope={scope} canEdit={canEdit} origin={isHiringAdmin(u) ? await getBaseUrl() : undefined} />}
       {tab === "assignments" && isHiringAdmin(u) && <NamedCandidates assessmentId={a.id} dsa={a.kind === "DSA_LLD"} origin={await getBaseUrl()} />}
+      {tab === "assignments" && isHiringAdmin(u) && w === "open" && <NotifyTestCard assessmentId={a.id} />}
       {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} role={searchParams.role} sort={searchParams.sort} />}
       {tab === "results" && isHiringAdmin(u) && <RetestCard assessmentId={a.id} />}
       {tab === "team" && isHiringAdmin(u) && <Team assessmentId={a.id} />}
@@ -438,28 +441,28 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, ro
 
 const RETEST_STATUS: Record<string, string> = { SUBMITTED: "Finished", AUTO_SUBMITTED: "Finished", TERMINATED: "Terminated", INVALIDATED: "Invalidated" };
 
+/** notify-students AC-1: email assigned candidates who haven't started this open test. */
+async function NotifyTestCard({ assessmentId }: { assessmentId: string }) {
+  const where = await notStartedWhere(assessmentId);
+  const [count, noEmail] = await Promise.all([prisma.user.count({ where }), prisma.user.count({ where: { ...where, email: null } })]);
+  return (
+    <Card title="Tell candidates the test is open">
+      <NotifyButton action={notifyTestOpen.bind(null, assessmentId)} count={count} noEmail={noEmail} what="an email with the test link and closing time" />
+    </Card>
+  );
+}
+
 /** retest FR-001, FR-002: students who can be given a re-test (hiring admins only). Mid-test students are left out (BR-003). */
 async function RetestCard({ assessmentId }: { assessmentId: string }) {
   const sel = { id: true, name: true, loginId: true, email: true, rollNumber: true, college: { select: { code: true } } } as const;
-  const [current, assignments, open, viaDrive] = await Promise.all([
+  const [current, open, notStartedW] = await Promise.all([
     prisma.attempt.findMany({ where: { assessmentId, replacedAt: null, status: { not: "IN_PROGRESS" } }, select: { id: true, status: true, candidate: { select: sel } } }),
-    prisma.assessmentAssignment.findMany({ where: { assessmentId }, select: { collegeId: true, department: true, batch: true } }),
     prisma.retest.findMany({ where: { assessmentId, openUntil: { gt: new Date() } }, select: { userId: true, openUntil: true } }),
-    driveStudentWhere(assessmentId),
+    notStartedWhere(assessmentId),
   ]);
   // Did not start: assigned by group or named, no current attempt (same group match as assessmentsForCandidate).
-  const ci = (v: string) => ({ equals: v, mode: "insensitive" as const });
   const notStarted = await prisma.user.findMany({
-    where: {
-      role: "CANDIDATE",
-      active: true,
-      attempts: { none: { assessmentId, replacedAt: null } },
-      OR: [
-        { namedOn: { some: { assessmentId } } },
-        ...assignments.map((g) => ({ collegeId: g.collegeId, ...(g.department ? { department: ci(g.department) } : {}), ...(g.batch ? { batch: ci(g.batch) } : {}) })),
-        ...viaDrive,
-      ],
-    },
+    where: notStartedW,
     select: sel,
     orderBy: { name: "asc" },
     take: 5000,
