@@ -2,7 +2,7 @@ import "server-only";
 import type { AttemptStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { rankings } from "@/lib/engine/attempt";
-import { admitted, collegeComparison, progress, rankLeaderboard, resultChanged, stops, type Decision, type RoundKind } from "@/lib/drives";
+import { admitted, collegeComparison, noteFor, progress, rankLeaderboard, resultChanged, stops, type Decision, type RoundKind } from "@/lib/drives";
 
 /** One ranking per test, shared across the boards of one request (trailFor loads several drives). */
 type RankCache = Map<string, ReturnType<typeof rankings>>;
@@ -88,7 +88,7 @@ export async function loadBoard(driveId: string, scope?: string, rankCache: Rank
       const s = scores.get(r.id)?.get(u.id);
       const at = statuses.get(r.id)?.get(u.id);
       const d = mine.get(r.id);
-      return { admitted: adm[i], decision: d?.decision, note: d?.note, score: s?.score, percentile: s?.percentile, status: at?.status, changed: r.kind === "TEST" && resultChanged({ decision: d?.decision, decidedAt: d?.decidedAt, status: at?.status, submittedAt: at?.submittedAt }) };
+      return { admitted: adm[i], decision: d?.decision, note: noteFor(d?.note, scope), score: s?.score, percentile: s?.percentile, status: at?.status, changed: r.kind === "TEST" && resultChanged({ decision: d?.decision, decidedAt: d?.decidedAt, status: at?.status, submittedAt: at?.submittedAt }) };
     });
     const p = progress(rounds, inRound1, just);
     return {

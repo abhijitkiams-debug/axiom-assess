@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterBoardRows, resultChanged, sortComparison, type CmpRow } from "../../src/lib/drives";
+import { filterBoardRows, noteFor, resultChanged, sortComparison, type CmpRow } from "../../src/lib/drives";
 
 const t0 = new Date("2026-12-10T10:00:00Z");
 const later = new Date("2026-12-10T12:00:00Z");
@@ -38,4 +38,9 @@ test("leaderboard filter by college, branch, batch (case-insensitive)", () => {
   assert.equal(filterBoardRows(rows, {}).length, 3);
   assert.equal(filterBoardRows(rows, { dept: "CSE" }).length, 2);
   assert.equal(filterBoardRows(rows, { college: "c1", batch: "2027" }).length, 1);
+});
+
+test("interview notes: HR sees them, a College Admin (scoped to a college) never does", () => {
+  assert.equal(noteFor("Strong problem solving", undefined), "Strong problem solving");
+  assert.equal(noteFor("Strong problem solving", "college1"), undefined);
 });

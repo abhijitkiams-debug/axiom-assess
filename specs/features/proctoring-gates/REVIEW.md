@@ -14,7 +14,7 @@ Tasks 1-3 were each reviewed (0 Critical, 0 Important open). Findings from the T
 | Minor (deferred-accepted) | src/lib/proctor-noise.ts | On the same tick NOISE_SUSTAINED wins and the LOW NOISE is dropped | Matches the Task 2 ruling | None | Yes |
 
 ## Final Review
-- Requirements satisfied? Verified in the browser: AC-001, 002, 005, 007, 010-013; AC-004 except LOOK_AWAY (copy unit-tested). AC-009 by `npm test`. NOT VERIFIED: AC-003, AC-006, AC-008 (Docker Desktop stopped mid-walk, host disk full).
+- Requirements satisfied? Yes: AC-001 to AC-013 verified, see TESTS.md (AC-003, 006, 008 on 2026-12-04; the LOOK_AWAY banner on 2026-12-23).
 - Existing features preserved? 204/204 unit tests, typecheck, lint, build pass.
 - Security reviewed? Yes, docs/SECURITY_REVIEW.md 2026-12-04 entry.
 - Performance acceptable? No new timers; noise escalation reuses the 250 ms audio loop.

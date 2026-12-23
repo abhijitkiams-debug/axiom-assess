@@ -51,7 +51,7 @@ export function RoundDecisions({ roundId, kind, rows, canEdit, interviews }: { r
           <thead>
             <tr>
               {canEdit && <th><input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.userId)))} /></th>}
-              <th>Candidate</th><th>College</th>{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{kind === "INTERVIEW" && <th>Note</th>}{interviews && <th><span className="sr-only">Booking</span></th>}
+              <th>Candidate</th><th>College</th>{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{canEdit && kind === "INTERVIEW" && <th>Note</th>}{interviews && <th><span className="sr-only">Booking</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -70,7 +70,7 @@ export function RoundDecisions({ roundId, kind, rows, canEdit, interviews }: { r
                   </>
                 )}
                 <td>{r.decision ? LABEL[r.decision] : <span className="text-ink-400">Pending</span>}{r.changed && <div className="text-xs font-medium text-amber-700">Result changed after decision</div>}</td>
-                {kind === "INTERVIEW" && <td className="max-w-xs text-xs">{r.note}</td>}
+                {canEdit && kind === "INTERVIEW" && <td className="max-w-xs text-xs">{r.note}</td>}
                 {interviews && r.interview && <td><BookInterview roundId={roundId} studentId={r.userId} studentName={r.name} booking={r.interview.booking} staff={interviews.staff} enabled={interviews.enabled} /></td>}
               </tr>
             ))}

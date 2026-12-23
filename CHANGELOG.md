@@ -4,6 +4,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Fixed
+- College Admins no longer see HR's interview notes on a drive's round page or in its CSV (specs/features/hiring-drives).
 - A deactivated or deleted user with an old session now lands on the login page instead of a redirect loop (specs/bugs/stale-session-loop).
 - `SHOW_DEMO_ACCOUNTS` works in production builds; the login page renders per request (specs/bugs/login-demo-static).
 - Rate limits use the real client address (Railway's `x-real-ip`, else the right-most `X-Forwarded-For`); changing or resetting a password signs out every other session. New column `User.passwordChangedAt` (specs/bugs/client-ip-session-revoke).

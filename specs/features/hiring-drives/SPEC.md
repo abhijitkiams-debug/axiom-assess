@@ -114,6 +114,7 @@ Anti-goals (a failure even if it works)
 
 ### Part 3: Interview rounds
 - An interview round lists its students with Pass / Fail / Pending and a note (max 1,000 chars).
+  College Admins never see the note, on the page or in the CSV (owner, 2026-12-23: "Hide the notes").
 - Bulk Pass / Fail for selected students. Existing interviewer comments stay on the student page, unchanged.
 - The last round's passes are the drive's **Selected** list.
 

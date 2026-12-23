@@ -63,6 +63,9 @@ export function collegeComparison(rows: CmpInput[], roundCount: number): CmpRow[
   return [...by.values()].map(({ row, scores }) => ({ ...row, avgR1: avg(scores) })).sort((a, b) => a.college.localeCompare(b.college));
 }
 
+/** Interview notes are HR's own: a board scoped to a college (a College Admin's) never carries them. */
+export const noteFor = (note: string | undefined, scope: string | undefined) => (scope ? undefined : note);
+
 const FINISHED_STATUS = ["SUBMITTED", "AUTO_SUBMITTED"];
 
 /**

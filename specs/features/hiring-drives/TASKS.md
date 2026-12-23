@@ -4,7 +4,7 @@
 - [x] 3. Upload sheet: roles + resume link columns (tests/unit/students.test.ts)
 - [x] 4. Student page: roles editor, HR resume upload, resume link
 - [x] 5. Role filter + Roles columns + CSV (tests/unit/groups.test.ts)
-- [ ] 6. Docs, full checks, local browser check
+- [x] 6. Docs, full checks, local browser check (2026-12-23, TESTS.md)
 
 # TASKS (Parts 2-4, built from SPEC §6/§6a)
 - [x] 7. Schema: Drive, DriveCollege, DriveRound, RoundDecision
@@ -15,7 +15,7 @@
 - [x] 12. Interview rounds: Pass / Fail with a note; Selected
 - [x] 13. Share link /s/[token] and leaderboard CSV
 - [x] 14. Student page: Drives trail card
-- [ ] 15. Local browser check (Docker on the Mac unresponsive)
+- [x] 15. Local browser check (2026-12-23, TESTS.md)
 
 # TASKS (spec items missed in Parts 2-4, built 2026-12-10)
 - [x] 16. Round page: "Select top N" (students with a score, highest first)
