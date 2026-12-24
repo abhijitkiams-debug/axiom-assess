@@ -3,6 +3,8 @@
 All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
+### Changed
+- Database changes are applied as reviewed migrations instead of `prisma db push`; an existing database is adopted only if it matches the schema exactly. No data or schema change (specs/features/hrms-foundation, release 1; ADR-006).
 ### Fixed
 - College Admins no longer see HR's interview notes on a drive's round page or in its CSV (specs/features/hiring-drives).
 - A deactivated or deleted user with an old session now lands on the login page instead of a redirect loop (specs/bugs/stale-session-loop).

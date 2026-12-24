@@ -2,8 +2,7 @@
 # Prepares the database on every start (idempotent), then serves the app.
 set -e
 echo "[axiom] Applying database schema…"
-npx prisma db execute --file scripts/pre-push.sql --schema prisma/schema.prisma
-npx prisma db push --skip-generate
+node scripts/migrate.mjs # reviewed migrations in prisma/migrations (ADR-006)
 echo "[axiom] Backfilling login IDs…"
 npx tsx scripts/backfill.ts
 echo "[axiom] Seeding (skipped automatically if data already exists)…"

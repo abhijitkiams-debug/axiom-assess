@@ -29,7 +29,7 @@ Open **http://localhost:3100** once the log shows `Ready`. The first start takes
 cd iq-platform
 cp .env.example .env            # set DATABASE_URL and AUTH_SECRET (openssl rand -base64 48)
 npm install                      # also copies the MediaPipe WASM runtime into /public
-npx prisma db push               # create the schema
+npm run db:migrate               # create or update the schema
 npm run db:seed                  # 3,000-question bank + demo colleges, users, assessments, results
 npm run build && npm start       # http://localhost:3100
 ```
@@ -148,7 +148,8 @@ The model defaults to `claude-opus-5-5` (override with `AI_MODEL`).
 
 - Snapshots are stored as small JPEG data URLs in Postgres for simplicity. At large scale, move them to object storage (S3/GCS) and store the URL.
 - The rate limiter, the mail and import in-flight guards are in-memory and per process. Use Redis (or a DB-backed limiter) before running multiple instances.
-- Email is sent in process from the request; there is no queue. The schema is applied with `prisma db push`, not Prisma Migrate. See `specs/technical-debt/TECH_DEBT.md`.
+- Email is sent in process from the request; there is no queue. The schema is applied with reviewed migrations (`prisma/migrations`, ADR-006).
+- Database tests need a throwaway Postgres: set `TEST_DATABASE_URL` to a server used only for tests. Without it `npm test` skips them; CI always runs them.
 - Run behind HTTPS (required for camera access).
 - The expiry sweep runs on page loads. For strict timing at scale, also schedule it (e.g. a cron hitting a protected endpoint).
 - IQ scores are estimates from a single sitting. The UI says so and avoids clinical claims.

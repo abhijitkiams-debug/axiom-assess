@@ -1,7 +1,7 @@
 # DATA_MODEL.md
 
 ## 1. Storage
-PostgreSQL via Prisma 6. Schema: `prisma/schema.prisma`. There is no Prisma Migrate history: the container entrypoint applies the schema with `prisma db push` (see specs/technical-debt/TECH_DEBT.md) and a backfill fills login IDs for existing candidates. Additive changes only; `loginId` and `email` stay nullable so `db push` cannot be refused by existing data.
+PostgreSQL via Prisma 6. Schema: `prisma/schema.prisma`. The container entrypoint applies `prisma/migrations` (ADR-006), then a backfill fills login IDs for existing candidates. `loginId` and `email` are nullable. Notes below that mention `db push` describe how those changes shipped before migrations.
 
 ## 2. Entities
 Existing entities (College, User, Question, Assessment, AssessmentAssignment, Attempt, ProctorEvent, AuditLog, Setting) are unchanged except for the fields below. Added by the assessment-operations feature:
@@ -178,7 +178,7 @@ Schema changes only through `prisma/schema.prisma`, recorded here and, when sign
 - `CandidateVariant` (new): one row per candidate (`userId` unique, cascade delete), `variant` 1–3, `source` `HR` | `AUTO`, `setById`. Never updated.
 - `AssessmentCandidate` (new): named candidates per assessment, unique `(assessmentId, userId)`, cascade on both.
 - `Attempt.variant`: the variant the paper was drawn from (null for aptitude).
-- Postgres sequence `dsa_variant_seq` (created on first use, not by `db push`) drives the round robin.
+- Postgres sequence `dsa_variant_seq` (migration `1_dsa_sequence`) drives the round robin.
 - Generated bank (dsa-lld-bank, 2026-12-07): no schema change. 3,000 more DSA/LLD questions, codes `DSAG-MED-`, `DSAG-HARD-`, `DSAG-LLD-` + 4 digits, `source = "GENERATED"`, inserted once by the seed (skipped when 3,000 `DSAG-` rows exist).
 
 ### Rate limits (concurrent-load, 2026-12-08)

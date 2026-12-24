@@ -1,5 +1,7 @@
 # PRD.md
 
+The HRMS (sourcing to exit) has its own draft: [HRMS_PRD.md](HRMS_PRD.md).
+
 ## 1. Overview
 What is being built and why now? Link docs/IDEATION.md.
 

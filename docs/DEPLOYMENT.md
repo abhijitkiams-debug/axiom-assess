@@ -94,11 +94,17 @@ Build on the VM (arm64). Record the release in CHANGELOG.md and tag the commit.
 Never release during a drive.
 
 ## 4. Database Migrations
-The entrypoint runs `prisma db push --skip-generate` on every start (ADR-001),
-after `pre-push.sql`. Before a release that changes the schema:
+The entrypoint runs `scripts/migrate.mjs` on every start (ADR-006). It applies
+new files in `prisma/migrations`, in order, once each. A database from before
+migrations is adopted only if it matches the schema exactly; otherwise startup
+stops, nothing is changed and the differences are in the log.
+Before a release that changes the schema:
 1. Take a manual backup (section 5).
-2. Release; check the logs for the push result. `db push` refuses data-loss
-   changes unless forced; never pass `--accept-data-loss` in production.
+2. Release; check the logs for the migration result.
+
+To change the schema: edit `schema.prisma`, create the migration with
+`npx prisma migrate dev --name <what>` against a local database, and review the
+SQL. Never run `prisma db push` against a database you keep.
 
 ## 5. Operations
 **Backups.** Nightly cron on the VM:
@@ -248,14 +254,14 @@ bypassable. Load testing: `scripts/loadtest/README.md`.
 
 ### 8.5 Releases, backups, rollback
 - **Release:** push to `main`. Railway rebuilds and redeploys; each start
-  re-applies the schema (`prisma db push`, ADR-001) and skips seeding.
+  applies new migrations (section 4) and skips seeding.
   Don't push during a drive: a redeploy restarts the app.
 - **Backups:** turn on backups for the Postgres service (its Backups tab,
   where the plan offers it) and, before every drive, take a manual dump:
   `pg_dump "<Postgres public URL>" -Fc -f iq-$(date +%F).dump` (enable the
   Postgres TCP proxy only for the dump, then remove it).
 - **Rollback:** Deployments tab → previous deployment → Redeploy. Schema
-  changes are additive (`db push`), so an older image runs against a newer
+  changes are additive, so an older image runs against a newer
   schema; for data problems restore the latest dump with `pg_restore --clean`.
 
 ### 8.6 Differences from the VM plan

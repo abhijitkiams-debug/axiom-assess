@@ -9,11 +9,11 @@
     "start": "next start -p 3100",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "db:push": "prisma db push",
+    "db:migrate": "node scripts/migrate.mjs",
     "db:seed": "tsx prisma/seed.ts",
     "bank:verify": "tsx scripts/verify-bank.ts",
     "bank:verify-dsa": "tsx scripts/verify-dsa-bank.ts",
-    "setup": "prisma db push && tsx prisma/seed.ts",
+    "setup": "node scripts/migrate.mjs && tsx prisma/seed.ts",
     "postinstall": "node scripts/copy-mediapipe.mjs",
     "test": "node --import tsx --test \"tests/**/*.test.ts\""
   },
