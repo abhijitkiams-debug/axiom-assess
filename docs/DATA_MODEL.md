@@ -207,3 +207,10 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `Scorecard { bookingId PK, ratings Json {criterion: 1-5}, recommendation HIRE|NO_HIRE|HOLD, notes ≤ 2,000, submittedAt, updatedAt }`: the interviewer's feedback; keeps the criteria it was scored on. Cascades with the booking.
 - `DriveRound.criteria String[]` (default empty): the interview round's scorecard criteria, 1-8.
 - Sensitive: refresh tokens (encrypted) and interview feedback (staff only; College Admins never see it).
+
+## Companies (hrms-foundation release 2, 2026-12-24; ADR-007)
+- `Company`: id, name, slug (unique), status, timeZone, createdAt. Ours has the fixed id `home`.
+- `SupportAccess`: who asked to view a company's records, why, for how long, and who approved it. Unused until release 4.
+- `companyId` on every other table except `RateLimit` and `PilotRequest`, defaulting to `home`. Nothing reads it until release 3.
+- Unique per company, beside the old unique-everywhere keys (removed in release 4): User email and loginId, College code, Subject name, JobRole name, Question code, Setting key.
+- A new table needs a `companyId`; `tests/integration/companies.test.ts` fails without one.

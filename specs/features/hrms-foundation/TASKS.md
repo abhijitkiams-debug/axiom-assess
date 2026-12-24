@@ -9,23 +9,23 @@ Each task is independently verifiable. Tick only after its check passed. Tests a
 | 1 | Restore a live backup locally. Confirm the live Postgres version and that its login is a superuser. Compare schemas | Zero differences, or a listed fix | [x] zero differences; Postgres 18.7; superuser |
 | 2 | Baseline migration `0_init`; `dsa_variant_seq` in its own migration, so adopted databases get it too | An empty database and the restored copy both end up identical to the schema | [x] |
 | 3 | Startup uses migrations; marks the baseline on an existing database only when it matches | Test: empty, existing, already-migrated and drifted databases. The last one stops | [x] |
-| 4 | Postgres in CI, and a helper that builds a fresh test database | CI runs one database test green | [ ] passes locally; CI runs it after a push |
-| 5 | Rehearse, then release 1 (with your OK) | Numbers match; the site answers | [ ] rehearsed on the live copy; release waits for your OK |
+| 4 | Postgres in CI, and a helper that builds a fresh test database | CI runs one database test green | [x] |
+| 5 | Rehearse, then release 1 (with your OK) | Numbers match; the site answers | [x] live 2026-12-24 |
 
 ## Release 2: columns
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 6 | Script that records and compares the numbers in PLAN | Catches a row deleted and a score changed on purpose | [ ] |
-| 7 | Migration: `Company`, `SupportAccess`, `companyId` on 27 tables, per-company unique keys beside the old ones, undo script | Apply, undo, apply on the copy; numbers match (AC-A3, AC-A8) | [ ] |
-| 8 | Release 1's version runs on the new columns | Its sign-in, test and export work on the migrated copy | [ ] |
-| 9 | Rehearse, then release 2 (with your OK) | Numbers match | [ ] |
+| 6 | Script that records and compares the numbers in PLAN | Catches a row deleted and a score changed on purpose | [x] |
+| 7 | Migration: `Company`, `SupportAccess`, `companyId` on 27 tables, per-company unique keys beside the old ones, undo script | Apply, undo, apply on the copy; numbers match (AC-A3, AC-A8) | [x] |
+| 8 | Release 1's version runs on the new columns | Its sign-in, test and export work on the migrated copy | [x] |
+| 9 | Rehearse, then release 2 (with your OK) | Numbers match | [ ] rehearsed; release waits for your OK |
 
 ## Release 3: the lock
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 10 | Migration: limited login, policies, link checks, database functions, undo script | Every case in DESIGN section 1, on all 27 tables (AC-A2) | [ ] |
+| 10 | `companyId` defaults become `dbgenerated(...)` (REVIEW, release 2). Migration: limited login, policies, link checks, database functions, undo script | Every case in DESIGN section 1, on all 27 tables (AC-A2) | [ ] |
 | 11 | `db.ts`: current company, `runAs`, `sys`, client limits | Unit tests: no company throws; a forged or expired cookie throws; two companies at once never mix | [ ] |
 | 12 | Session carries the company; sessions without one count as ours; suspended company refused | Existing session tests, plus AC-A6 | [ ] |
 | 13 | Fix lookups that are now unique per company; seed and backfill scripts too | Type check clean; seeding twice changes nothing | [ ] |

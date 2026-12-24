@@ -1,7 +1,7 @@
 # Project context
 
 Current implementation status and active work. Updated at the end of every
-piece of work. Last updated: 2026-12-04
+piece of work. Last updated: 2026-12-24
 
 ## What this is
 Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform extended for campus hiring. A platform team (Super Admin, HR) builds and assigns tests to college students, colleges' placement cells (College Admins) see their own students, and interviewers and hiring managers review results, profiles and resumes and leave internal notes.
@@ -13,6 +13,7 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 ## Active work
 | Item | Status | Spec |
 |---|---|---|
+| HRMS foundation, Part A (keep companies apart), four releases | Release 1 (migrations) live 2026-12-24, commit 69c6115. Release 2 (companyId columns) built and rehearsed locally, not committed. Releases 3-4 not started; each needs the owner's OK before going live | specs/features/hrms-foundation/ |
 | People (phase 2) | Done (committed 9a59b50, not pushed) | specs/features/people/ |
 | Production deploy (SEED_DEMO=0 bootstrap admin, prod compose + Caddy HTTPS; plan in docs/DEPLOYMENT.md) | Built, committed dc1ca7f; Done (signed off 2026-12-04); all ACs pass incl. throwaway DB seed run and browser sign-in | specs/features/production-deploy/ |
 | Proctoring gates (noise escalation, warning banner, face-detection rule, tab-switch limit) | Built, committed dc1ca7f; Done (signed off 2026-12-04); all ACs pass (LOOK_AWAY unit-only); F-1 fixed (FACE_DETECTION_UNAVAILABLE once per attempt) | specs/features/proctoring-gates/ |

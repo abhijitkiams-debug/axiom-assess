@@ -5,7 +5,7 @@ per module. Last updated: 2026-12-12
 
 ## Stack
 - Language / framework: TypeScript, Next.js 14 (App Router, server actions), React 18, Tailwind
-- Data store: PostgreSQL 16 via Prisma 6 (migrations in `prisma/migrations`, applied at startup by `scripts/migrate.mjs`; ADR-006)
+- Data store: PostgreSQL (18 live and in CI, 16 in local Docker) via Prisma 6 (migrations in `prisma/migrations`, applied at startup by `scripts/migrate.mjs`; ADR-006)
 - Run locally: `docker compose up --build`, then http://localhost:3100 (dev: `npm run dev` with a local `DATABASE_URL`)
 - Test command: `npm test` (node:test + tsx), `npm run typecheck`, `npm run lint`
 - Build command: `npm run build`

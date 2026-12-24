@@ -30,4 +30,38 @@
 
 **Also on Postgres 18:** 378 of 378 tests pass, and every company separation check in DESIGN section 1 gives the same result as on 16.
 
-**Not covered:** the CI run (needs a push). The rehearsal opened only the sign-in page of each version. Local development still uses Postgres 16.
+**CI** (commit `69c6115`, Postgres 18): 378 of 378 pass, none skipped.
+
+**Live release, 2026-12-24 21:30 IST** (Railway deploy `962617ee`):
+- Before: no test open or starting within three hours, no attempt in progress; a fresh backup taken and restored.
+- `/login` was checked 43 times during and just after the deploy: 200 every time.
+- The log shows "No difference detected", `0_init` adopted, `1_dsa_sequence` applied.
+- Checksums of 28 live tables and the sequence position: identical before and after. The only addition is `_prisma_migrations`.
+- Home and sign-in pages open; console, student and API pages refuse visitors; a made-up sign-in is refused; no errors in the log.
+
+**Not covered:** pages behind sign-in were not opened on live. Certificates and share links could not be compared: no test has its results published, so every certificate is withheld by design, and there are no share links. Local development still uses Postgres 16.
+
+## Release 2: columns (2026-12-24, local only)
+
+| Check | Result |
+|---|---|
+| Type check, lint | Clean |
+| `npm test`, Postgres 18 | 387 of 387 pass |
+| Database tests, Postgres 16 | 16 of 16 pass |
+| Production image build | Passes |
+
+**`tests/integration/companies.test.ts`:** the numbers script catches a deleted row and a changed score; every record becomes ours; old unique rules still hold; release 1 starts and writes on the new columns; undo restores release 1's structure exactly and can be applied again; undo refuses once another company exists; busy tables stop the release within 5 seconds in total, change nothing and block no later start; a start killed before or after the change is saved recovers; every migration records itself in its own transaction.
+
+**Two traps found and fixed in `scripts/migrate.mjs`:**
+- After a failed migration Prisma leaves a mark that stops every version from starting, release 1 included. Startup now clears it.
+- A database from before migrations was compared with today's schema, so release 2 would have refused it. It is now compared with the schema of that time.
+
+**Rehearsal on the live backup of 2026-12-24 21:25** (Postgres 18.7, no internet access; 28 tables, 49,229 rows, and the variant sequence), repeated in full after the review fixes. Every table identical after each step, and no record outside our company: release 1, release 2, back to release 1, undo script, release 2 again. The change itself took 38 ms.
+
+**Behaviour, on three copies:** release 1 before the change, release 1 after it, release 2. Identical in all three:
+- Admin sign-in and the main console pages.
+- 19 test exports (673 ranked rows) and a combined ranking (175 rows).
+- 20 certificates, with results published on the copies only.
+- 20 simulated students per copy took a full test: all finished, 500 of 500 answers saved.
+
+**Not covered:** live. The load-test tool still expects 18 questions a test and the test now has 25; it was patched only inside the rehearsal containers and needs fixing before task 17.

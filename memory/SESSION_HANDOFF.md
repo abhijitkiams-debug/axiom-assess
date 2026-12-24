@@ -1,25 +1,23 @@
 # Session handoff
 
 Where the last session stopped. Overwritten at the end of every session.
-Last updated: 2026-12-04
+Last updated: 2026-12-24
 
 ## Was working on
-- Group results (group targeting and group results): built, reviewed, fix wave applied, closed out (SPEC Status: Done, REVIEW.md written). Everything is staged and NOT committed.
+- HRMS foundation, Part A. Release 1 (migrations) is live: commit 69c6115, Railway deploy 962617ee.
 
 ## State
-All changes are `git add`ed on main; nothing committed or pushed. `npm test` 236/236, typecheck, lint and build clean. 14 ACs were walked on a throwaway `grpcheck` stack before the fix wave; a live re-check of the fix wave passed (specs/features/group-results/TESTS.md section 6). Details: specs/features/group-results/REVIEW.md.
+- Release 2 (companyId columns) is built and rehearsed on a live copy, with the notes for release 1. Nothing of it is committed.
+- Live runs Postgres 18 and its login is a superuser.
+- Live backups (real student data) are in `~/axiom-backups`, outside the repo. Delete them after release 4.
 
 ## Next step
-1. The user reviews and commits the staged group-results change (and pushes).
-2. Railway deploy follow-ups:
-   - Apply the staged healthcheck change (`/login`, in railway.json) in the Railway dashboard and deploy.
-   - Sign in as admin, then delete the ADMIN_EMAIL and ADMIN_PASSWORD variables.
-   - Install Railway's GitHub app on the abhijitkiams-debug account so pushes auto-deploy.
-   - The Hobby plan blocks SMTP, so email sending will not work there.
-3. Next feature: an HR "Notify students" button (students have no email yet). Write its SPEC first.
-4. To run the new code locally: `docker compose up -d --build` (keeps the `iq-platform_pgdata` volume). If BuildKit hangs on "resolve image config", build with `DOCKER_BUILDKIT=0 docker build -t iq-platform-app .` then `docker compose up -d --no-build`.
+1. Release 2: ask the owner, then commit, push, wait for CI, back up, deploy, compare `scripts/numbers.sql` before and after.
+2. Before release 3 the owner adds `APP_DB_PASSWORD` on Railway; before release 4 they name the Platform Owner.
 
 ## Watch out for
+- A local database older than release 1 (such as the `iq-platform_pgdata` volume) may be refused as "does not match". Start commit b537987 on it once, then the current version.
+- `scripts/loadtest/run.mjs` expects 18 questions; the test has 25. Fix it before task 17.
 - Throwaway stacks: this directory is named iq-platform, the same as the live compose project, so always pass `-p <name>` and use `ports: !override` to avoid port 3100.
 - Never `down -v` the `iq-platform` project: its `pgdata` holds real data. Verify on a separate `-p` project.
 - Keep 10+ GB free on the host: with ~1 GB free, `docker compose up --build` failed with an I/O error and Docker Desktop stopped.

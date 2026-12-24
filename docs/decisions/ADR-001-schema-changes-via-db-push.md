@@ -1,6 +1,6 @@
 # ADR-001: Schema changes via `prisma db push` plus an idempotent backfill
 
-- Status: Accepted
+- Status: Superseded by ADR-006 (2026-12-24)
 - Date: 2026-12-03
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-006: Reviewed migrations instead of `prisma db push`
 
-- Status: Accepted by the owner, 2026-12-24. Supersedes ADR-001 once release 1 is live
+- Status: Accepted by the owner, 2026-12-24. Supersedes ADR-001 (live since 2026-12-24)
 - Date: 2026-12-24
 
 ## Context

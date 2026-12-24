@@ -14,12 +14,24 @@ await db.$disconnect();
 
 if (tables && !history) {
   console.log("[migrate] Existing database without migration history; comparing it with the schema…");
-  // Exit code: 0 same, 2 different, 1 error.
-  const diff = prisma("migrate", "diff", "--from-schema-datasource", SCHEMA, "--to-schema-datamodel", SCHEMA, "--exit-code");
+  // Compared with the schema as it was at 0_init, since later migrations have not run yet. Exit code: 0 same, 2 different, 1 error.
+  const diff = prisma("migrate", "diff", "--from-schema-datasource", SCHEMA, "--to-schema-datamodel", "prisma/migrations/0_init/schema.prisma", "--exit-code");
   if (diff !== 0) {
     console.error(diff === 2 ? "[migrate] The database does not match the schema (differences above). Nothing was changed." : "[migrate] The comparison failed. Nothing was changed.");
     process.exit(1);
   }
   if (prisma("migrate", "resolve", "--applied", "0_init", "--schema", SCHEMA) !== 0) process.exit(1);
 }
-process.exit(prisma("migrate", "deploy", "--schema", SCHEMA) ?? 1);
+const status = prisma("migrate", "deploy", "--schema", SCHEMA) ?? 1;
+if (status !== 0) {
+  // Each migration is one transaction that also records itself, so an unfinished one changed nothing. Prisma's mark for it
+  // would stop every version from starting, the previous one included. Clear it, then fail as usual.
+  const failed = await db.$queryRaw`SELECT migration_name AS name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL`.catch(() => null);
+  await db.$disconnect();
+  if (!failed) console.error("[migrate] Failed (see above), and the database could not be asked which migrations are unfinished.");
+  for (const { name } of failed ?? []) {
+    console.error(`[migrate] ${name} did not finish and changed nothing. Clearing its mark so the next start can try again.`);
+    prisma("migrate", "resolve", "--rolled-back", name, "--schema", SCHEMA);
+  }
+}
+process.exit(status);

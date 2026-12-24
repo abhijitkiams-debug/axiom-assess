@@ -5,7 +5,7 @@ is paid off.
 
 | # | Added | Where | Shortcut taken | Why | Fix when | Effort |
 |---|---|---|---|---|---|---|
-| 1 | 2026-12-03 | prisma/, scripts/docker-entrypoint.sh | Schema applied with `prisma db push` plus a login-ID backfill; no Prisma Migrate history | Additive changes only; fastest path for a local Docker product | Before a production deployment with data that must survive destructive schema changes, or when a second environment needs a reviewed migration trail | M |
+| 1 (paid 2026-12-24) | 2026-12-03 | prisma/, scripts/docker-entrypoint.sh | Schema applied with `prisma db push` plus a login-ID backfill; no Prisma Migrate history | Additive changes only; fastest path for a local Docker product | Before a production deployment with data that must survive destructive schema changes, or when a second environment needs a reviewed migration trail | M |
 | 2 | 2026-12-03 | src/lib/mail.ts, console actions | Email is sent in process inside the server action (batches of 20, per-message timeout); no queue, no background job | Volumes are small (5,000 cap, 6,000/day per college); avoids new infrastructure | Sends regularly outlive the HTTP response, or a lost response loses reset passwords (see KNOWN_ISSUES) | M |
 | 3 | 2026-12-03 | src/lib/ratelimit.ts, mail, import and AI-rating actions | Rate limits and "one in flight per actor" guards are in-memory, per process | Single container today | Before running more than one instance: move to Redis or a DB-backed limiter (the college daily mail cap is already DB-backed) | M |
 | 4 | 2026-12-03 | src/lib/settings.ts | No "clear saved secret" option; settings read-modify-write without a transaction | Rare edits by one admin | When two admins edit settings concurrently or a clear is requested | S |

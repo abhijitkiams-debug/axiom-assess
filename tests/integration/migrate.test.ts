@@ -9,10 +9,11 @@ const drift = (url: string) => prismaCli(["migrate", "diff", "--from-schema-data
 
 const dbs: TestDb[] = [];
 const fresh = async () => { const d = await testDb(); dbs.push(d); return d; };
-/** A database as the previous version leaves it. */
+/** A database from before migrations: made by `db push` with the schema of that time. */
+const BASELINE = "prisma/migrations/0_init/schema.prisma";
 const pushed = async () => {
   const d = await fresh();
-  assert.equal(prismaCli(["db", "push", "--skip-generate"], d.url).code, 0);
+  assert.equal(prismaCli(["db", "push", "--skip-generate", "--schema", BASELINE], d.url).code, 0);
   return d;
 };
 const applied = async (d: TestDb) => (await d.query<{ migration_name: string }>(`SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY migration_name`)).map((r) => r.migration_name);
@@ -63,14 +64,4 @@ test("a database that differs from the schema is refused and left alone", opts, 
   assert.match(r.out, /does not match/i);
   assert.match(r.out, /surprise/);
   assert.deepEqual(await d.query(`SELECT to_regclass('_prisma_migrations')::text AS t`), [{ t: null }]);
-});
-
-test("rollback: the previous version's startup still works afterwards", opts, async () => {
-  const d = await pushed();
-  await d.query(`INSERT INTO "College"(id, name, code) VALUES ('c1', 'Kept', 'KEEP')`);
-  assert.equal(migrate(d.url).code, 0);
-  const back = prismaCli(["db", "push", "--skip-generate"], d.url);
-  assert.equal(back.code, 0, back.out);
-  assert.equal((await d.query(`SELECT id FROM "College"`)).length, 1);
-  assert.equal(migrate(d.url).code, 0, "and forward again");
 });

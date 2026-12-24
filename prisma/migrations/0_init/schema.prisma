@@ -1,0 +1,602 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  SUPER_ADMIN
+  COLLEGE_ADMIN
+  CANDIDATE
+  HR
+  INTERVIEWER
+  VIEWER
+}
+
+enum QuestionCategory {
+  NUMERICAL_SERIES
+  ARITHMETIC_REASONING
+  LOGICAL_DEDUCTION
+  ABSTRACT_MATRIX
+  VERBAL_REASONING
+  CODING_DECODING
+  SPATIAL_REASONING
+  PATTERN_RECOGNITION
+}
+
+enum DifficultySource {
+  AUTHOR
+  AI
+  DEFAULT
+}
+
+enum AssessmentKind {
+  APTITUDE
+  DSA_LLD
+}
+
+enum DsaSection {
+  MEDIUM_DSA
+  HARD_DSA
+  LLD
+}
+
+enum VariantSource {
+  HR
+  AUTO
+}
+
+enum QuestionSource {
+  GENERATED
+  AI_DRAFT
+  MANUAL
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  AUTO_SUBMITTED
+  TERMINATED
+  INVALIDATED
+}
+
+enum Severity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ReviewStatus {
+  PENDING
+  CONFIRMED
+  DISMISSED
+}
+
+model College {
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique
+  city        String?
+  departments String[]
+  batches     String[]
+  placementContactName  String?
+  placementContactEmail String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  users       User[]
+  assessments Assessment[]           @relation("CollegeOwnedAssessments")
+  assignments AssessmentAssignment[]
+  drives      DriveCollege[]
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String?   @unique
+  loginId            String?   @unique // required for CANDIDATE, enforced in app
+  passwordHash       String
+  passwordChangedAt  DateTime? // sessions issued before this are rejected (specs/bugs/client-ip-session-revoke)
+  name               String
+  role               Role
+  collegeId          String?
+  college            College?  @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  department         String?
+  batch              String?
+  rollNumber         String?
+  active             Boolean   @default(true)
+  mustChangePassword Boolean   @default(false)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+
+  attempts            Attempt[]
+  createdAssessments  Assessment[] @relation("AssessmentCreator")
+  reviewedEvents      ProctorEvent[] @relation("EventReviewer")
+  teamMemberships     AssessmentMember[] @relation("TeamMember")
+  profile             CandidateProfile?
+  resume              ResumeFile?
+  jobRoles            StudentJobRole[]
+  roundDecisions      RoundDecision[]   @relation("RoundDecisions")
+  retests             Retest[]          @relation("Retests")
+  commentsAbout       Comment[] @relation("CommentsAbout")
+  commentsBy          Comment[] @relation("CommentsBy")
+  dsaVariant          CandidateVariant? @relation("CandidateVariant")
+  namedOn             AssessmentCandidate[] @relation("NamedOnAssessment")
+  calendar              CalendarConnection?
+  bookingsAsStudent     InterviewBooking[] @relation("BookingStudent")
+  bookingsAsInterviewer InterviewBooking[] @relation("BookingInterviewer")
+  scorecardsWritten     Scorecard[]        @relation("ScorecardAuthor")
+
+  @@index([role, collegeId])
+  @@index([collegeId, department, batch])
+  @@index([collegeId, rollNumber])
+}
+
+model Question {
+  id           String           @id @default(cuid())
+  code         String           @unique
+  category     QuestionCategory? // exactly one of category / subjectId (app-enforced)
+  subjectId    String?
+  subject      Subject?         @relation(fields: [subjectId], references: [id])
+  difficultySource DifficultySource @default(AUTHOR)
+  difficulty   Int // 1 (easiest) .. 5 (hardest)
+  stem         String           @db.Text
+  figure       Json? // renderable figure spec (matrix / spatial items)
+  options      Json // [{ id, text?, figure? }]
+  answer       String // option id
+  explanation  String           @db.Text
+  tags         String[]
+  source       QuestionSource   @default(GENERATED)
+  active       Boolean          @default(true)
+  timesServed  Int              @default(0)
+  timesCorrect Int              @default(0)
+  dsaVariant   Int? // 1..3, DSA + LLD questions only (no category, no subject)
+  dsaSection   DsaSection?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([category, difficulty, active])
+  @@index([subjectId, difficulty, active])
+  @@index([dsaVariant, dsaSection, active])
+}
+
+model Assessment {
+  id                 String   @id @default(cuid())
+  title              String
+  description        String   @default("") @db.Text
+  instructions       String   @default("") @db.Text
+  collegeId          String? // null = platform-wide assessment owned by Super Admin
+  college            College? @relation("CollegeOwnedAssessments", fields: [collegeId], references: [id], onDelete: Cascade)
+  createdById        String
+  createdBy          User     @relation("AssessmentCreator", fields: [createdById], references: [id])
+  durationMinutes    Int
+  questionCount      Int
+  categoryMix        Json // { CATEGORY: weight }
+  difficultyMix      Json // { "1": weight, ... "5": weight }
+  subjectMix         Json     @default("{}") // { subjectId: count }
+  iqWeight           Int      @default(50) // 0..100; subjects weight = 100 - iqWeight
+  startsAt           DateTime
+  endsAt             DateTime
+  published          Boolean  @default(false) // visible to candidates within window
+  resultsPublished   Boolean  @default(false)
+  certificateEnabled Boolean  @default(true)
+  showReview         Boolean  @default(false) // allow candidates to see correct answers after results publish
+  negativeMarking    Float    @default(0)
+  proctoring         Json // ProctoringConfig
+  archived           Boolean  @default(false)
+  kind               AssessmentKind @default(APTITUDE)
+  perSection         Int      @default(6) // unused since dsa-lld-25 (TECH_DEBT); dsaCount replaces it
+  dsaCount           Int      @default(20) // DSA_LLD: medium DSA questions of 25; LLD gets the rest
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  assignments AssessmentAssignment[]
+  attempts    Attempt[]
+  members     AssessmentMember[]
+  candidates  AssessmentCandidate[]
+  driveRounds DriveRound[]
+  retests     Retest[]
+
+  @@index([startsAt, endsAt])
+}
+
+model AssessmentAssignment {
+  id           String     @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  collegeId    String
+  college      College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  department   String     @default("") // "" = all departments
+  batch        String     @default("") // "" = all batches
+  createdAt    DateTime   @default(now())
+
+  @@unique([assessmentId, collegeId, department, batch])
+  @@index([collegeId])
+}
+
+model Attempt {
+  id                String        @id @default(cuid())
+  assessmentId      String
+  assessment        Assessment    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  candidateId       String
+  candidate         User          @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  status            AttemptStatus @default(IN_PROGRESS)
+  startedAt         DateTime      @default(now())
+  deadlineAt        DateTime
+  submittedAt       DateTime?
+  lastHeartbeatAt   DateTime      @default(now())
+  items             Json // [{ q: questionId, o: [optionIds in display order] }]
+  answers           Json          @default("{}") // { questionId: { a: optionId|null, f: flagged, t: msSpent } }
+  currentIndex      Int           @default(0)
+  // scoring
+  correctCount      Int?
+  accuracy          Float?
+  ability           Float? // EAP theta estimate (logits)
+  iq                Int?
+  normPercentile    Float?
+  categoryScores    Json?
+  subjectScores     Json? // { subjectId: { name, correct, wrong, unanswered, score, max, percent, passed } }
+  subjectRules      Json? // { subjectId: { name, marksCorrect, marksWrong, passPercent } } as at start (specs/bugs/subject-marks-live)
+  combinedScore     Float?
+  // proctoring
+  integrityScore    Int           @default(100)
+  violationCount    Int           @default(0)
+  identityPhoto     String?       @db.Text
+  identityConfirmed Boolean       @default(false)
+  systemCheck       Json?
+  ipAddress         String?
+  userAgent         String?
+  aiProfile         String?       @db.Text
+  aiProctorSummary  String?       @db.Text
+  certificateCode   String?       @unique
+  terminationReason String?
+  proctorPurgedAt   DateTime? // flags and ID photo deleted by the retention setting (data-cleanup)
+  variant           Int? // DSA + LLD variant this paper came from
+  round             Int           @default(1) // retest: 1 for the first attempt, +1 per re-test
+  replacedAt        DateTime? // retest: set when a re-test replaces this attempt; kept as history
+
+  events   ProctorEvent[]
+  comments Comment[]
+
+  @@unique([assessmentId, candidateId, round])
+  @@index([assessmentId, replacedAt])
+  @@index([status, assessmentId])
+  @@index([assessmentId, combinedScore])
+}
+
+model ProctorEvent {
+  id           String       @id @default(cuid())
+  attemptId    String
+  attempt      Attempt      @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  type         String
+  severity     Severity
+  message      String
+  snapshot     String?      @db.Text
+  reviewStatus ReviewStatus @default(PENDING)
+  reviewedById String?
+  reviewedBy   User?        @relation("EventReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime     @default(now())
+
+  @@index([attemptId, createdAt])
+  @@index([severity, reviewStatus])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model RateLimit { // shared fixed-window limiter, one row per key (concurrent-load FR-4)
+  key     String   @id
+  n       Int
+  resetAt DateTime
+  @@index([resetAt])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model Subject {
+  id           String     @id @default(cuid())
+  name         String     @unique
+  description  String     @default("")
+  marksCorrect Float      @default(1)
+  marksWrong   Float      @default(0)
+  passPercent  Float?
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  questions    Question[]
+}
+
+model EmailLog {
+  id        String   @id @default(cuid())
+  kind      String // credentials-student | credentials-college | test
+  recipient String
+  subject   String
+  status    String // sent | failed
+  error     String?
+  actorId   String?
+  userId    String?
+  collegeId String?
+  batchKey  String? // idempotency key for retries
+  createdAt DateTime @default(now())
+
+  @@index([batchKey])
+}
+
+model AssessmentMember {
+  id           String   @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation("TeamMember", fields: [userId], references: [id], onDelete: Cascade)
+  addedById    String?
+  createdAt    DateTime @default(now())
+  @@unique([assessmentId, userId])
+  @@index([userId])
+}
+
+model CandidateProfile {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone      String?
+  summary    String   @default("") @db.Text
+  links      Json     @default("[]")   // string[]
+  education  Json     @default("[]")   // validated by ProfileInput
+  experience Json     @default("[]")
+  skills     Json     @default("[]")
+  resumeUrl  String?  // hiring-drives Part 1: link set by HR (http/https only)
+  updatedAt  DateTime @updatedAt
+}
+
+model ResumeFile {                      // separate table so profile reads never load the bytes
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data       Bytes
+  kind       String   // pdf | docx
+  name       String   // original file name, sanitised, max 120
+  size       Int
+  sha256     String
+  uploadedAt DateTime @default(now())
+}
+
+model Comment {
+  id          String    @id @default(cuid())
+  candidateId String
+  candidate   User      @relation("CommentsAbout", fields: [candidateId], references: [id], onDelete: Cascade)
+  authorId    String?
+  author      User?     @relation("CommentsBy", fields: [authorId], references: [id], onDelete: SetNull) // "former user"
+  attemptId   String?
+  attempt     Attempt?  @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+  text        String    @db.Text
+  createdAt   DateTime  @default(now())
+  editedAt    DateTime?
+  deletedAt   DateTime?
+  @@index([candidateId, createdAt])
+  @@index([attemptId])
+}
+
+enum OrgType {
+  COMPANY
+  COLLEGE
+  SCHOOL
+  OTHER
+}
+
+/// "Run a free pilot" requests from the public landing page. No IP is stored.
+model PilotRequest {
+  id           String   @id @default(cuid())
+  name         String
+  email        String
+  organisation String
+  orgType      OrgType
+  size         String?
+  note         String?  @db.Text
+  createdAt    DateTime @default(now())
+  @@index([createdAt])
+}
+
+/// One DSA + LLD variant per candidate, fixed once (specs/features/dsa-lld).
+model CandidateVariant {
+  id        String        @id @default(cuid())
+  userId    String        @unique
+  user      User          @relation("CandidateVariant", fields: [userId], references: [id], onDelete: Cascade)
+  variant   Int
+  source    VariantSource
+  setById   String?
+  createdAt DateTime      @default(now())
+
+  @@index([variant])
+}
+
+/// A candidate named on an assessment directly (in addition to group assignments).
+model AssessmentCandidate {
+  id           String     @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation("NamedOnAssessment", fields: [userId], references: [id], onDelete: Cascade)
+  addedById    String?
+  createdAt    DateTime   @default(now())
+
+  @@unique([assessmentId, userId])
+  @@index([userId])
+}
+
+// hiring-drives Part 1: job roles students opt for (SDE, Data Analyst, ...). Not the staff Role enum.
+model JobRole {
+  id        String           @id @default(cuid())
+  name      String           @unique
+  active    Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  students  StudentJobRole[]
+  drives    Drive[]
+}
+
+model StudentJobRole {
+  userId String
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId String
+  role   JobRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+}
+
+// hiring-drives Part 2: one drive per job role, over one or more colleges, with ordered rounds.
+enum DriveStatus {
+  DRAFT
+  RUNNING
+  CLOSED
+}
+
+enum RoundKind {
+  TEST
+  INTERVIEW
+}
+
+enum RoundDecisionKind {
+  SHORTLISTED
+  NOT_SHORTLISTED
+  PASS
+  FAIL
+}
+
+model Drive {
+  id          String         @id @default(cuid())
+  title       String
+  roleId      String
+  role        JobRole        @relation(fields: [roleId], references: [id])
+  status      DriveStatus    @default(DRAFT)
+  createdById String
+  createdAt   DateTime       @default(now())
+  colleges    DriveCollege[]
+  rounds      DriveRound[]
+}
+
+model DriveCollege {
+  driveId   String
+  drive     Drive   @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  collegeId String
+  college   College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  @@id([driveId, collegeId])
+  @@index([collegeId])
+}
+
+model DriveRound {
+  id           String          @id @default(cuid())
+  driveId      String
+  drive        Drive           @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  order        Int // 1..n, kept contiguous
+  title        String
+  kind         RoundKind
+  assessmentId String?
+  assessment   Assessment?     @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  shareToken   String?         @unique
+  decisions    RoundDecision[]
+  criteria     String[]           @default([]) // interview rounds: scorecard criteria (interview-scheduling)
+  bookings     InterviewBooking[]
+
+  @@unique([driveId, order])
+  @@unique([driveId, assessmentId])
+  @@index([assessmentId])
+}
+
+model RoundDecision {
+  roundId     String
+  round       DriveRound        @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User              @relation("RoundDecisions", fields: [userId], references: [id], onDelete: Cascade)
+  decision    RoundDecisionKind
+  note        String            @default("")
+  decidedById String
+  decidedAt   DateTime          @default(now())
+
+  @@id([roundId, userId])
+  @@index([userId])
+}
+
+// interview-scheduling: Google Calendar per staff user, bookings in interview rounds, interviewer scorecards (ADR-005).
+model CalendarConnection {
+  userId          String    @id
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  googleEmail     String
+  refreshTokenEnc String // seal(token, "google-refresh", { actorId: userId })
+  connectedAt     DateTime  @default(now())
+  revokedAt       DateTime?
+}
+
+enum BookingStatus {
+  BOOKED
+  CANCELLED
+  DONE
+}
+
+enum Recommendation {
+  HIRE
+  NO_HIRE
+  HOLD
+}
+
+model InterviewBooking {
+  id            String        @id @default(cuid())
+  roundId       String
+  round         DriveRound    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       User          @relation("BookingStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  interviewerId String
+  interviewer   User          @relation("BookingInterviewer", fields: [interviewerId], references: [id])
+  startsAt      DateTime
+  minutes       Int
+  status        BookingStatus @default(BOOKED)
+  eventId       String?
+  meetUrl       String?
+  createdById   String
+  createdAt     DateTime      @default(now())
+  scorecard     Scorecard?
+
+  @@unique([roundId, studentId]) // one row per student per round; cancel and rebook reuse it
+  @@index([interviewerId, startsAt])
+  @@index([studentId])
+}
+
+model Scorecard {
+  bookingId      String           @id
+  booking        InterviewBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  ratings        Json // { "<criterion>": 1..5 }, criteria as they were when scored
+  recommendation Recommendation
+  notes          String           @default("")
+  authorId       String? // who saved it; null on scorecards from before specs/bugs/interview-scorecard-gaps
+  author         User?            @relation("ScorecardAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  submittedAt    DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+}
+
+// retest: a Super Admin / HR lets one student take a test again until openUntil (specs/features/retest).
+model Retest {
+  id           String     @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation("Retests", fields: [userId], references: [id], onDelete: Cascade)
+  openUntil    DateTime
+  grantedById  String
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([assessmentId, userId])
+  @@index([userId])
+}

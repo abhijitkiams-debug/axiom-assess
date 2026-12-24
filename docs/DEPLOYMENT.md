@@ -100,7 +100,18 @@ migrations is adopted only if it matches the schema exactly; otherwise startup
 stops, nothing is changed and the differences are in the log.
 Before a release that changes the schema:
 1. Take a manual backup (section 5).
-2. Release; check the logs for the migration result.
+2. Run `scripts/numbers.sql` (read-only) against the database and keep the output.
+3. Release; check the logs for the migration result. A failed migration changes
+   nothing and the old version keeps serving.
+4. Run `scripts/numbers.sql` again and `diff` the two. Only tables people used in
+   between may differ.
+
+Each migration from `2_companies` on has an `undo.sql` beside it. Redeploy the
+previous version first; run the undo only if the change itself must go.
+
+If a start was killed in the middle of a migration, the previous version refuses
+to start with error P3009. Starting the new version again clears it. To go back
+instead, run `npx prisma migrate resolve --rolled-back <migration>` first.
 
 To change the schema: edit `schema.prisma`, create the migration with
 `npx prisma migrate dev --name <what>` against a local database, and review the

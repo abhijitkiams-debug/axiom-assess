@@ -7,6 +7,39 @@ generator client {
   provider = "prisma-client-js"
 }
 
+enum CompanyStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+// hrms-foundation Part A. Ours has the fixed id "home". Every other table has a companyId, except RateLimit and PilotRequest.
+model Company {
+  id            String          @id @default(cuid())
+  name          String
+  slug          String          @unique // sign-in address: /c/<slug>/login
+  status        CompanyStatus   @default(ACTIVE)
+  timeZone      String          @default("Asia/Kolkata")
+  createdAt     DateTime        @default(now())
+  supportAccess SupportAccess[]
+}
+
+// Axiom staff may read a company's records only while an approved, unexpired row exists (used from release 4).
+model SupportAccess {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  requestedById String
+  reason        String    @db.Text
+  minutes       Int       @default(60)
+  approvedById  String?
+  approvedAt    DateTime?
+  expiresAt     DateTime?
+  endedAt       DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([companyId, createdAt])
+}
+
 enum Role {
   SUPER_ADMIN
   COLLEGE_ADMIN
@@ -92,6 +125,8 @@ model College {
   assessments Assessment[]           @relation("CollegeOwnedAssessments")
   assignments AssessmentAssignment[]
   drives      DriveCollege[]
+  companyId String @default("home")
+  @@unique([companyId, code])
 }
 
 model User {
@@ -129,10 +164,13 @@ model User {
   bookingsAsStudent     InterviewBooking[] @relation("BookingStudent")
   bookingsAsInterviewer InterviewBooking[] @relation("BookingInterviewer")
   scorecardsWritten     Scorecard[]        @relation("ScorecardAuthor")
+  companyId String @default("home")
 
   @@index([role, collegeId])
   @@index([collegeId, department, batch])
   @@index([collegeId, rollNumber])
+  @@unique([companyId, email])
+  @@unique([companyId, loginId])
 }
 
 model Question {
@@ -157,10 +195,12 @@ model Question {
   dsaSection   DsaSection?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
+  companyId String @default("home")
 
   @@index([category, difficulty, active])
   @@index([subjectId, difficulty, active])
   @@index([dsaVariant, dsaSection, active])
+  @@unique([companyId, code])
 }
 
 model Assessment {
@@ -199,6 +239,7 @@ model Assessment {
   candidates  AssessmentCandidate[]
   driveRounds DriveRound[]
   retests     Retest[]
+  companyId String @default("home")
 
   @@index([startsAt, endsAt])
 }
@@ -212,6 +253,7 @@ model AssessmentAssignment {
   department   String     @default("") // "" = all departments
   batch        String     @default("") // "" = all batches
   createdAt    DateTime   @default(now())
+  companyId String @default("home")
 
   @@unique([assessmentId, collegeId, department, batch])
   @@index([collegeId])
@@ -260,6 +302,7 @@ model Attempt {
 
   events   ProctorEvent[]
   comments Comment[]
+  companyId String @default("home")
 
   @@unique([assessmentId, candidateId, round])
   @@index([assessmentId, replacedAt])
@@ -279,6 +322,7 @@ model ProctorEvent {
   reviewedById String?
   reviewedBy   User?        @relation("EventReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   createdAt    DateTime     @default(now())
+  companyId String @default("home")
 
   @@index([attemptId, createdAt])
   @@index([severity, reviewStatus])
@@ -292,6 +336,7 @@ model AuditLog {
   entityId  String?
   meta      Json?
   createdAt DateTime @default(now())
+  companyId String @default("home")
 
   @@index([createdAt])
 }
@@ -307,6 +352,8 @@ model Setting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+  companyId String @default("home")
+  @@unique([companyId, key])
 }
 
 model Subject {
@@ -319,6 +366,8 @@ model Subject {
   active       Boolean    @default(true)
   createdAt    DateTime   @default(now())
   questions    Question[]
+  companyId String @default("home")
+  @@unique([companyId, name])
 }
 
 model EmailLog {
@@ -333,6 +382,7 @@ model EmailLog {
   collegeId String?
   batchKey  String? // idempotency key for retries
   createdAt DateTime @default(now())
+  companyId String @default("home")
 
   @@index([batchKey])
 }
@@ -345,6 +395,7 @@ model AssessmentMember {
   user         User     @relation("TeamMember", fields: [userId], references: [id], onDelete: Cascade)
   addedById    String?
   createdAt    DateTime @default(now())
+  companyId String @default("home")
   @@unique([assessmentId, userId])
   @@index([userId])
 }
@@ -360,6 +411,7 @@ model CandidateProfile {
   skills     Json     @default("[]")
   resumeUrl  String?  // hiring-drives Part 1: link set by HR (http/https only)
   updatedAt  DateTime @updatedAt
+  companyId String @default("home")
 }
 
 model ResumeFile {                      // separate table so profile reads never load the bytes
@@ -371,6 +423,7 @@ model ResumeFile {                      // separate table so profile reads never
   size       Int
   sha256     String
   uploadedAt DateTime @default(now())
+  companyId String @default("home")
 }
 
 model Comment {
@@ -385,6 +438,7 @@ model Comment {
   createdAt   DateTime  @default(now())
   editedAt    DateTime?
   deletedAt   DateTime?
+  companyId String @default("home")
   @@index([candidateId, createdAt])
   @@index([attemptId])
 }
@@ -418,6 +472,7 @@ model CandidateVariant {
   source    VariantSource
   setById   String?
   createdAt DateTime      @default(now())
+  companyId String @default("home")
 
   @@index([variant])
 }
@@ -431,6 +486,7 @@ model AssessmentCandidate {
   user         User       @relation("NamedOnAssessment", fields: [userId], references: [id], onDelete: Cascade)
   addedById    String?
   createdAt    DateTime   @default(now())
+  companyId String @default("home")
 
   @@unique([assessmentId, userId])
   @@index([userId])
@@ -444,6 +500,8 @@ model JobRole {
   createdAt DateTime         @default(now())
   students  StudentJobRole[]
   drives    Drive[]
+  companyId String @default("home")
+  @@unique([companyId, name])
 }
 
 model StudentJobRole {
@@ -451,6 +509,7 @@ model StudentJobRole {
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   roleId String
   role   JobRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  companyId String @default("home")
 
   @@id([userId, roleId])
   @@index([roleId])
@@ -485,6 +544,7 @@ model Drive {
   createdAt   DateTime       @default(now())
   colleges    DriveCollege[]
   rounds      DriveRound[]
+  companyId String @default("home")
 }
 
 model DriveCollege {
@@ -492,6 +552,7 @@ model DriveCollege {
   drive     Drive   @relation(fields: [driveId], references: [id], onDelete: Cascade)
   collegeId String
   college   College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  companyId String @default("home")
 
   @@id([driveId, collegeId])
   @@index([collegeId])
@@ -510,6 +571,7 @@ model DriveRound {
   decisions    RoundDecision[]
   criteria     String[]           @default([]) // interview rounds: scorecard criteria (interview-scheduling)
   bookings     InterviewBooking[]
+  companyId String @default("home")
 
   @@unique([driveId, order])
   @@unique([driveId, assessmentId])
@@ -525,6 +587,7 @@ model RoundDecision {
   note        String            @default("")
   decidedById String
   decidedAt   DateTime          @default(now())
+  companyId String @default("home")
 
   @@id([roundId, userId])
   @@index([userId])
@@ -538,6 +601,7 @@ model CalendarConnection {
   refreshTokenEnc String // seal(token, "google-refresh", { actorId: userId })
   connectedAt     DateTime  @default(now())
   revokedAt       DateTime?
+  companyId String @default("home")
 }
 
 enum BookingStatus {
@@ -568,6 +632,7 @@ model InterviewBooking {
   createdById   String
   createdAt     DateTime      @default(now())
   scorecard     Scorecard?
+  companyId String @default("home")
 
   @@unique([roundId, studentId]) // one row per student per round; cancel and rebook reuse it
   @@index([interviewerId, startsAt])
@@ -584,6 +649,7 @@ model Scorecard {
   author         User?            @relation("ScorecardAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   submittedAt    DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
+  companyId String @default("home")
 }
 
 // retest: a Super Admin / HR lets one student take a test again until openUntil (specs/features/retest).
@@ -596,6 +662,7 @@ model Retest {
   openUntil    DateTime
   grantedById  String
   updatedAt    DateTime   @updatedAt
+  companyId String @default("home")
 
   @@unique([assessmentId, userId])
   @@index([userId])
