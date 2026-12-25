@@ -120,7 +120,7 @@ Server actions in `src/app/console/import-actions.ts`. All need Company Admin, o
 - `GET /api/templates/employees.xlsx`: the empty template.
 - All spreadsheet uploads now refuse files with more than 100,000 merged cells, ignore drop-down rules, and read at most 1,000 characters a cell.
 
-## Everyone (hrms-foundation release 7, not live yet)
+## Everyone (hrms-foundation release 7, live 2026-12-25)
 In `src/app/console/employee-actions.ts`, for whoever manages the record (never their own):
 
 | Action | Does |

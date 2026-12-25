@@ -180,7 +180,7 @@ Release 6 (migration `5_moving_in`, live 2026-12-25) adds four columns that may 
 
 The uploaded file is encrypted, and deleted on confirm, on cancel, or after 7 days. Pay, bank and ID columns are never stored.
 
-Release 7 (migration `6_everyone`, not live yet) adds the role `EMPLOYEE`: someone who signs in only for their own record. `Employee.userId` is their sign-in, whatever its role; `Employee.candidateId` is the candidate they were hired from. An `EMPLOYEE` account follows the record's name and work email.
+Release 7 (migration `6_everyone`, live 2026-12-25) adds the role `EMPLOYEE`: someone who signs in only for their own record. `Employee.userId` is their sign-in, whatever its role; `Employee.candidateId` is the candidate they were hired from. An `EMPLOYEE` account follows the record's name and work email.
 
 `employees_as_of(date)` returns everyone with their values on that date, under the caller's rights.
 

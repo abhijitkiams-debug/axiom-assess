@@ -291,7 +291,7 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - **Reviewed:** two independent reviews, all findings fixed (REVIEW.md).
 - **Residual:** what an import replaced stays, encrypted, while the import can be undone. An exported file is outside our control once downloaded.
 
-## 2026-12-25: everyone (specs/features/hrms-foundation, release 7; not live yet)
+## 2026-12-25: everyone (specs/features/hrms-foundation, release 7; live 2026-12-25)
 - **Change:** a new role, `EMPLOYEE`, and pages under `/my`. No new table.
 - **What each sees:** employees, their own record; managers, the work details of everyone under them; all, a directory of five fields. Reasons, leaving dates, private details and hiring results stay with HR.
 - **Passwords:** HR hands out one-time passwords and sees them once. Every one given is logged, never with the password. An account that gains a staff role gets a new one, so nothing HR handed out opens it.

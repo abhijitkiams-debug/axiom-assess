@@ -192,7 +192,7 @@ Release 3 dropped nobody and stayed under the limit of 100 connections. **The re
 
 **Not covered:** the new pages were not opened signed in on live; a real export from any of the four products; the owner's own file; the 1,000-candidate load test (nothing in the test room changed); speed on Railway.
 
-## Release 7: everyone (2026-12-25, this Mac only, not live)
+## Release 7: everyone (live 2026-12-25)
 
 | Criterion | Test |
 |---|---|
@@ -218,4 +218,12 @@ AC-B2 to AC-B6 and AC-B8 are under release 5, AC-B5 and AC-B10 to AC-B15 under r
 
 **Behaviour on two copies, release 6 and release 7: identical.** Sign-in, main console pages, 19 exports (673 ranked rows), a combined ranking (175 rows), 20 certificates, 20 simulated students per copy with 500 of 500 answers saved. On the release 7 copy the new pages open for a Company Admin and for an employee.
 
-**Not covered:** real employees; a screen reader; the 1,000-candidate load test (nothing in the test room changed); speed on Railway.
+**CI** (commit `e088587`): passed. `/verify` had one red: "CI runs the database tests", which fails by design when no test database is set; the suite with a database is above.
+
+**Live release, 2026-12-25 16:10 IST** (Railway deploy `38e26f39`):
+- Before: no test open or starting within three hours, no attempt in progress, live unchanged since the 16:01 backup.
+- `/login` was checked 33 times during and just after the deploy: 200 every time.
+- `scripts/numbers.sql` before and after: all 38 tables identical (53,301 rows), no record outside our company.
+- The new pages send visitors to sign in; the export answers 401. No errors in the log beyond Railway's first health check, made before the site was up.
+
+**Not covered:** the new pages were not opened signed in on live; real employees; a screen reader; the 1,000-candidate load test (nothing in the test room changed); speed on Railway.
