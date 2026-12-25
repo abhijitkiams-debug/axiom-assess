@@ -16,15 +16,18 @@ export async function checkPassword(pw: string, hash: string) {
 
 /**
  * Returns the current user, re-validated against the database so that
- * deactivated accounts or role changes take effect immediately.
+ * deactivated accounts, role changes or a suspended company take effect immediately.
  */
 export async function getSession(): Promise<SessionUser | null> {
   const token = cookies().get(SESSION_COOKIE)?.value;
   const s = await verifySession(token);
   if (!s) return null;
-  const u = await prisma.user.findUnique({ where: { id: s.id }, select: { id: true, role: true, name: true, email: true, loginId: true, collegeId: true, active: true, mustChangePassword: true, passwordChangedAt: true } });
-  if (!u || !u.active || tokenRevoked(s.iat, u.passwordChangedAt)) return null;
-  return { id: u.id, role: u.role, name: u.name, email: u.email, loginId: u.loginId, collegeId: u.collegeId, mustChangePassword: u.mustChangePassword };
+  const [u, company] = await Promise.all([
+    prisma.user.findUnique({ where: { id: s.id }, select: { id: true, role: true, name: true, email: true, loginId: true, collegeId: true, companyId: true, active: true, mustChangePassword: true, passwordChangedAt: true } }),
+    prisma.company.findUnique({ where: { id: s.companyId }, select: { status: true } }),
+  ]);
+  if (!u || !u.active || company?.status !== "ACTIVE" || tokenRevoked(s.iat, u.passwordChangedAt)) return null;
+  return { id: u.id, role: u.role, name: u.name, email: u.email, loginId: u.loginId, collegeId: u.collegeId, companyId: u.companyId, mustChangePassword: u.mustChangePassword };
 }
 
 /** No valid user: clear a leftover cookie via logout, else go to /login (specs/bugs/stale-session-loop). */

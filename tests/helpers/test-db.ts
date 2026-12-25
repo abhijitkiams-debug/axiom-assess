@@ -27,6 +27,28 @@ export async function testDb(): Promise<TestDb> {
   };
 }
 
+export const APP_PASSWORD = "test-only-app-password-0123456789";
+
+/** Logins are shared by the whole server and test files run side by side, so changes to one take turns. */
+export async function loginTurn<T>(fn: () => T | Promise<T>): Promise<T> {
+  const c = new PrismaClient({ datasourceUrl: admin });
+  try {
+    return await c.$transaction(async (tx) => { await tx.$executeRaw`SELECT pg_advisory_xact_lock(420001)`; return fn(); }, { timeout: 60_000, maxWait: 30_000 });
+  } finally { await c.$disconnect(); }
+}
+
+let passwordSet: Promise<void> | undefined;
+
+/** The app's own limited login on a migrated test database, as `company` (null: no company known). */
+export async function appUrl(d: TestDb, company: string | null, extra = "") {
+  await (passwordSet ??= loginTurn(() => onServer(`ALTER ROLE axiom_app LOGIN PASSWORD '${APP_PASSWORD}'`)));
+  const u = new URL(d.url);
+  u.username = "axiom_app";
+  u.password = APP_PASSWORD;
+  if (company !== null || extra) u.searchParams.set("options", `${company === null ? "" : `-c app.company=${company}`} ${extra}`.trim());
+  return u.toString();
+}
+
 /** Runs a command against `url`; returns its exit code and combined output. */
 export function run(cmd: string, args: string[], url: string) {
   const r = spawnSync(cmd, args, { env: { ...process.env, DATABASE_URL: url }, encoding: "utf8" });

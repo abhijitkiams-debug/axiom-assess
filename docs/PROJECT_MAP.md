@@ -36,7 +36,7 @@ per module. Last updated: 2026-12-12
 | `src/lib/mail.ts`, `credentials.ts`, `students.ts`, `sheets.ts` | Student import, credentials, email delivery, spreadsheets | |
 | `src/lib/groups.ts` | Pure college × branch × batch helpers: option merge, group expansion, filter parsing, Prisma filter, export file name | `expandGroups`, `parseGroupFilter`, `candidateWhere` |
 | `src/lib/groups-server.ts` | Group options from the DB (college record ∪ students; filter choices from scored attempts) | `collegeGroups`, `groupOptions` |
-| `src/components/CollegePicker.tsx` | College select (single or multi) with "+ Add college" for Super Admin and HR | `CollegePicker` |
+| `src/components/CollegePicker.tsx` | College select (single or multi) with "+ Add college" for Company Admin and HR | `CollegePicker` |
 | `src/components/GroupPicker.tsx` | "Who takes this": colleges, branches, batches and the live group summary in the assessment form | `GroupPicker` |
 | `prisma/` | Schema and demo seed | `schema.prisma`, `seed.ts` |
 | `scripts/` | Container entrypoint, multi-process launcher, backfill, bank verification | `docker-entrypoint.sh`, `serve.mjs` |

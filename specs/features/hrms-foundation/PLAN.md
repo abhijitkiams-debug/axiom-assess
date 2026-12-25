@@ -1,7 +1,7 @@
 # PLAN: Part A, companies, and moving the live data
 
 Status: Approved by the owner, 2026-12-24. Design: [DESIGN.md](DESIGN.md). Tasks: [TASKS.md](TASKS.md).
-Part B gets its own plan once Part A is live.
+Part B: [PLAN-PART-B.md](PLAN-PART-B.md). It comes before release 4, which waits for a customer (owner, 2026-12-25).
 
 ## Approach
 **Four small releases, not one big one.** Each does one thing, runs on its own for a while, and has a way back. Only the third changes how the app reads data. Only the fourth allows a second company.
@@ -21,7 +21,7 @@ The last cell is the one real point of no return. Release 2 knows nothing about 
 1. You take a fresh backup of the live database and we restore it into a private local copy.
 2. We compare the live schema with the code. Any difference is fixed first.
 3. We rehearse all four releases on the copy: apply, check, undo, apply again.
-4. The copy holds real student data. It stays on your machine, is used for nothing else, and is deleted after release 4.
+4. The copy holds real student data. It stays on your machine, is used for nothing else, and is deleted once release 3 has run cleanly for a week (owner, 2026-12-25; was: after release 4).
 
 **On each release day**
 1. Check that no test is open or starts within three hours.

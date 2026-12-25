@@ -23,6 +23,8 @@ services:
       - "3100:3100"
     environment:
       DATABASE_URL: postgresql://iq:iq@db:5432/iqplatform?schema=public
+      # Password of the app's limited database login. Change for anything beyond local use: openssl rand -hex 32
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-local-only-app-password-change-me}
       # Change for anything beyond local use: openssl rand -base64 48
       AUTH_SECRET: ${AUTH_SECRET:-local-only-secret-change-me-0123456789abcdef}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

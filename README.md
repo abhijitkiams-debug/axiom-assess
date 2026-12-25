@@ -31,8 +31,18 @@ cp .env.example .env            # set DATABASE_URL and AUTH_SECRET (openssl rand
 npm install                      # also copies the MediaPipe WASM runtime into /public
 npm run db:migrate               # create or update the schema
 npm run db:seed                  # 3,000-question bank + demo colleges, users, assessments, results
-npm run build && npm start       # http://localhost:3100
+npm run dev                      # http://localhost:3100
 ```
+
+`npm run dev` uses the database owner's login, so it does **not** keep companies apart. To run it as in production, with the limited login, also set `APP_DB_PASSWORD` in `.env` (`openssl rand -hex 32`), then:
+
+```bash
+npm run build
+set -a; . ./.env; set +a
+sh scripts/docker-entrypoint.sh  # migrates, switches to the limited login, serves on http://localhost:3100
+```
+
+`npm start` alone refuses the owner's login.
 
 `npm run db:seed -- --reset` wipes and rebuilds everything. `npm run bank:verify -- --sample` regenerates the bank in memory, checks it and prints sample items.
 
@@ -40,7 +50,7 @@ npm run build && npm start       # http://localhost:3100
 
 | Role | Email |
 |---|---|
-| Super Admin | `admin@axiom.test` |
+| Company Admin | `admin@axiom.test` |
 | College Admin | `admin@nit.test`, `admin@wcas.test`, `admin@rvu.test` |
 | Candidate | `student@nit.test`, `student@wcas.test`, `student@rvu.test` |
 
@@ -56,7 +66,7 @@ The login page offers one-click demo buttons outside production (`SHOW_DEMO_ACCO
 
 Role-based access is enforced in three layers: the edge middleware (route prefixes `/console`, `/me`, `/api`), server components (`requireRole`), and every server action / API handler (re-checked against the database on each request, so deactivation takes effect immediately).
 
-| Capability | Super Admin | College Admin | Candidate |
+| Capability | Company Admin | College Admin | Candidate |
 |---|---|---|---|
 | Colleges, administrators, platform settings, audit log | ✅ | — | — |
 | Question bank (browse, edit, retire, AI drafting) | ✅ | — | — |
@@ -77,7 +87,7 @@ College Admins can never read another institution's candidates, attempts, snapsh
 
 - **Students**: upload an .xlsx or .csv (template at `/api/templates/students.xlsx`). Each student gets a login ID `COLLEGECODE-ROLL` and a temporary password and must change it at first sign-in. Students need no email. College codes are 2-12 letters or digits.
 - **Credentials**: download an .xlsx, or email each student, or email the college placement contact one sheet (configure SMTP in Settings). Retry sends only the failures. Passwords are never stored in plain text.
-- **Subjects**: Super Admin creates subjects with their own marks per right and wrong answer and an optional pass mark, then uploads questions (`/api/templates/questions.xlsx`) or drafts them with AI. Blank difficulty cells are rated by AI when it is on, otherwise set to 3.
+- **Subjects**: Company Admin creates subjects with their own marks per right and wrong answer and an optional pass mark, then uploads questions (`/api/templates/questions.xlsx`) or drafts them with AI. Blank difficulty cells are rated by AI when it is on, otherwise set to 3.
 - **Mixed tests**: an assessment can combine IQ questions with subject questions and an IQ weight; results show per-subject scores, a combined score and ranking.
 - **AI providers**: Claude, any OpenAI-compatible API, or a self-hosted server such as Ollama, chosen in Settings with a "Test connection" button. With nothing saved, `ANTHROPIC_API_KEY` still works.
 
@@ -163,7 +173,7 @@ src/lib/bank/               question generators, validator, bank builder
 src/lib/engine/             paper assembly, scoring (IRT), attempt lifecycle, proctoring rules
 src/lib/proctor-client.ts   in-browser proctoring engine
 src/lib/ai.ts               Claude integrations with fallbacks
-src/app/console/            Super Admin + College Admin console (server components + server actions)
+src/app/console/            Company Admin + College Admin console (server components + server actions)
 src/app/me/                 candidate portal, pre-test checks, test room, results, certificate
 src/app/api/                auth, attempt lifecycle, proctoring events, CSV export
 src/app/verify/[code]       public certificate verification

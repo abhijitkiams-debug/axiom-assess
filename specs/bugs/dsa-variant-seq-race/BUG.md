@@ -39,6 +39,8 @@ fails with `23505` (or `42P07`). The error is not caught, so the request 500s.
 No schema, behaviour or API change.
 
 ## 8. Regression Test
+**Superseded 2026-12-25:** the sequence now comes from migration `1_dsa_sequence`, so `ensureSequence` and its test were removed (hrms-foundation release 3). The race cannot happen: nothing creates the sequence while the app runs.
+
 `tests/regression/dsa-variant-seq-race.test.ts`: `ensureSequence` with a fake `exec` that throws a
 Prisma-shaped `P2010` / `23505` error resolves and marks ready (fails before the fix); any other error
 still throws; a second call does not run `exec` again.

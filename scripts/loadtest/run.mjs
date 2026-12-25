@@ -1,5 +1,5 @@
 // Load generator (specs/features/concurrent-load FR-6). One virtual user = one candidate:
-// home -> start -> test room -> 18 answers (think time) + heartbeats every 20 s -> submit -> result.
+// home -> start -> test room -> 25 answers (think time) + heartbeats every 20 s -> submit -> result.
 // usage: BASE=http://localhost:3100 [RAMP_S=60] [THINK_MIN_MS=3000 THINK_MAX_MS=8000] node scripts/loadtest/run.mjs tokens.json [N] [summary.json]
 // Exits 1 if a target in the spec is missed. Stops itself if over 30% of requests fail.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -30,7 +30,7 @@ async function user(i) {
     const s = JSON.parse(await req("POST start", cookie, "/api/attempts/start", { assessmentId, systemCheck: { loadtest: true } }));
     const html = await req("GET test room", cookie, `/me/attempt/${s.attemptId}`);
     const qids = [...new Set([...html.matchAll(/\\?"id\\?":\\?"(c[a-z0-9]{20,30})\\?"/g)].map((m) => m[1]))];
-    if (qids.length !== 18) throw new Error(`paper parse: ${qids.length} ids`);
+    if (qids.length !== 25) throw new Error(`paper parse: ${qids.length} ids`);
     const hb = (async () => { while (beating && !aborted) { await sleep(20_000); if (beating) await req("POST heartbeat", cookie, `/api/attempts/${s.attemptId}/heartbeat`, {}).catch(() => {}); } })();
     for (const q of qids) { await sleep(THINK[0] + Math.random() * (THINK[1] - THINK[0])); await req("POST answer", cookie, `/api/attempts/${s.attemptId}/answer`, { qid: q, optionId: "abcd"[Math.floor(Math.random() * 4)], ms: 4000 }); }
     beating = false;

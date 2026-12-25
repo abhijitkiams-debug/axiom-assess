@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-import { PrismaClient, type Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
 import { buildBank, CATEGORIES } from "../src/lib/bank";
@@ -10,8 +10,9 @@ import { makeLoginId } from "../src/lib/students";
 import { seedPlan } from "../src/lib/seed-mode";
 import { DSA_LLD_QUESTIONS } from "../src/lib/bank/dsa-lld-questions";
 import { buildDsaBank, DSA_GEN_PREFIX, DSA_GEN_TOTAL } from "../src/lib/bank/dsa";
+import { closeIdle, prisma, runAs } from "../src/lib/db";
+import { OUR_COMPANY } from "../src/lib/session";
 
-const prisma = new PrismaClient();
 const DEMO_PASSWORD = process.env.SEED_PASSWORD || "Passw0rd!";
 
 const FIRST = ["Aarav", "Diya", "Vihaan", "Ananya", "Ishaan", "Saanvi", "Kabir", "Myra", "Reyansh", "Aadhya", "Arjun", "Kiara", "Rohan", "Anika", "Dhruv", "Meera", "Aditya", "Riya", "Kunal", "Sneha", "Nikhil", "Pooja", "Siddharth", "Tanvi", "Yash", "Zara", "Farhan", "Isha", "Manav", "Naina"];
@@ -62,7 +63,7 @@ async function main() {
 
   /* ---------------- Demo subject "Aptitude" (idempotent: upsert + skipDuplicates on code) ---------------- */
   const aptitude = await prisma.subject.upsert({
-    where: { name: "Aptitude" },
+    where: { companyId_name: { companyId: OUR_COMPANY, name: "Aptitude" } },
     update: {},
     create: { name: "Aptitude", description: "Demo subject: 20 quick aptitude questions.", marksCorrect: 1, marksWrong: 0.25, passPercent: 40 },
   });
@@ -166,7 +167,7 @@ async function main() {
       await prisma.user.create({
         data: { email: plan.email, name: "Platform Administrator", role: "SUPER_ADMIN", passwordHash: await bcrypt.hash(plan.password, 10), mustChangePassword: true },
       });
-      console.log(`Created Super Admin ${plan.email}; they must change the password at first sign-in.`);
+      console.log(`Created Company Admin ${plan.email}; they must change the password at first sign-in.`);
     } else if (plan.kind === "no-admin") console.warn("No admin created: set ADMIN_EMAIL and ADMIN_PASSWORD and restart.");
     else console.log("Users already exist — no admin created.");
     return;
@@ -365,7 +366,7 @@ async function main() {
   }
 
   console.log("\nSeed complete. Demo accounts (password: %s)", DEMO_PASSWORD);
-  console.log("  Super Admin   admin@axiom.test");
+  console.log("  Company Admin admin@axiom.test");
   for (const c of colleges) console.log(`  College Admin admin@${c.code.toLowerCase()}.test`);
   for (const c of colleges) console.log(`  Candidate     student@${c.code.toLowerCase()}.test`);
   await seedStaff();
@@ -382,7 +383,7 @@ async function seedStaff() {
     { email: "viewer@axiom.test", name: "Demo Viewer", role: "VIEWER" as const },
   ];
   const users = [];
-  for (const s of staff) users.push(await prisma.user.upsert({ where: { email: s.email }, update: {}, create: { ...s, passwordHash: hash } }));
+  for (const s of staff) users.push(await prisma.user.upsert({ where: { companyId_email: { companyId: OUR_COMPANY, email: s.email } }, update: {}, create: { ...s, passwordHash: hash } }));
   const demo = await prisma.assessment.findFirst({ where: { title: DEMO_ASSESSMENT }, select: { id: true } });
   if (demo) {
     const interviewer = users[1];
@@ -395,9 +396,9 @@ async function seedStaff() {
   console.log("Staff demo accounts: hr@axiom.test, interviewer@axiom.test (team: %s), viewer@axiom.test", demo ? DEMO_ASSESSMENT : "none — demo assessment missing");
 }
 
-main()
+runAs(OUR_COMPANY, main)
   .catch((e) => {
     console.error(e);
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => closeIdle(Date.now(), true));

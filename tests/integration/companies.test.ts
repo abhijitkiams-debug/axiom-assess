@@ -36,7 +36,7 @@ async function atRelease1() {
   await d.query(`INSERT INTO "Setting"(key, value, "updatedAt") VALUES ('platform', '{}', now())`);
   return d;
 }
-const undo = (d: TestDb) => prismaCli(["db", "execute", "--file", "prisma/migrations/2_companies/undo.sql", "--url", d.url], d.url);
+const undo = (d: TestDb, name = "2_companies") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/undo.sql`, "--url", d.url], d.url);
 const structure = (d: TestDb) => d.query(`
   SELECT table_name::text AS t, column_name::text AS n, data_type || coalesce(column_default, '') || is_nullable AS def FROM information_schema.columns WHERE table_schema = 'public'
   UNION ALL SELECT tablename::text, indexname::text, indexdef FROM pg_indexes WHERE schemaname = 'public'
@@ -96,6 +96,8 @@ test("undo restores release 1 exactly, and it can be applied again", opts, async
   const d = await atRelease1();
   const [before, shape] = [await numbers(d), await structure(d)];
   assert.equal(migrate(d.url).code, 0);
+  assert.notEqual(undo(d).code, 0, "the lock (3) has to be undone first");
+  assert.equal(undo(d, "3_lock").code, 0);
   const u = undo(d);
   assert.equal(u.code, 0, u.out);
   assert.deepEqual(await structure(d), shape);

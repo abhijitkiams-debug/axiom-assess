@@ -28,7 +28,7 @@ export function staffChangeAllowed(
   if (target.role === "CANDIDATE" || change.role === "CANDIDATE") return "Candidates are managed on the Candidates page.";
   if (actor.id === target.id && ((change.role !== undefined && change.role !== target.role) || change.active === false)) return "You cannot change your own role or deactivate yourself.";
   const losesSuper = target.role === "SUPER_ADMIN" && target.active && ((change.role !== undefined && change.role !== "SUPER_ADMIN") || change.active === false);
-  if (losesSuper && activeSuperAdmins <= 1) return "There must be at least one active Super Admin.";
+  if (losesSuper && activeSuperAdmins <= 1) return "There must be at least one active Company Admin.";
   return null;
 }
 

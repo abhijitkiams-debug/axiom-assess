@@ -3,11 +3,11 @@
 //   node_modules/.bin/tsx scripts/loadtest/setup.ts cleanup                     (deletes it all, restores question counters)
 // Users are LT-0..N-1 in college LOADTEST with no usable password; their sessions are signed here with the app's own code.
 import { PrismaClient } from "@prisma/client";
-import { signSession } from "../../src/lib/session";
+import { OUR_COMPANY, signSession } from "../../src/lib/session";
 const prisma = new PrismaClient();
 const CODE = "LOADTEST", TITLE = "Load test (delete me)";
 async function cleanup() {
-  const col = await prisma.college.findUnique({ where: { code: CODE } });
+  const col = await prisma.college.findUnique({ where: { companyId_code: { companyId: OUR_COMPANY, code: CODE } } });
   const as = await prisma.assessment.findMany({ where: { title: TITLE }, select: { id: true } });
   const users = col ? await prisma.user.findMany({ where: { collegeId: col.id, loginId: { startsWith: "LT-" } }, select: { id: true } }) : [];
   const ids = users.map((u) => u.id), aids = as.map((a) => a.id);
@@ -45,7 +45,7 @@ async function setup(n: number) {
   await prisma.assessmentAssignment.create({ data: { assessmentId: a.id, collegeId: col.id } });
   await prisma.user.createMany({ data: Array.from({ length: n }, (_, i) => ({ loginId: `LT-${i}`, name: `Load User ${i}`, role: "CANDIDATE" as const, collegeId: col.id, passwordHash: "!no-login" })) });
   const users = await prisma.user.findMany({ where: { collegeId: col.id }, select: { id: true, name: true, loginId: true } });
-  const tokens = await Promise.all(users.map((u) => signSession({ id: u.id, role: "CANDIDATE", name: u.name, email: null, loginId: u.loginId, collegeId: col.id })));
+  const tokens = await Promise.all(users.map((u) => signSession({ id: u.id, role: "CANDIDATE", name: u.name, email: null, loginId: u.loginId, collegeId: col.id, companyId: OUR_COMPANY })));
   process.stdout.write(JSON.stringify({ assessmentId: a.id, tokens }));
   console.error(`setup: college ${col.id}, assessment ${a.id}, ${users.length} users`);
 }

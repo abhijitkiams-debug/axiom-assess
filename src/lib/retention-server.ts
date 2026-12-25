@@ -1,16 +1,18 @@
 import { Prisma } from "@prisma/client";
-import { prisma } from "./db";
+import { activeCompanies } from "./company";
+import { prisma, runAs } from "./db";
 import { purgeCutoff } from "./retention";
+import { dbStore } from "./settings";
 
 type Retention = { days: number | null; lastRun?: string };
 const KEY = "retention";
 
 export async function getRetention(): Promise<Retention> {
-  const v = (await prisma.setting.findUnique({ where: { key: KEY } }))?.value as Retention | undefined;
+  const v = (await dbStore.get(KEY)) as Retention | null;
   return { days: typeof v?.days === "number" ? v.days : null, lastRun: v?.lastRun };
 }
 export async function setRetention(r: Retention) {
-  await prisma.setting.upsert({ where: { key: KEY }, update: { value: r }, create: { key: KEY, value: r } });
+  await dbStore.set(KEY, r);
 }
 
 /** Attempts whose proctoring data is due: ended (not in progress) before the cutoff and not purged yet. */
@@ -61,4 +63,11 @@ export async function runDailyPurge(now = new Date()) {
   await setRetention({ ...r, lastRun: now.toISOString() });
   const done = await purgeProctoring(r.days, now);
   if (done.tests) await logPurge(null, r.days, done);
+}
+
+/** The daily purge, one company after another by its own setting. One company's failure does not stop the rest. */
+export async function purgeEveryCompany() {
+  for (const id of await activeCompanies()) {
+    await runAs(id, () => runDailyPurge()).catch((e) => console.error(`[retention] daily purge failed for ${id}`, e));
+  }
 }

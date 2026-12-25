@@ -26,7 +26,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: { c
         {searchParams.connected && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Google Calendar connected.</p>}
         {searchParams.error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">Couldn&apos;t connect Google Calendar. Try again.</p>}
         {!ready ? (
-          <p className="rounded-lg bg-ink-50 px-3 py-2 text-sm text-ink-600">Google Calendar isn&apos;t set up on this server yet. Ask the Super Admin to set it up.</p>
+          <p className="rounded-lg bg-ink-50 px-3 py-2 text-sm text-ink-600">Google Calendar isn&apos;t set up on this server yet. Ask the Company Admin to set it up.</p>
         ) : c && !c.revokedAt ? (
           <div className="space-y-4">
             <p className="text-sm">Connected as <span className="font-semibold">{c.googleEmail}</span>.</p>

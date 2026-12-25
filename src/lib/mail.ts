@@ -108,7 +108,7 @@ export async function smtpTransport(): Promise<{ transport: Transport; from: str
     const name = cleanHeader(s?.fromName || process.env.MAIL_FROM_NAME || "").replace(/["\\]/g, "") || undefined;
     return { transport: mailjetTransport(key, secret, { email, ...(name && { name }) }), from: email };
   }
-  if (!s) throw new MailConfigError("Email is not configured. Ask the Super Admin to set it up in Settings.");
+  if (!s) throw new MailConfigError("Email is not configured. Ask the Company Admin to set it up in Settings.");
   if (s.secretUnreadable) throw new MailConfigError("The saved email password can't be read. Re-enter it in Settings.");
   const t = nodemailer.createTransport({
     host: s.host, port: s.port, secure: s.security === "tls", requireTLS: s.security === "starttls", ignoreTLS: s.security === "none",

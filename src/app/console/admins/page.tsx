@@ -10,7 +10,7 @@ import { changeStaffRoleForm, createStaffUser, setUserActive } from "../people-a
 export const dynamic = "force-dynamic";
 
 const ROLES = [
-  ["SUPER_ADMIN", "Super Admin"],
+  ["SUPER_ADMIN", "Company Admin"],
   ["HR", "HR"],
   ["INTERVIEWER", "Interviewer"],
   ["VIEWER", "Viewer"],
@@ -27,7 +27,7 @@ export default async function Users() {
   const collegeOptions = colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>);
   return (
     <>
-      <PageHeader kicker="Access control" title="Users" subtitle="Staff accounts and their roles. Super Admins control everything. College Admins see only their own college." />
+      <PageHeader kicker="Access control" title="Users" subtitle="Staff accounts and their roles. Company Admins control everything. College Admins see only their own college." />
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Card pad={false}>
           <table className="table">

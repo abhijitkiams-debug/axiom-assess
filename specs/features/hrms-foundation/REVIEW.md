@@ -1,5 +1,25 @@
 # REVIEW: HRMS foundation
 
+## Release 3: the lock (2026-12-25)
+Three independent reviews: security, database and TypeScript. **No Critical or High findings.** Mediums and the practical Lows are fixed, each with a test seen failing first, except the purge test (the behaviour was already right).
+
+| Finding | Outcome |
+|---|---|
+| A temporary table could shadow a real one inside the link check | Fixed: `app_check_link()` has a fixed search path |
+| The app's database password was sent in readable form when set | Fixed: only a SCRAM verifier is sent |
+| Views, materialized views and foreign tables could sidestep the lock | Fixed: startup refuses them |
+| A connection that loses its company was not noticed at startup | Fixed: startup refuses it |
+| Settings left on the app login could switch behaviour | Fixed: cleared at every start |
+| Undo could wait 5 seconds per table | Fixed: one 5-second limit |
+| An unsafe password failed after migrating | Fixed: checked before |
+| One shared connection for sign-ins and test starts | Fixed: three |
+| Certificate codes could be guessed quickly | Fixed: 60 tries a minute per address |
+| `npm start` would run with the owner login | Fixed: refused |
+
+**Left for release 4** (TASKS 24a), none reachable with one company: purge beyond five other companies, a busy page, a suspended company's public links, isolation tested in one direction.
+
+**Accepted:** one install per Postgres server; `connection_limit` in the address is ignored; the migration can meet a deadlock under load, so it is released outside test hours.
+
 ## Release 2: columns (2026-12-24)
 Independent database review of the migration, undo, startup and numbers scripts, and their tests. No data loss or row rewrite found.
 

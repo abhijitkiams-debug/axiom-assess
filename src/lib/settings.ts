@@ -1,4 +1,4 @@
-import { prisma } from "./db";
+import { companyId, prisma } from "./db";
 import { open, seal } from "./secrets";
 
 export type SmtpSettings = { host: string; port: number; security: "tls" | "starttls" | "none"; user: string; password: string; fromName: string; fromAddress: string };
@@ -7,9 +7,9 @@ export type AiSettings = { provider: (typeof AI_PROVIDERS)[number]; apiKey?: str
 
 /** Key/value store over the Setting table; injectable for tests. */
 export type Store = { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> };
-const dbStore: Store = {
-  get: async (key) => (await prisma.setting.findUnique({ where: { key } }))?.value ?? null,
-  set: async (key, value) => void (await prisma.setting.upsert({ where: { key }, update: { value: value as object }, create: { key, value: value as object } })),
+export const dbStore: Store = {
+  get: async (key) => (await prisma.setting.findFirst({ where: { key } }))?.value ?? null,
+  set: async (key, value) => void (await prisma.setting.upsert({ where: { companyId_key: { companyId: companyId(), key } }, update: { value: value as object }, create: { key, value: value as object } })),
 };
 
 type Raw = Record<string, unknown> & { password?: string; apiKey?: string };

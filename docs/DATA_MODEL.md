@@ -157,13 +157,13 @@ The tab-switch count has no column: it is the number of `TAB_HIDDEN` rows for th
 | note | String? (Text) | no | ≤1000 chars |
 | createdAt | DateTime | yes | indexed |
 
-Written by the public form on the home page (`src/app/pilot-actions.ts`); read only by the Super Admin at /console/pilots. No IP address is stored. Personal data (name, email).
+Written by the public form on the home page (`src/app/pilot-actions.ts`); read only by the Company Admin at /console/pilots. No IP address is stored. Personal data (name, email).
 
 ## 3. Relationships Overview
 Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.
 
 ## 4. Data Lifecycle
-Proctoring flags, snapshots and ID photos are deleted N days after a test ends when the Super Admin sets a retention period (daily, `src/lib/retention-server.ts`). The Super Admin can permanently delete an assessment (cascades to its attempts, assignments, team) or a candidate (cascades to attempts, profile, resume, comments; their EmailLog rows are deleted too).
+Proctoring flags, snapshots and ID photos are deleted N days after a test ends when the Company Admin sets a retention period (daily, `src/lib/retention-server.ts`). The Company Admin can permanently delete an assessment (cascades to its attempts, assignments, team) or a candidate (cascades to attempts, profile, resume, comments; their EmailLog rows are deleted too).
 Students are created or updated by upload, matched on login ID. Temporary passwords exist only in the sealed credentials token and in the emails and downloads built from it; the password hash is stored. Subject questions can be deactivated; subjects are deactivated, not deleted.
 
 ## 5. Sensitive Data
@@ -193,7 +193,7 @@ Schema changes only through `prisma/schema.prisma`, recorded here and, when sign
 - `DriveCollege { driveId, collegeId }`, primary key both; cascades with the drive and the college.
 - `DriveRound { id, driveId, order 1..n, title, kind TEST|INTERVIEW, assessmentId?, shareToken? unique }`; unique (driveId, order) and (driveId, assessmentId). The test is set null if it is deleted. A test in round 2+ has no college assignments (enforced in the actions).
 - `RoundDecision { roundId, userId, decision SHORTLISTED|NOT_SHORTLISTED|PASS|FAIL, note, decidedById, decidedAt }`, primary key (roundId, userId), index on userId; cascades with the round and the user. Round 1 is open to students of the drive's colleges holding the role (or anyone with a decision in it); round n to those SHORTLISTED/PASS in round n-1.
-- `CandidateProfile.resumeUrl String?`: an http/https link set by Super Admin or HR (upload sheet or student page).
+- `CandidateProfile.resumeUrl String?`: an http/https link set by Company Admin or HR (upload sheet or student page).
 - Applied by `db push` at container start; additive only.
 
 ## retest (2026-12-10)
@@ -208,9 +208,11 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `DriveRound.criteria String[]` (default empty): the interview round's scorecard criteria, 1-8.
 - Sensitive: refresh tokens (encrypted) and interview feedback (staff only; College Admins never see it).
 
-## Companies (hrms-foundation release 2, 2026-12-24; ADR-007)
+## Companies (hrms-foundation releases 2 and 3; ADR-007)
 - `Company`: id, name, slug (unique), status, timeZone, createdAt. Ours has the fixed id `home`.
 - `SupportAccess`: who asked to view a company's records, why, for how long, and who approved it. Unused until release 4.
-- `companyId` on every other table except `RateLimit` and `PilotRequest`, defaulting to `home`. Nothing reads it until release 3.
+- `companyId` on every other table except `RateLimit` and `PilotRequest`. A new row takes the connection's company; with none named it falls back to `home`, for release 2 only (removed in release 4).
+- Migration `3_lock` turns on row-level security: the app's login `axiom_app` sees and writes only rows of the company its connection names (`app.company`), and none without one. `RateLimit` is shared; anyone may add a `PilotRequest`, only `home` reads them; `Company` is read-only to the app.
+- Triggers `company_link_*` refuse a link to a record of another company, which a foreign key alone would accept.
 - Unique per company, beside the old unique-everywhere keys (removed in release 4): User email and loginId, College code, Subject name, JobRole name, Question code, Setting key.
-- A new table needs a `companyId`; `tests/integration/companies.test.ts` fails without one.
+- A new table needs, in its own migration: a `companyId` with the same default, the `company` policy, a grant to `axiom_app` and a `company_link_*` trigger per link. Tests fail, and the app refuses to start, without the lock.

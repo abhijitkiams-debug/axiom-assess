@@ -227,7 +227,7 @@ async function Team({ assessmentId }: { assessmentId: string }) {
       </Card>
       <Card title="Add to team">
         {eligible.length === 0 ? (
-          <p className="text-sm text-ink-500">Everyone active is already on the team. To add someone new, ask the Super Admin to create their account.</p>
+          <p className="text-sm text-ink-500">Everyone active is already on the team. To add someone new, ask the Company Admin to create their account.</p>
         ) : (
           <ActionForm action={addTeamMemberForm} className="space-y-4">
             <input type="hidden" name="assessmentId" value={assessmentId} />

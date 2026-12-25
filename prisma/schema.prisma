@@ -125,7 +125,7 @@ model College {
   assessments Assessment[]           @relation("CollegeOwnedAssessments")
   assignments AssessmentAssignment[]
   drives      DriveCollege[]
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
   @@unique([companyId, code])
 }
 
@@ -164,7 +164,7 @@ model User {
   bookingsAsStudent     InterviewBooking[] @relation("BookingStudent")
   bookingsAsInterviewer InterviewBooking[] @relation("BookingInterviewer")
   scorecardsWritten     Scorecard[]        @relation("ScorecardAuthor")
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([role, collegeId])
   @@index([collegeId, department, batch])
@@ -195,7 +195,7 @@ model Question {
   dsaSection   DsaSection?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([category, difficulty, active])
   @@index([subjectId, difficulty, active])
@@ -239,7 +239,7 @@ model Assessment {
   candidates  AssessmentCandidate[]
   driveRounds DriveRound[]
   retests     Retest[]
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([startsAt, endsAt])
 }
@@ -253,7 +253,7 @@ model AssessmentAssignment {
   department   String     @default("") // "" = all departments
   batch        String     @default("") // "" = all batches
   createdAt    DateTime   @default(now())
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([assessmentId, collegeId, department, batch])
   @@index([collegeId])
@@ -302,7 +302,7 @@ model Attempt {
 
   events   ProctorEvent[]
   comments Comment[]
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([assessmentId, candidateId, round])
   @@index([assessmentId, replacedAt])
@@ -322,7 +322,7 @@ model ProctorEvent {
   reviewedById String?
   reviewedBy   User?        @relation("EventReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   createdAt    DateTime     @default(now())
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([attemptId, createdAt])
   @@index([severity, reviewStatus])
@@ -336,7 +336,7 @@ model AuditLog {
   entityId  String?
   meta      Json?
   createdAt DateTime @default(now())
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([createdAt])
 }
@@ -352,7 +352,7 @@ model Setting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
   @@unique([companyId, key])
 }
 
@@ -366,7 +366,7 @@ model Subject {
   active       Boolean    @default(true)
   createdAt    DateTime   @default(now())
   questions    Question[]
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
   @@unique([companyId, name])
 }
 
@@ -382,7 +382,7 @@ model EmailLog {
   collegeId String?
   batchKey  String? // idempotency key for retries
   createdAt DateTime @default(now())
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([batchKey])
 }
@@ -395,7 +395,7 @@ model AssessmentMember {
   user         User     @relation("TeamMember", fields: [userId], references: [id], onDelete: Cascade)
   addedById    String?
   createdAt    DateTime @default(now())
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
   @@unique([assessmentId, userId])
   @@index([userId])
 }
@@ -411,7 +411,7 @@ model CandidateProfile {
   skills     Json     @default("[]")
   resumeUrl  String?  // hiring-drives Part 1: link set by HR (http/https only)
   updatedAt  DateTime @updatedAt
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 model ResumeFile {                      // separate table so profile reads never load the bytes
@@ -423,7 +423,7 @@ model ResumeFile {                      // separate table so profile reads never
   size       Int
   sha256     String
   uploadedAt DateTime @default(now())
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 model Comment {
@@ -438,7 +438,7 @@ model Comment {
   createdAt   DateTime  @default(now())
   editedAt    DateTime?
   deletedAt   DateTime?
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
   @@index([candidateId, createdAt])
   @@index([attemptId])
 }
@@ -472,7 +472,7 @@ model CandidateVariant {
   source    VariantSource
   setById   String?
   createdAt DateTime      @default(now())
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([variant])
 }
@@ -486,7 +486,7 @@ model AssessmentCandidate {
   user         User       @relation("NamedOnAssessment", fields: [userId], references: [id], onDelete: Cascade)
   addedById    String?
   createdAt    DateTime   @default(now())
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([assessmentId, userId])
   @@index([userId])
@@ -500,7 +500,7 @@ model JobRole {
   createdAt DateTime         @default(now())
   students  StudentJobRole[]
   drives    Drive[]
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
   @@unique([companyId, name])
 }
 
@@ -509,7 +509,7 @@ model StudentJobRole {
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   roleId String
   role   JobRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@id([userId, roleId])
   @@index([roleId])
@@ -544,7 +544,7 @@ model Drive {
   createdAt   DateTime       @default(now())
   colleges    DriveCollege[]
   rounds      DriveRound[]
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 model DriveCollege {
@@ -552,7 +552,7 @@ model DriveCollege {
   drive     Drive   @relation(fields: [driveId], references: [id], onDelete: Cascade)
   collegeId String
   college   College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@id([driveId, collegeId])
   @@index([collegeId])
@@ -571,7 +571,7 @@ model DriveRound {
   decisions    RoundDecision[]
   criteria     String[]           @default([]) // interview rounds: scorecard criteria (interview-scheduling)
   bookings     InterviewBooking[]
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([driveId, order])
   @@unique([driveId, assessmentId])
@@ -587,7 +587,7 @@ model RoundDecision {
   note        String            @default("")
   decidedById String
   decidedAt   DateTime          @default(now())
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@id([roundId, userId])
   @@index([userId])
@@ -601,7 +601,7 @@ model CalendarConnection {
   refreshTokenEnc String // seal(token, "google-refresh", { actorId: userId })
   connectedAt     DateTime  @default(now())
   revokedAt       DateTime?
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 enum BookingStatus {
@@ -632,7 +632,7 @@ model InterviewBooking {
   createdById   String
   createdAt     DateTime      @default(now())
   scorecard     Scorecard?
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([roundId, studentId]) // one row per student per round; cancel and rebook reuse it
   @@index([interviewerId, startsAt])
@@ -649,7 +649,7 @@ model Scorecard {
   author         User?            @relation("ScorecardAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   submittedAt    DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 // retest: a Super Admin / HR lets one student take a test again until openUntil (specs/features/retest).
@@ -662,7 +662,7 @@ model Retest {
   openUntil    DateTime
   grantedById  String
   updatedAt    DateTime   @updatedAt
-  companyId String @default("home")
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([assessmentId, userId])
   @@index([userId])

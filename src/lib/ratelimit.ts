@@ -2,7 +2,7 @@
  * Fixed-window rate limiter shared by every server process (concurrent-load FR-4): one Postgres row
  * per key, counted in a single statement. Unit tests swap in the memory store.
  */
-import { prisma } from "./db";
+import { sys } from "./db"; // limits are shared by every company and hold no company data
 
 export interface LimitStore {
   /** Counts one hit and returns the number of hits in the current window. */
@@ -13,7 +13,7 @@ export interface LimitStore {
 
 export const pgStore: LimitStore = {
   async hit(key, windowMs) {
-    const [r] = await prisma.$queryRaw<{ n: number }[]>`
+    const [r] = await sys.$queryRaw<{ n: number }[]>`
       INSERT INTO "RateLimit" (key, n, "resetAt") VALUES (${key}, 1, now() + ${windowMs}::int * interval '1 millisecond')
       ON CONFLICT (key) DO UPDATE SET
         n = CASE WHEN "RateLimit"."resetAt" < now() THEN 1 ELSE "RateLimit".n + 1 END,
@@ -22,7 +22,7 @@ export const pgStore: LimitStore = {
     return Number(r.n);
   },
   async refund(key) {
-    await prisma.$executeRaw`UPDATE "RateLimit" SET n = n - 1 WHERE key = ${key} AND "resetAt" >= now() AND n > 0`;
+    await sys.$executeRaw`UPDATE "RateLimit" SET n = n - 1 WHERE key = ${key} AND "resetAt" >= now() AND n > 0`;
   },
 };
 
@@ -63,5 +63,5 @@ export async function rateLimitRefund(key: string): Promise<void> {
 
 /** Deletes expired rows; run from the hourly background tick. */
 export async function sweepRateLimits(): Promise<number> {
-  return prisma.$executeRaw`DELETE FROM "RateLimit" WHERE "resetAt" < now()`;
+  return sys.$executeRaw`DELETE FROM "RateLimit" WHERE "resetAt" < now()`;
 }

@@ -266,3 +266,11 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - **Change:** `User.passwordChangedAt` is set on own change, admin reset, bulk reset and import resets; `getSession` rejects tokens issued before it. The user who changes their own password gets a fresh token.
 - **Residual:** if the app is ever run behind a proxy that neither sets `x-real-ip` nor appends to `X-Forwarded-For`, the IP falls back to "local" for every request (one shared bucket). Deliberate lockout of a known login ID (1 minute) is unchanged.
 - **Related:** a stale cookie for an inactive user now goes through `/api/auth/logout` (GET added; it only clears our own cookie and redirects to /login, so a cross-site GET can at worst sign a user out).
+
+## 2026-12-25: company lock (specs/features/hrms-foundation, release 3; ADR-007)
+- **Change:** the site connects as `axiom_app`, which owns no tables and cannot bypass row-level security. The company comes from the signed session and is set on the connection. No company means no rows.
+- **Change:** the owner login is used only at startup for migrations and is removed from the environment before the site serves. `npm start` refuses to run with it.
+- **Startup check:** refuses a login that is a superuser, owns tables or can bypass the lock, any company table without a policy, and any view, materialized view or foreign table.
+- **Tested:** every page, action, export and download with another company's IDs, per role; an unlisted route fails the build.
+- **Reviewed:** three independent reviews, no Critical or High findings (REVIEW.md).
+- **Residual:** the lock cannot help if a session names the wrong company or server secrets are stolen. `RateLimit` and `PilotRequest` hold no company. Someone with the owner login still sees everything.

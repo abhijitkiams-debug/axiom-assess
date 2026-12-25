@@ -9,32 +9,36 @@ export interface SessionUser {
   email: string | null;
   loginId?: string | null;
   collegeId: string | null;
+  companyId: string;
   mustChangePassword?: boolean;
   iat?: number; // token issue time in seconds, set by verifySession
 }
 
+/** Our own company's fixed id (prisma/migrations/2_companies). */
+export const OUR_COMPANY = "home";
+
 export const SESSION_COOKIE = "iqp_session";
 export const SESSION_TTL_SECONDS = 60 * 60 * 10;
 
-function secret() {
+export function sessionSecret() {
   const s = process.env.AUTH_SECRET;
   if (!s || s.length < 32) throw new Error("AUTH_SECRET must be set to at least 32 characters");
   return new TextEncoder().encode(s);
 }
 
 export async function signSession(u: SessionUser): Promise<string> {
-  return new SignJWT({ role: u.role, name: u.name, email: u.email, loginId: u.loginId ?? null, collegeId: u.collegeId })
+  return new SignJWT({ role: u.role, name: u.name, email: u.email, loginId: u.loginId ?? null, collegeId: u.collegeId, companyId: u.companyId })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(u.id)
     .setIssuedAt()
     .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
-    .sign(secret());
+    .sign(sessionSecret());
 }
 
 export async function verifySession(token: string | undefined): Promise<SessionUser | null> {
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+    const { payload } = await jwtVerify(token, sessionSecret(),{ algorithms: ["HS256"] });
     return {
       id: payload.sub!,
       role: payload.role as Role,
@@ -42,6 +46,7 @@ export async function verifySession(token: string | undefined): Promise<SessionU
       email: (payload.email as string | null) ?? null,
       loginId: (payload.loginId as string | null | undefined) ?? null,
       collegeId: (payload.collegeId as string | null) ?? null,
+      companyId: (payload.companyId as string | undefined) ?? OUR_COMPANY, // sessions from before release 3
       iat: payload.iat,
     };
   } catch {

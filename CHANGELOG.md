@@ -6,6 +6,8 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 ### Changed
 - Database changes are applied as reviewed migrations instead of `prisma db push`; an existing database is adopted only if it matches the schema exactly. No data or schema change (specs/features/hrms-foundation, release 1; ADR-006).
 - Every record is marked as belonging to our company (`companyId`), ready for companies to be kept apart. Nothing reads it yet. New tables `Company` and `SupportAccess` (specs/features/hrms-foundation, release 2; ADR-007).
+- The site reads the database through a limited login that sees one company only, and refuses to start without that lock. Needs a new variable, `APP_DB_PASSWORD`. "Super Admin" now reads "Company Admin" (specs/features/hrms-foundation, release 3; ADR-007).
+- Checking certificate codes is limited to 60 a minute per address.
 ### Fixed
 - College Admins no longer see HR's interview notes on a drive's round page or in its CSV (specs/features/hiring-drives).
 - A deactivated or deleted user with an old session now lands on the login page instead of a redirect loop (specs/bugs/stale-session-loop).

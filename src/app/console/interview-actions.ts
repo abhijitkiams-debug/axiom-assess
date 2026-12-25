@@ -17,7 +17,7 @@ import type { ActionResult } from "./actions";
 // specs/features/interview-scheduling: HR books, the interviewer's Google Calendar is blocked, the interviewer scores.
 
 const hiring = () => requireRole(...HIRING_ROLES);
-const NOT_SET_UP = "Google Calendar isn’t set up on this server. Ask the Super Admin to set it up.";
+const NOT_SET_UP = "Google Calendar isn’t set up on this server. Ask the Company Admin to set it up.";
 const GOOGLE_DOWN = "Couldn't reach Google Calendar. Nothing was booked. Try again.";
 const id = z.string().max(64);
 const slotSchema = z.object({ interviewerId: id, date: z.string().max(10), time: z.string().max(5), minutes: z.coerce.number().int(), notify: z.boolean().optional() });

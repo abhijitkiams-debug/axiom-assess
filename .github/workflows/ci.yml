@@ -19,5 +19,5 @@ jobs:
       - run: npm run lint --if-present
       - run: npx --no-install tsc --noEmit
         if: hashFiles('tsconfig.json') != ''
-      - run: npm test --if-present
       - run: npm run build --if-present
+      - run: npm test --if-present # after the build: tests/integration/isolation.test.ts runs the built site

@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Settings() {
   await requireRole("SUPER_ADMIN");
-  const s = (await prisma.setting.findUnique({ where: { key: "platform" } }))?.value as { name?: string; supportEmail?: string; certificateSignatory?: string; baseUrl?: string } | undefined;
+  const s = (await prisma.setting.findFirst({ where: { key: "platform" } }))?.value as { name?: string; supportEmail?: string; certificateSignatory?: string; baseUrl?: string } | undefined;
   const [smtp, ai, retention] = await Promise.all([getEmailSettings(), getAiSettings(), getRetention()]);
   const due = retention.days ? await previewPurge(retention.days) : null;
   const logs = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 });

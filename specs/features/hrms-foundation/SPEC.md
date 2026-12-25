@@ -54,6 +54,7 @@ Axiom serves one organisation. It has no company, employee or department in its 
 **From the owner**
 - The HRMS is both for our own company and a product to sell (2026-12-24).
 - Our company has up to 1,000 employees and more than one legal entity (2026-12-24).
+- Employees (Part B) is built before the second-company release. Part B starts once release 3 is live; release 4 waits for a customer (2026-12-25).
 - Our employee data is in a spreadsheet today. Moving from another HRMS must also be easy, for us or a client (2026-12-24).
 
 **Proposed, to approve with this spec**
@@ -105,7 +106,7 @@ Axiom serves one organisation. It has no company, employee or department in its 
 | Role | Whose records | Work details | Private details | Can change |
 |---|---|---|---|---|
 | Company Admin | All | Yes | Yes | All, plus roles |
-| HR | All, or chosen entities and locations | Yes | Yes | Within their scope |
+| HR | None until Company Admin allows it; then all, or chosen entities and locations (owner, 2026-12-25) | Yes | Yes | Within their scope |
 | Manager | Direct and indirect reports | Yes | No | Nothing yet |
 | Employee | Own | Yes | Own | Own phone, personal email, address, emergency contact |
 | Anyone employed | Directory | Name, designation, department, location, work email | No | No |
@@ -241,4 +242,4 @@ Each has a default, so none blocks design. A different answer changes the build.
 3. **May managers see their team's phone numbers?** Default: no.
 
 ## 16. Definition of Done
-Every acceptance criterion verified and recorded in TESTS.md. Security review and code review recorded in REVIEW.md. Part A running live before Part B is built.
+Every acceptance criterion verified and recorded in TESTS.md. Security review and code review recorded in REVIEW.md. Part A's releases 1 to 3 running live before Part B goes live.

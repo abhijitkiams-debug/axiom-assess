@@ -1,6 +1,7 @@
 // Runs the app as several Node processes sharing one port (concurrent-load FR-2).
 // WEB_CONCURRENCY sets how many (default: CPU count, at most 4). Each worker gets WORKER_INDEX 1..N;
 // only worker 1 runs background timers (src/instrumentation.ts). A dead worker is replaced, at most every 5 s.
+import "./check-lock.mjs"; // stops here unless the database keeps companies apart
 import cluster from "node:cluster";
 import os from "node:os";
 import { createRequire } from "node:module";

@@ -46,11 +46,12 @@ Set in `/opt/iq/.env` on the VM (mode 600, owned by root). Never commit it.
 | Variable | Production value |
 |---|---|
 | `POSTGRES_PASSWORD` | `openssl rand -hex 24` (hex: it goes inside `DATABASE_URL`, which the override builds). Applies only when the DB volume is first created |
+| `APP_DB_PASSWORD` | `openssl rand -hex 32`: password of the app's own limited database login, which keeps companies apart (ADR-007). Required: without it the app does not start and nothing is changed |
 | `AUTH_SECRET` | `openssl rand -base64 48` |
 | `SETTINGS_KEY` | `openssl rand -base64 48` (encrypts the SMTP password and AI keys in the DB) |
 | `COOKIE_SECURE` | `true` |
 | `SHOW_DEMO_ACCOUNTS` | unset |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | first Super Admin, created only on an empty database; forced password change at first sign-in. Remove after the first start |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | first Company Admin, created only on an empty database; forced password change at first sign-in. Remove after the first start |
 | `SEED_DEMO` | `0` (set by docker-compose.prod.yml: no demo data) |
 | `NODE_ENV` | `production` (already set by the image) |
 | `ANTHROPIC_API_KEY` / AI settings | leave unset; AI stays off unless the business decides otherwise (resumes would be sent to a third party) |
@@ -112,6 +113,16 @@ previous version first; run the undo only if the change itself must go.
 If a start was killed in the middle of a migration, the previous version refuses
 to start with error P3009. Starting the new version again clears it. To go back
 instead, run `npx prisma migrate resolve --rolled-back <migration>` first.
+
+The lock (`3_lock`, ADR-007) adds three rules:
+- `DATABASE_URL` stays the owner's address. The start script uses it only to
+  migrate, then switches to the limited login `axiom_app`. If a table has no
+  lock, or the login is too strong, the app refuses to start and says why.
+  A leftover copy of a table or a view in `public` counts, so remove it first.
+- One install per Postgres server: `axiom_app` belongs to the whole server, and
+  a second install would overwrite its password.
+- Stop every release 3 container before running its `undo.sql`; any start of
+  release 3 puts the lock back.
 
 To change the schema: edit `schema.prisma`, create the migration with
 `npx prisma migrate dev --name <what>` against a local database, and review the
@@ -214,12 +225,13 @@ sends mail over SMTP (nodemailer).
 | Variable | Value |
 |---|---|
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (reference variable; private network, no public DB port needed) |
+| `APP_DB_PASSWORD` | `openssl rand -hex 32`: password of the app's own limited database login (ADR-007). Add it **before** deploying release 3: without it the new version does not start, nothing is changed and the old one keeps serving. To change it later, set a new value and redeploy |
 | `AUTH_SECRET` | `openssl rand -base64 48` |
 | `SETTINGS_KEY` | `openssl rand -base64 48`. Never change it later: it decrypts the stored SMTP password and AI keys |
 | `COOKIE_SECURE` | `true` |
 | `SEED_DEMO` | `0` (no demo data) |
 | `SHOW_DEMO_ACCOUNTS` | `0` |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | first Super Admin (password 10+ characters), created only while the database has no users; forced change at first sign-in. Delete both variables after the first successful sign-in |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | first Company Admin (password 10+ characters), created only while the database has no users; forced change at first sign-in. Delete both variables after the first successful sign-in |
 | `ANTHROPIC_API_KEY` | leave unset (AI off; resumes stay on our hosting) |
 
 | `PORT` | `3100`, so the app port and the domain's target port are fixed and match |
@@ -230,7 +242,7 @@ Optional, for capacity (concurrent-load):
 | Variable | Default | Meaning |
 |---|---|---|
 | `WEB_CONCURRENCY` | CPU count, at most 4 | Node processes serving the app (`scripts/serve.mjs`); only worker 1 runs background timers |
-| `DB_POOL_SIZE` | `10` | Database connections per process. Keep `WEB_CONCURRENCY × DB_POOL_SIZE` + ~10 under Postgres' `max_connections` (100 on Railway) |
+| `DB_POOL_SIZE` | `10` | Database connections per process for our own company. Each process adds 3 shared ones and up to 10 for other companies, so keep `WEB_CONCURRENCY × (DB_POOL_SIZE + 13)` under Postgres' `max_connections` (100 on Railway; 4 × 23 = 92). A `connection_limit` in `DATABASE_URL` is ignored |
 
 Each process uses ~300 MB, so 4 need ~1.2 GB of the plan's memory. Rate limits live in Postgres (`RateLimit`),
 so they hold across processes. Client IPs come from `x-forwarded-for`, which Railway's proxy sets (checked
@@ -239,7 +251,7 @@ bypassable. Load testing: `scripts/loadtest/README.md`.
 
 ### 8.4 First deploy and checks
 1. Deploy. The log should show `[axiom] Applying database schema…`, the
-   3,000-question bank, `Created Super Admin <email>`, then `Ready`.
+   3,000-question bank, `Created Company Admin <email>`, then `Ready`.
 2. Open the Railway URL: the login page shows no demo accounts. Sign in with
    `ADMIN_EMAIL` and the temporary password; you must land on "Set your
    password".

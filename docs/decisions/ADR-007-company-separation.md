@@ -22,3 +22,5 @@ This replaces the parts of ADR-003 where Super Admin and HR see everything: they
 - Every new table needs a `companyId` and a policy; startup refuses to run without one.
 - Room for about 5 other companies busy at once per process. Move to a shared pool before the fourth customer.
 - Work without a session must name its company with `runAs`.
+- **What the lock does not stop:** the app's login chooses its own company, so someone who can run their own SQL through the app, or who has its database password, can read any company. The app builds SQL only with parameters; keep it that way.
+- Two exceptions: request limits are shared by all companies, and a certificate code or share link reveals which company it belongs to (to the app only).

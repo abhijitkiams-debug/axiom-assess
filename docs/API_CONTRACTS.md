@@ -11,14 +11,14 @@ Same origin, cookie session (httpOnly JWT), JSON errors as `{ "error": string }`
 - Implemented in: src/app/api/auth/login/route.ts, src/lib/identifier.ts
 
 ### POST /api/credentials/download (new)
-- Auth: Super Admin, College Admin (others 404)
+- Auth: Company Admin, College Admin (others 404)
 - Request: JSON `{ token }`, the sealed credentials token from an import or reset. POST only so the token never appears in a URL.
 - Response: 200 .xlsx `student-credentials.xlsx` (Name, Roll number, Login ID, Email, Temporary password); `no-store`.
 - Errors: 410 token expired or invalid, or every student already changed their password; 413 body over 3 MB; 429 more than 5 downloads of one token; 404 wrong role.
 - Implemented in: src/app/api/credentials/download/route.ts, src/lib/credentials.ts
 
 ### GET /api/templates/[kind] (new)
-- Auth: `students.xlsx` Super Admin, HR and College Admin; `questions.xlsx` Super Admin and HR (see People below)
+- Auth: `students.xlsx` Company Admin, HR and College Admin; `questions.xlsx` Company Admin and HR (see People below)
 - Response: 200 .xlsx template with headers and one example row; 404 for an unknown kind or the wrong role.
 - `students.xlsx` columns (group-results): `name, roll number, email, department, batch`. The `college code` column is gone; the college is chosen on the upload screen.
 - Implemented in: src/app/api/templates/[kind]/route.ts
@@ -32,14 +32,14 @@ Same origin, cookie session (httpOnly JWT), JSON errors as `{ "error": string }`
 Student upload and reset, credentials send and retry, test email, college contact, subject save, subject question upload, AI draft and save for subjects, AI and SMTP settings and connection tests, assessment save with `subjectMix` and `iqWeight`. All re-check role and college scope on the server. See `src/app/console/actions.ts`.
 
 #### Group targeting changes (group-results, 2026-12-04)
-- `saveAssessment` (Super Admin, HR, College Admin) adds form fields:
+- `saveAssessment` (Company Admin, HR, College Admin) adds form fields:
   - `colleges` (repeated college ids; ignored for a College Admin, whose own college is used), `branches`, `batches` (repeated; none = All). Rows are re-derived on the server as college × branch × batch from each college's options (record ∪ its students' values); a college that lacks a chosen value gets no row for it.
   - `groupsChanged=1`: on edit, assignments are rewritten only when this is set (create always writes them). Assessment and assignment writes are one transaction. A College Admin only replaces their own college's rows.
   - `confirmRemoval=on`: needed when the new groups drop students who have not attempted yet.
   - Errors: "Choose at least one college." (none, unknown or inactive id); "<values> isn't a branch or batch of any chosen college."; "None of the chosen colleges has those branches and batches."; "This removes 1 student who hasn't attempted yet. Tick 'Remove them' to save." / "This removes <n> students who haven't attempted yet. Tick 'Remove them' to save."
-- `saveCollege`: now allowed for Super Admin and HR (was Super Admin only); College Admins are refused. Returns `{ ok, message, data }` where `data` is the saved college (`{ id, name, code, departments, batches }`) so the "+ Add college" pickers can select it. `toggleCollege` (deactivate/activate) stays Super Admin only.
+- `saveCollege`: now allowed for Company Admin and HR (was Company Admin only); College Admins are refused. Returns `{ ok, message, data }` where `data` is the saved college (`{ id, name, code, departments, batches }`) so the "+ Add college" pickers can select it. `toggleCollege` (deactivate/activate) stays Company Admin only.
 - `addAssignment`: removed. Assignments come from `saveAssessment`'s "Who takes this"; `removeAssignment` stays.
-- `importStudents`: new field `collegeId` (required for Super Admin and HR, must be an active college, else "Choose a college."; ignored for a College Admin, whose own college is used). The sheet has no college column. Branch and batch values are trimmed, capped at 60 characters and stored in the spelling the college already uses (record or existing students, ignoring case). Result `data` adds `newBranches` and `newBatches` (values added to the college's lists).
+- `importStudents`: new field `collegeId` (required for Company Admin and HR, must be an active college, else "Choose a college."; ignored for a College Admin, whose own college is used). The sheet has no college column. Branch and batch values are trimmed, capped at 60 characters and stored in the spelling the college already uses (record or existing students, ignoring case). Result `data` adds `newBranches` and `newBatches` (values added to the college's lists).
 
 ### POST /api/attempts/[id]/event (changed by proctoring gates)
 - Auth: the candidate who owns the attempt (`ownAttempt`); 401 not signed in, 404 not theirs, 409 `{ error, status }` once the attempt has ended.
@@ -52,7 +52,7 @@ Student upload and reset, credentials send and retry, test email, college contac
 - Implemented in: src/app/api/attempts/[id]/event/route.ts, src/lib/engine/attempt.ts (`logEvent`), src/lib/engine/config.ts (`EVENT_RULES`, `tabSwitchOutcome`)
 
 ## People feature (phase 2)
-Role changes to the routes above: HR has the Super Admin's phase 1 access everywhere except settings and staff users; HR edits colleges but cannot deactivate them (group-results). `POST /api/credentials/download` and `students.xlsx` allow Super Admin, HR and College Admin; `questions.xlsx` Super Admin and HR. `GET /api/export/assessment/[id]` allows Super Admin, HR and College Admin; every other role (including Interviewer and Viewer) gets 404 (was 403 before Task 10). Exports never contain comments, profiles or resumes.
+Role changes to the routes above: HR has the Company Admin's phase 1 access everywhere except settings and staff users; HR edits colleges but cannot deactivate them (group-results). `POST /api/credentials/download` and `students.xlsx` allow Company Admin, HR and College Admin; `questions.xlsx` Company Admin and HR. `GET /api/export/assessment/[id]` allows Company Admin, HR and College Admin; every other role (including Interviewer and Viewer) gets 404 (was 403 before Task 10). Exports never contain comments, profiles or resumes.
 
 ### POST /api/me/resume (new)
 - Auth: Candidate only (others 404).
@@ -63,21 +63,21 @@ Role changes to the routes above: HR has the Super Admin's phase 1 access everyw
 - Implemented in: src/app/api/me/resume/route.ts, src/lib/resume.ts, src/lib/resume-extract.ts (worker), src/lib/ai.ts
 
 ### GET /api/resume/[userId] (new)
-- Auth: the owner, Super Admin, HR, and Interviewers or Viewers on a team assessment the candidate is assigned to or has an attempt on (the "full" candidate view). Everyone else, including College Admins and users who must change their password, gets 404. No resume is also 404.
+- Auth: the owner, Company Admin, HR, and Interviewers or Viewers on a team assessment the candidate is assigned to or has an attempt on (the "full" candidate view). Everyone else, including College Admins and users who must change their password, gets 404. No resume is also 404.
 - Response 200: the file with `content-type` from the stored kind, `content-disposition: attachment` (name re-sanitised), `cache-control: no-store`, `x-content-type-options: nosniff`, `content-security-policy: sandbox; default-src 'none'`. Audited as `resume.download` (ids only).
 - Implemented in: src/app/api/resume/[userId]/route.ts, src/lib/access-server.ts (`loadCandidateView`)
 
 ### Server actions (new)
 All re-check role (and team or college scope) on the server and write an audit entry with ids only.
 - `src/app/console/people-actions.ts`:
-  - Super Admin: `createStaffUser`, `changeStaffRole` / `changeStaffRoleForm`, `setUserActive`. Guards (`staffChangeAllowed`): no self-demote or self-deactivate, the last active Super Admin cannot be demoted or deactivated, candidates are not managed here, staff roles have no college, College Admins need an active college.
-  - Super Admin and HR: `addTeamMember` / `addTeamMemberForm` (target must be an active Interviewer or Viewer), `removeTeamMember`.
-  - Super Admin, HR, Interviewer, Viewer with the "full" view of the candidate: `addComment` (1-2,000 chars, optional `attemptId` that must belong to the candidate and, for team roles, to a team assessment; 30 per minute per user), `editComment` (author only, within 15 minutes), `deleteComment` (author within 15 minutes, or Super Admin and HR any time; soft delete).
+  - Company Admin: `createStaffUser`, `changeStaffRole` / `changeStaffRoleForm`, `setUserActive`. Guards (`staffChangeAllowed`): no self-demote or self-deactivate, the last active Company Admin cannot be demoted or deactivated, candidates are not managed here, staff roles have no college, College Admins need an active college.
+  - Company Admin and HR: `addTeamMember` / `addTeamMemberForm` (target must be an active Interviewer or Viewer), `removeTeamMember`.
+  - Company Admin, HR, Interviewer, Viewer with the "full" view of the candidate: `addComment` (1-2,000 chars, optional `attemptId` that must belong to the candidate and, for team roles, to a team assessment; 30 per minute per user), `editComment` (author only, within 15 minutes), `deleteComment` (author within 15 minutes, or Company Admin and HR any time; soft delete).
 - `src/app/me/profile/actions.ts`: `saveProfile` (Candidate; validated with `ProfileInput`).
 - Errors use `{ error }`; an unknown or out-of-scope candidate or comment returns "not found", never a reason.
 
 ## Interview scheduling (2026-12-12)
-Off unless `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` are set (pages then read "Google Calendar is not set up on this server."). Calendar roles: Super Admin, HR, Interviewer.
+Off unless `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` are set (pages then read "Google Calendar is not set up on this server."). Calendar roles: Company Admin, HR, Interviewer.
 
 ### GET /api/google/oauth/start (new)
 - Auth: a calendar role that need not change its password; otherwise 303 to `/login`. Google not set up: 303 to `/account/calendar?error=1`.
@@ -89,8 +89,8 @@ Off unless `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` 
 
 ### Server actions (new): src/app/console/interview-actions.ts
 All re-check role on the server, return `{ error }` or `{ ok, message }`, and audit with ids only (never notes or tokens).
-- Super Admin and HR: `setRoundCriteria(roundId, criteria[])` (1-8 items, 1-60 chars, unique ignoring case; interview rounds only); `bookInterview({ roundId, studentId, interviewerId, date, time, minutes })` (student must be admitted to the round; interviewer active, calendar role, connected; IST time in the future; 30/45/60/90 minutes; refused on an app clash or a Google busy time; creates the Google event with a Meet link first, deletes it if the save fails); `rescheduleInterview({ bookingId, … })` (BOOKED and no scorecard yet; moves or recreates the event); `cancelInterview(bookingId)` (deletes the event; still cancels when the calendar is disconnected).
-- The assigned interviewer (or Super Admin / HR): `submitScorecard({ bookingId, ratings, recommendation, notes })` (one 1-5 rating per round criterion, HIRE / NO_HIRE / HOLD, notes up to 2,000 chars; locked once HR decides the round; marks the booking DONE).
+- Company Admin and HR: `setRoundCriteria(roundId, criteria[])` (1-8 items, 1-60 chars, unique ignoring case; interview rounds only); `bookInterview({ roundId, studentId, interviewerId, date, time, minutes })` (student must be admitted to the round; interviewer active, calendar role, connected; IST time in the future; 30/45/60/90 minutes; refused on an app clash or a Google busy time; creates the Google event with a Meet link first, deletes it if the save fails); `rescheduleInterview({ bookingId, … })` (BOOKED and no scorecard yet; moves or recreates the event); `cancelInterview(bookingId)` (deletes the event; still cancels when the calendar is disconnected).
+- The assigned interviewer (or Company Admin / HR): `submitScorecard({ bookingId, ratings, recommendation, notes })` (one 1-5 rating per round criterion, HIRE / NO_HIRE / HOLD, notes up to 2,000 chars; locked once HR decides the round; marks the booking DONE).
 - Any calendar role: `disconnectCalendar()` (revokes at Google, deletes the stored token).
 - Errors use plain sentences, e.g. "This student already has an interview in this round. Reschedule it instead.", "Couldn't reach Google Calendar. The interview was not moved. Try again."
 

@@ -37,7 +37,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         ...platformItems.filter((i) => i.href === "/console/settings"),
       ];
   const roleLabel = {
-    SUPER_ADMIN: "Super Admin",
+    SUPER_ADMIN: "Company Admin",
     HR: "HR",
     COLLEGE_ADMIN: `College Admin · ${college?.name ?? ""}`,
     INTERVIEWER: "Interviewer",

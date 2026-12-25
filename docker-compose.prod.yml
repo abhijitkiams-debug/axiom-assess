@@ -11,6 +11,7 @@ services:
     ports: !reset [] # only Caddy reaches the app
     environment:
       DATABASE_URL: postgresql://iq:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/iqplatform?schema=public
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
       SETTINGS_KEY: ${SETTINGS_KEY:?Set SETTINGS_KEY in .env}
       SHOW_DEMO_ACCOUNTS: "0"

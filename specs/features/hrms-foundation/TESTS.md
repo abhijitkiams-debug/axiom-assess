@@ -41,7 +41,7 @@
 
 **Not covered:** pages behind sign-in were not opened on live. Certificates and share links could not be compared: no test has its results published, so every certificate is withheld by design, and there are no share links. Local development still uses Postgres 16.
 
-## Release 2: columns (2026-12-24, local only)
+## Release 2: columns (2026-12-24)
 
 | Check | Result |
 |---|---|
@@ -64,4 +64,49 @@
 - 20 certificates, with results published on the copies only.
 - 20 simulated students per copy took a full test: all finished, 500 of 500 answers saved.
 
-**Not covered:** live. The load-test tool still expects 18 questions a test and the test now has 25; it was patched only inside the rehearsal containers and needs fixing before task 17.
+**CI** (commit `4bbafec`, Postgres 18): 387 of 387 pass, none skipped.
+
+**Live release, 2026-12-24 23:13 IST** (Railway deploy `b8c023ec`):
+- Before: no test open or starting within three hours, no attempt in progress; a fresh backup taken and restored.
+- `/login` was checked 41 times during and just after the deploy: 200 every time.
+- `scripts/numbers.sql` before and after: identical, and no record outside our company. `companyId` is on 27 tables and `SupportAccess`.
+- Home and sign-in pages open; console, student and export pages refuse visitors; a made-up sign-in is refused; no errors in the log.
+
+**Not covered:** pages behind sign-in were not opened on live. The load-test tool still expects 18 questions a test and the test now has 25; it was patched only inside the rehearsal containers (fixed in release 3).
+
+## Release 3: the lock (2026-12-25, on this Mac; not live)
+
+| Check | Result |
+|---|---|
+| Type check, lint, production build | Clean |
+| `npm test`, Postgres 18 and 16, after the review fixes | 427 of 427 pass on each |
+| A release landing mid-test: 50 candidates start on release 2, finish on release 3 | No failed request, 50 of 50 submitted, 1,250 of 1,250 answers kept (AC-A9) |
+
+**Rehearsal on the live backup** (taken 2026-12-24 23:08, 53,300 rows, no internet access). Release 3, release 2 on the locked database, undo, release 2, release 3 again: all 29 tables identical after each step, and no record outside our company.
+
+**Behaviour on two copies, release 2 and release 3: identical** (AC-A4). Admin sign-in and the main console pages, 19 test exports (673 ranked rows), a combined ranking (175 rows) and 20 certificates. 20 simulated students per copy finished with 500 of 500 answers saved.
+
+**Speed, side by side.** The same request to both releases, one at a time, alternating which goes first, 155 rounds:
+
+| Request | Release 2, median | Release 3, median | Change |
+|---|---|---|---|
+| Candidate pages (home, test room, result) | 14.4 to 16.7 ms | 15.3 to 17.1 ms | 2.2 to 5.6% slower |
+| Eight console pages | 14.8 to 38.9 ms | 14.9 to 39.5 ms | 1.1% faster to 5.0% slower |
+| Save an answer | 2.4 ms | 2.5 ms | 4.4% slower |
+| Submit | 4.9 ms | 5.2 ms | 6.7% slower |
+| Start a test | 14.1 ms | 15.6 ms | 10.4% slower |
+
+Every page is within the 10% limit. Starting a test is 1.5 ms over a request that is not a page.
+
+**Load, 1,000 candidates at the test-day pace, two runs per release.**
+
+| Run | Finished | Failed requests | Connections, most |
+|---|---|---|---|
+| Release 2, first | 832 | 0.72% | 43 |
+| Release 3, first | 1,000 | 0 | 53 |
+| Release 3, second | 1,000 | 0 | 53 |
+| Release 2, second | 1,000 | 0 | 43 |
+
+Release 3 dropped nobody and stayed under the limit of 100 connections. **The response-time targets were missed by both releases here.** This Mac runs the site, the database and 1,000 candidates at once, and stalls; two runs of release 2 differed by up to 11 times. So these runs show nothing about speed, which is why the side-by-side test was added.
+
+**Not covered:** speed under load on Railway, where a round trip to the database takes longer than on this Mac.

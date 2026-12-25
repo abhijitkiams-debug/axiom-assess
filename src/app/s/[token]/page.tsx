@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/db";
+import { companyOfShare } from "@/lib/company";
+import { prisma, runAs } from "@/lib/db";
 import { rateLimit } from "@/lib/ratelimit";
 import { clientIp } from "@/lib/client-ip";
 import { Logo } from "@/components/Logo";
@@ -12,7 +13,9 @@ export const metadata = { robots: { index: false, follow: false } };
 export default async function SharedList({ params }: { params: { token: string } }) {
   const ip = clientIp(headers()) || "unknown";
   if (typeof params.token !== "string" || params.token.length < 20 || params.token.length > 64 || !(await rateLimit(`share:${ip}`, 60, 60_000))) notFound();
-  const r = await prisma.driveRound.findUnique({
+  const company = await companyOfShare(params.token);
+  if (!company) notFound();
+  const r = await runAs(company, () => prisma.driveRound.findUnique({
     where: { shareToken: params.token },
     select: {
       order: true, title: true, kind: true,
@@ -22,7 +25,7 @@ export default async function SharedList({ params }: { params: { token: string }
         select: { user: { select: { name: true, rollNumber: true, college: { select: { name: true } } } } },
       },
     },
-  });
+  }));
   if (!r) notFound();
   const rows = r.decisions.map((d) => d.user).sort((a, b) => (a.college?.name ?? "").localeCompare(b.college?.name ?? "") || a.name.localeCompare(b.name));
   return (

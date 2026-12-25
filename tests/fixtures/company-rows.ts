@@ -1,0 +1,53 @@
+/** One linked record in every company table, for a company. Two companies get the same shape, so a leak shows up as the other's text. */
+export const MARK = { home: "HOMEMARK", other: "FOREIGNMARK" } as const;
+export type CompanyKey = keyof typeof MARK;
+
+const PROCTORING = `{"webcam":false,"microphone":false,"fullscreen":false,"identityCheck":false,"blockCopyPaste":false,"snapshotIntervalSec":45,"maxViolations":0,"noiseSensitivity":3}`;
+
+/** SQL statements, in link order. Ids are `<company>-<thing>`; every text a person could read carries the company's mark. */
+export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
+  const id = (s: string) => `'${c}-${s}'`;
+  const m = MARK[c];
+  const user = (key: string, role: string, college = false) =>
+    `(${id(key)}, '${m} ${key}', '${role}', '${passwordHash}', '${c}-${key}@example.test', ${role === "CANDIDATE" ? `'${c.toUpperCase()}-${key.toUpperCase()}'` : "NULL"}, ${college ? id("college") : "NULL"}, '${c}')`;
+  return [
+    `INSERT INTO "College"(id, name, code, "companyId") VALUES (${id("college")}, '${m} college', '${c.toUpperCase()}', '${c}')`,
+    `INSERT INTO "User"(id, name, role, "passwordHash", email, "loginId", "collegeId", "companyId") VALUES
+      ${[user("admin", "SUPER_ADMIN"), user("hr", "HR"), user("college-admin", "COLLEGE_ADMIN", true), user("interviewer", "INTERVIEWER"), user("viewer", "VIEWER"), user("student", "CANDIDATE", true), user("student2", "CANDIDATE", true)].join(", ")}`,
+    `INSERT INTO "Subject"(id, name, "companyId") VALUES (${id("subject")}, '${m} subject', '${c}')`,
+    `INSERT INTO "Question"(id, code, "subjectId", difficulty, stem, options, answer, explanation, source, "updatedAt", "companyId") VALUES
+      (${id("question")}, '${c}-Q1', ${id("subject")}, 2, '${m} stem', '[{"id":"a","text":"${m} a"},{"id":"b","text":"${m} b"}]', 'a', '${m} why', 'MANUAL', now(), '${c}')`,
+    `INSERT INTO "Assessment"(id, title, "collegeId", "createdById", "durationMinutes", "questionCount", "categoryMix", "difficultyMix", "subjectMix", "iqWeight", "startsAt", "endsAt", published, "resultsPublished", proctoring, "updatedAt", "companyId") VALUES
+      (${id("test")}, '${m} test', NULL, ${id("admin")}, 30, 1, '{}', '{}', '{"${c}-subject":1}', 0, now() - interval '1 hour', now() + interval '1 day', true, true, '${PROCTORING}', now(), '${c}'),
+      (${id("test2")}, '${m} test2', NULL, ${id("admin")}, 30, 1, '{}', '{}', '{"${c}-subject":1}', 0, now() - interval '1 hour', now() + interval '1 day', true, false, '${PROCTORING}', now(), '${c}')`,
+    `INSERT INTO "AssessmentAssignment"(id, "assessmentId", "collegeId", "companyId") VALUES (${id("assignment")}, ${id("test")}, ${id("college")}, '${c}'), (${id("assignment2")}, ${id("test2")}, ${id("college")}, '${c}')`,
+    `INSERT INTO "AssessmentMember"(id, "assessmentId", "userId", "companyId") VALUES (${id("member")}, ${id("test")}, ${id("interviewer")}, '${c}'), (${id("member2")}, ${id("test")}, ${id("viewer")}, '${c}')`,
+    `INSERT INTO "AssessmentCandidate"(id, "assessmentId", "userId", "companyId") VALUES (${id("named")}, ${id("test")}, ${id("student")}, '${c}')`,
+    `INSERT INTO "Attempt"(id, "assessmentId", "candidateId", status, "deadlineAt", "submittedAt", items, answers, iq, "normPercentile", "combinedScore", "subjectScores", "certificateCode", "companyId") VALUES
+      (${id("attempt")}, ${id("test")}, ${id("student")}, 'SUBMITTED', now(), now(), '[{"q":"${c}-question","o":["a","b"],"s":"${c}-subject"}]', '{"${c}-question":{"a":"a"}}', 110, 60, 80,
+       '{"${c}-subject":{"name":"${m} subject","correct":1,"wrong":0,"unanswered":0,"score":1,"max":1,"percent":100,"passed":null}}', '${c === "home" ? "AAAA1111" : "BBBB2222"}', '${c}'),
+      (${id("live")}, ${id("test2")}, ${id("student")}, 'IN_PROGRESS', now() + interval '1 hour', NULL, '[{"q":"${c}-question","o":["a","b"],"s":"${c}-subject"}]', '{}', NULL, NULL, NULL, NULL, NULL, '${c}')`,
+    `INSERT INTO "ProctorEvent"(id, "attemptId", type, severity, message, "companyId") VALUES (${id("event")}, ${id("attempt")}, 'TAB', 'HIGH', '${m} flag', '${c}')`,
+    `INSERT INTO "Comment"(id, "candidateId", "authorId", "attemptId", text, "companyId") VALUES (${id("comment")}, ${id("student")}, ${id("hr")}, ${id("attempt")}, '${m} comment', '${c}')`,
+    `INSERT INTO "CandidateProfile"("userId", summary, "resumeUrl", "updatedAt", "companyId") VALUES (${id("student")}, '${m} summary', 'https://example.test/${m}', now(), '${c}')`,
+    `INSERT INTO "ResumeFile"("userId", data, kind, name, size, sha256, "companyId") VALUES (${id("student")}, '${m} resume'::bytea, 'pdf', '${m}.pdf', 20, 'x', '${c}')`,
+    `INSERT INTO "CandidateVariant"(id, "userId", variant, source, "companyId") VALUES (${id("variant")}, ${id("student")}, 1, 'AUTO', '${c}')`,
+    `INSERT INTO "JobRole"(id, name, "companyId") VALUES (${id("role")}, '${m} role', '${c}')`,
+    `INSERT INTO "StudentJobRole"("userId", "roleId", "companyId") VALUES (${id("student")}, ${id("role")}, '${c}')`,
+    `INSERT INTO "Drive"(id, title, "roleId", status, "createdById", "companyId") VALUES (${id("drive")}, '${m} drive', ${id("role")}, 'RUNNING', ${id("hr")}, '${c}')`,
+    `INSERT INTO "DriveCollege"("driveId", "collegeId", "companyId") VALUES (${id("drive")}, ${id("college")}, '${c}')`,
+    `INSERT INTO "DriveRound"(id, "driveId", "order", title, kind, "assessmentId", "shareToken", criteria, "companyId") VALUES
+      (${id("round")}, ${id("drive")}, 1, '${m} round', 'TEST', ${id("test")}, '${c}-share-token-000000000000', '{}', '${c}'),
+      (${id("round2")}, ${id("drive")}, 2, '${m} interview', 'INTERVIEW', NULL, NULL, '{Clarity}', '${c}')`,
+    `INSERT INTO "RoundDecision"("roundId", "userId", decision, note, "decidedById", "companyId") VALUES (${id("round")}, ${id("student")}, 'SHORTLISTED', '${m} note', ${id("hr")}, '${c}')`,
+    `INSERT INTO "CalendarConnection"("userId", "googleEmail", "refreshTokenEnc", "revokedAt", "companyId") VALUES (${id("interviewer")}, '${m}@example.test', 'x', now(), '${c}')`,
+    `INSERT INTO "InterviewBooking"(id, "roundId", "studentId", "interviewerId", "startsAt", minutes, "createdById", "companyId") VALUES (${id("booking")}, ${id("round2")}, ${id("student")}, ${id("interviewer")}, now() - interval '1 hour', 30, ${id("hr")}, '${c}')`,
+    `INSERT INTO "Scorecard"("bookingId", ratings, recommendation, notes, "authorId", "updatedAt", "companyId") VALUES (${id("booking")}, '{"Clarity":4}', 'HOLD', '${m} scorecard', ${id("interviewer")}, now(), '${c}')`,
+    `INSERT INTO "Retest"(id, "assessmentId", "userId", "openUntil", "grantedById", "updatedAt", "companyId") VALUES (${id("retest")}, ${id("test")}, ${id("student2")}, now() + interval '1 day', ${id("hr")}, now(), '${c}')`,
+    `INSERT INTO "EmailLog"(id, kind, recipient, subject, status, "companyId") VALUES (${id("email")}, 'test', '${c}@example.test', '${m} subject line', 'sent', '${c}')`,
+    `INSERT INTO "AuditLog"(id, "actorId", action, entity, meta, "companyId") VALUES (${id("audit")}, ${id("admin")}, '${m} action', 'user', '{"note":"${m}"}', '${c}')`,
+    // The key alone is still the primary key until release 4, so only ours can hold the real "platform" setting.
+    `INSERT INTO "Setting"(key, value, "updatedAt", "companyId") VALUES ('${c === "home" ? "platform" : "other-platform"}', '{"name":"${m} name"}', now(), '${c}')`,
+    `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
+  ];
+}

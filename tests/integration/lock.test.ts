@@ -1,0 +1,182 @@
+// hrms-foundation release 3: the database hides every other company's records, whatever the query says (AC-A2, DESIGN section 1).
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PrismaClient } from "@prisma/client";
+import { companyRows } from "../fixtures/company-rows";
+import { appUrl, hasTestDb, prismaCli, run, testDb, type TestDb } from "../helpers/test-db";
+
+const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
+const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
+const SHARED = ["RateLimit", "PilotRequest", "Company", "_prisma_migrations"];
+
+let d: TestDb, tables: string[];
+const clients = new Map<string, PrismaClient>(); // one per company, shared by the tests
+const connect = async (company: string | null, extra?: string) => {
+  const key = `${company}|${extra}`;
+  if (!clients.has(key)) clients.set(key, new PrismaClient({ datasourceUrl: await appUrl(d, company, extra) }));
+  return clients.get(key)!;
+};
+const count = async (c: PrismaClient, sql: string) => Number((await c.$queryRawUnsafe<{ n: bigint }[]>(sql))[0].n);
+const ownerCount = async (sql: string) => Number((await d.query<{ n: bigint }>(sql))[0].n);
+
+async function twoCompanies() {
+  const x = await testDb();
+  const r = run("node", ["scripts/migrate.mjs"], x.url);
+  assert.equal(r.code, 0, r.out);
+  await x.query(`INSERT INTO "Company"(id, name, slug) VALUES ('other', 'Other', 'other')`);
+  for (const sql of [...companyRows("home"), ...companyRows("other")]) await x.query(sql);
+  return x;
+}
+before(async () => {
+  if (!hasTestDb) return;
+  d = await twoCompanies();
+  tables = (await d.query<{ t: string }>(`SELECT tablename::text AS t FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`)).map((x) => x.t).filter((t) => !SHARED.includes(t));
+});
+after(async () => { for (const c of clients.values()) await c.$disconnect(); await d?.drop(); });
+
+test("the fixture covers every company table", opts, async () => {
+  assert.equal(tables.length, 28, "27 tables and SupportAccess");
+  for (const t of tables) for (const c of ["home", "other"]) assert.ok(await ownerCount(`SELECT count(*) AS n FROM "${t}" WHERE "companyId" = '${c}'`) > 0, `${t} has a ${c} row`);
+});
+
+test("each company sees all of its own rows and none of the other's, in every table", opts, async () => {
+  for (const [me, them] of [["home", "other"], ["other", "home"]]) {
+    const c = await connect(me);
+    for (const t of tables) {
+      assert.equal(await count(c, `SELECT count(*) AS n FROM "${t}" WHERE "companyId" = '${them}'`), 0, `${me} reads ${them}'s ${t}`);
+      assert.equal(await count(c, `SELECT count(*) AS n FROM "${t}"`), await ownerCount(`SELECT count(*) AS n FROM "${t}" WHERE "companyId" = '${me}'`), `${me} sees all of its own ${t}`);
+    }
+  }
+});
+
+test("with no company known, every table is empty", opts, async () => {
+  for (const c of [await connect(null), await connect("")]) for (const t of tables) assert.equal(await count(c, `SELECT count(*) AS n FROM "${t}"`), 0, t);
+});
+
+test("another company's rows cannot be changed, deleted or moved, in any table", opts, async () => {
+  const before = await d.query(NUMBERS);
+  const c = await connect("other");
+  for (const t of tables) {
+    assert.equal(await c.$executeRawUnsafe(`UPDATE "${t}" SET "companyId" = "companyId" WHERE "companyId" = 'home'`), 0, `update ${t}`);
+    assert.equal(await c.$executeRawUnsafe(`DELETE FROM "${t}" WHERE "companyId" = 'home'`), 0, `delete ${t}`);
+    await assert.rejects(c.$executeRawUnsafe(`UPDATE "${t}" SET "companyId" = 'home'`), /row-level security/, `move a ${t} row into another company`);
+  }
+  assert.deepEqual(await d.query(NUMBERS), before);
+});
+
+test("a new row lands in the caller's company, and is refused for another or for none", opts, async () => {
+  const c = await connect("other");
+  const made = await c.college.create({ data: { name: "New", code: "NEW" } });
+  assert.equal(made.companyId, "other");
+  await assert.rejects(c.college.create({ data: { name: "New", code: "NEW2", companyId: "home" } }), /row-level security/);
+  await assert.rejects((await connect(null)).college.create({ data: { name: "New", code: "NEW3" } }), /row-level security/);
+  await c.college.delete({ where: { id: made.id } });
+});
+
+test("every link to another company's record is refused, and the same link inside the company works", opts, async () => {
+  const links = await d.query<{ child: string; col: string; parent: string; key: string }>(`
+    SELECT ch.relname::text AS child, a.attname::text AS col, p.relname::text AS parent, k.attname::text AS key FROM pg_constraint c
+    JOIN pg_class ch ON ch.oid = c.conrelid JOIN pg_class p ON p.oid = c.confrelid
+    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_attribute k ON k.attrelid = c.confrelid AND k.attnum = c.confkey[1]
+    WHERE c.contype = 'f' AND ch.relname <> 'SupportAccess'`);
+  assert.equal(links.length, 37);
+  const c = await connect("home");
+  for (const l of links) {
+    const [theirs] = await d.query<{ k: string }>(`SELECT "${l.key}" AS k FROM "${l.parent}" WHERE "companyId" = 'other' LIMIT 1`);
+    await assert.rejects(c.$executeRawUnsafe(`UPDATE "${l.child}" SET "${l.col}" = '${theirs.k}'`), /not found in this company/, `${l.child}.${l.col}`);
+    assert.ok(await c.$executeRawUnsafe(`UPDATE "${l.child}" SET "${l.col}" = "${l.col}"`) > 0, `${l.child}.${l.col} to its own record`);
+  }
+  await assert.rejects(c.user.create({ data: { name: "x", role: "CANDIDATE", passwordHash: "x", collegeId: "other-college" } }), /not found in this company/, "on insert too");
+});
+
+test("a temporary table cannot stand in for a real one to pass another company's record", opts, async () => {
+  const c = await connect("home");
+  await assert.rejects(c.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(`CREATE TEMP TABLE "College" (id text) ON COMMIT DROP`);
+    await tx.$executeRawUnsafe(`INSERT INTO pg_temp."College" VALUES ('other-college')`);
+    await tx.$executeRawUnsafe(`UPDATE public."User" SET "collegeId" = 'other-college' WHERE id = 'home-student'`);
+  }), /not found in this company/);
+});
+
+test("a read-only connection reads and cannot write", opts, async () => {
+  const c = await connect("home", "-c default_transaction_read_only=on");
+  assert.ok(await c.user.count() > 0);
+  await assert.rejects(c.college.create({ data: { name: "New", code: "NEW4" } }), /read-only transaction/);
+});
+
+test("the company list: a company sees itself, a connection without one sees all, nobody can write", opts, async () => {
+  assert.deepEqual((await (await connect("other")).company.findMany()).map((x) => x.id), ["other"]);
+  const sys = await connect(null);
+  assert.deepEqual((await sys.company.findMany({ orderBy: { id: "asc" } })).map((x) => x.id), ["home", "other"]);
+  for (const c of [sys, await connect("other")]) {
+    await assert.rejects(c.$executeRawUnsafe(`UPDATE "Company" SET status = 'ACTIVE'`), /permission denied/);
+    await assert.rejects(c.$executeRawUnsafe(`INSERT INTO "Company"(id, name, slug) VALUES ('x', 'x', 'x')`), /permission denied/);
+  }
+});
+
+test("anyone may leave a pilot request; only our company can read them", opts, async () => {
+  const sys = await connect(null);
+  await sys.pilotRequest.createMany({ data: { name: "A", email: "a@example.test", organisation: "Org", orgType: "COMPANY" } });
+  assert.equal(await sys.pilotRequest.count(), 0);
+  assert.equal(await (await connect("other")).pilotRequest.count(), 0);
+  assert.equal(await (await connect("home")).pilotRequest.count(), 1);
+});
+
+test("a certificate code or share token gives its company and nothing else", opts, async () => {
+  const sys = await connect(null);
+  const ask = async (fn: string, v: string) => (await sys.$queryRawUnsafe<{ c: string | null }[]>(`SELECT ${fn}($1) AS c`, v))[0].c;
+  assert.equal(await ask("app_company_of_certificate", "BBBB2222"), "other");
+  assert.equal(await ask("app_company_of_certificate", "AAAA1111"), "home");
+  assert.equal(await ask("app_company_of_certificate", "NOPE"), null);
+  assert.equal(await ask("app_company_of_share", "other-share-token-000000000000"), "other");
+  assert.equal(await ask("app_company_of_share", ""), null);
+});
+
+test("the app's login cannot switch the lock off or change the structure", opts, async () => {
+  const c = await connect("home");
+  for (const sql of [`ALTER TABLE "User" DISABLE ROW LEVEL SECURITY`, `DROP POLICY company ON "User"`, `ALTER TABLE "User" DISABLE TRIGGER ALL`, `TRUNCATE "User"`, `CREATE TABLE x (id int)`, `SELECT * FROM _prisma_migrations`, `SET ROLE postgres`, `SET session_replication_role = 'replica'`]) {
+    await assert.rejects(c.$executeRawUnsafe(sql), /permission denied|must be owner/, sql);
+  }
+  assert.ok(await count(c, `SELECT nextval('dsa_variant_seq') AS n`) > 0, "it can still take the next variant");
+});
+
+test("release 2 keeps working on the locked database with its old login, and rows it writes are ours", opts, async () => {
+  const x = await testDb();
+  try {
+    assert.equal(run("node", ["scripts/migrate.mjs"], x.url).code, 0);
+    const dir = mkdtempSync(join(tmpdir(), "axiom-release2-"));
+    cpSync("prisma/migrations", join(dir, "migrations"), { recursive: true, filter: (p) => !/migrations\/(?![0-2]_)\d+_/.test(p) });
+    cpSync("prisma/migrations/0_init/schema.prisma", join(dir, "schema.prisma"));
+    const back = prismaCli(["migrate", "deploy", "--schema", join(dir, "schema.prisma")], x.url);
+    rmSync(dir, { recursive: true });
+    assert.equal(back.code, 0, back.out);
+    for (const sql of companyRows("home")) await x.query(sql);
+    // Its one raw INSERT that names no company (src/lib/engine/dsa-server.ts).
+    await x.query(`INSERT INTO "CandidateVariant"(id, "userId", variant, source) VALUES ('v2', 'home-student2', 2, 'AUTO')`);
+    assert.deepEqual(await x.query(`SELECT "companyId" AS c FROM "CandidateVariant" WHERE id = 'v2'`), [{ c: "home" }]);
+  } finally { await x.drop(); }
+});
+
+test("undo removes the lock, changes no data, and it can be applied again", opts, async () => {
+  const x = await twoCompanies();
+  const undo = () => prismaCli(["db", "execute", "--file", "prisma/migrations/3_lock/undo.sql", "--url", x.url], x.url);
+  try {
+    const u = undo();
+    assert.notEqual(u.code, 0, "refused while another company exists");
+    assert.match(u.out, /another company/i);
+    for (const t of ["Assessment", "Drive", "Question", "Subject", "User", "College", "JobRole", "EmailLog", "AuditLog", "Setting", "SupportAccess"]) await x.query(`DELETE FROM "${t}" WHERE "companyId" = 'other'`);
+    await x.query(`DELETE FROM "Company" WHERE id = 'other'`);
+    const ours = await x.query(NUMBERS);
+    const again = undo();
+    assert.equal(again.code, 0, again.out);
+    assert.deepEqual(await x.query(NUMBERS), ours);
+    assert.deepEqual(await x.query(`SELECT policyname::text FROM pg_policies UNION ALL SELECT tgname::text FROM pg_trigger WHERE NOT tgisinternal UNION ALL SELECT proname::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace`), []);
+    assert.deepEqual(await x.query(`SELECT DISTINCT column_default::text AS d FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'companyId' AND table_name <> 'SupportAccess'`), [{ d: "'home'::text" }]);
+    const r = run("node", ["scripts/migrate.mjs"], x.url);
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(await x.query(NUMBERS), ours);
+  } finally { await x.drop(); }
+});

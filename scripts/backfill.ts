@@ -1,8 +1,7 @@
-/** Idempotent post-`db push` backfill: give every candidate a loginId (DESIGN §2). */
-import { PrismaClient } from "@prisma/client";
+/** Idempotent backfill at startup: give every candidate of our company a loginId (DESIGN §2). */
+import { closeIdle, prisma, runAs } from "../src/lib/db";
+import { OUR_COMPANY } from "../src/lib/session";
 import { backfillLoginId } from "../src/lib/students";
-
-const prisma = new PrismaClient();
 
 /** Earlier runs stored fallback IDs with a lower-case tail; sign-in upper-cases input, so those could never match. */
 async function repairCase(taken: Set<string>) {
@@ -41,4 +40,4 @@ async function main() {
   console.log(`[backfill] candidates updated: ${todo.length} (fallback ${fallbacks}, suffixed ${suffixed})`);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); }).finally(() => prisma.$disconnect());
+runAs(OUR_COMPANY, main).catch((e) => { console.error(e); process.exit(1); }).finally(() => closeIdle(Date.now(), true));

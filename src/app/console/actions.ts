@@ -25,7 +25,7 @@ import { finalizeAttempt } from "@/lib/engine/attempt";
 import { subjectShortfall } from "@/lib/engine/select";
 import { aiEnabled, draftQuestions, draftSubjectQuestions, proctorSummary, rateDifficulty, testConnection } from "@/lib/ai";
 import { MAX_QUESTION_ROWS, validateQuestionRows } from "@/lib/question-import";
-import { AI_PROVIDERS, getAiSettings, getBaseUrl, saveAiSettings as storeAi, saveEmailSettings as storeEmail } from "@/lib/settings";
+import { AI_PROVIDERS, dbStore, getAiSettings, getBaseUrl, saveAiSettings as storeAi, saveEmailSettings as storeEmail } from "@/lib/settings";
 import { bulkDeleteWord, confirmMatches, parseRetentionDays } from "@/lib/retention";
 import { parseResumeUrl, roleNameError } from "@/lib/job-roles";
 import { isLaterRoundTest } from "@/lib/drive-access";
@@ -61,7 +61,7 @@ function assertCollege(u: SessionUser, collegeId: string | null | undefined) {
 async function loadAssessmentForEdit(u: SessionUser, id: string) {
   const a = await prisma.assessment.findUnique({ where: { id } });
   if (!a) throw new Error("Assessment not found");
-  if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("Only the Super Admin can edit assessments shared across colleges.");
+  if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("Only the Company Admin can edit assessments shared across colleges.");
   return a;
 }
 
@@ -76,7 +76,7 @@ const validEmail = (e: string) => z.string().email().max(200).safeParse(e).succe
 /** FR-011: a College Admin edits only their own college's placement contact; the college comes from the session, never the form. */
 export async function saveMyCollegeContact(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await requireRole("COLLEGE_ADMIN");
-  if (!u.collegeId) return { error: "Your account isn’t linked to a college. Ask the Super Admin to link it." };
+  if (!u.collegeId) return { error: "Your account isn’t linked to a college. Ask the Company Admin to link it." };
   const data = contactFields(f);
   if (data.placementContactEmail && !validEmail(data.placementContactEmail)) return { error: "That placement contact email isn’t valid. Check it and save again." };
   await prisma.college.update({ where: { id: u.collegeId }, data });
@@ -993,7 +993,7 @@ export async function saveSettings(_: ActionResult, f: FormData): Promise<Action
   const url = z.string().url().regex(/^https?:\/\//).safeParse(str(f, "baseUrl") || "http://localhost:3100");
   if (!url.success) return { error: "Enter a platform URL that starts with http:// or https://." };
   const value = { name: str(f, "name") || "Axiom Assess", supportEmail: str(f, "supportEmail"), certificateSignatory: str(f, "certificateSignatory"), baseUrl: url.data.replace(/\/+$/, "") };
-  await prisma.setting.upsert({ where: { key: "platform" }, update: { value }, create: { key: "platform", value } });
+  await dbStore.set("platform", value);
   await audit(u.id, "update", "settings", "platform", value);
   revalidatePath("/console/settings");
   return { ok: true, message: "Settings saved." };

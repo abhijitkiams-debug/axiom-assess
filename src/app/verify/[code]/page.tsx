@@ -1,12 +1,20 @@
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
 import { certificateData } from "@/lib/certificate";
+import { clientIp } from "@/lib/client-ip";
+import { companyOfCertificate } from "@/lib/company";
+import { runAs } from "@/lib/db";
+import { rateLimit } from "@/lib/ratelimit";
 import { Logo } from "@/components/Logo";
 import Link from "next/link";
 
 export const metadata = { title: "Verify certificate", robots: { index: false } };
 
 export default async function Verify({ params }: { params: { code: string } }) {
+  if (!(await rateLimit(`verify:${clientIp(headers()) || "unknown"}`, 60, 60_000))) notFound(); // as the shared list does
   const code = params.code.toUpperCase().replace(/[^A-F0-9]/g, "").slice(0, 24);
-  const d = code ? await certificateData({ certificateCode: code }) : null;
+  const company = code ? await companyOfCertificate(code) : null;
+  const d = company ? await runAs(company, () => certificateData({ certificateCode: code })) : null;
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 text-center">
       <Link href="/"><Logo /></Link>

@@ -5,7 +5,7 @@ specs, code names and UI text.
 
 | Term | Meaning | In code as |
 |---|---|---|
-| Super Admin | Runs the platform: settings (base URL, SMTP, AI), staff users and deactivating colleges, plus everything HR can do. | `Role.SUPER_ADMIN`, `isSuperAdmin` |
+| Company Admin | (Called Super Admin until 2026-12; the code still says `SUPER_ADMIN`.) Runs their company: settings (base URL, SMTP, AI), staff users and deactivating colleges, plus everything HR can do. | `Role.SUPER_ADMIN`, `isSuperAdmin` |
 | HR | Runs day-to-day hiring: students, colleges (create and edit, not deactivate), subjects, questions, assessments, assignments, results, exports, analytics, proctoring review, and assessment teams. No platform settings or staff users. | `Role.HR`; with Super Admin: `HIRING_ROLES`, `isHiringAdmin` |
 | Branch | A student's branch of study (CSE, ECE, …). Shown as "Branch" in the UI; stored as `department`. | `User.department`, `College.departments`, `AssessmentAssignment.department` |
 | Batch | A student's passing-out year or cohort label (2026, …). | `User.batch`, `College.batches` |
@@ -13,7 +13,7 @@ specs, code names and UI text.
 | Interviewer | Staff user who sees, read-only, only the assessments they are on the team of, those results, and the profiles of those assessments' candidates; reads and adds comments. In phase 2 it differs from Viewer only in its label. | `Role.INTERVIEWER`; with Viewer: `TEAM_ROLES`, `isTeamRole` |
 | Viewer | Same access as Interviewer in phase 2 (for example a hiring manager). | `Role.VIEWER` |
 | College Admin | A college's placement cell. Sees only their own college's students and results; sees candidate profile fields but not resumes or comments. | `Role.COLLEGE_ADMIN`, `collegeScope` |
-| Staff user | Any HR, Interviewer, Viewer or College Admin account managed by the Super Admin on the Users page. Staff roles other than College Admin have no college. | `STAFF_ROLES` (people-actions.ts) |
+| Staff user | Any HR, Interviewer, Viewer or College Admin account managed by the Company Admin on the Users page. Staff roles other than College Admin have no college. | `STAFF_ROLES` (people-actions.ts) |
 | Assessment team | The Interviewers and Viewers added to one assessment by HR. Membership is what gives a team role access to that assessment and its candidates. | `AssessmentMember`, `isTeamMember`, `teamAssessmentIds` |
 | Candidate profile | A candidate's phone, links, education, experience, skills and summary. | `CandidateProfile`, `ProfileInput` |
 | Resume | The one PDF or DOCX file a candidate uploads (5 MB max); a new upload replaces it. | `ResumeFile` |

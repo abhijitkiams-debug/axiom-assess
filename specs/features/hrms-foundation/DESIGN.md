@@ -51,7 +51,7 @@ Sessions issued before the release carry no company. They count as ours, so nobo
 One Prisma client is kept per company in use. A test fails the build if any app file other than `db.ts` creates a client, or any file outside a short list uses `sys`.
 
 ### Connections
-Railway allows 100. With 4 processes: ours keeps 10 each (as today), `sys` 1, and up to 5 other companies at 2 each: 4 × 21 = 84. An idle company's client closes after a minute. If all 5 are busy, a sixth company's request gets "busy, try again" and is logged. During a release the old and new versions briefly overlap, so releases stay outside test hours, as they are now.
+Railway allows 100. With 4 processes: ours keeps 10 each (as today), `sys` 3 (raised from 1 in review: every sign-in and test start uses it), and up to 5 other companies at 2 each: 4 × 23 = 92. An idle company's client closes after a minute. If all 5 are busy, a sixth company's request gets "busy, try again" and is logged. During a release the old and new versions briefly overlap, so releases stay outside test hours, as they are now.
 
 That is enough for the first customers, not for dozens. **Before the fourth customer**, move to one shared pool; only `db.ts` changes. That second step has not been tested.
 
@@ -118,6 +118,7 @@ All reuse existing components and have loading, empty, error and success states.
 - **A trap in today's setup:** startup runs `prisma db push`. After columns are added, rolling back to that version stops at startup, because it wants to drop them. It refuses rather than deleting, but that version could not start. So migrations ship first, alone. Tested: a version that starts with migrations starts fine on a newer database.
 
 ## 8. Part B shape
+Detailed in [DESIGN-PART-B.md](DESIGN-PART-B.md).
 
 | Topic | Design |
 |---|---|
