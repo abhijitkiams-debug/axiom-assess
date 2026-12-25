@@ -171,14 +171,16 @@ Migration `4_people`. Every table has `companyId` and the lock.
 | `OrgItem` | The structure lists. Retired, never deleted |
 | `EmployeeAccess` | Which HR user sees everyone, or which legal entities and locations |
 | `ImportBatch`, `ImportMapping` | One import; the remembered column and word matches. In use from release 6 |
-| `PeopleGroup` | Empty until release 7 |
+| `PeopleGroup` | A name and its rules (department, location, legal entity, grade, employment type). Who is in it is worked out each time, never stored. In use from release 7 |
 
-Release 6 (migration `5_moving_in`, not live yet) adds four columns that may be empty:
+Release 6 (migration `5_moving_in`, live 2026-12-25) adds four columns that may be empty:
 - `Employee.knownFrom`: the day they were moved in. Before it, values read "Not known here".
 - `Employee.imported`: what the last file said, encrypted, to tell "changed here" from "changed there".
 - `ImportBatch.state`: the choices made so far. `ImportBatch.undo`: what it replaced, encrypted.
 
 The uploaded file is encrypted, and deleted on confirm, on cancel, or after 7 days. Pay, bank and ID columns are never stored.
+
+Release 7 (migration `6_everyone`, not live yet) adds the role `EMPLOYEE`: someone who signs in only for their own record. `Employee.userId` is their sign-in, whatever its role; `Employee.candidateId` is the candidate they were hired from. An `EMPLOYEE` account follows the record's name and work email.
 
 `employees_as_of(date)` returns everyone with their values on that date, under the caller's rights.
 

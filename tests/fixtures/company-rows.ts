@@ -13,7 +13,7 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
   return [
     `INSERT INTO "College"(id, name, code, "companyId") VALUES (${id("college")}, '${m} college', '${c.toUpperCase()}', '${c}')`,
     `INSERT INTO "User"(id, name, role, "passwordHash", email, "loginId", "collegeId", "companyId") VALUES
-      ${[user("admin", "SUPER_ADMIN"), user("hr", "HR"), user("college-admin", "COLLEGE_ADMIN", true), user("interviewer", "INTERVIEWER"), user("viewer", "VIEWER"), user("student", "CANDIDATE", true), user("student2", "CANDIDATE", true)].join(", ")}`,
+      ${[user("admin", "SUPER_ADMIN"), user("hr", "HR"), user("college-admin", "COLLEGE_ADMIN", true), user("interviewer", "INTERVIEWER"), user("viewer", "VIEWER"), user("student", "CANDIDATE", true), user("student2", "CANDIDATE", true), user("employee", "EMPLOYEE")].join(", ")}`,
     `INSERT INTO "Subject"(id, name, "companyId") VALUES (${id("subject")}, '${m} subject', '${c}')`,
     `INSERT INTO "Question"(id, code, "subjectId", difficulty, stem, options, answer, explanation, source, "updatedAt", "companyId") VALUES
       (${id("question")}, '${c}-Q1', ${id("subject")}, 2, '${m} stem', '[{"id":"a","text":"${m} a"},{"id":"b","text":"${m} b"}]', 'a', '${m} why', 'MANUAL', now(), '${c}')`,
@@ -48,7 +48,7 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "AuditLog"(id, "actorId", action, entity, meta, "companyId") VALUES (${id("audit")}, ${id("admin")}, '${m} action', 'user', '{"note":"${m}"}', '${c}')`,
     // The key alone is still the primary key until release 4, so only ours can hold the real "platform" setting.
     `INSERT INTO "Setting"(key, value, "updatedAt", "companyId") VALUES ('${c === "home" ? "platform" : "other-platform"}', '{"name":"${m} name"}', now(), '${c}')`,
-    // Part B, employees. The boss is the interviewer's own record; the person came from a candidate and reports to the boss.
+    // Part B, employees. The boss is the interviewer's own record, the next one belongs to someone who is only an employee; the person came from a candidate and reports to the boss.
     `INSERT INTO "OrgItem"(id, kind, name, "parentId", "companyId") VALUES
       ${["entity:LEGAL_ENTITY", "location:LOCATION", "location2:LOCATION", "department:DEPARTMENT", "grade:GRADE", "designation:DESIGNATION", "cost:COST_CENTRE"].map((x) => x.split(":")).map(([k, kind]) => `(${id(k)}, '${kind}', '${m} ${k}', NULL, '${c}')`).join(", ")},
       (${id("team")}, 'DEPARTMENT', '${m} team', ${id("department")}, '${c}'), (${id("unused")}, 'GRADE', '${m} unused', NULL, '${c}')`,
@@ -57,7 +57,7 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "Employee"(id, number, name, "workEmail", "userId", "candidateId", "importId", "updatedAt", "companyId") VALUES
       (${id("boss")}, '${c}-001', '${m} boss', NULL, ${id("interviewer")}, NULL, NULL, now(), '${c}'),
       (${id("person")}, '${c}-002', '${m} person', '${c}-person@example.test', NULL, ${id("student")}, ${id("import")}, now(), '${c}'),
-      (${id("next")}, '${c}-003', '${m} next', NULL, NULL, NULL, NULL, now(), '${c}')`,
+      (${id("next")}, '${c}-003', '${m} next', '${c}-employee@example.test', ${id("employee")}, NULL, NULL, now(), '${c}')`,
     `INSERT INTO "EmploymentPeriod"(id, "employeeId", "joinedOn", "companyId") VALUES (${id("boss-period")}, ${id("boss")}, '2020-01-01', '${c}'), (${id("person-period")}, ${id("person")}, '2021-01-01', '${c}'), (${id("next-period")}, ${id("next")}, '2020-01-01', '${c}')`,
     `INSERT INTO "EmploymentChange"(id, "employeeId", field, "itemId", "managerId", "employmentType", "startsOn", reason, "createdById", "companyId") VALUES
       (${id("boss-location")}, ${id("boss")}, 'LOCATION', ${id("location")}, NULL, NULL, '2020-01-01', 'Joined', ${id("hr")}, '${c}'),

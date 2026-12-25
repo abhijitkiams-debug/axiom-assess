@@ -121,15 +121,17 @@ export async function managerFrom(v: Viewer, label: string): Promise<string> {
 }
 
 export const PAGE = 50;
+const contains = (q: string) => `%${q.trim().replace(/[\\%_]/g, "\\$&")}%`;
 /** "current" is everyone who has not left; looking back it leaves out those who had not joined yet. */
 export type StatusFilter = "current" | Status | "all";
-export type ListQuery = { asOf: Day; q: string; status: StatusFilter; page: number } & Partial<Record<Extract<Kind, "LEGAL_ENTITY" | "LOCATION" | "DEPARTMENT">, string>>;
+/** `team`: only the people under the viewer, however many more they look after. */
+export type ListQuery = { asOf: Day; q: string; status: StatusFilter; page: number; team?: boolean } &Partial<Record<Extract<Kind, "LEGAL_ENTITY" | "LOCATION" | "DEPARTMENT">, string>>;
 export type ListRow = Person & { managerName: string | null; knownFrom: Date | null };
 
 export async function listPeople(v: Viewer, x: ListQuery): Promise<{ rows: ListRow[]; total: number }> {
-  const like = `%${x.q.trim().replace(/[\\%_]/g, "\\$&")}%`;
+  const like = contains(x.q);
   const and = [
-    peopleWhere(v),
+    x.team ? Prisma.sql`t."id" = ANY(${v.reports})` : peopleWhere(v),
     x.status === "all" ? Prisma.sql`true`
       : x.status !== "current" ? Prisma.sql`p."status" = ${x.status}`
       : x.asOf < v.today ? Prisma.sql`p."status" IN ('active', 'notice')` : Prisma.sql`p."status" <> 'left'`,
@@ -141,6 +143,20 @@ export async function listPeople(v: Viewer, x: ListQuery): Promise<{ rows: ListR
   const [rows, [{ n }]] = await Promise.all([
     prisma.$queryRaw<ListRow[]>`SELECT p.*, m."name" AS "managerName", e."knownFrom" ${from} JOIN "Employee" e ON e."id" = p."id" LEFT JOIN "Employee" m ON m."id" = p."managerId" WHERE ${where} ORDER BY p."name", p."id" LIMIT ${PAGE} OFFSET ${(x.page - 1) * PAGE}`,
     prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${from} WHERE ${where}`,
+  ]);
+  return { rows, total: n };
+}
+
+export type Listed = { name: string; workEmail: string | null; designation: string | null; department: string | null; location: string | null };
+/** The directory (FR-B9): these five details of everyone working here, for everyone working here. Nothing else is read, so nothing else can slip out. */
+export async function listDirectory(v: Viewer, q: string, page: number): Promise<{ rows: Listed[]; total: number }> {
+  if (!v.employed) return { rows: [], total: 0 };
+  const like = contains(q);
+  const from = Prisma.sql`FROM employees_as_of(${v.today}::date) t LEFT JOIN "OrgItem" g ON g."id" = t."designationId" LEFT JOIN "OrgItem" d ON d."id" = t."departmentId" LEFT JOIN "OrgItem" l ON l."id" = t."locationId"
+    WHERE t."status" IN ('active', 'notice') AND (t."name" ILIKE ${like} OR t."workEmail" ILIKE ${like} OR g."name" ILIKE ${like} OR d."name" ILIKE ${like} OR l."name" ILIKE ${like})`;
+  const [rows, [{ n }]] = await Promise.all([
+    prisma.$queryRaw<Listed[]>`SELECT t."name", t."workEmail", g."name" AS designation, d."name" AS department, l."name" AS location ${from} ORDER BY t."name", t."id" LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`,
+    prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${from}`,
   ]);
   return { rows, total: n };
 }

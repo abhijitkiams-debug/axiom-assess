@@ -8,6 +8,7 @@ import { loadCandidateView, teamAssessmentIds } from "@/lib/access-server";
 import { canDeleteComment, canEditComment, COMMENT_MAX } from "@/lib/comments";
 import { rateLimit } from "@/lib/ratelimit";
 import { audit, hashPassword, requireRole } from "@/lib/auth";
+import { lastingAdmins, peopleWrite } from "@/lib/people/changes";
 import type { Role } from "@/lib/session";
 import { generatePassword, isUniqueViolation } from "@/lib/students";
 import type { ActionResult } from "./actions";
@@ -25,6 +26,10 @@ export async function createStaffUser(_: ActionResult, f: FormData): Promise<Act
   const collegeId = role === "COLLEGE_ADMIN" ? str(f, "collegeId") : null;
   if (!z.string().email().safeParse(email).success || name.length < 2) return { error: "Enter a name of at least 2 characters and a valid email." };
   if (role === "COLLEGE_ADMIN" && !(collegeId && (await prisma.college.findFirst({ where: { id: collegeId, active: true } })))) return { error: "Choose an active college." };
+  // Someone who already signs in as an employee has one account, and it takes the role.
+  const employee = await prisma.user.findFirst({ where: { email, role: "EMPLOYEE" }, select: { id: true, active: true } });
+  if (employee && !employee.active) return { error: "They are an employee whose sign-in is stopped. Switch it on again from their record first." };
+  if (employee) return changeStaffRole(employee.id, role, collegeId ?? undefined);
   const pw = str(f, "password") || generatePassword();
   if (pw.length < 8) return { error: "Password must be at least 8 characters." };
   try {
@@ -38,56 +43,53 @@ export async function createStaffUser(_: ActionResult, f: FormData): Promise<Act
   return { ok: true, message: `User created. Temporary password: ${pw}` };
 }
 
-/** Count, guard and write in one Serializable transaction so two Super Admins cannot both remove the last one. */
+/** Count, guard and write in one turn, shared with saves to employees: a role change and someone's last day cannot remove the last two admins together. */
 async function guardedUpdate(
   actor: { id: string },
   userId: string,
   change: { role?: Role; active?: boolean },
   collegeId: string | undefined,
-): Promise<{ error: string } | { from: Role; collegeId: string | null; removed: number }> {
-  try {
-    return await prisma.$transaction(
-      async (tx) => {
-        const target = await tx.user.findUnique({ where: { id: userId } });
-        if (!target) return { error: "This user no longer exists. Reload the page." };
-        const refusal = staffChangeAllowed(actor, target, change, await tx.user.count({ where: { role: "SUPER_ADMIN", active: true } }));
-        if (refusal) return { error: refusal };
-        let newCollege = target.collegeId;
-        if (change.role !== undefined) {
-          newCollege = change.role === "COLLEGE_ADMIN" ? collegeId || target.collegeId : null;
-          if (change.role === "COLLEGE_ADMIN" && !(newCollege && (await tx.college.findFirst({ where: { id: newCollege, active: true } })))) return { error: "Choose an active college." };
-        }
-        await tx.user.update({ where: { id: userId }, data: { ...change, collegeId: newCollege } });
-        // Leaving a team role ends every team membership (DATA_MODEL: AssessmentMember.userId is a team-role user).
-        const leavesTeam = change.role !== undefined && isTeamRole(target) && !isTeamRole({ role: change.role });
-        const removed = leavesTeam ? (await tx.assessmentMember.deleteMany({ where: { userId } })).count : 0;
-        // Employee access goes with the HR role, so it never comes back on its own.
-        if (change.role !== undefined && change.role !== "HR") await tx.employeeAccess.deleteMany({ where: { userId } });
-        return { from: target.role, collegeId: newCollege, removed };
-      },
-      { isolationLevel: "Serializable" },
-    );
-  } catch (e) {
-    if (typeof e === "object" && e !== null && (e as { code?: unknown }).code === "P2034") return { error: "Someone changed this user at the same time. Try again." };
-    throw e;
-  }
+): Promise<{ error: string } | { from: Role; collegeId: string | null; removed: number; password?: string }> {
+  const password = generatePassword();
+  const passwordHash = change.role ? await hashPassword(password) : "";
+  return peopleWrite(async (tx) => {
+    const target = await tx.user.findUnique({ where: { id: userId }, include: { employee: { select: { id: true } } } });
+    if (!target) return { error: "This user no longer exists. Reload the page." };
+    // Themselves, and every other admin who is not about to leave (BR-1).
+    const refusal = staffChangeAllowed(actor, target, change, 1 + (await lastingAdmins(tx, userId)));
+    if (refusal) return { error: refusal };
+    if (change.role === "EMPLOYEE" && !target.employee) return { error: "Only someone linked to an employee record can be an employee and nothing more." };
+    let newCollege = target.collegeId;
+    if (change.role !== undefined) {
+      newCollege = change.role === "COLLEGE_ADMIN" ? collegeId || target.collegeId : null;
+      if (change.role === "COLLEGE_ADMIN" && !(newCollege && (await tx.college.findFirst({ where: { id: newCollege, active: true } })))) return { error: "Choose an active college." };
+    }
+    // HR hands out employees' passwords, so one of those must not open an account that can now do more.
+    const promoted = target.role === "EMPLOYEE" && change.role !== undefined && change.role !== "EMPLOYEE";
+    await tx.user.update({ where: { id: userId }, data: { ...change, collegeId: newCollege, ...(promoted && { passwordHash, mustChangePassword: true, passwordChangedAt: new Date() }) } });
+    // Leaving a team role ends every team membership (DATA_MODEL: AssessmentMember.userId is a team-role user).
+    const leavesTeam = change.role !== undefined && isTeamRole(target) && !isTeamRole({ role: change.role });
+    const removed = leavesTeam ? (await tx.assessmentMember.deleteMany({ where: { userId } })).count : 0;
+    // Employee access goes with the HR role, so it never comes back on its own.
+    if (change.role !== undefined && change.role !== "HR") await tx.employeeAccess.deleteMany({ where: { userId } });
+    return { from: target.role, collegeId: newCollege, removed, ...(promoted && { password }) };
+  });
 }
 
 export async function changeStaffRole(userId: string, role: Role, collegeId?: string): Promise<ActionResult> {
   const u = await requireRole("SUPER_ADMIN");
-  if (!isId(userId) || typeof role !== "string" || !staffRole(role)) return { error: "Choose a staff role." };
+  if (!isId(userId) || typeof role !== "string" || !(staffRole(role) || role === "EMPLOYEE")) return { error: "Choose a staff role." };
   if (collegeId !== undefined && !isId(collegeId)) return { error: "Choose an active college." };
   const r = await guardedUpdate(u, userId, { role }, collegeId);
   if ("error" in r) return { error: r.error };
   await audit(u.id, "staff.role", "user", userId, { from: r.from, to: role, collegeId: r.collegeId, ...(r.removed ? { teamMembershipsRemoved: r.removed } : {}) });
   revalidatePath("/console/admins");
-  return { ok: true, message: "Role updated." };
+  return { ok: true, message: r.password ? `They already sign in as an employee. That account now has this role, and a new password.\nTemporary password: ${r.password}` : "Role updated." };
 }
 
 /** Form adapter for the per-row role select on the Users page. */
 export async function changeStaffRoleForm(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const role = staffRole(str(f, "role"));
-  if (!role) return { error: "Choose a staff role." };
+  const role = str(f, "role") as Role; // checked there
   return changeStaffRole(str(f, "userId"), role, str(f, "collegeId") || undefined);
 }
 

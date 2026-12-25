@@ -123,7 +123,7 @@ export async function toggleCollege(id: string) {
 
 export async function toggleUser(id: string) {
   const u = await anyAdmin();
-  const target = await prisma.user.findUniqueOrThrow({ where: { id } });
+  const target = await prisma.user.findUniqueOrThrow({ where: { id }, include: { employee: { select: { id: true } } } });
   if (target.id === u.id) throw new Error("You can’t deactivate your own account.");
   if (target.role !== "CANDIDATE" || !canManageUser(u, target)) throw new Error("You don’t have access to this account."); // candidates only; staff go through setUserActive
   assertCollege(u, target.collegeId);
@@ -135,7 +135,7 @@ export async function toggleUser(id: string) {
 
 export async function resetPassword(id: string): Promise<ActionResult> {
   const u = await anyAdmin();
-  const target = await prisma.user.findUniqueOrThrow({ where: { id } });
+  const target = await prisma.user.findUniqueOrThrow({ where: { id }, include: { employee: { select: { id: true } } } });
   if (!canManageUser(u, target)) return { error: "You don’t have access to this account." };
   assertCollege(u, target.collegeId);
   const pw = generatePassword();
@@ -195,7 +195,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
     const e = (cells["email"] ?? "").trim().toLowerCase();
     if (e) wantedEmails.add(e);
   }
-  const pick = { id: true, role: true, collegeId: true, rollNumber: true, loginId: true } as const;
+  const pick = { id: true, role: true, collegeId: true, rollNumber: true, loginId: true, employee: { select: { id: true } } } as const;
   // SPEC §14: existing students are matched by college + stored roll number; login IDs are only checked for clashes.
   const hrFields = u.role !== "COLLEGE_ADMIN"; // hiring-drives Part 1: only Super Admin/HR set roles and resume links
   const jobRoles = hrFields ? await prisma.jobRole.findMany({ select: { id: true, name: true, active: true } }) : [];
@@ -207,7 +207,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   ]);
   const byCollegeRoll = new Map<string, (typeof inCollege)[number]>();
   for (const x of inCollege) if (x.collegeId && x.rollNumber) { const k = collegeRollKey(x.collegeId, x.rollNumber); if (!byCollegeRoll.has(k)) byCollegeRoll.set(k, x); } // oldest wins on legacy duplicates
-  const { valid, rejected, newBranches, newBatches } = validateStudentRows(sheet.rows, {
+  const { valid: usable, rejected, newBranches, newBatches } = validateStudentRows(sheet.rows, {
     revealEmailOwner: u.role !== "COLLEGE_ADMIN",
     // Spellings already used by this college's students count as known, so a new upload reuses them (same merge as collegeGroups).
     college: { ...college, departments: mergeValues(college.departments, groupsInUse.map((g) => g.department)), batches: mergeValues(college.batches, groupsInUse.map((g) => g.batch)) },
@@ -217,6 +217,10 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
     jobRoles,
     hrFields,
   });
+  // An upload must not set the email or password of an account someone signs in to work with (see canManageUser).
+  const employed = new Set(inCollege.filter((x) => x.employee).map((x) => x.id));
+  const valid = usable.filter((r) => !r.userId || !employed.has(r.userId));
+  for (const r of usable) if (!valid.includes(r)) rejected.push({ row: r.row, reason: "The company looks after this account. Nothing was changed." });
   const ignoredHr = !hrFields && sheet.rows.some(({ cells }) => (cells["roles"] ?? "").trim() || (cells["resume link"] ?? "").trim());
 
   // Hash everything first, in small sequential chunks (bcrypt is CPU-bound; 500 at once starves the server).
@@ -413,10 +417,10 @@ async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
 /** Send from an upload result (`token`) or from selected students (`userIds`, which resets their passwords first). */
 type Resettable = { id: string; name: string; loginId: string | null; email: string | null; collegeId: string | null; rollNumber: string | null; department: string | null; batch: string | null; inProgress: boolean };
 
-/** Active candidates among `ids` inside the actor's scope, with a login ID and college. */
+/** Active candidates among `ids` inside the actor's scope, with a login ID and college. Not one who signs in as an employee (see canManageUser). */
 async function resettable(ids: string[], scope: string | undefined): Promise<Resettable[]> {
   const found = await prisma.user.findMany({
-    where: { id: { in: ids }, role: "CANDIDATE", collegeId: scope ? scope : { not: null }, active: true },
+    where: { id: { in: ids }, role: "CANDIDATE", employee: null, collegeId: scope ? scope : { not: null }, active: true },
     select: { id: true, name: true, loginId: true, email: true, collegeId: true, rollNumber: true, department: true, batch: true, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true }, take: 1 } },
   });
   return found.filter((x) => x.loginId && x.collegeId).map(({ attempts, ...x }) => ({ ...x, inProgress: attempts.length > 0 }));
@@ -1098,8 +1102,9 @@ export async function deleteCandidate(_: ActionResult, f: FormData): Promise<Act
   const u = await superOnly();
   const id = str(f, "id");
   if (!isId(id)) return { error: "Candidate not found." };
-  const c = await prisma.user.findUnique({ where: { id }, select: { role: true, loginId: true, email: true, _count: { select: { attempts: true } } } });
+  const c = await prisma.user.findUnique({ where: { id }, select: { role: true, loginId: true, email: true, employee: { select: { id: true } }, _count: { select: { attempts: true } } } });
   if (!c || c.role !== "CANDIDATE") return { error: "Candidate not found." };
+  if (c.employee) return { error: "They sign in as an employee with this account. Stop their sign-in on their employee record first." };
   if (!confirmMatches(str(f, "confirm"), c.loginId ?? c.email ?? "")) return { error: "Type the login ID exactly to confirm." };
   if (await prisma.attempt.count({ where: { candidateId: id, status: "IN_PROGRESS" } })) return { error: IN_PROGRESS_REFUSAL };
   // cascades: attempts (with flags, photos, certificates), profile, resume, comments about them
@@ -1111,20 +1116,20 @@ export async function deleteCandidate(_: ActionResult, f: FormData): Promise<Act
 
 const deleteManySchema = z.object({ userIds: z.array(z.string().max(40)).min(1, "Select at least one candidate.").max(MAX_SEND), confirm: z.string().max(500) });
 
-/** bulk-student-delete: Super Admin and HR delete selected students, as the single delete does; anyone mid-test is skipped. */
+/** bulk-student-delete: Super Admin and HR delete selected students, as the single delete does; anyone mid-test or signing in as an employee is skipped. */
 export async function deleteCandidates(input: unknown): Promise<ActionResult> {
   const u = await requireRole(...HIRING_ROLES);
   const p = deleteManySchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "That didn’t work. Reload the page and try again." };
   const word = bulkDeleteWord(p.data.userIds.length);
   if (!confirmMatches(p.data.confirm, word)) return { error: `Type ${word} exactly to confirm.` };
-  const found = await prisma.user.findMany({ where: { id: { in: p.data.userIds }, role: "CANDIDATE" }, select: { id: true, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true }, take: 1 } } });
-  const ids = found.filter((c) => !c.attempts.length).map((c) => c.id);
+  const found = await prisma.user.findMany({ where: { id: { in: p.data.userIds }, role: "CANDIDATE" }, select: { id: true, employee: { select: { id: true } }, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true }, take: 1 } } });
+  const ids = found.filter((c) => !c.attempts.length && !c.employee).map((c) => c.id);
   const skipped = found.length - ids.length;
   // cascades: attempts (with flags, photos, certificates), profile, resume, comments about them; re-checks mid-test at delete time
   const [, del] = await prisma.$transaction([
     prisma.emailLog.deleteMany({ where: { userId: { in: ids } } }),
-    prisma.user.deleteMany({ where: { id: { in: ids }, role: "CANDIDATE", attempts: { none: { status: "IN_PROGRESS" } } } }),
+    prisma.user.deleteMany({ where: { id: { in: ids }, role: "CANDIDATE", employee: null, attempts: { none: { status: "IN_PROGRESS" } } } }),
   ]);
   await audit(u.id, "delete-bulk", "candidate", undefined, { count: del.count, skipped, ids });
   revalidatePath("/console/candidates");

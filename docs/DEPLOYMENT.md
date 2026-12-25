@@ -110,6 +110,11 @@ Before a release that changes the schema:
 Each migration from `2_companies` on has an `undo.sql` beside it. Redeploy the
 previous version first; run the undo only if the change itself must go.
 
+Undo the newest first (`6_everyone`, then `5_moving_in`, and so on). `6_everyone`
+is refused while anyone has an employee sign-in: the previous version cannot read
+that role. Going back then means moving those people off it first, so prefer
+fixing forward once employees have sign-ins.
+
 If a start was killed in the middle of a migration, the previous version refuses
 to start with error P3009. Starting the new version again clears it. To go back
 instead, run `npx prisma migrate resolve --rolled-back <migration>` first.

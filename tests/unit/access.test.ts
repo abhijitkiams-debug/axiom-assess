@@ -15,7 +15,8 @@ test("isTeamRole: INTERVIEWER and VIEWER only", () => {
   }
 });
 
-test("CONSOLE_ROLES does not include CANDIDATE", () => {
+test("CONSOLE_ROLES does not include CANDIDATE or EMPLOYEE", () => {
+  assert.equal((CONSOLE_ROLES as readonly string[]).includes("EMPLOYEE"), false);
   assert.equal((CONSOLE_ROLES as readonly string[]).includes("CANDIDATE"), false);
 });
 
@@ -94,11 +95,15 @@ test("isSuperAdmin: SUPER_ADMIN only", () => {
   }
 });
 
-test("canManageUser: Super Admin manages anyone; others only candidates", () => {
-  assert.equal(canManageUser({ role: "SUPER_ADMIN" }, { role: "HR" }), true);
-  for (const role of ["SUPER_ADMIN", "HR", "INTERVIEWER", "COLLEGE_ADMIN"] as const) assert.equal(canManageUser({ role: "HR" }, { role }), false);
-  assert.equal(canManageUser({ role: "HR" }, { role: "CANDIDATE" }), true);
-  assert.equal(canManageUser({ role: "COLLEGE_ADMIN" }, { role: "CANDIDATE" }), true);
+test("canManageUser: Super Admin manages anyone; others only candidates, and never one who signs in as an employee", () => {
+  const account = (role: Role, employee: object | null = null) => ({ role, employee });
+  assert.equal(canManageUser({ role: "SUPER_ADMIN" }, account("HR")), true);
+  assert.equal(canManageUser({ role: "SUPER_ADMIN" }, account("CANDIDATE", {})), true);
+  for (const role of ["SUPER_ADMIN", "HR", "INTERVIEWER", "COLLEGE_ADMIN", "EMPLOYEE"] as const) assert.equal(canManageUser({ role: "HR" }, account(role)), false);
+  for (const role of ["HR", "COLLEGE_ADMIN"] as const) {
+    assert.equal(canManageUser({ role }, account("CANDIDATE")), true);
+    assert.equal(canManageUser({ role }, account("CANDIDATE", {})), false, "a password reset would open the company's records to them");
+  }
 });
 
 const me = { id: "a" };

@@ -159,7 +159,7 @@ Release 3 dropped nobody and stayed under the limit of 100 connections. **The re
 
 **Not covered:** the new pages were not opened signed in on live; speed on Railway; a real spreadsheet of people (release 6).
 
-## Release 6: moving in (2026-12-25, this Mac only, not live)
+## Release 6: moving in (live 2026-12-25)
 
 | Criterion | Test |
 |---|---|
@@ -182,4 +182,40 @@ Release 3 dropped nobody and stayed under the limit of 100 connections. **The re
 
 **Found while rehearsing:** a backup restored onto a new server needs the login `axiom_app` created first. Added to DEPLOYMENT section 6.
 
-**Not covered:** a real export from any of the four products; the owner's own file; the 1,000-candidate load test (nothing in the test room changed); speed on Railway.
+**CI** (commit `4cafba5`): passed.
+
+**Live release, 2026-12-25 14:42 IST** (Railway deploy `dda37b80`):
+- Before: no test open or starting within three hours, no attempt in progress, live unchanged since the 14:31 backup.
+- `/login` was checked 29 times during and just after the deploy: 200 every time.
+- `scripts/numbers.sql` before and after: all 38 tables identical (53,301 rows), no record outside our company. The lock is on for 39 tables.
+- The new page sends visitors to sign in; the export and template answer 401 without a sign-in. No errors in the log beyond Railway's first health check, made before the site was up.
+
+**Not covered:** the new pages were not opened signed in on live; a real export from any of the four products; the owner's own file; the 1,000-candidate load test (nothing in the test room changed); speed on Railway.
+
+## Release 7: everyone (2026-12-25, this Mac only, not live)
+
+| Criterion | Test |
+|---|---|
+| AC-B1 | `isolation.test.ts`: every page and action, by role, with an employee and a manager; `people-everyone.test.ts`: the team and the directory's five fields |
+| AC-B7 | `isolation.test.ts`: own contact details save; a date of birth sent with them is ignored; other people's records and HR's actions are refused. The sign-in ends on the last day, for the next click and the next login |
+| FR-B8, FR-B23, BR-1, BR-5 | `people-signins.test.ts`: give, link, stop, new password; nothing emailed; the last Company Admin stays |
+| FR-B10 | `people-everyone.test.ts`: the team changes the day the line does |
+| FR-B11 | `people-everyone.test.ts`: group rules, preview, HR's own scope |
+| FR-B12 | `people-everyone.test.ts`, `isolation.test.ts`: results and scorecards for HR only |
+| Going back | `lock.test.ts`: undo is refused while anyone signs in as an employee |
+| AC-B9 | Browser check below |
+
+AC-B2 to AC-B6 and AC-B8 are under release 5, AC-B5 and AC-B10 to AC-B15 under release 6. They were run again here and pass.
+
+| Check | Result |
+|---|---|
+| Type check, lint, production build | Clean |
+| All tests, Postgres 18 | 542 of 542 pass, none skipped |
+| Database tests, Postgres 16 | 145 of 145 pass (isolation included) |
+| Browser, 375 and 1280 px, 133 made-up people | No sideways scrolling and no failed requests. Own details opened and saved, and a team row opened, by keyboard alone. A save from an old tab is refused. Give, new password, stop, switch on, link, several at once with the password file, groups: all work |
+
+**Rehearsal on the live backup** (2026-12-25 14:31, 53,301 rows, no internet access). Release 6 to 7, release 6 on the new database, undo, release 6, release 7 again: all 38 tables identical after every step. The change took 3 seconds including the start. With one employee sign-in in place the undo is refused, as intended.
+
+**Behaviour on two copies, release 6 and release 7: identical.** Sign-in, main console pages, 19 exports (673 ranked rows), a combined ranking (175 rows), 20 certificates, 20 simulated students per copy with 500 of 500 answers saved. On the release 7 copy the new pages open for a Company Admin and for an employee.
+
+**Not covered:** real employees; a screen reader; the 1,000-candidate load test (nothing in the test room changed); speed on Railway.

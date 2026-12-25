@@ -22,7 +22,7 @@ const roleLabel = (r: string) => ROLES.find(([v]) => v === r)?.[1] ?? r;
 export default async function Users() {
   const me = await requireRole("SUPER_ADMIN");
   const [users, colleges] = await Promise.all([
-    prisma.user.findMany({ where: { role: { not: "CANDIDATE" } }, orderBy: [{ role: "asc" }, { name: "asc" }], include: { college: { select: { name: true } } } }),
+    prisma.user.findMany({ where: { role: { notIn: ["CANDIDATE", "EMPLOYEE"] } }, orderBy: [{ role: "asc" }, { name: "asc" }], include: { college: { select: { name: true } }, employee: { select: { id: true } } } }),
     prisma.college.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
   const [grants, places] = await Promise.all([
@@ -50,7 +50,7 @@ export default async function Users() {
                       <div className="flex flex-col items-end gap-2">
                         <ActionForm action={changeStaffRoleForm} className="inline-flex gap-2">
                           <input type="hidden" name="userId" value={a.id} />
-                          <select name="role" defaultValue={a.role} className="input" aria-label={`Role for ${a.name}`}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+                          <select name="role" defaultValue={a.role} className="input" aria-label={`Role for ${a.name}`}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}{a.employee && <option value="EMPLOYEE">Employee only</option>}</select>
                           <select name="collegeId" defaultValue={a.collegeId ?? ""} className="input" aria-label={`College for ${a.name} (College Admin only)`}><option value="">—</option>{collegeOptions}</select>
                           <Submit className="btn-outline btn-sm">Change role</Submit>
                         </ActionForm>

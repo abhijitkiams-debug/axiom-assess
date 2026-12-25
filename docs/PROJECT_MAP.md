@@ -26,6 +26,9 @@ per module. Last updated: 2026-12-12
 | `src/app/console/employees`, `structure` | Employee list, record and its panels, structure lists (hrms-foundation release 5) | `[id]/page.tsx`, `[id]/Panel.tsx`, `../employee-actions.ts` |
 | `src/app/console/employees/import` | Moving in: upload, match, preview, check sheet, undo (hrms-foundation release 6) | `page.tsx`, `../../import-actions.ts` |
 | `src/lib/people/import*.ts`, `export.ts` | `import-read.ts` (columns and values), `import-plan.ts` (what would change; no database), `import.ts` (save, undo, clear away), `export.ts` | `previewImport`, `confirmImport` |
+| `src/app/my` | My record, My team, Directory, for anyone with an employee record (hrms-foundation release 7) | `layout.tsx`, `actions.ts` |
+| `src/app/console/groups`, `employees/sign-ins`, `employees/[id]/Cards.tsx` | Groups; sign-ins for many; sign-in and hiring on a record | `../employee-actions.ts` |
+| `src/lib/people/signins.ts`, `groups.ts`, `hiring.ts`, `form.ts` | Giving, linking and stopping sign-ins; group rules; hiring evidence; reading form fields | `giveSignIns`, `membersOf`, `hiringOf` |
 | `src/lib/people` | Employee rules: `changes.ts` (every write), `access.ts` (who sees whom), `record.ts` (history), `fields.ts` (names and dates), `guard.ts` | |
 | `src/app/console/candidates/[id]` | Candidate page: profile, resume, comments, attempts, by candidate view | `page.tsx` |
 | `src/app/me/` | Candidate portal: assessments, test room, results, certificate, profile | `layout.tsx` |

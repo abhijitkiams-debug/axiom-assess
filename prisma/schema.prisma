@@ -47,6 +47,7 @@ enum Role {
   HR
   INTERVIEWER
   VIEWER
+  EMPLOYEE // no more than their own record gives them (src/lib/people/access.ts)
 }
 
 enum QuestionCategory {

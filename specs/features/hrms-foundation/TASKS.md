@@ -85,8 +85,8 @@ Plan approved 2026-12-25: [PLAN-PART-B.md](PLAN-PART-B.md). Starts once release 
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 43 | Role `EMPLOYEE`; give, link and stop sign-ins; email already used by a candidate | A leaver's next click is refused; nothing is emailed | [ ] |
-| 44 | My record, My team, Directory | AC-B1, AC-B7; a manager loses access the day the line changes | [ ] |
-| 45 | Groups: rules and preview | Preview changes when a person moves; respects HR's scope | [ ] |
-| 46 | Hiring evidence on the record, HR only | FR-B12; manager and employee never see it | [ ] |
-| 47 | Browser check, reviews, rehearse, documents, then release 7 (with your OK) | Every AC-B recorded in TESTS.md | [ ] |
+| 43 | Role `EMPLOYEE`; give, link and stop sign-ins; email already used by a candidate | A leaver's next click is refused; nothing is emailed | [x] |
+| 44 | My record, My team, Directory | AC-B1, AC-B7; a manager loses access the day the line changes | [x] |
+| 45 | Groups: rules and preview | Preview changes when a person moves; respects HR's scope | [x] |
+| 46 | Hiring evidence on the record, HR only | FR-B12; manager and employee never see it | [x] |
+| 47 | Browser check, reviews, rehearse, documents, then release 7 (with your OK) | Every AC-B recorded in TESTS.md | [ ] Built, reviewed and rehearsed; waiting for the OK to release |

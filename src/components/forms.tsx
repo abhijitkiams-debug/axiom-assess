@@ -3,10 +3,10 @@ import { useFormState, useFormStatus } from "react-dom";
 import { useTransition, type ReactNode } from "react";
 import type { ActionResult } from "@/app/console/actions";
 
-export function Submit({ children, className = "btn-primary", pending, disabled }: { children: ReactNode; className?: string; pending?: string; disabled?: boolean }) {
+export function Submit({ children, className = "btn-primary", pending, disabled, confirm }: { children: ReactNode; className?: string; pending?: string; disabled?: boolean; confirm?: string }) {
   const { pending: p } = useFormStatus();
   return (
-    <button className={className} disabled={p || disabled}>
+    <button className={className} disabled={p || disabled} onClick={confirm ? (e) => { if (!window.confirm(confirm)) e.preventDefault(); } : undefined}>
       {p ? pending ?? "Saving…" : children}
     </button>
   );

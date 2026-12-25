@@ -134,7 +134,7 @@ export function SendSelected({ total, onPage, filter, canDelete = false }: { tot
         const r = await deleteCandidates({ userIds, confirm: typed });
         if (r?.error) return setDel({ error: r.error });
         const { deleted, skipped } = r?.data as { deleted: number; skipped: number };
-        setDel({ summary: `Deleted ${deleted} candidate(s).${skipped ? ` Skipped ${skipped} mid-test.` : ""}` });
+        setDel({ summary: `Deleted ${deleted} candidate(s).${skipped ? ` Skipped ${skipped}: mid-test, or signing in as an employee.` : ""}` });
         setAll(false);
         document.querySelectorAll<HTMLInputElement>('input[name="sel"][form="send-sel"]').forEach((b) => { b.checked = false; });
         router.refresh();

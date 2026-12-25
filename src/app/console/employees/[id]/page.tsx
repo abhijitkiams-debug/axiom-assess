@@ -9,6 +9,7 @@ import { ActionButton } from "@/components/forms";
 import PrivateDetails from "@/components/PrivateDetails";
 import { Badge, Card, cx, PageHeader, peopleTone } from "@/components/ui";
 import { undoEntry } from "../../employee-actions";
+import { HiringCard, SignInCard } from "./Cards";
 import Panel, { isPanel } from "./Panel";
 
 export const dynamic = "force-dynamic";
@@ -20,11 +21,13 @@ export default async function Employee({ params, searchParams: s }: { params: { 
   const now = await findPerson(viewer, params.id);
   if (!now) notFound();
   const { today } = viewer;
+  const full = seen(viewer, now) === "full"; // HR who only manages this person sees their work today, like any manager
+
   const on = isDay(s.on) ? s.on : today;
-  const [p, { version, periods, knownFrom }, history] = await Promise.all([
+  const [p, { version, periods, knownFrom, candidateId }, history] = await Promise.all([
     on === today ? now : personOn(now.id, on),
-    prisma.employee.findUniqueOrThrow({ where: { id: now.id }, select: { version: true, knownFrom: true, periods: { orderBy: { joinedOn: "desc" } } } }),
-    historyOf(now.id, today),
+    prisma.employee.findUniqueOrThrow({ where: { id: now.id }, select: { version: true, candidateId: true, knownFrom: true, periods: { orderBy: { joinedOn: "desc" } } } }),
+    full ? historyOf(now.id, today) : [],
   ]);
   const used = [p, now].flatMap((x) => FIELDS.map((f) => x[COLUMN[f]])).filter((x): x is string => !!x);
   const [items, manager] = await Promise.all([
@@ -88,14 +91,14 @@ export default async function Employee({ params, searchParams: s }: { params: { 
             {FIELDS.map((f) => <Row key={f} label={FIELD_LABEL[f]}>{value(f) || unknown}</Row>)}
             <Row label="Work email">{now.workEmail ?? "—"}</Row>
             <Row label="Joined">{show(p.joinedOn)}</Row>
-            {p.noticeFrom && <Row label="Notice from">{show(p.noticeFrom)}</Row>}
-            {p.lastDay && <Row label="Last day">{show(p.lastDay)}</Row>}
-            {p.lastDay && <Row label="Why">{periods.find((x) => x.joinedOn.getTime() === p.joinedOn.getTime())?.reason ?? "—"}</Row>}
-            {periods.length > 1 && <Row label="All periods">{periods.map((x) => <div key={x.id}>{x.lastDay ? `${show(x.joinedOn)} to ${show(x.lastDay)}` : `From ${show(x.joinedOn)}`}</div>)}</Row>}
+            {full && p.noticeFrom && <Row label="Notice from">{show(p.noticeFrom)}</Row>}
+            {full && p.lastDay && <Row label="Last day">{show(p.lastDay)}</Row>}
+            {full && p.lastDay && <Row label="Why">{periods.find((x) => x.joinedOn.getTime() === p.joinedOn.getTime())?.reason ?? "—"}</Row>}
+            {full && periods.length > 1 && <Row label="All periods">{periods.map((x) => <div key={x.id}>{x.lastDay ? `${show(x.joinedOn)} to ${show(x.lastDay)}` : `From ${show(x.joinedOn)}`}</div>)}</Row>}
           </dl>
         </Card>
 
-        <Card title="History">
+        {full && <Card title="History">
           <ol className="space-y-5">
             {history.map((g, i) => {
               const dropped = g.state === "corrected" || g.state === "undone";
@@ -117,10 +120,16 @@ export default async function Employee({ params, searchParams: s }: { params: { 
           </ol>
           {before && <p className="mt-5 text-sm text-ink-500">Before {showDay(before)}: not known here.</p>}
           {history.length === 0 && <p className="text-sm text-ink-500">Nothing is recorded yet.</p>}
-        </Card>
+        </Card>}
       </div>
 
-      {seen(viewer, now) === "full" && <Card title="Private details" className="mt-6"><PrivateDetails key={version} id={now.id} version={version} canEdit={manage} /></Card>}
+      {manage && (
+        <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+          <SignInCard person={now} base={base} />
+          <HiringCard person={now} candidateId={candidateId} version={version} />
+        </div>
+      )}
+      {full && <Card title="Private details" className="mt-6"><PrivateDetails key={version} id={now.id} version={version} canEdit={manage} /></Card>}
     </>
   );
 }

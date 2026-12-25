@@ -16,7 +16,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   // HR has employee pages only once Company Admin gives access.
   const employees = isSuperAdmin(user) || (user.role === "HR" && (await prisma.employeeAccess.count({ where: { userId: user.id } })) > 0);
   const interviews = hiring || user.role === "INTERVIEWER";
-  const myInterviews: NavItem[] = interviews ? [{ href: "/console/interviews", label: "My interviews", icon: "◷" }] : [];
+  const linked = await prisma.employee.count({ where: { userId: user.id } });
+  const myInterviews: NavItem[] = [
+    ...(interviews ? [{ href: "/console/interviews", label: "My interviews", icon: "◷" }] : []),
+    ...(linked ? [{ href: "/my", label: "My record", icon: "☺" }] : []),
+  ];
   const items: NavItem[] = isTeamRole(user)
     ? [
         { href: "/console", label: "Overview", icon: "◎" },
@@ -26,7 +30,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     : [
         { href: "/console", label: "Overview", icon: "◎" },
         { href: "/console/assessments", label: "Assessments", icon: "▤" },
-        ...(employees ? [{ href: "/console/employees", label: "Employees", icon: "❖" }] : []),
+        ...(employees ? [{ href: "/console/employees", label: "Employees", icon: "❖" }, { href: "/console/groups", label: "Groups", icon: "◍" }] : []),
         ...(hiring ? [{ href: "/console/questions", label: "Question bank", icon: "◇" }, { href: "/console/subjects", label: "Subjects", icon: "◈" }] : []),
         ...(hiring ? [{ href: "/console/colleges", label: "Colleges", icon: "▦" }] : []),
         ...platformItems.filter((i) => i.href !== "/console/settings"),
@@ -46,6 +50,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     INTERVIEWER: "Interviewer",
     VIEWER: "Viewer",
     CANDIDATE: "",
+    EMPLOYEE: "",
   }[user.role];
   return (
     <div className="flex min-h-screen">

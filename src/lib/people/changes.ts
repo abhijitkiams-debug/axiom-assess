@@ -8,7 +8,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { addDays, FIELD_LABEL, KINDS, showDay, toDay, TYPE_LABEL, type Day, type EmploymentType, type Field, type Kind } from "./fields";
 
-type Tx = Prisma.TransactionClient;
+export type Tx = Prisma.TransactionClient;
 /** Who is saving, and the company's date today (companyToday in access.ts). */
 export type Actor = { id: string; today: Day };
 /** Only the fields named are set; null means "none". */
@@ -30,11 +30,11 @@ export function peopleWrite<T>(fn: (tx: Tx) => Promise<T>, timeout = 20_000): Pr
   }, { timeout, maxWait: 10_000 });
 }
 
-const log = (tx: Tx, actor: Actor, action: string, entityId: string, meta: Prisma.InputJsonObject) =>
+export const log = (tx: Tx, actor: Actor, action: string, entityId: string, meta: Prisma.InputJsonObject) =>
   tx.auditLog.create({ data: { actorId: actor.id, action: `employee.${action}`, entity: "employee", entityId, meta } });
 
 /** Moves the record to its next version, or refuses when someone saved in between. */
-async function claim(tx: Tx, id: string, version: number) {
+export async function claim(tx: Tx, id: string, version: number) {
   const { count } = await tx.employee.updateMany({ where: { id, version }, data: { version: { increment: 1 } } });
   if (!count) throw new Stale("Someone else changed this record while you were editing.");
 }
@@ -181,6 +181,23 @@ export async function checkEmails(tx: Tx, actor: Actor, ids: string[]) {
   if (same) throw new Refused("Another employee already has this work email.");
 }
 
+/** Their own sign-in follows their name and work email. One it cannot follow to, because it is empty or someone else's, leaves it as it was. */
+export const followDetails = (tx: Tx, ids: string[]) => tx.$executeRaw`
+  UPDATE "User" u SET "name" = e."name", "email" = CASE
+    WHEN e."workEmail" IS NULL OR EXISTS (SELECT 1 FROM "User" o WHERE lower(o."email") = e."workEmail" AND o."id" <> u."id") THEN u."email" ELSE e."workEmail" END
+  FROM "Employee" e WHERE e."userId" = u."id" AND u."role" = 'EMPLOYEE' AND e."id" = ANY(${ids})`;
+
+/** Active Company Admins who are here with no last day set. One who is leaving, or only comes back later, will not be there to let anyone in. */
+export const lastingAdmins = (db: Tx | typeof prisma, except = "") =>
+  db.user.count({ where: { role: "SUPER_ADMIN", active: true, id: { not: except }, OR: [{ employee: null }, { employee: { periods: { some: { lastDay: null, joinedOn: { lte: new Date() } } } } }] } });
+/** BR-1. Their sign-in ends with their last day, so the last one cannot leave. `ids`: whose dates were just saved. HR may not shut an admin out with one. */
+export async function checkAdmins(tx: Tx, actor: Actor, ids: string[]) {
+  if (!(await lastingAdmins(tx))) throw new Refused("The company would be left without a Company Admin. Make someone else one first, under Users.");
+  const leaving = await tx.employee.count({ where: { id: { in: ids }, user: { role: "SUPER_ADMIN" }, periods: { none: { lastDay: null } } } });
+  if (leaving && !(await isAdmin(tx, actor))) throw new Refused("Only a Company Admin can record that a Company Admin is leaving.");
+}
+export const isAdmin = async (tx: Tx, actor: Actor) => (await tx.user.count({ where: { id: actor.id, role: "SUPER_ADMIN" } })) > 0;
+
 /** Someone who comes back may find their old work email given to someone else. */
 const checkBack = async (tx: Tx, actor: Actor, id: string) => checkEmail(tx, actor, (await tx.employee.findUniqueOrThrow({ where: { id }, select: { workEmail: true } })).workEmail, id);
 
@@ -259,7 +276,12 @@ export function editDetails(actor: Actor, id: string, version: number, x: { name
     const meta = Object.fromEntries(([["name", was.name, name], ["workEmail", was.workEmail, workEmail], ["joinedOn", joined, x.joinedOn]] as const).filter(([, a, b]) => a !== b).map(([k, a, b]) => [k, [a, b]]));
     if (!Object.keys(meta).length) throw new Refused("Nothing was changed.");
     if (workEmail !== was.workEmail) await checkEmail(tx, actor, workEmail, id);
-    await tx.employee.update({ where: { id }, data: { name, workEmail }, select: { id: true } });
+    const { user } = await tx.employee.update({ where: { id }, data: { name, workEmail }, select: { user: { select: { id: true, role: true } } } });
+    if (user?.role === "EMPLOYEE") {
+      if (!workEmail) throw new Refused("This is the email they sign in with, so it cannot be left empty.");
+      await followDetails(tx, [id]);
+      if ((await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { email: true } })).email !== workEmail) throw new Refused("Someone else already signs in with this email.");
+    }
     if (joined !== x.joinedOn) {
       const { noticeFrom, lastDay } = periods[0];
       const end = noticeFrom ?? lastDay;
@@ -292,6 +314,7 @@ export function setLeaving(actor: Actor, id: string, version: number, x: { notic
     }
     await check(tx, actor, id, x.lastDay ?? actor.today);
     if (!x.lastDay || x.lastDay >= actor.today) await checkBack(tx, actor, id);
+    if (x.lastDay) await checkAdmins(tx, actor, [id]);
     // These dates have no history of their own; the audit log keeps the old and the new.
     await log(tx, actor, "leaving", id, { from: { noticeFrom: p.noticeFrom && toDay(p.noticeFrom), lastDay: p.lastDay && toDay(p.lastDay), reason: p.reason }, to: x });
   });
@@ -358,8 +381,8 @@ export const openPrivate = (actor: Actor, id: string): Promise<Private | null> =
     return readPrivate(tx, id);
   });
 
-/** The log names the fields that changed, never what they say. */
-export function savePrivate(actor: Actor, id: string, version: number, x: Private) {
+/** Only the details named are set. The log names the fields that changed, never what they say. */
+export function savePrivate(actor: Actor, id: string, version: number, x: Partial<Private>) {
   return peopleWrite(async (tx) => {
     await claim(tx, id, version);
     const was = await readPrivate(tx, id);

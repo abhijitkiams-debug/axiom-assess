@@ -1,0 +1,79 @@
+import Link from "next/link";
+import type { Person } from "@/lib/people/access";
+import { hiringOf } from "@/lib/people/hiring";
+import { REC_LABEL } from "@/lib/interviews";
+import { signInsOf } from "@/lib/people/signins";
+import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { Card, cx, Field, fmtDate } from "@/components/ui";
+import { clearHiredFrom, endSignIn, giveSignIn, saveHiredFrom } from "../../employee-actions";
+
+/* Two cards for whoever manages this record. Never shown on anyone's own record, nor to a manager. */
+
+const ACCOUNT = { SUPER_ADMIN: "Company Admin", HR: "HR", INTERVIEWER: "Interviewer", VIEWER: "Viewer", COLLEGE_ADMIN: "College Admin", CANDIDATE: "candidate", EMPLOYEE: "employee" };
+
+export async function SignInCard({ person: p, base }: { person: Person; base: string }) {
+  const s = (await signInsOf([p])).get(p.id)!;
+  const role = s.role && ACCOUNT[s.role];
+  const left = p.status === "left";
+  const resettable = s.state === "on" || (s.state === "own" && s.role === "CANDIDATE");
+  const gives = left ? null : s.state === "none" ? "Give a sign-in" : s.state === "off" ? "Switch on again" : resettable ? "New password" : s.state === "account" ? `Link this ${role} account` : null;
+  const said = left ? (p.userId ? "They have left, so they can’t sign in." : "They have left.") : {
+    none: `They can’t sign in yet. They would use ${s.email}.`,
+    on: `They sign in with ${s.email}. ${s.lastLoginAt ? `Last seen ${fmtDate(s.lastLoginAt)}.` : "They have not signed in yet."}`,
+    off: `Stopped. They used ${s.email}.`,
+    own: `They sign in with their ${role} account, ${s.email}.`,
+    account: `${s.email} already belongs to a ${role} account. If it is theirs, link it.${s.role === "CANDIDATE" ? " They get a new password and keep their test results." : " They keep their password."} If not, give them another work email.`,
+    taken: `Another employee signs in with ${s.email}. Correct one of the two records.`,
+    noEmail: "They need a work email first. It is what they sign in with.",
+    left: "",
+  }[s.state];
+  return (
+    <Card title="Sign-in" action={!left && (s.state === "on" || s.state === "own") && <ActionButton action={endSignIn.bind(null, p.id)} confirm={s.state === "own" ? "Unlink this account? They keep the account, but no longer see their employee record." : "Stop their sign-in? They are signed out at once."}>{s.state === "own" ? "Unlink" : "Stop"}</ActionButton>}>
+      <p className="break-words text-sm text-ink-700">{said}</p>
+      {!left && s.state === "noEmail" && <Link href={`${base}?do=details`} className="btn-outline btn-sm mt-4">Add a work email</Link>}
+      {/* One form in every state, so a new password stays on screen while the card around it changes, until the sign-in it opens is gone. */}
+      <ActionForm action={giveSignIn} className={cx("mt-4", s.state !== "on" && s.state !== "own" && "[&_[role=status]]:hidden")}>
+        <input type="hidden" name="id" value={p.id} />
+        {!left && s.state === "account" && <input type="hidden" name="link" value={s.holderId} />}
+        {!left && resettable && <input type="hidden" name="again" value="1" />}
+        {gives && <Submit className="btn-outline" pending="One moment…" confirm={resettable || (s.state === "account" && s.role === "CANDIDATE") ? "Give them a new password? The old one stops working and they are signed out at once, even in the middle of a test." : undefined}>{gives}</Submit>}
+      </ActionForm>
+    </Card>
+  );
+}
+
+export async function HiringCard({ person: p, candidateId, version }: { person: Person; candidateId: string | null; version: number }) {
+  const h = candidateId ? await hiringOf(candidateId) : null;
+  if (!h) {
+    return (
+      <Card title="Hiring">
+        <ActionForm action={saveHiredFrom}>
+          <input type="hidden" name="id" value={p.id} />
+          <input type="hidden" name="version" value={version} />
+          <Field label="Hired from candidate" hint="Shows their test results and interview scorecards here, for HR only."><input name="who" className="input" maxLength={200} placeholder="Login ID or email" autoComplete="off" required /></Field>
+          <div className="mt-3"><Submit className="btn-outline">Link candidate</Submit></div>
+        </ActionForm>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Hiring" action={h.id !== p.userId && <ActionButton action={clearHiredFrom.bind(null, p.id, version)} confirm="Unlink this candidate? Their results stay with the candidate.">Unlink</ActionButton>}>
+      <p className="text-sm text-ink-700">Hired from <Link href={`/console/candidates/${h.id}`} className="font-semibold text-brand-600 hover:underline">{h.name}</Link>{h.loginId && `, ${h.loginId}`}. Only HR sees this.</p>
+      {h.attempts.length + h.interviews.length === 0 && <p className="mt-3 text-sm text-ink-500">No finished tests or interviews.</p>}
+      <ul className="mt-3 divide-y divide-ink-100 text-sm">
+        {h.attempts.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
+            <Link href={`/console/attempts/${a.id}`} className="min-w-0 break-words font-medium hover:underline">{a.title}</Link>
+            <span className="text-ink-500">{[a.iq !== null && `IQ ${a.iq}`, a.score !== null && `Score ${Math.round(a.score * 10) / 10}`, fmtDate(a.on, false)].filter(Boolean).join(" · ")}</span>
+          </li>
+        ))}
+        {h.interviews.map((i) => (
+          <li key={i.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
+            <Link href={`/console/interviews/${i.id}`} className="min-w-0 break-words font-medium hover:underline">{i.round}, {i.drive}</Link>
+            <span className="text-ink-500">{[REC_LABEL[i.recommendation], i.rating !== null && `${i.rating} / 5`, fmtDate(i.on, false)].filter(Boolean).join(" · ")}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}

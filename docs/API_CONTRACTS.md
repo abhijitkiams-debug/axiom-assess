@@ -106,7 +106,7 @@ Server actions in `src/app/console/employee-actions.ts`. All need Company Admin 
 | `saveStructureItem`, `retireStructureItem` | The structure lists |
 | `saveHrAccess` | Which employees an HR user may see |
 
-## Moving in (hrms-foundation release 6, not live yet)
+## Moving in (hrms-foundation release 6, live 2026-12-25)
 Server actions in `src/app/console/import-actions.ts`. All need Company Admin, or HR who may see everyone. An import of another company answers as if it never existed.
 
 | Action | Does |
@@ -119,6 +119,25 @@ Server actions in `src/app/console/import-actions.ts`. All need Company Admin, o
 - `GET /api/export/employees`: Company Admin only, 404 for anyone else. One workbook the importer reads back. Logged before it is sent.
 - `GET /api/templates/employees.xlsx`: the empty template.
 - All spreadsheet uploads now refuse files with more than 100,000 merged cells, ignore drop-down rules, and read at most 1,000 characters a cell.
+
+## Everyone (hrms-foundation release 7, not live yet)
+In `src/app/console/employee-actions.ts`, for whoever manages the record (never their own):
+
+| Action | Does |
+|---|---|
+| `giveSignIn`, `giveManySignIns` | A sign-in or a new password; up to 100 at once, answered with an Excel file of one-time passwords. Linking a Company Admin's account needs a Company Admin |
+| `endSignIn` | Stops an employee's sign-in; a staff or candidate account is only unlinked |
+| `saveHiredFrom`, `clearHiredFrom` | Which candidate they were hired from |
+| `previewGroup`, `savePeopleGroup`, `removePeopleGroup` | Groups, within the HR user's own access |
+
+In `src/app/my/actions.ts`, for anyone with an employee record. The record comes from the session, never from the request:
+
+| Action | Does |
+|---|---|
+| `showMine`, `saveMine` | Their own private details; saves the five contact fields only |
+
+- Giving an `EMPLOYEE` account a staff role (Users page) sets a new one-time password.
+- A person whose last day has passed is refused at sign-in and on their next click, whatever their role.
 
 ## Events / Webhooks / Jobs
 None. Email is sent in process from the action (no queue); see TECH_DEBT.

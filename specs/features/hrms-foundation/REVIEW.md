@@ -68,6 +68,27 @@ Two independent reviews: security and TypeScript. Every fix had a failing test f
 - What an import replaced is kept, encrypted, for as long as the import is listed. Undo needs it.
 - "Contract" is never guessed: it can mean fixed term or contractor.
 
+## Release 7: everyone (2026-12-25)
+Two independent reviews: security and TypeScript. Everything below is fixed unless it says otherwise.
+
+| Finding | Severity | Outcome |
+|---|---|---|
+| An employee given a staff role kept the password HR had handed out, so HR could have entered a new admin's account | High | Fixed: a new one-time password, shown to the Company Admin, and old sessions end |
+| HR could shut a Company Admin out by recording a last day | High | Fixed for Company Admins, by hand, by import and by undo. Accepted for other staff: recording that a colleague has left is HR's job, and it is logged |
+| A role change and a last day saved together could remove the last two admins | Medium | Fixed: they wait for each other |
+| An HR user who only manages someone saw their history, reasons and leaving dates | Medium | Fixed: work details only |
+| "New password" and linking a candidate had no confirmation, and could end a test in progress | Medium | Fixed: asks first |
+| "Give a sign-in" on an old page replaced a password just handed out | Medium | Fixed |
+| No error page under My record | Medium | Fixed |
+| "Added." vanished after adding a group; editing said nothing | Medium | Fixed |
+| A test of private details never reached the code it tested | Medium | Fixed, and date of birth is now tested too |
+| An admin coming back on a later date counted as present | Low | Fixed |
+| A second batch of sign-ins replaced the first password file | Low | Fixed: each can be downloaded again until the page is left |
+| A one-time password stayed on screen after Stop | Low | Fixed |
+| Groups counted all at once could use up database connections | Low | Fixed: one at a time |
+| Managers see "On notice" for their reports | Medium | Kept: status is a work detail (FR-B2, FR-B9). The dates and the reason stay with HR |
+| HR limited to one location can reset a manager's password there, sign in as them, and see that manager's reports elsewhere | Low | Accepted: work details only, and every reset is logged |
+
 ## Release 2: columns (2026-12-24)
 Independent database review of the migration, undo, startup and numbers scripts, and their tests. No data loss or row rewrite found.
 

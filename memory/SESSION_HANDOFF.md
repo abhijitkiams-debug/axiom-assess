@@ -4,17 +4,18 @@ Where the last session stopped. Overwritten at the end of every session.
 Last updated: 2026-12-25
 
 ## Was working on
-- HRMS foundation, Part B, release 6 (moving in). Built, reviewed and rehearsed on this Mac. Not committed, not live.
+- HRMS foundation, Part B, release 7 (everyone). Built, reviewed and rehearsed on this Mac. Not committed, not live.
 
 ## State
-- Releases 1, 2, 3 and 5 are live (release 5: 0ee236e, Railway deploy 44ce34cb, 2026-12-25). The notes recording release 5 are not committed yet; they go in with release 6.
+- Releases 1, 2, 3, 5 and 6 are live (release 6: 4cafba5, Railway deploy dda37b80, 2026-12-25). The notes recording release 6 as live are not committed yet; they go in with release 7.
 - Live runs Postgres 18 and its login is a superuser.
 - Live backups (real student data) are in `~/axiom-backups`, outside the repo. Delete them once release 3 has run cleanly for a week (owner, 2026-12-25).
 
 ## Next step
-1. Ask the owner to release 6 (task 42): fresh backup, rehearse on it, commit, push, CI, deploy outside test hours, compare `scripts/numbers.sql`. Then they move their own data in. The four HRMS layouts still need checking against real exports.
-2. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
-3. Release 4 waits for a customer; the owner names the Platform Owner before it.
+1. Ask the owner to release 7 (task 47): fresh backup, commit, push, CI, deploy outside test hours, compare `scripts/numbers.sql`.
+2. The owner moves their own people in and compares the check sheet (task 42 stays open until then). The four HRMS layouts still need checking against real exports.
+3. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
+4. Release 4 waits for a customer; the owner names the Platform Owner before it.
 
 ## Watch out for
 - Restoring a backup onto a new Postgres server: create the login `axiom_app` first (DEPLOYMENT section 6).

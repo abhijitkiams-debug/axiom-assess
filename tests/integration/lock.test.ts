@@ -170,7 +170,10 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
     assert.notEqual(people.code, 0, "refused while there are employees");
     assert.match(people.out, /employee records exist/);
     assert.match(undo("5_moving_in").out, /imports exist/, "the same for imports");
+    assert.match(undo("6_everyone").out, /employee sign-ins exist/, "and for employees who sign in");
     for (const t of EMPLOYEE_TABLES) await x.query(`DELETE FROM "${t}"`);
+    await x.query(`DELETE FROM "User" WHERE role = 'EMPLOYEE'`);
+    assert.equal(undo("6_everyone").code, 0);
     assert.match(undo("4_people").out, /undo 5_moving_in first/);
     assert.equal(undo("5_moving_in").code, 0);
     assert.equal(undo("4_people").code, 0);

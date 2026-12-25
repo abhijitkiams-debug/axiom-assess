@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
+import { hasLeft, todayIn } from "./people/fields";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, signedOutPath, tokenRevoked, verifySession, type Role, type SessionUser } from "./session";
 
 export type { Role, SessionUser };
@@ -16,17 +17,17 @@ export async function checkPassword(pw: string, hash: string) {
 
 /**
  * Returns the current user, re-validated against the database so that
- * deactivated accounts, role changes or a suspended company take effect immediately.
+ * deactivated accounts, role changes, a suspended company or a last day that has passed take effect immediately.
  */
 export async function getSession(): Promise<SessionUser | null> {
   const token = cookies().get(SESSION_COOKIE)?.value;
   const s = await verifySession(token);
   if (!s) return null;
   const [u, company] = await Promise.all([
-    prisma.user.findUnique({ where: { id: s.id }, select: { id: true, role: true, name: true, email: true, loginId: true, collegeId: true, companyId: true, active: true, mustChangePassword: true, passwordChangedAt: true } }),
-    prisma.company.findUnique({ where: { id: s.companyId }, select: { status: true } }),
+    prisma.user.findUnique({ where: { id: s.id }, select: { id: true, role: true, name: true, email: true, loginId: true, collegeId: true, companyId: true, active: true, mustChangePassword: true, passwordChangedAt: true, employee: { select: { periods: { select: { joinedOn: true, lastDay: true } } } } } }),
+    prisma.company.findUnique({ where: { id: s.companyId }, select: { status: true, timeZone: true } }),
   ]);
-  if (!u || !u.active || company?.status !== "ACTIVE" || tokenRevoked(s.iat, u.passwordChangedAt)) return null;
+  if (!u || !u.active || company?.status !== "ACTIVE" || tokenRevoked(s.iat, u.passwordChangedAt) || (u.employee && hasLeft(u.employee.periods, todayIn(company.timeZone)))) return null;
   return { id: u.id, role: u.role, name: u.name, email: u.email, loginId: u.loginId, collegeId: u.collegeId, companyId: u.companyId, mustChangePassword: u.mustChangePassword };
 }
 

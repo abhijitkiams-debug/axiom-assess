@@ -15,8 +15,11 @@ export const isSuperAdmin = (u: { role: Role }) => u.role === "SUPER_ADMIN";
 /** Server actions can be called with any serialisable value; ids must be non-empty bounded strings before they reach Prisma. */
 export const isId = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 64;
 
-/** Super Admin manages any user; every other console role manages candidates only. */
-export const canManageUser = (actor: { role: Role }, target: { role: Role }) => isSuperAdmin(actor) || target.role === "CANDIDATE";
+/**
+ * Super Admin manages any user; every other console role manages candidates only. Not one who signs in as an employee with that account:
+ * whoever resets that password gets into the company's records, so it is done on the employee record (src/lib/people/signins.ts).
+ */
+export const canManageUser = (actor: { role: Role }, target: { role: Role; employee: object | null }) => isSuperAdmin(actor) || (target.role === "CANDIDATE" && !target.employee);
 
 /** Returns a refusal message for a staff role/active change, or null when allowed. */
 export function staffChangeAllowed(

@@ -28,7 +28,7 @@ const ENV = {
 };
 Object.assign(process.env, { AUTH_SECRET: ENV.AUTH_SECRET, SETTINGS_KEY: ENV.SETTINGS_KEY });
 
-const ROLES = { admin: "SUPER_ADMIN", hr: "HR", "college-admin": "COLLEGE_ADMIN", interviewer: "INTERVIEWER", viewer: "VIEWER", student: "CANDIDATE" } as const satisfies Record<string, Role>;
+const ROLES = { admin: "SUPER_ADMIN", hr: "HR", "college-admin": "COLLEGE_ADMIN", interviewer: "INTERVIEWER", viewer: "VIEWER", student: "CANDIDATE", employee: "EMPLOYEE" } as const satisfies Record<string, Role>;
 type Who = keyof typeof ROLES;
 const EVERYONE = Object.keys(ROLES) as Who[];
 
@@ -57,9 +57,13 @@ const imports = (c: CompanyKey) => {
 /** More rows than the shared fixture has: things the working calls below use up. */
 const extras = (c: CompanyKey) => {
   const m = MARK[c];
+  const fresh = (field: string, column: string, value: string) => `INSERT INTO "EmploymentChange"(id, "employeeId", field, "${column}", "startsOn", reason, "createdById", "companyId") VALUES ('${c}-fresh-${field}', '${c}-fresh', '${field}', '${value}', '2020-01-01', 'Joined', '${c}-hr', '${c}')`;
   const copy = (id: string, title: string) => `INSERT INTO "Assessment" SELECT (jsonb_populate_record(a, '{"id":"${c}-${id}","title":"${m} ${title}","iqWeight":50}')).* FROM "Assessment" a WHERE id = '${c}-test2'`;
   const attempt = (id: string, from: string, over: string) => `INSERT INTO "Attempt" SELECT (jsonb_populate_record(a, '{"id":"${c}-${id}","candidateId":"${c}-student3","certificateCode":null${over}}')).* FROM "Attempt" a WHERE id = '${c}-${from}'`;
   return [
+    `INSERT INTO "Employee"(id, number, name, "workEmail", "updatedAt", "companyId") VALUES ('${c}-fresh', '${c}-004', '${m} fresh', '${c}-fresh@example.test', now(), '${c}')`,
+    `INSERT INTO "EmploymentPeriod"(id, "employeeId", "joinedOn", "companyId") VALUES ('${c}-fresh-period', '${c}-fresh', '2020-01-01', '${c}')`,
+    fresh("LEGAL_ENTITY", "itemId", `${c}-entity`), fresh("LOCATION", "itemId", `${c}-location`), fresh("EMPLOYMENT_TYPE", "employmentType", "PERMANENT"),
     `INSERT INTO "User" SELECT (jsonb_populate_record(u, '{"id":"${c}-student3","name":"${m} student3","email":"${c}-student3@example.test","loginId":"${c.toUpperCase()}-STUDENT3"}')).* FROM "User" u WHERE id = '${c}-student2'`,
     copy("test3", "test3"), copy("test4", "test4"),
     attempt("old", "attempt", `,"submittedAt":"2020-01-01","deadlineAt":"2020-01-01"`), attempt("live2", "live", `,"candidateId":"${c}-student2"`),
@@ -181,11 +185,17 @@ const PAGES: Record<string, Page[]> = {
     ...["match", "words", "preview"].map((step) => ({ url: (b: Id) => `/console/employees/import?id=${b(`import-${step}`)}`, by: "admin" as const, see: step === "words" ? `${H} elsewhere` : `${H} newcomer` })),
     { url: (b) => `/console/employees/import?id=${b("import-preview")}&step=words`, by: "admin", see: `${H} elsewhere` },
   ],
+  "/console/employees/sign-ins": [{ url: () => "/console/employees/sign-ins", by: "admin", see: `${H} fresh` }],
   "/console/employees/[id]": [
+    { url: (b) => `/console/employees/${b("person")}`, by: "hr", see: `${H} interview` },
     ...["", "?on=2022-01-01", "?do=change", "?do=details", "?do=leave", "?do=rehire"].map((q) => ({ url: (b: Id) => `/console/employees/${b("person")}${q}`, by: "admin" as const, see: `${H} why moved` })),
     { url: (b) => `/console/employees/${b("boss")}?do=team`, by: "admin", see: `${H} person` },
     { url: (b, a) => `/console/employees/${a("person")}?do=correct&entry=${b("person-location")}`, by: "admin", see: "Save correction" },
   ],
+  "/console/groups": [{ url: () => "/console/groups", by: "hr", see: `${H} group` }, { url: (b) => `/console/groups?edit=${b("group")}`, by: "admin", see: `Edit ${H} group` }],
+  "/my": [{ url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }],
+  "/my/team": [{ url: () => "/my/team", by: "interviewer", see: `${H} person` }, { url: (b) => `/my/team?q=${b("002")}`, by: "interviewer", see: `${H} person` }],
+  "/my/directory": [{ url: () => "/my/directory", by: "employee", see: `${H} person` }, { url: (b) => `/my/directory?q=${b("person")}`, by: "employee", see: `${H} person` }],
   "/console/structure": [
     { url: () => "/console/structure?kind=DEPARTMENT", by: "hr", see: `${H} team` },
     { url: (b) => `/console/structure?kind=GRADE&edit=${b("grade")}`, by: "admin", see: `Edit ${H} grade` },
@@ -245,9 +255,10 @@ const form = (o: Fields) => {
 /**
  * `b` makes the id being reached for, `a` the thing it is attached to, `t` a fresh name, `me` the caller.
  * `by`: who the working call runs as. `want`: its answer, when that isn't a change to our rows.
+ * `page`: where it is called from, when not every page that has it is open to `by`.
  * `never`: ids that must not come back (the rest of the answer may repeat what was asked).
  */
-type Action = { name: string; args: (x: { a: Id; b: Id; t: string; me: string }) => unknown[]; by?: Who; want?: RegExp; never?: RegExp };
+type Action = { name: string; args: (x: { a: Id; b: Id; t: string; me: string }) => unknown[]; by?: Who; want?: RegExp; never?: RegExp; page?: string };
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 const draft = { stem: "Which letter comes first in the alphabet?", options: ["A", "B", "C", "D"], correctIndex: 0, explanation: "A is first." };
 const C = "src/app/console/";
@@ -256,6 +267,10 @@ const ACTIONS: Record<string, Action[]> = {
   "src/app/pilot-actions.ts": [{ name: "submitPilotRequest", args: ({ t }) => form({ name: t, email: "p@example.test", organisation: t, orgType: "COMPANY" }), want: /"ok":true/ }],
   "src/app/me/profile/actions.ts": [{ name: "saveProfile", by: "student", args: ({ t }) => form({ profile: json({ phone: "", links: [], education: [], experience: [], skills: [], summary: t }) }) }],
   "src/app/account/actions.ts": [{ name: "changePassword", by: "viewer", args: ({ t }) => form({ current: t.startsWith("own") ? PASSWORD : "wrong", next: "test-only-pass-2", confirm: "test-only-pass-2" }) }],
+  "src/app/my/actions.ts": [
+    { name: "showMine", by: "employee", page: "/my", args: () => [], want: /"details":/ },
+    { name: "saveMine", by: "employee", page: "/my", args: ({ t }) => form({ version: t.startsWith("own") ? 1 : 0, phone: t, birthDate: "1990-01-01" }) },
+  ],
   [`${C}interview-actions.ts`]: [
     { name: "setRoundCriteria", args: ({ b }) => [b("round2"), ["Clarity"]], want: /"ok":true/ },
     { name: "bookInterview", args: ({ a, b }) => [{ roundId: a("round2"), studentId: b("student"), interviewerId: b("interviewer"), date: inDays(2).slice(0, 10), time: "11:00", minutes: 30, notify: false }], want: /already|disconnected|connected Google/ },
@@ -316,6 +331,16 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "moveTeam", args: ({ a, b }) => form({ id: a("boss"), person: [`${b("person")} 6`], MANAGER: b("003"), startsOn: "2097-01-01", reason: "x" }) },
     { name: "saveLeaving", args: ({ b }) => form({ id: b("boss"), version: 1, lastDay: "2020-02-01", reason: "x" }), want: /People still report to them/ },
     { name: "rehireEmployee", args: ({ b }) => form({ id: b("boss"), version: 1, joinedOn: "2030-01-01" }), want: /no last day/ },
+    { name: "saveHiredFrom", args: ({ a, b }) => form({ id: a("next"), version: 2, who: `${b("student2")}@example.test` }) },
+    { name: "clearHiredFrom", args: ({ b }) => [b("next"), 3] },
+    { name: "giveSignIn", args: ({ b }) => form({ id: b("next"), again: 1 }), want: /One-time password/ },
+    { name: "giveSignIn", args: ({ a, b }) => form({ id: a("fresh"), link: b("viewer") }), want: /That account has changed/ },
+    { name: "giveManySignIns", args: ({ b }) => form({ person: [b("fresh")] }), want: /1 person has a sign-in/ },
+    { name: "endSignIn", args: ({ b }) => [b("fresh")] },
+    { name: "savePeopleGroup", args: ({ b, t }) => form({ name: t, DEPARTMENT: [b("team")] }) },
+    { name: "savePeopleGroup", args: ({ b, t }) => form({ id: b("group"), name: t, LOCATION: [b("location")] }) },
+    { name: "previewGroup", args: ({ b }) => [form({ LOCATION: [b("location")] })[1]], want: /HOMEMARK boss/ },
+    { name: "removePeopleGroup", args: ({ b }) => [b("group")] },
     { name: "saveHrAccess", args: ({ a, b }) => form({ userId: a("hr"), who: "chosen", entity: [b("entity")], location: [b("location")] }) },
     { name: "saveHrAccess", args: ({ b }) => form({ userId: b("hr"), who: "everyone" }) },
   ],
@@ -376,7 +401,7 @@ const manifest = () => JSON.parse(readFileSync(".next/server/server-reference-ma
 function call(file: string, a: Action, x: Parameters<Action["args"]>[0], as: string, page?: string) {
   const args = a.args(x);
   const id = actionId(file, a.name);
-  const worker = page ?? Object.keys(manifest().node[id].workers)[0].replace(/^app/, "").replace(/\/?page$/, "").replace(/\[\w+\]/g, "x") ;
+  const worker = page ?? a.page ?? Object.keys(manifest().node[id].workers)[0].replace(/^app/, "").replace(/\/?page$/, "").replace(/\[\w+\]/g, "x") ;
   let body: BodyInit = json(args);
   const at = args.findIndex((v) => v instanceof FormData);
   if (at >= 0) {
@@ -494,9 +519,9 @@ test("a suspended company's people are signed out at once (AC-A6)", opts, async 
 });
 
 test("employee pages exist for Company Admin and allowed HR only, and access ends with the HR role", opts, async () => {
-  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import"];
+  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups"];
   const reply = async (w: Who) => Promise.all(pages.map((u) => ask(u, { as: cookie.home[w] })));
-  const closed = async (w: Who) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import)/.test(r.text)) failures.push(`${w} saw an employee page`); };
+  const closed = async (w: Who) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import|fresh|group)/.test(r.text)) failures.push(`${w} saw an employee page`); };
   for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) await closed(w);
   assert.ok((await reply("hr")).every((r) => r.status === 200));
   const role = (to: string) => call(`${C}people-actions.ts`, { name: "changeStaffRole", args: () => ["home-hr", to] }, { a: home, b: home, t: "", me: "" }, cookie.home.admin);
@@ -521,6 +546,76 @@ test("employee pages exist for Company Admin and allowed HR only, and access end
   const all = (await ask("/console/employees", { as: cookie.home.hr })).text;
   assert.ok(all.includes("employees/import") && !all.includes("export/employees"));
   report("employee pages");
+});
+
+const act = (file: string, name: string, args: unknown[], w: Who, page?: string) => call(`${C}${file}`, { name, args: () => args, page }, { a: home, b: home, t: "", me: "" }, cookie.home[w]);
+
+test("employees and managers see only what is theirs to see (AC-B7, FR-B9 to B12)", opts, async () => {
+  const [mine, directory, team] = await Promise.all([ask("/my", { as: cookie.home.employee }), ask("/my/directory", { as: cookie.home.employee }), ask("/my/team", { as: cookie.home.interviewer })]);
+  for (const [where, r] of Object.entries({ mine, directory, team })) assert.doesNotMatch(r.text, /home address|why moved|scorecard|HOMEMARK (test|student|comment)/, where);
+  assert.match(directory.text, /home-person@example\.test/);
+  assert.doesNotMatch(directory.text, /home-00[123]|Reports to|2021/, "five things about each person, and no more");
+  assert.doesNotMatch(mine.text, /href="\/my\/team"/, "nobody reports to them");
+  assert.match(team.text, /href="\/my\/team"/);
+  for (const w of ["viewer", "college-admin", "student"] as const) for (const url of ["/my", "/my/team", "/my/directory"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|next|boss)/, `${w} ${url}`);
+  // Nobody opens another's private details but HR, and nobody at all without a record of their own.
+  for (const w of ["employee", "interviewer", "viewer", "student"] as const) assert.doesNotMatch((await act("employee-actions.ts", "showPrivate", ["home-person"], w, w === "employee" ? "/my" : undefined)).text, /home address/, w);
+  const landed = await ask("/console", { as: cookie.home.employee });
+  assert.doesNotMatch(landed.text, /HOMEMARK (test|student|flag|college)/);
+});
+
+test("the sign-in ends on the last day, for the next click and the next login (AC-B7)", opts, async () => {
+  const login = () => ask("/api/auth/login", { method: "POST", body: json({ identifier: "home-employee@example.test", password: PASSWORD }) });
+  await d.query(`DELETE FROM "RateLimit"`);
+  assert.equal((await login()).status, 200);
+  assert.match((await login()).text, /"\/my"/);
+  await d.query(`UPDATE "EmploymentPeriod" SET "lastDay" = current_date - 2 WHERE id = 'home-next-period'`);
+  assert.equal((await login()).status, 401);
+  for (const url of ["/my", "/my/directory", "/account/password"]) assert.doesNotMatch((await ask(url, { as: cookie.home.employee })).text, /HOMEMARK|new password/i, url);
+  await d.query(`UPDATE "EmploymentPeriod" SET "lastDay" = NULL WHERE id = 'home-next-period'`);
+  assert.match((await ask("/my", { as: cookie.home.employee })).text, /HOMEMARK next/);
+});
+
+test("the account behind an employee record is out of reach of those who look after students", opts, async () => {
+  await d.query(`UPDATE "Employee" SET "userId" = 'home-student' WHERE id = 'home-person'`);
+  await d.query(`UPDATE "User" SET "rollNumber" = 'LINKED-1' WHERE id = 'home-student'`);
+  const was = await d.query(`SELECT "passwordHash", active, name, email FROM "User" WHERE id = 'home-student'`);
+  for (const w of ["hr", "college-admin"] as const) {
+    await act("actions.ts", "resetPassword", ["home-student"], w);
+    await act("actions.ts", "toggleUser", ["home-student"], w);
+    await act("actions.ts", "resetForDownload", [{ userIds: ["home-student"] }], w);
+    await act("actions.ts", "deleteCandidates", [{ userIds: ["home-student"], confirm: "DELETE 1" }], w);
+    const r = await act("actions.ts", "importStudents", form({ collegeId: "home-college", csv: "name,roll number,email\nTaken Over,LINKED-1,taken@example.test" }), w);
+    assert.match(r.text, /The company looks after this account/, w);
+  }
+  assert.deepEqual(await d.query(`SELECT "passwordHash", active, name, email FROM "User" WHERE id = 'home-student'`), was);
+  assert.match((await ask("/me", { as: cookie.home.student })).text, /href="\/my"/);
+  await d.query(`UPDATE "Employee" SET "userId" = NULL WHERE id = 'home-person'`);
+});
+
+test("one person, one account: an employee is given a staff role and goes back to being an employee", opts, async () => {
+  const role = async (id: string) => (await d.query<{ role: string }>(`SELECT role FROM "User" WHERE id = '${id}'`))[0].role;
+  const given = await act("people-actions.ts", "createStaffUser", form({ email: "home-employee@example.test", name: "Someone", role: "VIEWER" }), "admin");
+  assert.match(given.text, /already sign in as an employee/);
+  assert.equal(await role("home-employee"), "VIEWER");
+  // HR handed out the old password, so it must not open an account that can now do more.
+  const old = await d.query<{ passwordHash: string; mustChangePassword: boolean }>(`SELECT "passwordHash", "mustChangePassword" FROM "User" WHERE id = 'home-employee'`);
+  assert.ok(!(await bcrypt.compare(PASSWORD, old[0].passwordHash)) && old[0].mustChangePassword);
+  assert.ok(await bcrypt.compare(given.text.match(/password: (\w+)/)?.[1] ?? "", old[0].passwordHash), "the admin is shown the new one");
+  assert.doesNotMatch((await ask("/my", { as: cookie.home.employee })).text, /HOMEMARK next/, "and whoever was signed in is signed out");
+  await d.query(`UPDATE "User" SET "mustChangePassword" = false WHERE id = 'home-employee'`);
+  const again = `iqp_session=${await signSession({ id: "home-employee", role: "VIEWER", name: "x", email: null, collegeId: null, companyId: "home" })}`;
+  assert.match((await ask("/console", { as: again })).text, /href="\/my"/);
+  assert.match((await ask("/console/admins", { as: cookie.home.admin })).text, /Employee only/);
+  assert.match((await act("people-actions.ts", "changeStaffRole", ["home-employee", "EMPLOYEE"], "admin")).text, /"ok":true/);
+  assert.equal(await role("home-employee"), "EMPLOYEE");
+  assert.doesNotMatch((await ask("/console/admins", { as: cookie.home.admin })).text, /HOMEMARK employee/);
+  assert.match((await act("people-actions.ts", "changeStaffRole", ["home-viewer", "EMPLOYEE"], "admin")).text, /linked to an employee record/);
+  assert.equal(await role("home-viewer"), "VIEWER");
+  assert.match((await ask("/my", { as: again })).text, /HOMEMARK next/, "going back keeps them signed in");
+  await d.query(`UPDATE "User" SET "passwordChangedAt" = NULL, "mustChangePassword" = false WHERE id = 'home-employee'`);
+  await act("people-actions.ts", "changeStaffRole", ["home-employee", "SUPER_ADMIN"], "hr");
+  assert.equal(await role("home-employee"), "EMPLOYEE");
 });
 
 test("if one table's lock is off, these checks notice", opts, async () => {
@@ -549,4 +644,5 @@ test("the same actions work with our own ids", opts, async () => {
     if (!worked) failures.push(`${a.name} → ${r.status} ${r.location} ${r.text.match(/\{"(ok|error)":.{0,300}|:E\{.{0,100}/)?.[0]}`);
   }
   report("own actions");
+  assert.deepEqual(await d.query(`SELECT "birthDate", phone IS NOT NULL AS phone FROM "EmployeePrivate" WHERE "employeeId" = 'home-next'`), [{ birthDate: null, phone: true }], "their own date of birth is not theirs to change (AC-B7)");
 });

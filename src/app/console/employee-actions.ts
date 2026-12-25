@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { isId } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { companyToday, findPeople, findPerson, managerFrom, mayManage, pickLabel, setEmployeeAccess, type Person, type Viewer } from "@/lib/people/access";
@@ -10,31 +9,19 @@ import {
   addEmployee, changeValues, correctChange, editDetails, moveReports, openPrivate, Refused, rehire, retireItem, saveItem, savePrivate, setLeaving, Stale, undoChange,
   type Private, type Values,
 } from "@/lib/people/changes";
-import { ALWAYS, FIELD_LABEL, FIELDS, isDay, isKind, NUMBER_RULE, type Day, type Field } from "@/lib/people/fields";
+import { ALWAYS, FIELD_LABEL, FIELDS, isKind, NUMBER_RULE, type Field } from "@/lib/people/fields";
+import { contact, day, email, need, optionalDay, refuse, text, version } from "@/lib/people/form";
+import { deleteGroup, membersOf, readRules, RULES, saveGroup } from "@/lib/people/groups";
 import { requirePeople } from "@/lib/people/guard";
+import { setCandidate } from "@/lib/people/hiring";
 import { findEntry } from "@/lib/people/record";
+import { giveSignIns, linkSignIn, stopSignIn } from "@/lib/people/signins";
+import { writeSheet } from "@/lib/sheets";
 import type { ActionResult } from "./actions";
 
 /* Every action: who is asking, may they change this person, then one call into src/lib/people. A rule that says no becomes the form's message. */
 
-const refuse = (why: string): never => { throw new Refused(why); };
-const text = (f: FormData, k: string, max: number) => {
-  const v = f.get(k);
-  const s = typeof v === "string" ? v.trim() : "";
-  return s.length > max ? refuse(`That is too long. Use at most ${max} characters.`) : s;
-};
-const need = (f: FormData, k: string, max: number, ask: string) => text(f, k, max) || refuse(ask);
-const optionalDay = (f: FormData, k: string, what: string): Day | null => {
-  const s = text(f, k, 40);
-  return !s ? null : isDay(s) ? s : refuse(`Enter ${what} as a real date.`);
-};
-const day = (f: FormData, k: string, what: string): Day => optionalDay(f, k, what) ?? refuse(`Enter ${what}.`);
-const email = (f: FormData, k: string) => {
-  const s = text(f, k, 200);
-  return !s ? null : z.string().email().safeParse(s).success ? s : refuse("Enter a valid email address.");
-};
 const reason = (f: FormData) => need(f, "reason", 300, "Say why. It stays in the history.");
-const version = (f: FormData) => Number(text(f, "version", 9)) || 0;
 
 /** An empty field was left alone; "none" clears it. */
 async function valueOf(v: Viewer, f: FormData, name: string, field: Field): Promise<string | null | undefined> {
@@ -193,18 +180,101 @@ export async function savePrivateDetails(_: ActionResult, f: FormData): Promise<
     const p = await mine(v, f.get("id"));
     const birthDate = optionalDay(f, "birthDate", "the date of birth");
     if (birthDate && birthDate >= actor.today) throw new Refused("The date of birth must be in the past.");
-    const details = {
-      personalEmail: email(f, "personalEmail"), phone: text(f, "phone", 40) || null, birthDate, address: text(f, "address", 500) || null,
-      emergencyName: text(f, "emergencyName", 120) || null, emergencyPhone: text(f, "emergencyPhone", 40) || null,
-    };
     try {
-      await savePrivate(actor, p.id, version(f), details);
+      await savePrivate(actor, p.id, version(f), { ...contact(f), birthDate });
     } catch (e) {
       // The form still shows the old details, so saving it again would undo what the other person wrote.
       if (e instanceof Stale) return { error: `${e.message} Reload the page, open the private details again and make your change there.` };
       throw e;
     }
     return done(v, p.id);
+  });
+}
+
+/* ------------------------------ Sign-ins, and where they were hired from ------------------------------ */
+
+/** Gives one person a sign-in, or with `again` a new password; with `link`, links the account that already has their work email instead. */
+export async function giveSignIn(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const { viewer: v, actor } = await requirePeople();
+  return answer(v, async () => {
+    const p = await mine(v, f.get("id"));
+    const link = text(f, "link", 64);
+    const password = link ? await linkSignIn(actor, p.id, link) : ((await giveSignIns(actor, [p], text(f, "again", 1) === "1"))[0]?.password ?? refuse("Their sign-in has changed. Reload the page."));
+    revalidatePath("/console/employees", "layout");
+    return { ok: true, message: password ? `One-time password: ${password}\nGive it to them yourself. It is not shown again.` : "Linked. They sign in as before, with the same password." };
+  });
+}
+
+export async function endSignIn(id: string): Promise<ActionResult> {
+  const { viewer: v, actor } = await requirePeople();
+  return answer(v, async () => {
+    await stopSignIn(actor, (await mine(v, id)).id);
+    revalidatePath("/console/employees", "layout");
+    return { ok: true, message: "Stopped." };
+  });
+}
+
+const AT_ONCE = 100; // hashing a password is slow on purpose
+/** Sign-ins for the people ticked. The passwords exist only in the file this returns. */
+export async function giveManySignIns(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const { viewer: v, actor } = await requirePeople();
+  return answer(v, async () => {
+    const ids = [...new Set(f.getAll("person").filter(isId))];
+    if (!ids.length) throw new Refused("Choose who gets a sign-in.");
+    if (ids.length > AT_ONCE) throw new Refused(`Choose at most ${AT_ONCE} people at a time.`);
+    const given = await giveSignIns(actor, (await findPeople(v, ids)).filter((p) => mayManage(v, p)));
+    if (!given.length) throw new Refused("None of these people can be given a sign-in any more. Reload the page.");
+    const file = await writeSheet(["Employee number", "Name", "Signs in with", "One-time password"], given.map((g) => [g.number, g.name, g.email, g.password]));
+    revalidatePath("/console/employees", "layout");
+    return { ok: true, message: `${given.length} ${given.length === 1 ? "person has" : "people have"} a sign-in.`, data: { file: file.toString("base64") } };
+  });
+}
+
+export async function saveHiredFrom(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const { viewer: v, actor } = await requirePeople();
+  return answer(v, async () => {
+    const p = await mine(v, f.get("id"));
+    await setCandidate(actor, p.id, version(f), need(f, "who", 200, "Enter their login ID or email."));
+    return done(v, p.id);
+  });
+}
+
+export async function clearHiredFrom(id: string, atVersion: number): Promise<ActionResult> {
+  const { viewer: v, actor } = await requirePeople();
+  return answer(v, async () => {
+    await setCandidate(actor, (await mine(v, id)).id, Number(atVersion) || 0, null);
+    revalidatePath("/console/employees", "layout");
+    return { ok: true, message: "Unlinked." };
+  });
+}
+
+/* ------------------------------ Groups ------------------------------ */
+
+const rulesOf = (f: FormData) => readRules(Object.fromEntries(RULES.map((k) => [k, f.getAll(k)])));
+
+/** Who would be in it, while the rules are still being chosen. */
+export async function previewGroup(f: FormData): Promise<{ total: number; names: string[] }> {
+  const { viewer } = await requirePeople();
+  return membersOf(viewer, rulesOf(f));
+}
+
+export async function savePeopleGroup(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const { viewer: v, actor } = await requirePeople();
+  return answer(v, async () => {
+    const id = text(f, "id", 64) || null;
+    await saveGroup(actor, id, { name: need(f, "name", 80, "Enter a name."), rules: rulesOf(f) });
+    revalidatePath("/console/groups");
+    if (id) redirect("/console/groups?saved=1");
+    return { ok: true, message: "Added." };
+  });
+}
+
+export async function removePeopleGroup(id: string): Promise<ActionResult> {
+  const { viewer: v, actor } = await requirePeople();
+  return answer(v, async () => {
+    await deleteGroup(actor, isId(id) ? id : "");
+    revalidatePath("/console/groups");
+    return undefined;
   });
 }
 

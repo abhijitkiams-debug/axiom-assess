@@ -1,7 +1,7 @@
 /** Edge-safe session token helpers (used by middleware and server code). */
 import { SignJWT, jwtVerify } from "jose";
 
-export type Role = "SUPER_ADMIN" | "COLLEGE_ADMIN" | "CANDIDATE" | "HR" | "INTERVIEWER" | "VIEWER";
+export type Role = "SUPER_ADMIN" | "COLLEGE_ADMIN" | "CANDIDATE" | "HR" | "INTERVIEWER" | "VIEWER" | "EMPLOYEE";
 export interface SessionUser {
   id: string;
   role: Role;
@@ -66,5 +66,5 @@ export function signedOutPath(hasCookie: boolean) {
 }
 
 export function homeFor(role: Role) {
-  return role === "CANDIDATE" ? "/me" : "/console";
+  return role === "CANDIDATE" ? "/me" : role === "EMPLOYEE" ? "/my" : "/console";
 }

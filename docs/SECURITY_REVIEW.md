@@ -283,10 +283,19 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - **Reviewed:** three independent reviews. One High finding, fixed (REVIEW.md).
 - **Residual:** your own record is recognised by work email until accounts are linked (release 7). Private details are stored as plain text in the database, like the rest of it.
 
-## 2026-12-25: moving in (specs/features/hrms-foundation, release 6; not live yet)
+## 2026-12-25: moving in (specs/features/hrms-foundation, release 6; live 2026-12-25)
 - **Change:** a spreadsheet of people can be imported, undone and exported. Four new columns; no new table.
 - **Who:** importing needs access to every employee. Exporting everyone is for the Company Admin only, and is logged before the file is sent.
 - **Uploaded files** are encrypted and deleted on confirm, on cancel, or after 7 days, also for a suspended company. Pay, bank, PAN and Aadhaar columns are dropped on reading; a test searches the database for them.
-- **Hostile spreadsheets:** limits on size, merged cells, drop-down rules and cell length. The memory flaw this closes also exists in the student and question uploads that are live today; it needs a signed-in Company Admin, HR or College Admin.
+- **Hostile spreadsheets:** limits on size, merged cells, drop-down rules and cell length. The memory flaw this closes also existed in the student and question uploads; it needed a signed-in Company Admin, HR or College Admin.
 - **Reviewed:** two independent reviews, all findings fixed (REVIEW.md).
 - **Residual:** what an import replaced stays, encrypted, while the import can be undone. An exported file is outside our control once downloaded.
+
+## 2026-12-25: everyone (specs/features/hrms-foundation, release 7; not live yet)
+- **Change:** a new role, `EMPLOYEE`, and pages under `/my`. No new table.
+- **What each sees:** employees, their own record; managers, the work details of everyone under them; all, a directory of five fields. Reasons, leaving dates, private details and hiring results stay with HR.
+- **Passwords:** HR hands out one-time passwords and sees them once. Every one given is logged, never with the password. An account that gains a staff role gets a new one, so nothing HR handed out opens it.
+- **Leaving:** the sign-in ends the day after the last day, on the next click. Only a Company Admin can record that a Company Admin is leaving or link their account, and one who is staying always remains.
+- **Candidates:** an account linked to an employee can no longer be changed, reset or deleted by those who look after students.
+- **Reviewed:** two independent reviews (REVIEW.md).
+- **Residual:** HR can sign in as an employee whose password they just set, until that person changes it. This is logged. HR can end other staff members' access by recording a last day.

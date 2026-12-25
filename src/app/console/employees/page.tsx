@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { listPeople, PAGE, type StatusFilter } from "@/lib/people/access";
 import { requirePeople } from "@/lib/people/guard";
 import { FIELD_LABEL, isDay, showDay, STATUS_LABEL, toDay } from "@/lib/people/fields";
-import { Badge, Card, cx, Empty, Field, PageHeader, peopleTone } from "@/components/ui";
+import { Badge, Card, cx, Empty, Field, PageHeader, Pager, pageOf, peopleTone } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,7 @@ type Query = { q?: string; on?: string; status?: string; page?: string; moved?: 
 export default async function Employees({ searchParams: s }: { searchParams: Query }) {
   const { viewer, admin } = await requirePeople();
   const asOf = isDay(s.on) ? s.on : viewer.today;
-  const page = Math.min(Math.max(1, Math.floor(Number(s.page)) || 1), 10_000);
+  const page = pageOf(s.page);
   const status = STATUSES.find(([v]) => v === s.status)?.[0] ?? "current";
   const q = typeof s.q === "string" ? s.q.slice(0, 120) : "";
   const chosen = Object.fromEntries(FILTERS.flatMap((k) => (isId(s[k]) ? [[k, s[k]]] : []))) as Partial<Record<(typeof FILTERS)[number], string>>;
@@ -36,7 +36,7 @@ export default async function Employees({ searchParams: s }: { searchParams: Que
       <PageHeader
         title="Employees"
         subtitle={`${count}${filtered ? " found" : ""}${asOf !== viewer.today ? `, as of ${showDay(asOf)}` : ""}${viewer.scope === "all" ? "." : ", in the places you look after."}`}
-        actions={<>{admin && total > 0 && <a href="/api/export/employees" className="btn-ghost">Export everyone</a>}{viewer.scope === "all" && <Link href="/console/employees/import" className="btn-outline">Import</Link>}<Link href="/console/structure" className="btn-outline">Structure</Link><Link href="/console/employees/new" className="btn-primary">Add a person</Link></>}
+        actions={<>{admin && total > 0 && <a href="/api/export/employees" className="btn-ghost">Export everyone</a>}{viewer.scope === "all" && <Link href="/console/employees/import" className="btn-outline">Import</Link>}<Link href="/console/structure" className="btn-outline">Structure</Link>{total > 0 && <Link href="/console/employees/sign-ins" className="btn-outline">Sign-ins</Link>}<Link href="/console/employees/new" className="btn-primary">Add a person</Link></>}
       />
       {s.moved && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved. They are now outside the places you look after.</p>}
       <form className="card mb-6 grid grid-cols-2 items-end gap-3 p-4 xl:grid-cols-[1.6fr_repeat(5,1fr)_auto] max-xl:[&>*:first-child]:col-span-2">
@@ -78,15 +78,7 @@ export default async function Employees({ searchParams: s }: { searchParams: Que
           </table>
         </Card>
       )}
-      {total > PAGE && (
-        <nav aria-label="Pages" className="mt-4 flex items-center justify-between text-sm">
-          <span className="text-ink-500">Page {page} of {Math.ceil(total / PAGE)}</span>
-          <span className="flex gap-2">
-            {page > 1 && <Link className="btn-outline btn-sm" href={link(page - 1)}>Previous</Link>}
-            {page * PAGE < total && <Link className="btn-outline btn-sm" href={link(page + 1)}>Next</Link>}
-          </span>
-        </nav>
-      )}
+      <Pager page={page} total={total} size={PAGE} link={link} />
     </>
   );
 }

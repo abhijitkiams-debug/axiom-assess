@@ -38,5 +38,11 @@ export const isDay = (x: unknown): x is Day => {
 };
 export const addDays = (day: Day, n: number): Day => toDay(new Date(Date.parse(day) + n * 86_400_000));
 export const todayIn = (timeZone: string, now = new Date()): Day => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+/** Has their last day passed? The same rule as `status` in employees_as_of(), for the check on every click; a test holds them to each other. */
+export function hasLeft(periods: { joinedOn: Date; lastDay: Date | null }[], today: Day): boolean {
+  const inOrder = [...periods].sort((a, b) => +a.joinedOn - +b.joinedOn);
+  const p = inOrder.filter((x) => toDay(x.joinedOn) <= today).at(-1) ?? inOrder[0];
+  return !!p && toDay(p.joinedOn) <= today && !!p.lastDay && toDay(p.lastDay) < today;
+}
 export const showDay = (day: Day | null | undefined) =>
   day ? new Date(day).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—";

@@ -69,6 +69,39 @@ export function Empty({ title, body, action }: { title: string; body?: ReactNode
   );
 }
 
+/** Labels and what they say; an empty one shows a dash. */
+export function Facts({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[8.5rem_1fr] gap-x-4 gap-y-3 text-sm">
+      {rows.map(([label, value]) => <div key={label} className="contents"><dt className="text-ink-500">{label}</dt><dd className="min-w-0 break-words font-medium text-ink-900">{value || "—"}</dd></div>)}
+    </dl>
+  );
+}
+
+/** The page asked for in the address, whatever was typed there. */
+export const pageOf = (page: unknown) => Math.min(Math.max(1, Math.floor(Number(page)) || 1), 10_000);
+export function Pager({ page, total, size, link }: { page: number; total: number; size: number; link: (page: number) => string }) {
+  if (total <= size) return null;
+  return (
+    <nav aria-label="Pages" className="mt-4 flex items-center justify-between text-sm">
+      <span className="text-ink-500">Page {page} of {Math.ceil(total / size)}</span>
+      <span className="flex gap-2">
+        {page > 1 && <Link className="btn-outline btn-sm" href={link(page - 1)}>Previous</Link>}
+        {page * size < total && <Link className="btn-outline btn-sm" href={link(page + 1)}>Next</Link>}
+      </span>
+    </nav>
+  );
+}
+
+export function Search({ q, placeholder }: { q: string; placeholder: string }) {
+  return (
+    <form role="search" className="mb-6 flex gap-2">
+      <input key={q} name="q" type="search" aria-label="Search" defaultValue={q} className="input min-w-0 max-w-md flex-1" placeholder={placeholder} maxLength={120} />
+      <button className="btn-dark">Search</button>
+    </form>
+  );
+}
+
 /** The shape of a page with a list, while it loads. */
 export function ListLoading() {
   return (

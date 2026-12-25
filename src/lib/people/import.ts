@@ -11,7 +11,7 @@ import { companyId, prisma } from "../db";
 import { open, seal } from "../secrets";
 import { readGrid, SheetError, type Sheets } from "../sheets";
 import type { Viewer } from "./access";
-import { checkAll, checkEmails, peopleWrite, Refused, type Actor } from "./changes";
+import { checkAdmins, checkAll, checkEmails, followDetails, peopleWrite, Refused, type Actor } from "./changes";
 import { KINDS, STATUS_LABEL, toDay, TYPE_LABEL, type Field, type Kind } from "./fields";
 import { dayOrder, findHeadings, headingKeys, isSensitive, isValue, KEY_LABEL, matchColumns, parseDay, PRIVATE_KEYS, suggestColumns, TARGETS, type FileKind, type Key, type Match, type Order, type Rec, type Target } from "./import-read";
 import { listWords, makePlan, type After, type Here, type Item, type Payload, type Period, type Plan, type Result, type Row, type Vals, type Words } from "./import-plan";
@@ -269,7 +269,9 @@ async function save(tx: Tx, actor: Actor, importId: string, p: Plan, tokens: Map
   undo.rows = rows.map((r) => r.id);
   undo.corrected = rows.flatMap((r) => r.correctsId ?? []);
 
+  await followDetails(tx, people.map((a) => real(a.id)));
   await checkAll(tx, actor, people.map((a) => real(a.id)), actor.today);
+  await checkAdmins(tx, actor, people.map((a) => real(a.id)));
   for (const some of chunks(people)) await tx.auditLog.createMany({ data: some.map((a) => ({ actorId: actor.id, action: "employee.import", entity: "employee", entityId: real(a.id), meta: json({ import: importId, number: a.number, ...(a.here ? changed(a, a.here) : { new: true }) }) })) });
   return undo;
 }
@@ -328,7 +330,8 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
 
     // What was right then may not be now: someone new has the old email, or the old manager reports to them.
     const restored = u.before.map((b) => b.id);
-    try { await checkAll(tx, actor, restored, actor.today); await checkEmails(tx, actor, restored); } catch (e) {
+    await followDetails(tx, restored);
+    try { await checkAll(tx, actor, restored, actor.today); await checkEmails(tx, actor, restored); await checkAdmins(tx, actor, restored); } catch (e) {
       throw e instanceof Refused ? new Refused(`This import can no longer be undone, because of changes made since. ${e.message}`, e.people) : e;
     }
     // These records are as the import before this one left them, so that one can still be undone.

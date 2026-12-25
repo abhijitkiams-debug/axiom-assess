@@ -25,4 +25,6 @@ specs, code names and UI text.
 | Correction | A fix to a change that was recorded wrongly. The wrong one stays in the history. | `correctChange` |
 | As of | What was true, or will be, on a date. | `employees_as_of` |
 | Structure | The lists records are built from: legal entities, locations, departments, grades, designations, cost centres. | `OrgItem` |
+| Sign-in | The account a person uses. HR gives, links or stops it; an employee may have none. | `Employee.userId`, role `EMPLOYEE` |
+| Group | People picked by rule, such as a department and a location. Follows them when they move. | `PeopleGroup` |
 | Employee access | Which employees an HR user may see. None until Company Admin gives it. | `EmployeeAccess` |

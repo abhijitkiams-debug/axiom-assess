@@ -8,6 +8,8 @@ import { ensureVariant } from "@/lib/engine/dsa-server";
 import { rateLimit, rateLimitRefund } from "@/lib/ratelimit";
 import { parseIdentifier } from "@/lib/identifier";
 import { clientIp } from "@/lib/client-ip";
+import { companyToday } from "@/lib/people/access";
+import { hasLeft } from "@/lib/people/fields";
 
 const Body = z.object({ identifier: z.string().trim().min(1).max(200), password: z.string().min(1).max(200) });
 
@@ -28,14 +30,14 @@ async function signIn(req: Request) {
   const key = "email" in id ? id.email : id.loginId;
   // Per-IP counts every attempt; separate namespace from the account bucket.
   if (!await rateLimit(`login-ip:${ip}`, 20, 60_000)) return tooMany();
-  const user = await prisma.user.findFirst({ where: id }); // unique within the company
+  const user = await prisma.user.findFirst({ where: id, include: { employee: { select: { periods: { select: { joinedOn: true, lastDay: true } } } } } }); // unique within the company
   // One bucket per account (email and login ID share it); unknown identifiers get their own so a 429 reveals nothing.
   const acct = `login-acct:${user ? `u:${user.id}` : `n:${key}`}`;
   // Count before the (slow) compare so parallel requests cannot all pass; refunded on success.
   if (!await rateLimit(acct, 8, 60_000)) return tooMany();
   // constant-ish time: always run a bcrypt compare
   const ok = await checkPassword(parsed.data.password, user?.passwordHash ?? "$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinva");
-  if (!user || !ok || !user.active) {
+  if (!user || !ok || !user.active || (user.employee && hasLeft(user.employee.periods, await companyToday()))) {
     return NextResponse.json({ error: "That login ID or password isn't right. Check both and try again." }, { status: 401 });
   }
   await rateLimitRefund(acct); // a correct password does not use up the budget
