@@ -13,6 +13,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     "/console/pilots": { href: "/console/pilots", label: "Pilot requests", icon: "✉" },
   };
   const platformItems = isSuperAdmin(user) ? SUPER_ONLY_PAGES.map((p) => platform[p]) : [];
+  // HR has employee pages only once Company Admin gives access.
+  const employees = isSuperAdmin(user) || (user.role === "HR" && (await prisma.employeeAccess.count({ where: { userId: user.id } })) > 0);
   const interviews = hiring || user.role === "INTERVIEWER";
   const myInterviews: NavItem[] = interviews ? [{ href: "/console/interviews", label: "My interviews", icon: "◷" }] : [];
   const items: NavItem[] = isTeamRole(user)
@@ -24,6 +26,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     : [
         { href: "/console", label: "Overview", icon: "◎" },
         { href: "/console/assessments", label: "Assessments", icon: "▤" },
+        ...(employees ? [{ href: "/console/employees", label: "Employees", icon: "❖" }] : []),
         ...(hiring ? [{ href: "/console/questions", label: "Question bank", icon: "◇" }, { href: "/console/subjects", label: "Subjects", icon: "◈" }] : []),
         ...(hiring ? [{ href: "/console/colleges", label: "Colleges", icon: "▦" }] : []),
         ...platformItems.filter((i) => i.href !== "/console/settings"),

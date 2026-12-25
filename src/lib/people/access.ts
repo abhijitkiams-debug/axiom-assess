@@ -1,0 +1,165 @@
+/**
+ * Who may see which employee (hrms-foundation, DESIGN-PART-B section 3). The one place that decides.
+ * `seen` answers for one person and `peopleWhere` says the same in SQL for lists, counts and search; a test holds them to each other.
+ * Access follows where people are today, also when looking back at an earlier date.
+ */
+import { Prisma } from "@prisma/client";
+import { companyId, prisma } from "../db";
+import { isId } from "../access";
+import type { SessionUser } from "../session";
+import { Refused, type Actor } from "./changes";
+import { COLUMN, todayIn, type Day, type EmploymentType, type Kind, type Status } from "./fields";
+
+/** A row of employees_as_of(). */
+export type Person = {
+  id: string; number: string; name: string; workEmail: string | null; userId: string | null; status: Status; joinedOn: Date; noticeFrom: Date | null; lastDay: Date | null;
+  entityId: string | null; locationId: string | null; departmentId: string | null; gradeId: string | null; designationId: string | null; costCentreId: string | null;
+  managerId: string | null; employmentType: EmploymentType | null;
+};
+export type Seen = "none" | "directory" | "work" | "full";
+export type Scope = "all" | { entityIds: string[]; locationIds: string[] };
+export type Viewer = {
+  userId: string;
+  today: Day;
+  scope: Scope | null; // whose records they manage: Company Admin all, HR what Company Admin allowed, others none
+  employeeId: string | null; // their own record, by its sign-in, while they have not left
+  employed: boolean;
+  selves: string[]; // records that are, or by their work email look like, their own: never theirs to manage (BR-5)
+  reports: string[]; // everyone under them today, directly or not
+};
+
+export const companyToday = async (): Promise<Day> =>
+  todayIn((await prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { timeZone: true } })).timeZone);
+
+export async function viewerFor(u: Pick<SessionUser, "id" | "role" | "email">, on?: Day): Promise<Viewer> {
+  const today = on ?? (await companyToday());
+  const [grant, mine] = await Promise.all([
+    u.role === "HR" ? prisma.employeeAccess.findUnique({ where: { userId: u.id } }) : null,
+    prisma.employee.findMany({ where: { OR: [{ userId: u.id }, ...(u.email ? [{ workEmail: u.email.toLowerCase() }] : [])] }, select: { id: true } }),
+  ]);
+  const own = await Promise.all(mine.map((r) => personOn(r.id, today))); // one by one: that is quick, everyone at once is not
+  const me = own.find((r) => r.userId === u.id && r.status !== "left");
+  const reports = me
+    ? await prisma.$queryRaw<{ id: string }[]>`
+        WITH RECURSIVE p AS MATERIALIZED (SELECT "id", "managerId" FROM employees_as_of(${today}::date) WHERE "status" <> 'left'),
+          under AS (SELECT "id" FROM p WHERE "managerId" = ${me.id} UNION SELECT p."id" FROM p JOIN under ON p."managerId" = under."id")
+        SELECT "id" FROM under`
+    : [];
+  return {
+    userId: u.id,
+    today,
+    scope: u.role === "SUPER_ADMIN" ? "all" : !grant ? null : grant.everyone ? "all" : { entityIds: grant.entityIds, locationIds: grant.locationIds },
+    employeeId: me?.id ?? null,
+    employed: me?.status === "active" || me?.status === "notice",
+    selves: own.map((r) => r.id),
+    reports: reports.map((r) => r.id),
+  };
+}
+
+type Target = Pick<Person, "id" | "entityId" | "locationId" | "status">;
+/** An empty list means any; when both are chosen, both must match. Someone with no place yet is in nobody's chosen places. */
+const within = (chosen: string[], id: string | null) => !chosen.length || (id !== null && chosen.includes(id));
+const inScope = (s: Scope | null, t: Target) =>
+  s === "all" || (s !== null && s.entityIds.length + s.locationIds.length > 0 && within(s.entityIds, t.entityId) && within(s.locationIds, t.locationId));
+
+export function seen(v: Viewer, t: Target): Seen {
+  if (inScope(v.scope, t) || t.id === v.employeeId) return "full";
+  if (v.reports.includes(t.id)) return "work";
+  return v.employed && (t.status === "active" || t.status === "notice") ? "directory" : "none";
+}
+
+/** The same rule for a query over `employees_as_of(today) t`: everyone seen at `need` or closer. */
+export function peopleWhere(v: Viewer, need: Exclude<Seen, "none"> = "work"): Prisma.Sql {
+  const s = v.scope;
+  if (s === "all") return Prisma.sql`true`;
+  const or: Prisma.Sql[] = [Prisma.sql`t."id" = ${v.employeeId}`];
+  if (s && s.entityIds.length + s.locationIds.length > 0) {
+    const both = [s.entityIds.length && Prisma.sql`t."entityId" = ANY(${s.entityIds})`, s.locationIds.length && Prisma.sql`t."locationId" = ANY(${s.locationIds})`].filter((x) => !!x) as Prisma.Sql[];
+    or.push(Prisma.sql`(${Prisma.join(both, " AND ")})`);
+  }
+  if (need !== "full") or.push(Prisma.sql`t."id" = ANY(${v.reports})`);
+  if (need === "directory" && v.employed) or.push(Prisma.sql`t."status" IN ('active', 'notice')`);
+  return Prisma.sql`COALESCE(${Prisma.join(or, " OR ")}, false)`;
+}
+
+/** May change this person's record. Never one's own (BR-5). */
+export const mayManage = (v: Viewer, t: Target) => inScope(v.scope, t) && !v.selves.includes(t.id);
+
+/** Today's row of someone the viewer may see at `need` or closer; null otherwise, whether or not they exist. */
+export async function findPerson(v: Viewer, id: string, need: Exclude<Seen, "none"> = "work"): Promise<Person | null> {
+  if (!isId(id)) return null;
+  return (await prisma.$queryRaw<Person[]>`SELECT t.* FROM employees_as_of(${v.today}::date) t WHERE t."id" = ${id} AND ${peopleWhere(v, need)}`)[0] ?? null;
+}
+export const findPeople = (v: Viewer, ids: string[], need: Exclude<Seen, "none"> = "work") =>
+  prisma.$queryRaw<Person[]>`SELECT t.* FROM employees_as_of(${v.today}::date) t WHERE t."id" = ANY(${ids}) AND ${peopleWhere(v, need)} ORDER BY t."name"`;
+
+/** Someone's row on another date. Call findPerson first: access is decided by today. */
+export async function personOn(id: string, day: Day): Promise<Person> {
+  return (await prisma.$queryRaw<Person[]>`SELECT * FROM employees_as_of(${day}::date) WHERE "id" = ${id}`)[0];
+}
+
+/** Unretired structure to choose from. */
+export async function structureChoices() {
+  const items = await prisma.orgItem.findMany({ where: { retiredOn: null }, orderBy: { name: "asc" }, select: { id: true, kind: true, name: true } });
+  return { ...Object.groupBy(items, (i) => i.kind) }; // a plain object: React won't send groupBy's own kind to the browser
+}
+
+/** Someone in a picker: "E-0142 · Meera Rao". The number says who; people may share a name. */
+export const pickLabel = (p: { number: string; name: string }) => `${p.number} · ${p.name}`;
+
+/** Whoever manages records may choose any manager, by number and name only: a manager often sits in another place (BR-6, the directory exception). */
+const pickable = (v: Viewer) => (v.scope ? Prisma.sql`true` : peopleWhere(v, "directory"));
+/** Everyone who may be chosen as a manager. shortcut: the whole list goes to the page, fine to a few thousand people; past that, search as you type. */
+export const managerChoices = async (v: Viewer): Promise<string[]> =>
+  (await prisma.$queryRaw<{ number: string; name: string }[]>`SELECT t."number", t."name" FROM employees_as_of(${v.today}::date) t WHERE t."status" <> 'left' AND ${pickable(v)} ORDER BY t."name"`).map(pickLabel);
+
+export async function managerFrom(v: Viewer, label: string): Promise<string> {
+  const number = label.split(" · ")[0].trim();
+  const [m] = await prisma.$queryRaw<{ id: string }[]>`SELECT t."id" FROM employees_as_of(${v.today}::date) t WHERE lower(t."number") = lower(${number}) AND ${pickable(v)}`;
+  if (!m) throw new Refused("Choose a manager from the list.");
+  return m.id;
+}
+
+export const PAGE = 50;
+/** "current" is everyone who has not left; looking back it leaves out those who had not joined yet. */
+export type StatusFilter = "current" | Status | "all";
+export type ListQuery = { asOf: Day; q: string; status: StatusFilter; page: number } & Partial<Record<Extract<Kind, "LEGAL_ENTITY" | "LOCATION" | "DEPARTMENT">, string>>;
+export type ListRow = Person & { managerName: string | null };
+
+export async function listPeople(v: Viewer, x: ListQuery): Promise<{ rows: ListRow[]; total: number }> {
+  const like = `%${x.q.trim().replace(/[\\%_]/g, "\\$&")}%`;
+  const and = [
+    peopleWhere(v),
+    x.status === "all" ? Prisma.sql`true`
+      : x.status !== "current" ? Prisma.sql`p."status" = ${x.status}`
+      : x.asOf < v.today ? Prisma.sql`p."status" IN ('active', 'notice')` : Prisma.sql`p."status" <> 'left'`,
+    ...(x.q.trim() ? [Prisma.sql`(p."name" ILIKE ${like} OR p."number" ILIKE ${like} OR p."workEmail" ILIKE ${like})`] : []),
+    ...(["LEGAL_ENTITY", "LOCATION", "DEPARTMENT"] as const).filter((k) => x[k]).map((k) => Prisma.sql`p.${Prisma.raw(`"${COLUMN[k]}"`)} = ${x[k]}`),
+  ];
+  const from = Prisma.sql`FROM employees_as_of(${v.today}::date) t ${x.asOf === v.today ? Prisma.sql`CROSS JOIN LATERAL (SELECT t.*) p` : Prisma.sql`JOIN employees_as_of(${x.asOf}::date) p ON p."id" = t."id"`}`;
+  const where = Prisma.join(and, " AND ");
+  const [rows, [{ n }]] = await Promise.all([
+    prisma.$queryRaw<ListRow[]>`SELECT p.*, m."name" AS "managerName" ${from} LEFT JOIN "Employee" m ON m."id" = p."managerId" WHERE ${where} ORDER BY p."name", p."id" LIMIT ${PAGE} OFFSET ${(x.page - 1) * PAGE}`,
+    prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${from} WHERE ${where}`,
+  ]);
+  return { rows, total: n };
+}
+
+/** Company Admin decides which HR user may see employees; null takes it away. The caller checks that it is Company Admin asking. */
+export async function setEmployeeAccess(actor: Actor, userId: string, x: { everyone: boolean; entityIds: string[]; locationIds: string[] } | null) {
+  const grant = x && { everyone: x.everyone, entityIds: x.everyone ? [] : [...new Set(x.entityIds)], locationIds: x.everyone ? [] : [...new Set(x.locationIds)] };
+  if (grant && !grant.everyone) {
+    if (!grant.entityIds.length && !grant.locationIds.length) throw new Refused("Choose at least one legal entity or location, or everyone.");
+    for (const [kind, ids, label] of [["LEGAL_ENTITY", grant.entityIds, "legal entities"], ["LOCATION", grant.locationIds, "locations"]] as const) {
+      if ((await prisma.orgItem.count({ where: { kind, id: { in: ids } } })) !== ids.length) throw new Refused(`Choose ${label} from the list.`);
+    }
+  }
+  await prisma.$transaction(async (tx) => {
+    // Held until saved, so a role change at the same moment cannot leave the access behind.
+    const [user] = await tx.$queryRaw<{ role: string }[]>`SELECT "role"::text AS role FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+    if (user?.role !== "HR") throw new Refused("Employee access is for HR users. Reload the page.");
+    if (grant) await tx.employeeAccess.upsert({ where: { userId }, create: { userId, grantedById: actor.id, ...grant }, update: { grantedById: actor.id, ...grant } });
+    else await tx.employeeAccess.deleteMany({ where: { userId } });
+    await tx.auditLog.create({ data: { actorId: actor.id, action: "employee.access", entity: "user", entityId: userId, meta: grant ?? { none: true } } });
+  });
+}

@@ -13,3 +13,7 @@ Lessons learned the hard way, so they aren't learned twice.
 | 2026-12-04 | Server actions | Re-derive college scope from the session for College Admins; never trust a posted `collegeId`/`colleges`, and scope reads, counts and deletes to own rows | Role-scoped actions |
 | 2026-12-25 | Load tests on one Mac | Two identical runs differed by up to 11 times, so they cannot prove "at most 10% slower". Send the same request to both versions, alternating, and compare medians | Any before/after speed check |
 | 2026-12-25 | `next build` and `tsc` | Do not run them at the same time: the build deletes `.next/types` while tsc reads it, giving false "not found" errors | Local checks |
+| 2026-12-25 | Railway | Saving a variable in the dashboard built and deployed the latest commit on GitHub `main`, not the running version. Pushes alone have not deployed | Changing variables, any unreleased commit on main |
+| 2026-12-25 | Next.js server to client props | `Object.groupBy` returns an object without a prototype, and passing it to a client component breaks the page. Spread it into a plain object | Any server page with client parts |
+| 2026-12-25 | Next.js streamed pages | A part that fails after the page has started still answers 200. Page tests must look for the error marker (`"digest"`), not only the status | Page tests |
+| 2026-12-25 | Speed tests in a busy suite | Other work only ever adds time. Assert on the fastest of several runs and print the slowest | Any timed test |

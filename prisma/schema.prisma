@@ -164,13 +164,16 @@ model User {
   bookingsAsStudent     InterviewBooking[] @relation("BookingStudent")
   bookingsAsInterviewer InterviewBooking[] @relation("BookingInterviewer")
   scorecardsWritten     Scorecard[]        @relation("ScorecardAuthor")
+  employee              Employee?             @relation("EmployeeSignIn")
+  hiredAs               Employee[]            @relation("EmployeeCandidate")
+  employeeAccess        EmployeeAccess?
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
+  @@unique([companyId, email])
+  @@unique([companyId, loginId])
   @@index([role, collegeId])
   @@index([collegeId, department, batch])
   @@index([collegeId, rollNumber])
-  @@unique([companyId, email])
-  @@unique([companyId, loginId])
 }
 
 model Question {
@@ -197,10 +200,10 @@ model Question {
   updatedAt    DateTime         @updatedAt
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
+  @@unique([companyId, code])
   @@index([category, difficulty, active])
   @@index([subjectId, difficulty, active])
   @@index([dsaVariant, dsaSection, active])
-  @@unique([companyId, code])
 }
 
 model Assessment {
@@ -341,7 +344,7 @@ model AuditLog {
   @@index([createdAt])
 }
 
-model RateLimit { // shared fixed-window limiter, one row per key (concurrent-load FR-4)
+model RateLimit {
   key     String   @id
   n       Int
   resetAt DateTime
@@ -414,7 +417,7 @@ model CandidateProfile {
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
-model ResumeFile {                      // separate table so profile reads never load the bytes
+model ResumeFile {
   userId     String   @id
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   data       Bytes
@@ -650,6 +653,175 @@ model Scorecard {
   submittedAt    DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+// hrms-foundation Part B, employees (DESIGN-PART-B section 2). Nothing is overwritten: a value on a date is the latest dated
+// row that still counts. Read through employees_as_of(date) in prisma/migrations/4_people, which also has the rules Prisma
+// cannot express: one counting row per field and date, a correction retires the row it corrects, item kinds match the field.
+enum OrgKind {
+  LEGAL_ENTITY
+  LOCATION
+  DEPARTMENT
+  GRADE
+  DESIGNATION
+  COST_CENTRE
+}
+
+/// The first six are the kinds above.
+enum DatedField {
+  LEGAL_ENTITY
+  LOCATION
+  DEPARTMENT
+  GRADE
+  DESIGNATION
+  COST_CENTRE
+  MANAGER
+  EMPLOYMENT_TYPE
+}
+
+enum EmploymentType {
+  PERMANENT
+  FIXED_TERM
+  INTERN
+  CONTRACTOR
+}
+
+model OrgItem {
+  id        String             @id @default(cuid())
+  kind      OrgKind
+  name      String
+  code      String?
+  parentId  String? // departments only
+  parent    OrgItem?           @relation("OrgParent", fields: [parentId], references: [id], onDelete: Restrict)
+  children  OrgItem[]          @relation("OrgParent")
+  retiredOn DateTime?          @db.Date
+  createdAt DateTime           @default(now())
+  changes   EmploymentChange[]
+  companyId String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, kind, name])
+}
+
+model Employee {
+  id          String             @id @default(cuid())
+  number      String // never reused, so employees are never deleted except by undoing an import
+  name        String
+  workEmail   String?
+  userId      String?            @unique
+  user        User?              @relation("EmployeeSignIn", fields: [userId], references: [id], onDelete: SetNull)
+  candidateId String? // the test-taker they were hired from
+  candidate   User?              @relation("EmployeeCandidate", fields: [candidateId], references: [id], onDelete: SetNull)
+  importId    String?
+  import      ImportBatch?       @relation(fields: [importId], references: [id], onDelete: SetNull)
+  version     Int                @default(1) // every save names the version it started from
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  periods     EmploymentPeriod[]
+  changes     EmploymentChange[] @relation("ChangeOf")
+  reports     EmploymentChange[] @relation("ChangeManager")
+  private     EmployeePrivate?
+  companyId   String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, number])
+  @@index([candidateId])
+  @@index([importId])
+}
+
+model EmploymentPeriod {
+  id         String    @id @default(cuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  joinedOn   DateTime  @db.Date
+  noticeFrom DateTime? @db.Date
+  lastDay    DateTime? @db.Date
+  reason     String? // for leaving
+  companyId  String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([employeeId, joinedOn])
+}
+
+model EmploymentChange {
+  id             String            @id @default(cuid())
+  employeeId     String
+  employee       Employee          @relation("ChangeOf", fields: [employeeId], references: [id], onDelete: Cascade)
+  field          DatedField
+  itemId         String? // the value, in the column that fits the field; empty means "none"
+  item           OrgItem?          @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  managerId      String?
+  manager        Employee?         @relation("ChangeManager", fields: [managerId], references: [id], onDelete: NoAction)
+  employmentType EmploymentType?
+  startsOn       DateTime          @db.Date
+  reason         String
+  createdById    String
+  createdAt      DateTime          @default(now())
+  correctsId     String?           @unique
+  corrects       EmploymentChange? @relation("Correction", fields: [correctsId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  correctedBy    EmploymentChange? @relation("Correction")
+  current        Boolean           @default(true) // counts; false once corrected, and on a row that only takes one back
+  companyId      String            @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([employeeId, field, startsOn])
+  @@index([managerId])
+  @@index([itemId])
+}
+
+/// Apart from Employee, so no list can load it by accident. Opening it is logged.
+model EmployeePrivate {
+  employeeId     String    @id
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  personalEmail  String?
+  phone          String?
+  birthDate      DateTime? @db.Date
+  address        String?
+  emergencyName  String?
+  emergencyPhone String?
+  updatedAt      DateTime  @updatedAt
+  companyId      String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// Which HR user may see employees. No row means none. With lists, a person must match both; an empty list means any.
+model EmployeeAccess {
+  userId      String   @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  everyone    Boolean  @default(false)
+  entityIds   String[]
+  locationIds String[]
+  grantedById String
+  updatedAt   DateTime @updatedAt
+  companyId   String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// Unused until release 7.
+model PeopleGroup {
+  id        String   @id @default(cuid())
+  name      String
+  rules     Json
+  createdAt DateTime @default(now())
+  companyId String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, name])
+}
+
+/// Unused until release 6. The file is stored sealed and deleted once the import is settled.
+model ImportBatch {
+  id          String     @id @default(cuid())
+  status      String     @default("DRAFT")
+  file        Bytes?
+  createdById String
+  createdAt   DateTime   @default(now())
+  employees   Employee[]
+  companyId   String     @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// Unused until release 6. Saved column and word matches.
+model ImportMapping {
+  id        String   @id @default(cuid())
+  name      String
+  rules     Json
+  createdAt DateTime @default(now())
+  companyId String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, name])
 }
 
 // retest: a Super Admin / HR lets one student take a test again until openUntil (specs/features/retest).

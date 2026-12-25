@@ -11,6 +11,8 @@ import { appUrl, hasTestDb, prismaCli, run, testDb, type TestDb } from "../helpe
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
 const SHARED = ["RateLimit", "PilotRequest", "Company", "_prisma_migrations"];
+/** In an order they can be emptied in. */
+const EMPLOYEE_TABLES = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "ImportBatch"];
 
 let d: TestDb, tables: string[];
 const clients = new Map<string, PrismaClient>(); // one per company, shared by the tests
@@ -38,7 +40,7 @@ before(async () => {
 after(async () => { for (const c of clients.values()) await c.$disconnect(); await d?.drop(); });
 
 test("the fixture covers every company table", opts, async () => {
-  assert.equal(tables.length, 28, "27 tables and SupportAccess");
+  assert.equal(tables.length, 37, "27 tables, SupportAccess and 9 for employees");
   for (const t of tables) for (const c of ["home", "other"]) assert.ok(await ownerCount(`SELECT count(*) AS n FROM "${t}" WHERE "companyId" = '${c}'`) > 0, `${t} has a ${c} row`);
 });
 
@@ -82,7 +84,7 @@ test("every link to another company's record is refused, and the same link insid
     JOIN pg_class ch ON ch.oid = c.conrelid JOIN pg_class p ON p.oid = c.confrelid
     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_attribute k ON k.attrelid = c.confrelid AND k.attnum = c.confkey[1]
     WHERE c.contype = 'f' AND ch.relname <> 'SupportAccess'`);
-  assert.equal(links.length, 37);
+  assert.equal(links.length, 48, "37 and 11 for employees");
   const c = await connect("home");
   for (const l of links) {
     const [theirs] = await d.query<{ k: string }>(`SELECT "${l.key}" AS k FROM "${l.parent}" WHERE "companyId" = 'other' LIMIT 1`);
@@ -162,8 +164,13 @@ test("release 2 keeps working on the locked database with its old login, and row
 
 test("undo removes the lock, changes no data, and it can be applied again", opts, async () => {
   const x = await twoCompanies();
-  const undo = () => prismaCli(["db", "execute", "--file", "prisma/migrations/3_lock/undo.sql", "--url", x.url], x.url);
+  const undo = (name = "3_lock") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/undo.sql`, "--url", x.url], x.url);
   try {
+    const people = undo("4_people");
+    assert.notEqual(people.code, 0, "refused while there are employees");
+    assert.match(people.out, /employee records exist/);
+    for (const t of EMPLOYEE_TABLES) await x.query(`DELETE FROM "${t}"`);
+    assert.equal(undo("4_people").code, 0);
     const u = undo();
     assert.notEqual(u.code, 0, "refused while another company exists");
     assert.match(u.out, /another company/i);
@@ -177,6 +184,8 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
     assert.deepEqual(await x.query(`SELECT DISTINCT column_default::text AS d FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'companyId' AND table_name <> 'SupportAccess'`), [{ d: "'home'::text" }]);
     const r = run("node", ["scripts/migrate.mjs"], x.url);
     assert.equal(r.code, 0, r.out);
-    assert.deepEqual(await x.query(NUMBERS), ours);
+    const now = await x.query<{ table: string; rows: number }>(NUMBERS);
+    assert.deepEqual(now.filter((t) => !EMPLOYEE_TABLES.includes(t.table)), ours);
+    assert.ok(now.filter((t) => EMPLOYEE_TABLES.includes(t.table)).every((t) => t.rows === 0));
   } finally { await x.drop(); }
 });

@@ -69,6 +69,18 @@ export function Empty({ title, body, action }: { title: string; body?: ReactNode
   );
 }
 
+/** The shape of a page with a list, while it loads. */
+export function ListLoading() {
+  return (
+    <div role="status" className="motion-safe:animate-pulse">
+      <span className="sr-only">Loading…</span>
+      <div className="h-9 w-56 rounded-lg bg-ink-100" />
+      <div className="mt-3 h-4 w-80 max-w-full rounded bg-ink-100" />
+      <div className="card mt-8 space-y-5 p-5">{Array.from({ length: 6 }, (_, i) => <div key={i} className="h-5 rounded bg-ink-100" />)}</div>
+    </div>
+  );
+}
+
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
   return (
     <label className="block">
@@ -109,6 +121,8 @@ export function fmtDate(d: Date | string | null | undefined, withTime = true) {
 export function statusTone(s: string): keyof typeof BADGE {
   return ({ IN_PROGRESS: "brand", SUBMITTED: "green", AUTO_SUBMITTED: "amber", TERMINATED: "red", INVALIDATED: "red", open: "green", upcoming: "brand", closed: "gray", HIGH: "red", MEDIUM: "amber", LOW: "gray", INFO: "gray" } as Record<string, keyof typeof BADGE>)[s] ?? "gray";
 }
+
+export const peopleTone = (s: "joining" | "active" | "notice" | "left") => ({ joining: "brand", active: "green", notice: "amber", left: "gray" } as const)[s];
 
 export function integrityTone(n: number): "green" | "amber" | "red" {
   return n >= 80 ? "green" : n >= 55 ? "amber" : "red";

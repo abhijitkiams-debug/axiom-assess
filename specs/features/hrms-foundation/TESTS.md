@@ -74,7 +74,7 @@
 
 **Not covered:** pages behind sign-in were not opened on live. The load-test tool still expects 18 questions a test and the test now has 25; it was patched only inside the rehearsal containers (fixed in release 3).
 
-## Release 3: the lock (2026-12-25, on this Mac; not live)
+## Release 3: the lock (2026-12-25)
 
 | Check | Result |
 |---|---|
@@ -110,3 +110,42 @@ Every page is within the 10% limit. Starting a test is 1.5 ms over a request tha
 Release 3 dropped nobody and stayed under the limit of 100 connections. **The response-time targets were missed by both releases here.** This Mac runs the site, the database and 1,000 candidates at once, and stalls; two runs of release 2 differed by up to 11 times. So these runs show nothing about speed, which is why the side-by-side test was added.
 
 **Not covered:** speed under load on Railway, where a round trip to the database takes longer than on this Mac.
+
+**CI** (commit `1967d29`, Postgres 18): 427 of 427 pass, none skipped.
+
+**Live release, 2026-12-25 12:15 IST** (Railway deploy `89b33474`):
+- Before: no test open or starting within three hours, no attempt in progress. The backup of 09:58 was restored and the full rehearsal repeated on it; live was still identical to it just before the release.
+- `/login` was checked 35 times during and just after the deploy: 200 every time.
+- `scripts/numbers.sql` before and after: identical (53,301 rows), no record outside our company.
+- Every connection from the site uses `axiom_app`: not a superuser, cannot bypass the lock, owns no tables. The lock is on for 30 tables.
+- Home and sign-in pages open; console, student and export pages refuse visitors; a made-up certificate code and share link show nothing; a made-up sign-in is refused. No errors in the log beyond Railway's first health check, made before the site was up.
+
+**Not covered:** pages behind sign-in were not opened on live.
+
+## Release 5: records (2026-12-25, not live yet)
+
+| Criterion | Test |
+|---|---|
+| AC-B1, AC-B2, AC-B6, BR-5, BR-6 | `people-access.test.ts`: what each role sees; the page rule and the list rule agree for every viewer, person and level; counts and searches |
+| AC-B2, AC-B3, AC-B4, BR-2, BR-3, BR-4, BR-7 | `people-dates.test.ts`: dated values, corrections, loops, leaving, rehire, moving a team, 10,000 people |
+| AC-B8, FR-B7 | `people-record.test.ts`: history, private details logged before they are shown; the database refuses to rewrite history |
+| AC-A1 for the new pages and actions | `isolation.test.ts`: 4 pages and 17 action calls with another company's IDs, and who may open them |
+
+| Check | Result |
+|---|---|
+| Type check, lint, production build | Clean |
+| `npm test`, Postgres 18 | 473 of 473 pass, none skipped |
+| Database tests, Postgres 16 | 105 of 105 pass |
+| Browser, 1360 and 375 px, by keyboard | Every page and panel works; no sideways scrolling; no console errors. Changes, corrections, leaving, rehire, moving 28 people, two people editing at once, HR with no access and with one place |
+
+**10,000 made-up people** (this Mac, while other tests ran): search 0.5 to 0.7 s, a page of the list 0.5 s, the same page for a past date 0.5 s, one record 6 ms, moving a team of 200 4.8 s.
+
+**Rehearsal on the live backup** (2026-12-25 09:58, 53,301 rows, no internet access). Release 3 to 5, release 3 on the new database, undo, release 3, release 5 again: all 29 existing tables identical after every step, 9 new tables, no record outside our company. The change took 3 seconds including the start. With anything in the new tables, undo refuses and nothing changes.
+
+**Behaviour on two copies, release 3 and release 5: identical.** Admin sign-in, the main console pages, 19 test exports (673 ranked rows), a combined ranking (175 rows), 20 certificates, and 20 simulated students per copy with 500 of 500 answers saved.
+
+**Speed, side by side**, 102 rounds: candidate pages 1.7 to 4.3% slower, eight console pages 5.1% faster to 1.5% slower, saving an answer 0.8% slower, starting and submitting unchanged. Nothing is more than 0.7 ms slower.
+
+**Load, 1,000 candidates at the test-day pace, one run:** 1,000 of 1,000 finished, 25,000 of 25,000 answers saved, no failed request, at most 29 connections, every response-time target met (slowest at p95: 22 ms). Password sign-in was not part of this run; it was checked in the behaviour comparison.
+
+**Not covered:** speed on Railway; a real spreadsheet of people (release 6).

@@ -3,8 +3,9 @@ import { requireRole } from "@/lib/auth";
 import { isSuperAdmin } from "@/lib/access";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import ResetPasswordButton from "@/components/ResetPasswordButton";
-import { Badge, Card, PageHeader, fmtDate } from "@/components/ui";
+import { Badge, Card, Field, PageHeader, fmtDate } from "@/components/ui";
 import { resetPassword } from "../actions";
+import { saveHrAccess } from "../employee-actions";
 import { changeStaffRoleForm, createStaffUser, setUserActive } from "../people-actions";
 
 export const dynamic = "force-dynamic";
@@ -24,12 +25,16 @@ export default async function Users() {
     prisma.user.findMany({ where: { role: { not: "CANDIDATE" } }, orderBy: [{ role: "asc" }, { name: "asc" }], include: { college: { select: { name: true } } } }),
     prisma.college.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
+  const [grants, places] = await Promise.all([
+    prisma.employeeAccess.findMany(),
+    prisma.orgItem.findMany({ where: { kind: { in: ["LEGAL_ENTITY", "LOCATION"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true } }),
+  ]);
   const collegeOptions = colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>);
   return (
     <>
       <PageHeader kicker="Access control" title="Users" subtitle="Staff accounts and their roles. Company Admins control everything. College Admins see only their own college." />
-      <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
-        <Card pad={false}>
+      <div className="grid gap-6 2xl:grid-cols-[1fr_360px] [&>*]:min-w-0">
+        <Card pad={false} className="overflow-x-auto">
           <table className="table">
             <thead><tr><th>Name</th><th>Role</th><th>College</th><th>Last login</th><th>Status</th><th /></tr></thead>
             <tbody>
@@ -70,6 +75,41 @@ export default async function Users() {
             <div><label className="label">Password (optional)</label><input name="password" type="password" className="input" placeholder="Leave blank to generate" autoComplete="new-password" /></div>
             <Submit>Create user</Submit>
           </ActionForm>
+        </Card>
+        <Card title="Employee access for HR" pad={false}>
+          <p className="border-b border-ink-100 px-5 py-4 text-sm text-ink-500">Employee records hold addresses, dates of birth and emergency contacts. HR sees none of them until you choose who may.</p>
+          <ul className="divide-y divide-ink-100">
+            {users.filter((a) => a.role === "HR").map((a) => {
+              const g = grants.find((x) => x.userId === a.id);
+              const chosen = [...(g?.entityIds ?? []), ...(g?.locationIds ?? [])];
+              const now = !g ? "No access" : g.everyone ? "Everyone" : places.filter((x) => chosen.includes(x.id)).map((x) => x.name).join(", ");
+              return (
+                <li key={a.id}>
+                  <details>
+                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-400"><span className="font-semibold">{a.name}</span><span className="text-ink-500">{now}<span className="ml-3 font-semibold text-brand-600">Change</span></span></summary>
+                    <ActionForm action={saveHrAccess} className="px-5 pb-5">
+                      <input type="hidden" name="userId" value={a.id} />
+                      <Field label={`${a.name} may see`}>
+                        <select name="who" className="input max-w-xs" defaultValue={!g ? "none" : g.everyone ? "everyone" : "chosen"}><option value="none">Nobody</option><option value="everyone">Everyone</option><option value="chosen">Only the places chosen below</option></select>
+                      </Field>
+                      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                        {([["LEGAL_ENTITY", "entity", "Legal entities"], ["LOCATION", "location", "Locations"]] as const).map(([kind, name, label]) => (
+                          <fieldset key={kind}>
+                            <legend className="label">{label}</legend>
+                            {places.filter((x) => x.kind === kind).map((x) => <label key={x.id} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" name={name} value={x.id} defaultChecked={chosen.includes(x.id)} className="h-4 w-4 accent-brand-600" />{x.name}</label>)}
+                            {!places.some((x) => x.kind === kind) && <p className="text-sm text-ink-500">None yet. Add them under Structure.</p>}
+                          </fieldset>
+                        ))}
+                      </div>
+                      <p className="mt-3 text-sm text-ink-500">If you choose both, a person must match both.</p>
+                      <div className="mt-3"><Submit className="btn-outline">Save access</Submit></div>
+                    </ActionForm>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+          {!users.some((a) => a.role === "HR") && <p className="px-5 py-4 text-sm text-ink-500">There are no HR users yet.</p>}
         </Card>
       </div>
     </>

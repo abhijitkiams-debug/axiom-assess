@@ -23,6 +23,8 @@ per module. Last updated: 2026-12-12
 | `src/app/console/interviews` | Interviewer's interview list and one interview's scorecard page (interview-scheduling) | `page.tsx`, `[bookingId]/page.tsx`, `../interview-actions.ts` |
 | `src/app/account/calendar`, `src/app/api/google/oauth` | Connect / disconnect Google Calendar (per-user OAuth, ADR-005) | `page.tsx`, `start/route.ts`, `callback/route.ts` |
 | `src/lib/interviews.ts`, `google-calendar.ts`, `calendar-server.ts` | Interview rules (pure), Google Calendar client over fetch, token access | |
+| `src/app/console/employees`, `structure` | Employee list, record and its panels, structure lists (hrms-foundation release 5) | `[id]/page.tsx`, `[id]/Panel.tsx`, `../employee-actions.ts` |
+| `src/lib/people` | Employee rules: `changes.ts` (every write), `access.ts` (who sees whom), `record.ts` (history), `fields.ts` (names and dates), `guard.ts` | |
 | `src/app/console/candidates/[id]` | Candidate page: profile, resume, comments, attempts, by candidate view | `page.tsx` |
 | `src/app/me/` | Candidate portal: assessments, test room, results, certificate, profile | `layout.tsx` |
 | `src/app/api/` | Auth, attempt APIs, exports, templates, credentials download, resume upload (`me/resume`) and download (`resume/[userId]`) | route handlers |

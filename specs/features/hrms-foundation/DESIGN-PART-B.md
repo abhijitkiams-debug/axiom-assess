@@ -45,6 +45,7 @@ export function peopleWhere(viewer: Viewer): Prisma.Sql; // the same rule for li
 - Outside someone's access: "not found", the same as an ID that never existed.
 - Private details load only when someone presses **Show private details**. That writes the audit entry first; if it cannot be written, nothing is shown.
 - Nobody edits their own work details, scope or role (BR-5), Company Admin included.
+- HR with any employee access may choose a manager from the whole company, by number and name only (BR-6, the directory exception). The manager's record stays closed.
 - Interviewers, viewers and College Admins get no employee pages unless they are also linked to an employee record.
 
 ## 4. Changes that must not clash

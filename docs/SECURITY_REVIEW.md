@@ -274,3 +274,11 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - **Tested:** every page, action, export and download with another company's IDs, per role; an unlisted route fails the build.
 - **Reviewed:** three independent reviews, no Critical or High findings (REVIEW.md).
 - **Residual:** the lock cannot help if a session names the wrong company or server secrets are stolen. `RateLimit` and `PilotRequest` hold no company. Someone with the owner login still sees everything.
+
+## 2026-12-25: employee records (specs/features/hrms-foundation, release 5; not live yet)
+- **Change:** nine new company tables, all behind the lock, with links checked to stay inside the company.
+- **Who sees what:** one rule in `src/lib/people/access.ts` for a record and for lists, counts and searches; a test compares the two for every viewer and person. HR has no access until Company Admin grants it, and it ends with the HR role. To anyone else the pages do not exist.
+- **Private details** (address, date of birth, contacts) load only when asked for. The audit entry is written first; if that fails, nothing is shown. The log names the fields changed, never their values.
+- **History** cannot be rewritten, even with the site's own login: a database trigger allows a row only to stop counting.
+- **Reviewed:** three independent reviews. One High finding, fixed (REVIEW.md).
+- **Residual:** your own record is recognised by work email until accounts are linked (release 7). Private details are stored as plain text in the database, like the rest of it.

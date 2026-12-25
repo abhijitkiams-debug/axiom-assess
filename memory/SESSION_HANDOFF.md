@@ -4,19 +4,20 @@ Where the last session stopped. Overwritten at the end of every session.
 Last updated: 2026-12-25
 
 ## Was working on
-- HRMS foundation, Part A. Release 1 (69c6115) and release 2 (4bbafec, Railway deploy b8c023ec) are live.
+- HRMS foundation, Part B, release 5 (employee records). Built, reviewed and rehearsed on this Mac. Nothing committed, pushed or deployed.
 
 ## State
-- Release 3 (the lock) is built, reviewed, tested and rehearsed. Nothing of it is committed, pushed or live.
+- Releases 1 to 3 are live (release 3: 1967d29, Railway deploy 89b33474, 2026-12-25). The notes recording it are not committed yet.
 - Live runs Postgres 18 and its login is a superuser.
 - Live backups (real student data) are in `~/axiom-backups`, outside the repo. Delete them once release 3 has run cleanly for a week (owner, 2026-12-25).
 
 ## Next step
-1. Release 3: with the owner's OK, commit, push, take a fresh backup, rehearse on it, check live for stray tables or views in `public` (they stop the start), then deploy outside test hours.
-2. Employees (Part B) is approved: DESIGN-PART-B.md, PLAN-PART-B.md, tasks 27 to 47. Start it once release 3 is live. Release 4 waits for a customer.
-3. Before release 3 goes live the owner adds `APP_DB_PASSWORD` on Railway; before release 4 they name the Platform Owner.
+1. Release 5: the owner decides on going live. Then a fresh live backup, rehearsal on it, commit, push and deploy outside test hours. No new variable is needed.
+2. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
+3. Release 4 waits for a customer; the owner names the Platform Owner before it.
 
 ## Watch out for
+- Saving a variable in the Railway dashboard deploys whatever is on GitHub `main`. A push alone does not. Keep `main` releasable.
 - A local database older than release 1 (such as the `iq-platform_pgdata` volume) may be refused as "does not match". Start commit b537987 on it once, then the current version.
 - Throwaway stacks: this directory is named iq-platform, the same as the live compose project, so always pass `-p <name>` and use `ports: !override` to avoid port 3100.
 - Never `down -v` the `iq-platform` project: its `pgdata` holds real data. Verify on a separate `-p` project.

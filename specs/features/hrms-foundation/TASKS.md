@@ -34,7 +34,7 @@ Each task is independently verifiable. Tick only after its check passed. Tests a
 | 16 | Isolation test: every page, action, export and download, each role, with another company's IDs | AC-A1. Removing one policy makes it fail; an unlisted route fails the build | [x] |
 | 17 | Load test at the test-day target; connection count | Pages at most 10% slower; under the limit | [x] |
 | 18 | A test started on release 2 finishes on release 3 | All answers kept (AC-A9) | [x] |
-| 19 | Security review, code review, rehearse (done 2026-12-25), then release 3 (with your OK) | No open serious findings; numbers match; AC-A4 | [ ] |
+| 19 | Security review, code review, rehearse (done 2026-12-25), then release 3 (with your OK) | No open serious findings; numbers match; AC-A4 | [x] |
 
 ## Release 4: second company
 
@@ -59,14 +59,14 @@ Plan approved 2026-12-25: [PLAN-PART-B.md](PLAN-PART-B.md). Starts once release 
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 27 | Migration `4_people`: the tables in DESIGN-PART-B section 2 with lock, links and undo script | `lock.test.ts` and `companies.test.ts` cover every new table; apply, undo, apply | [ ] |
-| 28 | `employees_as_of(date)`, measured with 10,000 made-up people | Search under 1 second; sees one company only | [ ] |
-| 29 | `src/lib/people/changes.ts`: dated changes, corrections, future changes, status from dates | AC-B2, AC-B3; a correction of a correction; both sides of midnight in the company's time zone | [ ] |
-| 30 | `src/lib/people/access.ts`: `seen` and `peopleWhere`; HR access setting, off by default | AC-B1, AC-B6; both functions agree for every viewer and person; counts included | [ ] |
-| 31 | Reporting line: loops on any date, leaving with reports, rehire | AC-B4, BR-3, BR-4, BR-7; a handover on one day; two changes at once | [ ] |
-| 32 | Structure page: add, rename, nest, retire | Retiring one in use, today or later, is refused with the names | [ ] |
-| 33 | Employees list, record, history, "as of", make a change, private details | AC-B8; second editor is told; nobody edits their own work details | [ ] |
-| 34 | Browser check at desktop and 375 px, by keyboard; security and code review; load test; rehearse; then release 5 (with your OK) | AC-B9 for these pages; no open serious findings | [ ] |
+| 27 | Migration `4_people`: the tables in DESIGN-PART-B section 2 with lock, links and undo script | `lock.test.ts` and `companies.test.ts` cover every new table; apply, undo, apply | [x] |
+| 28 | `employees_as_of(date)`, measured with 10,000 made-up people | Search under 1 second; sees one company only | [x] |
+| 29 | `src/lib/people/changes.ts`: dated changes, corrections, future changes, status from dates | AC-B2, AC-B3; a correction of a correction; both sides of midnight in the company's time zone | [x] |
+| 30 | `src/lib/people/access.ts`: `seen` and `peopleWhere`; HR access setting, off by default | AC-B1, AC-B6; both functions agree for every viewer and person; counts included | [x] |
+| 31 | Reporting line: loops on any date, leaving with reports, rehire | AC-B4, BR-3, BR-4, BR-7; a handover on one day; two changes at once | [x] |
+| 32 | Structure page: add, rename, nest, retire | Retiring one in use, today or later, is refused with the names | [x] |
+| 33 | Employees list, record, history, "as of", make a change, private details | AC-B8; second editor is told; nobody edits their own work details | [x] |
+| 34 | Browser check at desktop and 375 px, by keyboard; security and code review; load test; rehearse; then release 5 (with your OK) | AC-B9 for these pages; no open serious findings | Checked 2026-12-25; not live, waiting for the owner |
 
 ## Release 6: moving in
 

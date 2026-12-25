@@ -20,6 +20,30 @@ Three independent reviews: security, database and TypeScript. **No Critical or H
 
 **Accepted:** one install per Postgres server; `connection_limit` in the address is ignored; the migration can meet a deadlock under load, so it is released outside test hours.
 
+## Release 5: records (2026-12-25)
+Three independent reviews: database, security, TypeScript. Each fix marked "tested" had a failing test first.
+
+| Finding | Severity | Outcome |
+|---|---|---|
+| A correction trusted the field name sent by the browser, so a location could be saved as something else, or emptied | High | Fixed: the field comes from the stored entry (tested) |
+| Undoing or moving a joiner's first entries could leave them without a location, out of sight of that place's HR | Medium | Fixed: everyone keeps a legal entity, location and employment type from the day they join (tested) |
+| Moving a team ignored later planned changes, and did not notice someone else's edit | Medium | Fixed: it follows the lines that lead to that manager and checks each person's version (tested) |
+| Rehire, or taking back a leaving, could give two people one work email | Medium | Fixed (tested) |
+| A changed last day left no trace of the old one (FR-B7) | Medium | Fixed: old and new in the audit log (tested) |
+| After "someone else changed this", saving again failed for ever | Medium | Fixed: the page takes the latest version. Private details ask for a reload instead, so the other person's text is not overwritten |
+| HR for one place could not choose a manager in another | Medium | Fixed: number and name only (BR-6, the directory exception) (tested) |
+| History was protected by the site only | Medium | Fixed: the database refuses to rewrite it (tested) |
+| Moving a large team was slow; opening one record computed everyone | Low | Fixed, measured at 10,000 people |
+| A role change and an access grant at the same moment could leave the access behind | Low | Fixed: the user is held while saving |
+| No error page in the console (FR-B15) | Low | Fixed: `src/app/console/error.tsx` |
+| A wrong last day could not be fixed once passed; a planned return could be planned twice | Low | Fixed |
+
+**Accepted:**
+- Overlapping employment periods are prevented by the site, not the database. That needs an extension.
+- "Already has this work email" or "this number" tells HR for one place that somebody elsewhere has it.
+- Until accounts are linked in release 7, the site knows your own record by your work email matching your sign-in email. HR and Company Admins need that email on their record, or they could change it themselves.
+- A planned return, or a joiner who never comes, cannot be removed. Move the date, or set the last day to the joining day.
+
 ## Release 2: columns (2026-12-24)
 Independent database review of the migration, undo, startup and numbers scripts, and their tests. No data loss or row rewrite found.
 

@@ -20,3 +20,9 @@ specs, code names and UI text.
 | AI suggestions | Profile values the AI extracts from the resume; shown to the candidate to confirm, never saved on their own. | `suggestProfile` |
 | Comment | An internal staff note on a candidate, optionally tagged to one attempt. Never shown to candidates or College Admins. | `Comment` |
 | Candidate view | What a user may see of a candidate: `self`, `full` (profile, resume, comments), `fields` (profile only, College Admin) or none (404). | `CandidateView`, `candidateView`, `loadCandidateView` |
+| Employee | A person who works, worked or will work here. One record for life; a rehire reopens it. | `Employee`, `EmploymentPeriod` |
+| Change | A value of a record from a date, such as a new grade from 1 April. | `EmploymentChange`, `changeValues` |
+| Correction | A fix to a change that was recorded wrongly. The wrong one stays in the history. | `correctChange` |
+| As of | What was true, or will be, on a date. | `employees_as_of` |
+| Structure | The lists records are built from: legal entities, locations, departments, grades, designations, cost centres. | `OrgItem` |
+| Employee access | Which employees an HR user may see. None until Company Admin gives it. | `EmployeeAccess` |

@@ -159,6 +159,21 @@ The tab-switch count has no column: it is the number of `TAB_HIDDEN` rows for th
 
 Written by the public form on the home page (`src/app/pilot-actions.ts`); read only by the Company Admin at /console/pilots. No IP address is stored. Personal data (name, email).
 
+### Employees (hrms-foundation release 5, 2026-12-25, not live yet)
+Migration `4_people`. Every table has `companyId` and the lock.
+
+| Table | Holds |
+|---|---|
+| `Employee` | Number (never changes, never reused), name, work email, `version` for two people editing at once, optional links to a user, a candidate and an import |
+| `EmploymentPeriod` | Joined, notice from, last day, reason. A rehire adds one |
+| `EmploymentChange` | One value of one field from one date: legal entity, location, department, grade, designation, cost centre, manager or employment type. Never rewritten; a correction adds a row pointing at the old one, whose `current` becomes false |
+| `EmployeePrivate` | Personal email, phone, date of birth, address, emergency contact |
+| `OrgItem` | The structure lists. Retired, never deleted |
+| `EmployeeAccess` | Which HR user sees everyone, or which legal entities and locations |
+| `PeopleGroup`, `ImportBatch`, `ImportMapping` | Empty until releases 6 and 7 |
+
+`employees_as_of(date)` returns everyone with their values on that date, under the caller's rights.
+
 ## 3. Relationships Overview
 Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.
 

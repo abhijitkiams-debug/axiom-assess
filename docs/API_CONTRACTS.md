@@ -94,6 +94,18 @@ All re-check role on the server, return `{ error }` or `{ ok, message }`, and au
 - Any calendar role: `disconnectCalendar()` (revokes at Google, deletes the stored token).
 - Errors use plain sentences, e.g. "This student already has an interview in this round. Reschedule it instead.", "Couldn't reach Google Calendar. The interview was not moved. Try again."
 
+## Employees (hrms-foundation release 5, not live yet)
+Server actions in `src/app/console/employee-actions.ts`. All need Company Admin or HR with employee access, except `saveHrAccess` (Company Admin). A person outside your access answers "Employee not found", the same as one who never existed. Changes to a record send the `version` they started from; if it moved, nothing is saved and the message says so.
+
+| Action | Does |
+|---|---|
+| `createEmployee`, `saveEmployeeDetails` | Add a person; fix name, work email or joining date |
+| `changeEmployee`, `correctEntry`, `undoEntry` | Change values from a date; correct an entry; undo one that has not started |
+| `saveLeaving`, `rehireEmployee`, `moveTeam` | Notice and last day; a new period; a new manager for several people, all or none |
+| `showPrivate`, `savePrivateDetails` | Logged, then shown; saved |
+| `saveStructureItem`, `retireStructureItem` | The structure lists |
+| `saveHrAccess` | Which employees an HR user may see |
+
 ## Events / Webhooks / Jobs
 None. Email is sent in process from the action (no queue); see TECH_DEBT.
 

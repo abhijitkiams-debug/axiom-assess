@@ -14,6 +14,9 @@ DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM "Company" WHERE "id" <> 'home') THEN
     RAISE EXCEPTION 'another company exists; without the lock its records would be visible to ours';
   END IF;
+  IF to_regclass('"Employee"') IS NOT NULL THEN
+    RAISE EXCEPTION 'undo 4_people first';
+  END IF;
 END $$;
 
 DO $$

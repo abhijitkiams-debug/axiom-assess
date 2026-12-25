@@ -1,0 +1,40 @@
+/** Names and dates for employees. Pure, so pages in the browser may use it too. A Day is a calendar date, "2027-01-31", with no time zone. */
+export type Day = string;
+
+export const KINDS = ["LEGAL_ENTITY", "LOCATION", "DEPARTMENT", "GRADE", "DESIGNATION", "COST_CENTRE"] as const;
+export type Kind = (typeof KINDS)[number];
+export const FIELDS = [...KINDS, "MANAGER", "EMPLOYMENT_TYPE"] as const;
+export type Field = (typeof FIELDS)[number];
+/** What everyone has. The first two also decide which HR user looks after them. */
+export const ALWAYS: Field[] = ["LEGAL_ENTITY", "LOCATION", "EMPLOYMENT_TYPE"];
+
+export const FIELD_LABEL: Record<Field, string> = {
+  LEGAL_ENTITY: "Legal entity", LOCATION: "Location", DEPARTMENT: "Department", GRADE: "Grade", DESIGNATION: "Designation", COST_CENTRE: "Cost centre",
+  MANAGER: "Manager", EMPLOYMENT_TYPE: "Employment type",
+};
+export const KIND_PLURAL: Record<Kind, string> = {
+  LEGAL_ENTITY: "Legal entities", LOCATION: "Locations", DEPARTMENT: "Departments", GRADE: "Grades", DESIGNATION: "Designations", COST_CENTRE: "Cost centres",
+};
+export const TYPE_LABEL = { PERMANENT: "Permanent", FIXED_TERM: "Fixed term", INTERN: "Intern", CONTRACTOR: "Contractor" } as const;
+export type EmploymentType = keyof typeof TYPE_LABEL;
+export const STATUS_LABEL = { joining: "Joining", active: "Active", notice: "On notice", left: "Left" } as const;
+export type Status = keyof typeof STATUS_LABEL;
+
+/** The column of employees_as_of() that holds each field. */
+export const COLUMN = {
+  LEGAL_ENTITY: "entityId", LOCATION: "locationId", DEPARTMENT: "departmentId", GRADE: "gradeId", DESIGNATION: "designationId", COST_CENTRE: "costCentreId",
+  MANAGER: "managerId", EMPLOYMENT_TYPE: "employmentType",
+} as const satisfies Record<Field, string>;
+
+export const isKind = (x: unknown): x is Kind => (KINDS as readonly unknown[]).includes(x);
+
+export const toDay = (d: Date): Day => d.toISOString().slice(0, 10);
+export const isDay = (x: unknown): x is Day => {
+  if (typeof x !== "string" || !/^(19|20|21)\d\d-\d\d-\d\d$/.test(x)) return false;
+  const d = new Date(x);
+  return !Number.isNaN(d.getTime()) && toDay(d) === x; // refuses 2027-02-30
+};
+export const addDays = (day: Day, n: number): Day => toDay(new Date(Date.parse(day) + n * 86_400_000));
+export const todayIn = (timeZone: string, now = new Date()): Day => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+export const showDay = (day: Day | null | undefined) =>
+  day ? new Date(day).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—";

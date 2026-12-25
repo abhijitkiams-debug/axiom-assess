@@ -152,6 +152,21 @@ const PAGES: Record<string, Page[]> = {
   "/console/drives": [{ url: () => "/console/drives", by: "admin", see: `${H} drive` }],
   "/console/drives/[id]": [{ url: (b) => `/console/drives/${b("drive")}`, by: "admin", see: `${H} round` }, { url: (b, a) => `/console/drives/${a("drive")}?tab=leaderboard&college=${b("college")}`, by: "admin", see: `${H} student` }, { url: (b) => `/console/drives/${b("drive")}?tab=colleges`, by: "admin", see: `${H} college` }],
   "/console/drives/[id]/rounds/[roundId]": [{ url: (b) => `/console/drives/${b("drive")}/rounds/${b("round")}`, by: "admin", see: `${H} student` }, { url: (b, a) => `/console/drives/${a("drive")}/rounds/${b("round2")}`, by: "admin", see: `${H} interviewer` }],
+  "/console/employees": [
+    { url: () => "/console/employees", by: "hr", see: `${H} person` },
+    { url: (b) => `/console/employees?LOCATION=${b("location")}&status=all&on=2022-01-01`, by: "admin", see: `${H} person` },
+    { url: (b) => `/console/employees?q=${b("002")}`, by: "admin", see: `${H} person` },
+  ],
+  "/console/employees/new": [{ url: () => "/console/employees/new", by: "admin", see: `${H} entity` }],
+  "/console/employees/[id]": [
+    ...["", "?on=2022-01-01", "?do=change", "?do=details", "?do=leave", "?do=rehire"].map((q) => ({ url: (b: Id) => `/console/employees/${b("person")}${q}`, by: "admin" as const, see: `${H} why moved` })),
+    { url: (b) => `/console/employees/${b("boss")}?do=team`, by: "admin", see: `${H} person` },
+    { url: (b, a) => `/console/employees/${a("person")}?do=correct&entry=${b("person-location")}`, by: "admin", see: "Save correction" },
+  ],
+  "/console/structure": [
+    { url: () => "/console/structure?kind=DEPARTMENT", by: "hr", see: `${H} team` },
+    { url: (b) => `/console/structure?kind=GRADE&edit=${b("grade")}`, by: "admin", see: `Edit ${H} grade` },
+  ],
   "/console/interviews": [{ url: () => "/console/interviews", by: "interviewer", see: `${H} student` }],
   "/console/interviews/[bookingId]": [{ url: (b) => `/console/interviews/${b("booking")}`, by: "interviewer", see: `${H} scorecard` }],
   "/console/monitor": [{ url: () => "/console/monitor", by: "admin", see: `${H} student` }],
@@ -251,6 +266,25 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "editComment", by: "hr", args: ({ b, t }) => [b("comment"), t] },
     { name: "deleteComment", by: "hr", args: ({ b }) => [b("comment")] },
     { name: "setUserActive", args: ({ b }) => [b("viewer"), false] },
+  ],
+  [`${C}employee-actions.ts`]: [ // versions follow on from the call before
+    { name: "saveStructureItem", args: ({ b, t }) => form({ kind: "DEPARTMENT", name: t, parentId: b("team") }) },
+    { name: "saveStructureItem", args: ({ b, t }) => form({ kind: "GRADE", id: b("grade"), name: t }) },
+    { name: "retireStructureItem", args: ({ b }) => form({ id: b("unused"), retired: "1" }) },
+    { name: "createEmployee", args: ({ b, t }) => form({ number: t, name: t, joinedOn: "2022-01-01", LEGAL_ENTITY: b("entity"), LOCATION: b("location"), EMPLOYMENT_TYPE: "PERMANENT", MANAGER: b("001") }) },
+    { name: "showPrivate", args: ({ b }) => [b("person")], want: /HOMEMARK home address/ },
+    { name: "savePrivateDetails", args: ({ b, t }) => form({ id: b("person"), version: 1, address: t }) },
+    { name: "saveEmployeeDetails", args: ({ b, t }) => form({ id: b("person"), version: 2, name: t, joinedOn: "2021-01-01" }) },
+    { name: "changeEmployee", args: ({ a, b }) => form({ id: a("person"), version: 3, LOCATION: b("location2"), DEPARTMENT: b("team"), startsOn: "2099-01-01", reason: "x" }) },
+    { name: "changeEmployee", args: ({ a, b }) => form({ id: a("person"), version: 4, MANAGER: "none", GRADE: b("grade"), startsOn: "2098-01-01", reason: "x" }) },
+    { name: "correctEntry", args: ({ a, b }) => form({ id: a("person"), version: 5, entry: b("person-type"), field: "EMPLOYMENT_TYPE", value: "INTERN", startsOn: "2021-01-01", reason: "x" }) },
+    { name: "correctEntry", args: ({ a, b }) => form({ id: a("person"), version: 6, entry: b("person-location"), field: "DEPARTMENT", value: "none", startsOn: "2021-01-01", reason: "x" }), want: /Everyone needs a location/ },
+    { name: "undoEntry", args: ({ a, b }) => [a("person"), 6, b("person-location")], want: /already started/ },
+    { name: "moveTeam", args: ({ a, b }) => form({ id: a("boss"), person: [`${b("person")} 6`], MANAGER: b("003"), startsOn: "2097-01-01", reason: "x" }) },
+    { name: "saveLeaving", args: ({ b }) => form({ id: b("boss"), version: 1, lastDay: "2020-02-01", reason: "x" }), want: /People still report to them/ },
+    { name: "rehireEmployee", args: ({ b }) => form({ id: b("boss"), version: 1, joinedOn: "2030-01-01" }), want: /no last day/ },
+    { name: "saveHrAccess", args: ({ a, b }) => form({ userId: a("hr"), who: "chosen", entity: [b("entity")], location: [b("location")] }) },
+    { name: "saveHrAccess", args: ({ b }) => form({ userId: b("hr"), who: "everyone" }) },
   ],
   [`${C}actions.ts`]: [
     { name: "matchingCandidateIds", args: () => [{}], want: /home-student/, never: /other-student/ },
@@ -356,7 +390,8 @@ test("the same pages work with our own ids", opts, async () => {
   for (const p of Object.values(PAGES).flat()) {
     const r = await ask(p.url(home, home), p.by ? { as: cookie.home[p.by] } : {});
     const seen = typeof p.see === "string" ? r.text.includes(p.see) : p.see.test(r.text);
-    if (r.status !== 200 || !seen) failures.push(`${p.by} ${p.url(home, home)} → ${r.status} ${r.location}${seen ? "" : ` without ${p.see}`}`);
+    const broken = /E\{\\?"digest/.test(r.text); // a part that failed after the page had started still answers 200
+    if (r.status !== 200 || !seen || broken) failures.push(`${p.by} ${p.url(home, home)} → ${r.status} ${r.location}${seen ? "" : ` without ${p.see}`}${broken ? " with a broken part" : ""}`);
   }
   report("own pages");
 });
@@ -423,6 +458,24 @@ test("a suspended company's people are signed out at once (AC-A6)", opts, async 
   assert.ok(!leaked(page) && !leaked(file));
   assert.equal(file.status, 404);
   assert.equal((await ask("/api/export/assessment/other-test", { as: cookie.other.admin })).status, 200, "and back once active");
+});
+
+test("employee pages exist for Company Admin and allowed HR only, and access ends with the HR role", opts, async () => {
+  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure"];
+  const reply = async (w: Who) => Promise.all(pages.map((u) => ask(u, { as: cookie.home[w] })));
+  const closed = async (w: Who) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity)/.test(r.text)) failures.push(`${w} saw an employee page`); };
+  for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) await closed(w);
+  assert.ok((await reply("hr")).every((r) => r.status === 200));
+  const role = (to: string) => call(`${C}people-actions.ts`, { name: "changeStaffRole", args: () => ["home-hr", to] }, { a: home, b: home, t: "", me: "" }, cookie.home.admin);
+  assert.match((await role("VIEWER")).text, /"ok":true/);
+  await closed("hr");
+  assert.match((await role("HR")).text, /"ok":true/);
+  await closed("hr");
+  const menu = await ask("/console", { as: cookie.home.hr });
+  assert.ok(menu.status === 200 && !menu.text.includes('href="/console/employees"'));
+  await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "grantedById", "updatedAt", "companyId") VALUES ('home-hr', true, 'home-admin', now(), 'home')`);
+  assert.ok((await ask("/console", { as: cookie.home.hr })).text.includes('href="/console/employees"'));
+  report("employee pages");
 });
 
 test("if one table's lock is off, these checks notice", opts, async () => {

@@ -61,6 +61,8 @@ async function guardedUpdate(
         // Leaving a team role ends every team membership (DATA_MODEL: AssessmentMember.userId is a team-role user).
         const leavesTeam = change.role !== undefined && isTeamRole(target) && !isTeamRole({ role: change.role });
         const removed = leavesTeam ? (await tx.assessmentMember.deleteMany({ where: { userId } })).count : 0;
+        // Employee access goes with the HR role, so it never comes back on its own.
+        if (change.role !== undefined && change.role !== "HR") await tx.employeeAccess.deleteMany({ where: { userId } });
         return { from: target.role, collegeId: newCollege, removed };
       },
       { isolationLevel: "Serializable" },

@@ -10,7 +10,9 @@ import { hasTestDb, prismaCli, run, testDb, type TestDb } from "../helpers/test-
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 const migrate = (url: string) => run("node", ["scripts/migrate.mjs"], url);
 const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
-const numbers = (d: TestDb) => d.query<{ table: string; rows: number; elsewhere: number; hash: string }>(NUMBERS);
+/** Tables later releases add. Left out while empty, so a before and after comparison still lines up. */
+const LATER = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "ImportBatch"];
+const numbers = async (d: TestDb) => (await d.query<{ table: string; rows: number; elsewhere: number; hash: string }>(NUMBERS)).filter((t) => !LATER.includes(t.table) || t.rows > 0);
 
 /** Release 1's files: its schema, and only its migrations. */
 const release1 = mkdtempSync(join(tmpdir(), "axiom-release1-"));
@@ -80,7 +82,8 @@ test("the old rules still hold beside the new per-company ones", opts, async () 
   assert.equal(migrate(d.url).code, 0);
   await assert.rejects(d.query(`INSERT INTO "College"(id, name, code, "companyId") VALUES ('c3', 'x', 'ONE', 'other')`), /unique|already exists/i);
   const keys = await d.query<{ i: string }>(`SELECT indexname::text AS i FROM pg_indexes WHERE schemaname = 'public' AND indexdef LIKE 'CREATE UNIQUE%("companyId", %'`);
-  assert.deepEqual(keys.map((k) => k.i).sort(), ["College_companyId_code_key", "JobRole_companyId_name_key", "Question_companyId_code_key", "Setting_companyId_key_key", "Subject_companyId_name_key", "User_companyId_email_key", "User_companyId_loginId_key"]);
+  assert.deepEqual(keys.map((k) => k.i).sort(), ["College_companyId_code_key", "JobRole_companyId_name_key", "Question_companyId_code_key", "Setting_companyId_key_key", "Subject_companyId_name_key", "User_companyId_email_key", "User_companyId_loginId_key",
+    "Employee_companyId_number_key", "ImportMapping_companyId_name_key", "OrgItem_companyId_kind_name_key", "PeopleGroup_companyId_name_key"].sort());
 });
 
 test("release 1 starts and writes on the new columns", opts, async () => {
@@ -97,6 +100,8 @@ test("undo restores release 1 exactly, and it can be applied again", opts, async
   const [before, shape] = [await numbers(d), await structure(d)];
   assert.equal(migrate(d.url).code, 0);
   assert.notEqual(undo(d).code, 0, "the lock (3) has to be undone first");
+  assert.notEqual(undo(d, "3_lock").code, 0, "and the employee tables (4) before it");
+  assert.equal(undo(d, "4_people").code, 0);
   assert.equal(undo(d, "3_lock").code, 0);
   const u = undo(d);
   assert.equal(u.code, 0, u.out);
