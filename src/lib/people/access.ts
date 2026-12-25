@@ -124,7 +124,7 @@ export const PAGE = 50;
 /** "current" is everyone who has not left; looking back it leaves out those who had not joined yet. */
 export type StatusFilter = "current" | Status | "all";
 export type ListQuery = { asOf: Day; q: string; status: StatusFilter; page: number } & Partial<Record<Extract<Kind, "LEGAL_ENTITY" | "LOCATION" | "DEPARTMENT">, string>>;
-export type ListRow = Person & { managerName: string | null };
+export type ListRow = Person & { managerName: string | null; knownFrom: Date | null };
 
 export async function listPeople(v: Viewer, x: ListQuery): Promise<{ rows: ListRow[]; total: number }> {
   const like = `%${x.q.trim().replace(/[\\%_]/g, "\\$&")}%`;
@@ -139,7 +139,7 @@ export async function listPeople(v: Viewer, x: ListQuery): Promise<{ rows: ListR
   const from = Prisma.sql`FROM employees_as_of(${v.today}::date) t ${x.asOf === v.today ? Prisma.sql`CROSS JOIN LATERAL (SELECT t.*) p` : Prisma.sql`JOIN employees_as_of(${x.asOf}::date) p ON p."id" = t."id"`}`;
   const where = Prisma.join(and, " AND ");
   const [rows, [{ n }]] = await Promise.all([
-    prisma.$queryRaw<ListRow[]>`SELECT p.*, m."name" AS "managerName" ${from} LEFT JOIN "Employee" m ON m."id" = p."managerId" WHERE ${where} ORDER BY p."name", p."id" LIMIT ${PAGE} OFFSET ${(x.page - 1) * PAGE}`,
+    prisma.$queryRaw<ListRow[]>`SELECT p.*, m."name" AS "managerName", e."knownFrom" ${from} JOIN "Employee" e ON e."id" = p."id" LEFT JOIN "Employee" m ON m."id" = p."managerId" WHERE ${where} ORDER BY p."name", p."id" LIMIT ${PAGE} OFFSET ${(x.page - 1) * PAGE}`,
     prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${from} WHERE ${where}`,
   ]);
   return { rows, total: n };

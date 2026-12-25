@@ -713,6 +713,8 @@ model Employee {
   candidate   User?              @relation("EmployeeCandidate", fields: [candidateId], references: [id], onDelete: SetNull)
   importId    String?
   import      ImportBatch?       @relation(fields: [importId], references: [id], onDelete: SetNull)
+  knownFrom   DateTime?          @db.Date // the first day their work is known here; empty: since they joined
+  imported    String? // sealed: what the last import said about them (src/lib/people/import.ts)
   version     Int                @default(1) // every save names the version it started from
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
@@ -802,18 +804,21 @@ model PeopleGroup {
   @@unique([companyId, name])
 }
 
-/// Unused until release 6. The file is stored sealed and deleted once the import is settled.
+/// One import, from upload to check sheet (src/lib/people/import.ts). MATCH, WORDS, PREVIEW, then DONE and maybe UNDONE.
+/// The file is stored sealed, only its matched columns after the first step, and deleted once settled or after 7 days.
 model ImportBatch {
   id          String     @id @default(cuid())
   status      String     @default("DRAFT")
   file        Bytes?
+  state       Json       @default("{}")
+  undo        Bytes? // sealed: what was there before
   createdById String
   createdAt   DateTime   @default(now())
   employees   Employee[]
   companyId   String     @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
-/// Unused until release 6. Saved column and word matches.
+/// Column and word matches, kept for the next file. One row per kind of file.
 model ImportMapping {
   id        String   @id @default(cuid())
   name      String

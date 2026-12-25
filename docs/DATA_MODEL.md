@@ -159,7 +159,7 @@ The tab-switch count has no column: it is the number of `TAB_HIDDEN` rows for th
 
 Written by the public form on the home page (`src/app/pilot-actions.ts`); read only by the Company Admin at /console/pilots. No IP address is stored. Personal data (name, email).
 
-### Employees (hrms-foundation release 5, 2026-12-25, not live yet)
+### Employees (hrms-foundation release 5, live 2026-12-25)
 Migration `4_people`. Every table has `companyId` and the lock.
 
 | Table | Holds |
@@ -170,7 +170,15 @@ Migration `4_people`. Every table has `companyId` and the lock.
 | `EmployeePrivate` | Personal email, phone, date of birth, address, emergency contact |
 | `OrgItem` | The structure lists. Retired, never deleted |
 | `EmployeeAccess` | Which HR user sees everyone, or which legal entities and locations |
-| `PeopleGroup`, `ImportBatch`, `ImportMapping` | Empty until releases 6 and 7 |
+| `ImportBatch`, `ImportMapping` | One import; the remembered column and word matches. In use from release 6 |
+| `PeopleGroup` | Empty until release 7 |
+
+Release 6 (migration `5_moving_in`, not live yet) adds four columns that may be empty:
+- `Employee.knownFrom`: the day they were moved in. Before it, values read "Not known here".
+- `Employee.imported`: what the last file said, encrypted, to tell "changed here" from "changed there".
+- `ImportBatch.state`: the choices made so far. `ImportBatch.undo`: what it replaced, encrypted.
+
+The uploaded file is encrypted, and deleted on confirm, on cancel, or after 7 days. Pay, bank and ID columns are never stored.
 
 `employees_as_of(date)` returns everyone with their values on that date, under the caller's rights.
 

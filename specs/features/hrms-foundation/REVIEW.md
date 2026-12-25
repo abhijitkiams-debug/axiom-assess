@@ -44,6 +44,30 @@ Three independent reviews: database, security, TypeScript. Each fix marked "test
 - Until accounts are linked in release 7, the site knows your own record by your work email matching your sign-in email. HR and Company Admins need that email on their record, or they could change it themselves.
 - A planned return, or a joiner who never comes, cannot be removed. Move the date, or set the last day to the joining day.
 
+## Release 6: moving in (2026-12-25)
+Two independent reviews: security and TypeScript. Every fix had a failing test first, except the lost message, which was checked in the browser.
+
+| Finding | Severity | Outcome |
+|---|---|---|
+| A small spreadsheet with huge drop-down rules or merged areas could use up the server's memory. The student and question uploads have the same flaw | High | Fixed in `sheets.ts`, so in every upload |
+| Undoing an import could leave a manager loop, a manager who has left, a retired item or two people with one work email | High | Fixed: the same checks as any other change; otherwise undo is refused and says why |
+| "Skip these rows" was ignored for a word the site already knew | High | Fixed |
+| An enormous cell made date reading slow | Medium | Fixed: long cells are cut or not read as dates |
+| In a file without headings, values such as a PAN could be kept as "headings" | Medium | Fixed: headings that look like values are not kept; a pay, bank or ID column cannot be matched to anything |
+| HR could undo someone else's import of their own record | Medium | Fixed |
+| A suspended company's uploads were not deleted after 7 days | Medium | Fixed |
+| The names Na and Nil were read as empty | Medium | Fixed |
+| Our own export was refused for someone who left and is coming back | Medium | Fixed |
+| When a confirm was refused, its message could vanish | Medium | Fixed |
+| Undoing a later import blocked undoing the one before | Medium | Fixed |
+| HR who may see everyone could export everyone; FR-B24 says Company Admin | Medium | Fixed: Company Admin only |
+
+**Found in the browser and fixed:** a word left without a choice silently made every row a problem; each step opened halfway down the page.
+
+**Accepted:**
+- What an import replaced is kept, encrypted, for as long as the import is listed. Undo needs it.
+- "Contract" is never guessed: it can mean fixed term or contractor.
+
 ## Release 2: columns (2026-12-24)
 Independent database review of the migration, undo, startup and numbers scripts, and their tests. No data loss or row rewrite found.
 

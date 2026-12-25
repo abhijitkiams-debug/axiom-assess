@@ -10,6 +10,8 @@ export class SheetError extends Error {}
 
 const MAX_UNPACKED_TOTAL = 50 * 1024 * 1024;
 const MAX_UNPACKED_ENTRY = 40 * 1024 * 1024;
+const MAX_MERGED = 100_000; // cells
+const column = (letters: string) => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
 
 /**
  * Zip-bomb guard. Declared sizes can be forged, so inflate every entry ourselves with a hard output cap
@@ -20,7 +22,7 @@ function checkUnpackedSize(buf: Buffer) {
   let e = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) if (buf.readUInt32LE(i) === 0x06054b50) { e = i; break; }
   if (e < 0) throw bad();
-  let off = buf.readUInt32LE(e + 16), total = 0;
+  let off = buf.readUInt32LE(e + 16), total = 0, merged = 0;
   // CD must end exactly at the EOCD: no prepended bytes (jszip would shift offsets) and no zip64 records.
   if (off + buf.readUInt32LE(e + 12) !== e) throw bad();
   // jszip ignores the EOCD entry count and reads records while the signature matches, so walk them all.
@@ -33,13 +35,19 @@ function checkUnpackedSize(buf: Buffer) {
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     if (csize === 0xffffffff || start + csize > buf.length) throw bad(); // zip64 or out of range
     const data = buf.subarray(start, start + csize);
-    let size: number;
-    if (method === 0 || data.length === 0) size = data.length; // empty deflate entries (directories) make zlib throw
-    else if (method === 8) {
-      try { size = zlib.inflateRawSync(data, { maxOutputLength: Math.min(MAX_UNPACKED_ENTRY, MAX_UNPACKED_TOTAL - total) }).length; } catch { throw bad(); }
-    } else throw bad();
-    total += size;
-    if (size > MAX_UNPACKED_ENTRY || total > MAX_UNPACKED_TOTAL) throw bad();
+    let out = data;
+    if (method === 8 && data.length) { // empty deflate entries (directories) make zlib throw
+      try { out = zlib.inflateRawSync(data, { maxOutputLength: Math.min(MAX_UNPACKED_ENTRY, MAX_UNPACKED_TOTAL - total) }); } catch { throw bad(); }
+    } else if (method !== 0 && method !== 8) throw bad();
+    total += out.length;
+    if (out.length > MAX_UNPACKED_ENTRY || total > MAX_UNPACKED_TOTAL) throw bad();
+    // exceljs makes a cell for every cell of a merged area, however large. Anything not written the usual way is refused.
+    if (out.includes("<mergeCell")) for (const [tag] of out.toString("latin1").matchAll(/<mergeCell(?!s)[^>]*>?/g)) {
+      const x = /^<mergeCell\s+ref=(["'])\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?\1\s*\/?>$/.exec(tag);
+      if (!x) throw bad();
+      merged += x[4] ? (Math.abs(column(x[4]) - column(x[2])) + 1) * (Math.abs(Number(x[5]) - Number(x[3])) + 1) : 1;
+      if (merged > MAX_MERGED) throw bad();
+    }
   }
   if (off !== e) throw bad(); // last record overran into the EOCD
 }
@@ -90,14 +98,69 @@ function parseCsv(text: string): string[][] {
   return rows;
 }
 
-export type SheetData = { headers: string[]; rows: { row: number; cells: Record<string, string> }[] };
-
-export async function readSheet(file: File | Buffer, name: string, opts: { maxRows?: number } = {}): Promise<SheetData> {
+async function bytesOf(file: File | Buffer, name: string) {
   const ext = name.toLowerCase().match(/\.(xlsx|csv)$/)?.[1];
   if (!ext) throw new SheetError("Upload an .xlsx or .csv file.");
   const buf = Buffer.isBuffer(file) ? file : Buffer.from(await file.arrayBuffer());
   if (buf.length === 0) throw new SheetError("The file is empty.");
   if (buf.length > MAX_SHEET_BYTES) throw new SheetError("The file is larger than 5 MB.");
+  return { ext, buf };
+}
+
+async function loadBook(buf: Buffer) {
+  if (buf.length < 4 || !buf.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 3, 4]))) throw new SheetError("This is not a valid .xlsx file.");
+  checkUnpackedSize(buf);
+  const wb = new ExcelJS.Workbook();
+  // Drop-down rules are often set on whole columns, and exceljs makes an entry for every cell of them.
+  try { await wb.xlsx.load(buf as unknown as ExcelJS.Buffer, { ignoreNodes: ["dataValidations"] }); } catch { throw new SheetError("This is not a valid .xlsx file."); }
+  if (!wb.worksheets[0]) throw new SheetError("The workbook has no sheets.");
+  return wb;
+}
+
+/** One row as it stands in the file: its row number there, and the text of each cell by position. */
+export type SheetRow = { row: number; cells: string[] };
+export type Sheets = { name: string; rows: SheetRow[] }[];
+const MAX_CELL = 1_000; // longer than anything a record holds
+const MAX_COLUMNS = 200;
+const MAX_SHEETS = 20;
+
+/** Every sheet that has anything in it, with no idea yet which row holds the headings. */
+export async function readGrid(file: File | Buffer, name: string, { maxRows }: { maxRows: number }): Promise<Sheets> {
+  const { ext, buf } = await bytesOf(file, name);
+  const tooMany = () => new SheetError(`Too many rows (maximum ${maxRows}).`);
+  const keep = (all: SheetRow[]) => {
+    const rows = all.filter((r) => r.cells.some(Boolean));
+    if (rows.length > maxRows) throw tooMany();
+    return rows;
+  };
+  let sheets: Sheets;
+  if (ext === "csv") {
+    let text: string;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { text = new TextDecoder("windows-1252").decode(buf); } // an older Excel
+    sheets = [{ name: "", rows: keep(parseCsv(text).map((r, i) => ({ row: i + 1, cells: r.slice(0, MAX_COLUMNS).map((c) => c.trim().slice(0, MAX_CELL)) }))) }];
+  } else {
+    const all = (await loadBook(buf)).worksheets;
+    if (all.length > MAX_SHEETS) throw new SheetError(`Too many sheets (maximum ${MAX_SHEETS}).`);
+    sheets = all.map((ws) => {
+      if (ws.rowCount > maxRows + 1_000) throw tooMany(); // blank, formatted rows are work too
+      const rows: SheetRow[] = [];
+      ws.eachRow((r, row) => {
+        const cells: string[] = [];
+        r.eachCell({ includeEmpty: false }, (c, col) => { if (col <= MAX_COLUMNS) cells[col - 1] = cellText(c).slice(0, MAX_CELL); });
+        rows.push({ row, cells: Array.from(cells, (c) => c ?? "") });
+      });
+      return { name: ws.name, rows: keep(rows) };
+    });
+  }
+  sheets = sheets.filter((s) => s.rows.length);
+  if (!sheets.length) throw new SheetError("The file is empty.");
+  return sheets;
+}
+
+export type SheetData = { headers: string[]; rows: { row: number; cells: Record<string, string> }[] };
+
+export async function readSheet(file: File | Buffer, name: string, opts: { maxRows?: number } = {}): Promise<SheetData> {
+  const { ext, buf } = await bytesOf(file, name);
 
   const cap = opts.maxRows === undefined ? Infinity : opts.maxRows + 1; // +1 for the header
   const lines: { n: number; cells: string[] }[] = []; // non-blank rows only, n = sheet row number
@@ -109,12 +172,7 @@ export async function readSheet(file: File | Buffer, name: string, opts: { maxRo
   if (ext === "csv") {
     parseCsv(buf.toString("utf8").replace(/^\uFEFF/, "")).forEach((r, i) => add(i + 1, r.map((c) => c.trim())));
   } else {
-    if (buf.length < 4 || !buf.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 3, 4]))) throw new SheetError("This is not a valid .xlsx file.");
-    checkUnpackedSize(buf);
-    const wb = new ExcelJS.Workbook();
-    try { await wb.xlsx.load(buf as unknown as ExcelJS.Buffer); } catch { throw new SheetError("This is not a valid .xlsx file."); }
-    const ws = wb.worksheets[0];
-    if (!ws) throw new SheetError("The workbook has no sheets.");
+    const ws = (await loadBook(buf)).worksheets[0];
     // Bound rows visited (not just non-blank ones) so blank/formatted rows can't exhaust memory.
     // No caller reads without maxRows today; the 100k default keeps an unbounded call from exhausting memory.
     const ceiling = opts.maxRows === undefined ? 100_000 : opts.maxRows + 1_000;
@@ -146,11 +204,15 @@ export async function readSheet(file: File | Buffer, name: string, opts: { maxRo
   return { headers: headers.filter(Boolean), rows };
 }
 
-export async function writeSheet(columns: string[], rows: string[][]): Promise<Buffer> {
+export const writeSheet = (columns: string[], rows: string[][]): Promise<Buffer> => writeBook([{ name: "Sheet1", columns, rows }]);
+
+export async function writeBook(sheets: { name: string; columns: string[]; rows: string[][] }[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Sheet1");
-  ws.addRow(columns).font = { bold: true };
-  for (const r of rows) ws.addRow(r.map((c) => neutralise(String(c ?? ""))));
-  ws.columns.forEach((c) => { c.width = 22; });
+  for (const { name, columns, rows } of sheets) {
+    const ws = wb.addWorksheet(name);
+    ws.addRow(columns).font = { bold: true };
+    for (const r of rows) ws.addRow(r.map((c) => neutralise(String(c ?? ""))));
+    ws.columns.forEach((c) => { c.width = 22; });
+  }
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

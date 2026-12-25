@@ -101,6 +101,7 @@ test("undo restores release 1 exactly, and it can be applied again", opts, async
   assert.equal(migrate(d.url).code, 0);
   assert.notEqual(undo(d).code, 0, "the lock (3) has to be undone first");
   assert.notEqual(undo(d, "3_lock").code, 0, "and the employee tables (4) before it");
+  assert.equal(undo(d, "5_moving_in").code, 0);
   assert.equal(undo(d, "4_people").code, 0);
   assert.equal(undo(d, "3_lock").code, 0);
   const u = undo(d);

@@ -20,6 +20,8 @@ export type EmploymentType = keyof typeof TYPE_LABEL;
 export const STATUS_LABEL = { joining: "Joining", active: "Active", notice: "On notice", left: "Left" } as const;
 export type Status = keyof typeof STATUS_LABEL;
 
+export const NUMBER_RULE = /^[\p{L}\p{N}][\p{L}\p{N} ._/-]*$/u;
+
 /** The column of employees_as_of() that holds each field. */
 export const COLUMN = {
   LEGAL_ENTITY: "entityId", LOCATION: "locationId", DEPARTMENT: "departmentId", GRADE: "gradeId", DESIGNATION: "designationId", COST_CENTRE: "costCentreId",

@@ -275,10 +275,18 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - **Reviewed:** three independent reviews, no Critical or High findings (REVIEW.md).
 - **Residual:** the lock cannot help if a session names the wrong company or server secrets are stolen. `RateLimit` and `PilotRequest` hold no company. Someone with the owner login still sees everything.
 
-## 2026-12-25: employee records (specs/features/hrms-foundation, release 5; not live yet)
+## 2026-12-25: employee records (specs/features/hrms-foundation, release 5; live 2026-12-25)
 - **Change:** nine new company tables, all behind the lock, with links checked to stay inside the company.
 - **Who sees what:** one rule in `src/lib/people/access.ts` for a record and for lists, counts and searches; a test compares the two for every viewer and person. HR has no access until Company Admin grants it, and it ends with the HR role. To anyone else the pages do not exist.
 - **Private details** (address, date of birth, contacts) load only when asked for. The audit entry is written first; if that fails, nothing is shown. The log names the fields changed, never their values.
 - **History** cannot be rewritten, even with the site's own login: a database trigger allows a row only to stop counting.
 - **Reviewed:** three independent reviews. One High finding, fixed (REVIEW.md).
 - **Residual:** your own record is recognised by work email until accounts are linked (release 7). Private details are stored as plain text in the database, like the rest of it.
+
+## 2026-12-25: moving in (specs/features/hrms-foundation, release 6; not live yet)
+- **Change:** a spreadsheet of people can be imported, undone and exported. Four new columns; no new table.
+- **Who:** importing needs access to every employee. Exporting everyone is for the Company Admin only, and is logged before the file is sent.
+- **Uploaded files** are encrypted and deleted on confirm, on cancel, or after 7 days, also for a suspended company. Pay, bank, PAN and Aadhaar columns are dropped on reading; a test searches the database for them.
+- **Hostile spreadsheets:** limits on size, merged cells, drop-down rules and cell length. The memory flaw this closes also exists in the student and question uploads that are live today; it needs a signed-in Company Admin, HR or College Admin.
+- **Reviewed:** two independent reviews, all findings fixed (REVIEW.md).
+- **Residual:** what an import replaced stays, encrypted, while the import can be undone. An exported file is outside our control once downloaded.

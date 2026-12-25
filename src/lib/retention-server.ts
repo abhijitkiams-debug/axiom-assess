@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
-import { activeCompanies } from "./company";
+import { activeCompanies, everyCompany } from "./company";
 import { prisma, runAs } from "./db";
+import { purgeImports } from "./people/import";
 import { purgeCutoff } from "./retention";
 import { dbStore } from "./settings";
 
@@ -69,5 +70,9 @@ export async function runDailyPurge(now = new Date()) {
 export async function purgeEveryCompany() {
   for (const id of await activeCompanies()) {
     await runAs(id, () => runDailyPurge()).catch((e) => console.error(`[retention] daily purge failed for ${id}`, e));
+  }
+  // Uploaded files go after 7 days whatever a company's status.
+  for (const id of await everyCompany()) {
+    await runAs(id, () => purgeImports()).catch((e) => console.error(`[retention] unfinished imports were not cleared for ${id}`, e));
   }
 }

@@ -103,6 +103,15 @@ test("the hourly purge follows each company's own setting and touches only its o
   assert.deepEqual(await d.query(`SELECT DISTINCT "companyId" AS c FROM "Attempt" WHERE "proctorPurgedAt" IS NOT NULL`), [{ c: "other" }]);
 });
 
+test("an unfinished import is deleted after 7 days, also when its company is suspended", opts, async () => {
+  await d.query(`UPDATE "ImportBatch" SET status = 'PREVIEW', "createdAt" = now() - interval '8 days'`);
+  await d.query(`UPDATE "Company" SET status = 'SUSPENDED' WHERE id = 'other'`);
+  try {
+    await purgeEveryCompany();
+    assert.deepEqual(await d.query(`SELECT id FROM "ImportBatch"`), []);
+  } finally { await d.query(`UPDATE "Company" SET status = 'ACTIVE' WHERE id = 'other'`); }
+});
+
 test("the connection with no company reads no company records", opts, async () => {
   assert.equal(await sys.user.count(), 0);
   assert.equal(await sys.company.count(), 2);

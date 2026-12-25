@@ -23,11 +23,11 @@ export class Refused extends Error {
 export class Stale extends Refused {}
 
 /** One write at a time per company, so no two saves can break a rule together. */
-export function peopleWrite<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+export function peopleWrite<T>(fn: (tx: Tx) => Promise<T>, timeout = 20_000): Promise<T> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('people:' || app_company()))`;
     return fn(tx);
-  }, { timeout: 20_000, maxWait: 10_000 });
+  }, { timeout, maxWait: 10_000 });
 }
 
 const log = (tx: Tx, actor: Actor, action: string, entityId: string, meta: Prisma.InputJsonObject) =>
@@ -69,27 +69,39 @@ async function addRow(tx: Tx, actor: Actor, employeeId: string, r: NewRow) {
   });
 }
 
+const later = (a: Day, b: Day | null) => (b && b > a ? b : a);
+/** When the day their work is first known moves, what they had on it moves along. */
+async function moveStart(tx: Tx, actor: Actor, employeeId: string, from: Day, to: Day, reason: string) {
+  if (from === to) return;
+  for (const r of await tx.employmentChange.findMany({ where: { employeeId, current: true, startsOn: new Date(from) } })) {
+    await addRow(tx, actor, employeeId, { field: r.field as Field, value: valueOf(r), startsOn: to, reason, correctsId: r.id });
+  }
+}
+
 /* ------------------------------ What must hold after every save ------------------------------ */
 
 /** Work details may only change on days the person works here. */
-async function checkDates(tx: Tx, id: string) {
+async function checkDates(tx: Tx, ids: string[]) {
   const [bad] = await tx.$queryRaw<{ field: Field; day: Day; joined: Day; last: Day | null }[]>`
     SELECT c."field"::text AS field, c."startsOn"::text AS day, first."joinedOn"::text AS joined,
       (SELECT max(p."lastDay")::text FROM "EmploymentPeriod" p WHERE p."employeeId" = c."employeeId" AND p."lastDay" < c."startsOn") AS last
     FROM "EmploymentChange" c, LATERAL (SELECT min(p."joinedOn") AS "joinedOn" FROM "EmploymentPeriod" p WHERE p."employeeId" = c."employeeId") first
-    WHERE c."employeeId" = ${id} AND c."current" AND NOT EXISTS (
+    WHERE c."employeeId" = ANY(${ids}) AND c."current" AND NOT EXISTS (
       SELECT 1 FROM "EmploymentPeriod" p WHERE p."employeeId" = c."employeeId" AND c."startsOn" >= p."joinedOn" AND (p."lastDay" IS NULL OR c."startsOn" <= p."lastDay"))
     ORDER BY c."startsOn" LIMIT 1`;
   if (bad) throw new Refused(`${FIELD_LABEL[bad.field]} would change on ${showDay(bad.day)}, but ${bad.last ? `their last day is ${showDay(bad.last)}` : `they joined on ${showDay(bad.joined)}`}.`);
 }
 
-/** Everyone has a legal entity, a location and an employment type from the day they join. Without a place, HR for one place loses sight of them. */
-async function checkPlace(tx: Tx, id: string) {
+/**
+ * Everyone has a legal entity, a location and an employment type from the day they join, or from the day their work is known here.
+ * Without a place, HR for one place loses sight of them.
+ */
+async function checkPlace(tx: Tx, ids: string[]) {
   const [bad] = await tx.$queryRaw<{ field: keyof typeof NEEDED }[]>`
     SELECT f AS field FROM unnest(${Object.keys(NEEDED)}::text[]) f
-    WHERE EXISTS (SELECT 1 FROM "EmploymentChange" c WHERE c."employeeId" = ${id} AND c."field"::text = f AND c."current" AND c."itemId" IS NULL AND c."employmentType" IS NULL)
-      OR EXISTS (SELECT 1 FROM "EmploymentPeriod" p WHERE p."employeeId" = ${id} AND NOT EXISTS (
-        SELECT 1 FROM "EmploymentChange" c WHERE c."employeeId" = ${id} AND c."field"::text = f AND c."current" AND c."startsOn" <= p."joinedOn")) LIMIT 1`;
+    WHERE EXISTS (SELECT 1 FROM "EmploymentChange" c WHERE c."employeeId" = ANY(${ids}) AND c."field"::text = f AND c."current" AND c."itemId" IS NULL AND c."employmentType" IS NULL)
+      OR EXISTS (SELECT 1 FROM "EmploymentPeriod" p JOIN "Employee" e ON e."id" = p."employeeId" WHERE p."employeeId" = ANY(${ids}) AND NOT EXISTS (
+        SELECT 1 FROM "EmploymentChange" c WHERE c."employeeId" = p."employeeId" AND c."field"::text = f AND c."current" AND c."startsOn" <= GREATEST(p."joinedOn", e."knownFrom"))) LIMIT 1`;
   if (bad) throw new Refused(`Everyone needs ${NEEDED[bad.field]}, from the day they join.`);
 }
 const NEEDED = { LEGAL_ENTITY: "a legal entity", LOCATION: "a location", EMPLOYMENT_TYPE: "an employment type" };
@@ -130,8 +142,8 @@ async function checkManagers(tx: Tx, ids: string[], from: Day) {
 }
 
 /** Structure in use today or later: which people hold which items. For one person, or for one item. */
-export function itemsInUse(tx: Tx, today: Day, only: { employeeId: string } | { itemId: string }) {
-  const one = "itemId" in only ? Prisma.sql`s."itemId" = ${only.itemId}` : Prisma.sql`s."employeeId" = ${only.employeeId}`;
+export function itemsInUse(tx: Tx, today: Day, only: { employeeIds: string[] } | { itemId: string }) {
+  const one = "itemId" in only ? Prisma.sql`s."itemId" = ${only.itemId}` : Prisma.sql`s."employeeId" = ANY(${only.employeeIds})`;
   return tx.$queryRaw<{ employeeId: string; item: string; retired: boolean }[]>`
     SELECT DISTINCT s."employeeId", o."name" AS item, o."retiredOn" IS NOT NULL AS retired
     FROM (SELECT "employeeId", "itemId", "startsOn" AS a, lead("startsOn") OVER (PARTITION BY "employeeId", "field" ORDER BY "startsOn") - 1 AS b
@@ -142,12 +154,13 @@ export function itemsInUse(tx: Tx, today: Day, only: { employeeId: string } | { 
         AND (p."lastDay" IS NULL OR p."lastDay" >= GREATEST(s.a, ${today}::date)))`;
 }
 
-async function check(tx: Tx, actor: Actor, id: string, from: Day) {
-  await checkDates(tx, id);
-  await checkPlace(tx, id);
-  await checkLoops(tx, [id], from);
-  await checkManagers(tx, [id], from);
-  const old = (await itemsInUse(tx, actor.today, { employeeId: id })).find((r) => r.retired);
+const check = (tx: Tx, actor: Actor, id: string, from: Day) => checkAll(tx, actor, [id], from);
+export async function checkAll(tx: Tx, actor: Actor, ids: string[], from: Day) {
+  await checkDates(tx, ids);
+  await checkPlace(tx, ids);
+  await checkLoops(tx, ids, from);
+  await checkManagers(tx, ids, from);
+  const old = (await itemsInUse(tx, actor.today, { employeeIds: ids })).find((r) => r.retired);
   if (old) throw new Refused(`${old.item} is retired. Choose another.`);
 }
 
@@ -159,6 +172,12 @@ const cleanEmail = (e: string | null) => e?.trim().toLowerCase() || null;
 async function checkEmail(tx: Tx, actor: Actor, email: string | null, except = "") {
   if (!email) return;
   const [same] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM employees_as_of(${actor.today}::date) WHERE "workEmail" = ${email} AND "status" <> 'left' AND "id" <> ${except} LIMIT 1`;
+  if (same) throw new Refused("Another employee already has this work email.");
+}
+
+/** The same for many people at once, after they are saved. */
+export async function checkEmails(tx: Tx, actor: Actor, ids: string[]) {
+  const [same] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM employees_as_of(${actor.today}::date) WHERE "status" <> 'left' AND "workEmail" IS NOT NULL GROUP BY "workEmail" HAVING count(*) > 1 AND bool_or("id" = ANY(${ids})) LIMIT 1`;
   if (same) throw new Refused("Another employee already has this work email.");
 }
 
@@ -247,10 +266,9 @@ export function editDetails(actor: Actor, id: string, version: number, x: { name
       if (end && x.joinedOn > toDay(end)) throw new Refused(`They cannot join after ${noticeFrom ? "their notice starts" : "their last day"}, ${showDay(toDay(end))}.`);
       if (periods[1] && x.joinedOn <= toDay(periods[1].lastDay!)) throw new Refused(`They worked here before, until ${showDay(toDay(periods[1].lastDay!))}. The joining date must be after that.`);
       await tx.employmentPeriod.update({ where: { id: periods[0].id }, data: { joinedOn: new Date(x.joinedOn) }, select: { id: true } });
-      // What they joined with moves with the date.
-      for (const r of await tx.employmentChange.findMany({ where: { employeeId: id, current: true, startsOn: new Date(joined) } })) {
-        await addRow(tx, actor, id, { field: r.field as Field, value: valueOf(r), startsOn: x.joinedOn, reason: "Joining date corrected", correctsId: r.id });
-      }
+      // What they joined with moves with the date, but never to before their work was known here.
+      const known = was.knownFrom && toDay(was.knownFrom);
+      await moveStart(tx, actor, id, later(joined, known), later(x.joinedOn, known), "Joining date corrected");
       await check(tx, actor, id, joined < x.joinedOn ? joined : x.joinedOn);
     }
     await log(tx, actor, "edit", id, meta);
@@ -266,6 +284,12 @@ export function setLeaving(actor: Actor, id: string, version: number, x: { notic
     for (const day of [x.noticeFrom, x.lastDay]) if (day && day < joined) throw new Refused(`They joined on ${showDay(joined)}. Notice and last day must be after that.`);
     if (x.noticeFrom && x.lastDay && x.noticeFrom > x.lastDay) throw new Refused("Notice must start on or before the last day.");
     await tx.employmentPeriod.update({ where: { id: p.id }, data: { noticeFrom: x.noticeFrom && new Date(x.noticeFrom), lastDay: x.lastDay && new Date(x.lastDay), reason: x.reason }, select: { id: true } });
+    // They left before they were imported: what the import said about them was then true on their last day.
+    const { knownFrom } = await tx.employee.findUniqueOrThrow({ where: { id }, select: { knownFrom: true } });
+    if (x.lastDay && knownFrom && x.lastDay < toDay(knownFrom)) {
+      await moveStart(tx, actor, id, toDay(knownFrom), x.lastDay, "Last day corrected");
+      await tx.employee.update({ where: { id }, data: { knownFrom: new Date(x.lastDay) }, select: { id: true } });
+    }
     await check(tx, actor, id, x.lastDay ?? actor.today);
     if (!x.lastDay || x.lastDay >= actor.today) await checkBack(tx, actor, id);
     // These dates have no history of their own; the audit log keeps the old and the new.

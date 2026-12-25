@@ -12,6 +12,9 @@ DO $$ BEGIN
              UNION ALL SELECT 1 FROM "ImportBatch" UNION ALL SELECT 1 FROM "ImportMapping") THEN
     RAISE EXCEPTION 'employee records exist; removing the tables would delete them';
   END IF;
+  IF EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = '5_moving_in' AND "rolled_back_at" IS NULL) THEN
+    RAISE EXCEPTION 'undo 5_moving_in first';
+  END IF;
 END $$;
 
 DROP FUNCTION IF EXISTS employees_as_of(DATE);

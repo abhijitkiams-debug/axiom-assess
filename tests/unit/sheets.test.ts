@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import zlib from "node:zlib";
 import ExcelJS from "exceljs";
-import { readSheet, writeSheet, SheetError, STUDENT_COLUMNS, QUESTION_COLUMNS } from "../../src/lib/sheets";
+import JSZip from "jszip";
+import { readGrid, readSheet, writeSheet, SheetError, STUDENT_COLUMNS, QUESTION_COLUMNS } from "../../src/lib/sheets";
 
 async function xlsx(build: (ws: ExcelJS.Worksheet) => void): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
@@ -177,4 +178,31 @@ test("upload headers Role / Resume_Link / ResumeLink map to roles and resume lin
   const s = await readSheet(Buffer.from("name,roll number,ROLES,ResumeLink\nA,1,SDE,https://y.io\n"), "b.csv");
   assert.equal(s.rows[0].cells["roles"], "SDE");
   assert.equal(s.rows[0].cells["resume link"], "https://y.io");
+});
+
+const withXml = async (extra: string) => {
+  const zip = await JSZip.loadAsync(await xlsx((ws) => { ws.addRow(["number", "name"]); ws.addRow(["1", "Asha"]); }));
+  const at = "xl/worksheets/sheet1.xml";
+  zip.file(at, (await zip.file(at)!.async("string")).replace("</sheetData>", `</sheetData>${extra}`));
+  return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+};
+
+test("xlsx: drop-down rules over a whole sheet cost nothing", async () => {
+  const buf = await withXml('<dataValidations count="1"><dataValidation type="list" allowBlank="1" sqref="A1:Z1048576"><formula1>"a,b"</formula1></dataValidation></dataValidations>');
+  const t = Date.now();
+  assert.equal((await readGrid(buf, "a.xlsx", { maxRows: 100 }))[0].rows.length, 2);
+  assert.ok(Date.now() - t < 1_000, `${Date.now() - t} ms`);
+});
+
+test("xlsx: a huge merged area is refused, a normal one still fills its cells", async () => {
+  const t = Date.now();
+  for (const ref of ['ref="A1:XFD1048576"', "ref='A1:XFD1048576'", 'ref="A1&#58;XFD1048576"', 'x=">" ref="A1:XFD1048576"'])
+    await assert.rejects(readGrid(await withXml(`<mergeCells count="1"><mergeCell ${ref}/></mergeCells>`), "a.xlsx", { maxRows: 100 }), SheetError, ref);
+  assert.ok(Date.now() - t < 2_000, `${Date.now() - t} ms`);
+  const rows = (await readGrid(await withXml('<mergeCells count="1"><mergeCell ref="B2:B3"/></mergeCells>'), "a.xlsx", { maxRows: 100 }))[0].rows;
+  assert.deepEqual(rows.map((r) => r.cells), [["number", "name"], ["1", "Asha"], ["", "Asha"]]);
+});
+
+test("a cell is cut off at 1,000 characters", async () => {
+  assert.equal((await readGrid(Buffer.from(`number,name\n1,${"x".repeat(5_000)}`), "a.csv", { maxRows: 9 }))[0].rows[1].cells[1].length, 1_000);
 });

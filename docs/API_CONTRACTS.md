@@ -94,7 +94,7 @@ All re-check role on the server, return `{ error }` or `{ ok, message }`, and au
 - Any calendar role: `disconnectCalendar()` (revokes at Google, deletes the stored token).
 - Errors use plain sentences, e.g. "This student already has an interview in this round. Reschedule it instead.", "Couldn't reach Google Calendar. The interview was not moved. Try again."
 
-## Employees (hrms-foundation release 5, not live yet)
+## Employees (hrms-foundation release 5, live 2026-12-25)
 Server actions in `src/app/console/employee-actions.ts`. All need Company Admin or HR with employee access, except `saveHrAccess` (Company Admin). A person outside your access answers "Employee not found", the same as one who never existed. Changes to a record send the `version` they started from; if it moved, nothing is saved and the message says so.
 
 | Action | Does |
@@ -105,6 +105,20 @@ Server actions in `src/app/console/employee-actions.ts`. All need Company Admin 
 | `showPrivate`, `savePrivateDetails` | Logged, then shown; saved |
 | `saveStructureItem`, `retireStructureItem` | The structure lists |
 | `saveHrAccess` | Which employees an HR user may see |
+
+## Moving in (hrms-foundation release 6, not live yet)
+Server actions in `src/app/console/import-actions.ts`. All need Company Admin, or HR who may see everyone. An import of another company answers as if it never existed.
+
+| Action | Does |
+|---|---|
+| `uploadPeople` | Reads an Excel or CSV file (5 MB, 5,000 rows), people or past job changes; stores it encrypted |
+| `matchPeople`, `matchWords` | Which column is which; what the file's words mean here. Remembered for next time |
+| `confirmPeople` | Saves all of it or none. Refused if anything changed since the preview |
+| `undoPeople`, `cancelPeople`, `checkPeople` | Put back; throw away; mark the check sheet as checked |
+
+- `GET /api/export/employees`: Company Admin only, 404 for anyone else. One workbook the importer reads back. Logged before it is sent.
+- `GET /api/templates/employees.xlsx`: the empty template.
+- All spreadsheet uploads now refuse files with more than 100,000 merged cells, ignore drop-down rules, and read at most 1,000 characters a cell.
 
 ## Events / Webhooks / Jobs
 None. Email is sent in process from the action (no queue); see TECH_DEBT.

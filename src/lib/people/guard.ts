@@ -9,5 +9,12 @@ export async function requirePeople() {
   const u = await requireRole(...HIRING_ROLES);
   const viewer = await viewerFor(u);
   if (!viewer.scope) notFound();
-  return { viewer, actor: { id: u.id, today: viewer.today } };
+  return { viewer, actor: { id: u.id, today: viewer.today }, admin: u.role === "SUPER_ADMIN" };
+}
+
+/** Moving in reaches every record, so only for someone who may see everyone. */
+export async function requireMover() {
+  const who = await requirePeople();
+  if (who.viewer.scope !== "all") notFound();
+  return who;
 }

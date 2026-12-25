@@ -3,7 +3,7 @@ import { isId } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { listPeople, PAGE, type StatusFilter } from "@/lib/people/access";
 import { requirePeople } from "@/lib/people/guard";
-import { FIELD_LABEL, isDay, showDay, STATUS_LABEL } from "@/lib/people/fields";
+import { FIELD_LABEL, isDay, showDay, STATUS_LABEL, toDay } from "@/lib/people/fields";
 import { Badge, Card, cx, Empty, Field, PageHeader, peopleTone } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ const CELL = "max-md:block max-md:!border-0 max-md:!py-0.5";
 type Query = { q?: string; on?: string; status?: string; page?: string; moved?: string } & Partial<Record<(typeof FILTERS)[number], string>>;
 
 export default async function Employees({ searchParams: s }: { searchParams: Query }) {
-  const { viewer } = await requirePeople();
+  const { viewer, admin } = await requirePeople();
   const asOf = isDay(s.on) ? s.on : viewer.today;
   const page = Math.min(Math.max(1, Math.floor(Number(s.page)) || 1), 10_000);
   const status = STATUSES.find(([v]) => v === s.status)?.[0] ?? "current";
@@ -36,7 +36,7 @@ export default async function Employees({ searchParams: s }: { searchParams: Que
       <PageHeader
         title="Employees"
         subtitle={`${count}${filtered ? " found" : ""}${asOf !== viewer.today ? `, as of ${showDay(asOf)}` : ""}${viewer.scope === "all" ? "." : ", in the places you look after."}`}
-        actions={<><Link href="/console/structure" className="btn-outline">Structure</Link><Link href="/console/employees/new" className="btn-primary">Add a person</Link></>}
+        actions={<>{admin && total > 0 && <a href="/api/export/employees" className="btn-ghost">Export everyone</a>}{viewer.scope === "all" && <Link href="/console/employees/import" className="btn-outline">Import</Link>}<Link href="/console/structure" className="btn-outline">Structure</Link><Link href="/console/employees/new" className="btn-primary">Add a person</Link></>}
       />
       {s.moved && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved. They are now outside the places you look after.</p>}
       <form className="card mb-6 grid grid-cols-2 items-end gap-3 p-4 xl:grid-cols-[1.6fr_repeat(5,1fr)_auto] max-xl:[&>*:first-child]:col-span-2">
@@ -53,7 +53,9 @@ export default async function Employees({ searchParams: s }: { searchParams: Que
       {rows.length === 0 ? (
         filtered
           ? <Empty title="Nobody matches" body="Try fewer filters, or another date." action={<Link href="/console/employees" className="btn-outline">Clear filters</Link>} />
-          : <Empty title="No employees yet" body="Set up your legal entities and locations first. Then add your people." action={<div className="flex flex-wrap justify-center gap-2"><Link href="/console/structure" className="btn-outline">Set up structure</Link><Link href="/console/employees/new" className="btn-primary">Add a person</Link></div>} />
+          : viewer.scope === "all"
+            ? <Empty title="No employees yet" body="Move in from a spreadsheet, or add one person." action={<div className="flex flex-wrap justify-center gap-2"><Link href="/console/employees/new" className="btn-outline">Add a person</Link><Link href="/console/employees/import" className="btn-primary">Move in from a spreadsheet</Link></div>} />
+            : <Empty title="No employees yet" body="Nobody is in the places you look after." action={<Link href="/console/employees/new" className="btn-primary">Add a person</Link>} />
       ) : (
         <Card pad={false}>
           {/* On a phone each row becomes a short block, so nothing scrolls sideways. */}
@@ -66,7 +68,7 @@ export default async function Employees({ searchParams: s }: { searchParams: Que
                     <Link href={`/console/employees/${p.id}${asOf !== viewer.today ? `?on=${asOf}` : ""}`} className="break-words font-semibold hover:underline">{p.name}</Link>
                     <div className="text-xs text-ink-500">{p.number}</div>
                   </td>
-                  {[["Designation", of(p.designationId)], ["Department", of(p.departmentId)], ["Location", of(p.locationId)], ["Manager", p.managerName ?? "—"]].map(([label, value]) => (
+                  {[["Designation", of(p.designationId)], ["Department", of(p.departmentId)], ["Location", of(p.locationId)], ["Manager", p.managerName ?? "—"]].map(([label, v]) => [label, v === "—" && p.knownFrom && toDay(p.knownFrom) > asOf ? "Not known here" : v]).map(([label, value]) => (
                     <td key={label} className={value === "—" ? "hidden md:table-cell" : CELL}><span className="mr-2 text-xs text-ink-500 md:hidden">{label}</span>{value}</td>
                   ))}
                   <td className={cx(CELL, "max-md:absolute max-md:right-0 max-md:top-2.5")}><Badge tone={peopleTone(p.status)}>{STATUS_LABEL[p.status]}</Badge></td>

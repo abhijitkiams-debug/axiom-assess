@@ -15,6 +15,11 @@ const TEMPLATES = {
     columns: ["question", "option a", "option b", "option c", "option d", "option e", "correct answer", "difficulty", "explanation"],
     example: ["What is 2 + 2?", "3", "4", "5", "6", "", "B", "", "Adding two and two gives four."],
   },
+  "employees.xlsx": {
+    roles: ["SUPER_ADMIN", "HR"] as const,
+    columns: ["employee number", "full name", "work email", "joining date", "last day", "legal entity", "location", "department", "designation", "grade", "employment type", "manager employee number"],
+    example: ["E-0042", "Asha Rao", "asha@company.example", "2024-06-12", "", "Your Company Pvt Ltd", "Pune", "Risk", "Analyst", "G3", "Permanent", "E-0007"],
+  },
 };
 
 export async function GET(_req: Request, { params }: { params: { kind: string } }) {

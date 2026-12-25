@@ -52,7 +52,7 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "OrgItem"(id, kind, name, "parentId", "companyId") VALUES
       ${["entity:LEGAL_ENTITY", "location:LOCATION", "location2:LOCATION", "department:DEPARTMENT", "grade:GRADE", "designation:DESIGNATION", "cost:COST_CENTRE"].map((x) => x.split(":")).map(([k, kind]) => `(${id(k)}, '${kind}', '${m} ${k}', NULL, '${c}')`).join(", ")},
       (${id("team")}, 'DEPARTMENT', '${m} team', ${id("department")}, '${c}'), (${id("unused")}, 'GRADE', '${m} unused', NULL, '${c}')`,
-    `INSERT INTO "ImportBatch"(id, "createdById", "companyId") VALUES (${id("import")}, ${id("hr")}, '${c}')`,
+    `INSERT INTO "ImportBatch"(id, status, state, "createdById", "companyId") VALUES (${id("import")}, 'DONE', '{"kind":"PEOPLE","name":"${m} import.csv","result":{"counts":{"created":1,"changed":0,"same":0,"skipped":1},"totals":[{"name":"Location","rows":[["${m} place",1,1]]}],"rows":[{"row":3,"number":"9","name":"${m} skipped","why":"There is no joining date.","file":null,"here":null}]}}', ${id("hr")}, '${c}')`,
     `INSERT INTO "ImportMapping"(id, name, rules, "companyId") VALUES (${id("mapping")}, '${m} mapping', '{}', '${c}')`,
     `INSERT INTO "Employee"(id, number, name, "workEmail", "userId", "candidateId", "importId", "updatedAt", "companyId") VALUES
       (${id("boss")}, '${c}-001', '${m} boss', NULL, ${id("interviewer")}, NULL, NULL, now(), '${c}'),

@@ -10,6 +10,7 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import bcrypt from "bcryptjs";
 import JSZip from "jszip";
+import { matchColumns, type Target } from "../../src/lib/people/import-read";
 import { seal } from "../../src/lib/secrets";
 import { signSession, type Role } from "../../src/lib/session";
 import { companyRows, MARK, type CompanyKey } from "../fixtures/company-rows";
@@ -36,6 +37,22 @@ let server: ChildProcess;
 let base = "";
 let log = "";
 const cookie = {} as Record<CompanyKey, Record<Who, string>>;
+
+/** Employee imports at each step, sealed as the app seals them. */
+const HEAD: Target[] = ["number", "name", "joinedOn", "LEGAL_ENTITY", "LOCATION", "EMPLOYMENT_TYPE"];
+const imports = (c: CompanyKey) => {
+  const m = MARK[c];
+  const rows = [HEAD, ["900", `${m} newcomer`, "2024-01-01", `${m} entity`, `${m} elsewhere`, "Permanent"]].map((cells, i) => ({ row: i + 1, cells }));
+  const payload = { own: false, people: matchColumns(rows, 1, { kind: "PEOPLE", columns: HEAD, order: null, same: {}, today: "2026-01-01" }).rows, history: [], earlier: [], structure: [] };
+  const undo = { versions: [], created: [], items: [], rows: [], corrected: [], periods: [], before: [], remembered: [] };
+  const bytes = (x: unknown, purpose: string) => `decode('${Buffer.from(seal(x, purpose)).toString("hex")}', 'hex')`;
+  const at = (step: string, status: string, file: unknown) =>
+    `INSERT INTO "ImportBatch"(id, status, state, file, "createdById", "companyId") VALUES ('${c}-import-${step}', '${status}', '{"kind":"PEOPLE","name":"${m} ${step}.csv"}', ${bytes(file, `import:${c}-import-${step}`)}, '${c}-hr', '${c}')`;
+  return [
+    at("match", "MATCH", [{ name: "Sheet1", rows }]), at("words", "WORDS", payload), at("preview", "PREVIEW", payload),
+    `UPDATE "ImportBatch" SET undo = ${bytes(undo, `undo:${c}-import`)} WHERE id = '${c}-import'`,
+  ];
+};
 
 /** More rows than the shared fixture has: things the working calls below use up. */
 const extras = (c: CompanyKey) => {
@@ -64,7 +81,7 @@ before(async () => {
   await d.query(`INSERT INTO "Company"(id, name, slug) VALUES ('other', 'Other Pvt Ltd', 'other')`);
   const hash = await bcrypt.hash(PASSWORD, 10);
   for (const c of ["home", "other"] as const) {
-    for (const sql of [...companyRows(c, hash), ...extras(c)]) await d.query(sql);
+    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c)]) await d.query(sql);
     cookie[c] = {} as Record<Who, string>;
     for (const w of EVERYONE) {
       cookie[c][w] = `iqp_session=${await signSession({ id: `${c}-${w}`, role: ROLES[w], name: `${MARK[c]} ${w}`, email: null, collegeId: null, companyId: c })}`;
@@ -158,6 +175,12 @@ const PAGES: Record<string, Page[]> = {
     { url: (b) => `/console/employees?q=${b("002")}`, by: "admin", see: `${H} person` },
   ],
   "/console/employees/new": [{ url: () => "/console/employees/new", by: "admin", see: `${H} entity` }],
+  "/console/employees/import": [
+    { url: () => "/console/employees/import", by: "admin", see: `${H} import.csv` },
+    { url: (b) => `/console/employees/import?id=${b("import")}`, by: "admin", see: `${H} skipped` },
+    ...["match", "words", "preview"].map((step) => ({ url: (b: Id) => `/console/employees/import?id=${b(`import-${step}`)}`, by: "admin" as const, see: step === "words" ? `${H} elsewhere` : `${H} newcomer` })),
+    { url: (b) => `/console/employees/import?id=${b("import-preview")}&step=words`, by: "admin", see: `${H} elsewhere` },
+  ],
   "/console/employees/[id]": [
     ...["", "?on=2022-01-01", "?do=change", "?do=details", "?do=leave", "?do=rehire"].map((q) => ({ url: (b: Id) => `/console/employees/${b("person")}${q}`, by: "admin" as const, see: `${H} why moved` })),
     { url: (b) => `/console/employees/${b("boss")}?do=team`, by: "admin", see: `${H} person` },
@@ -191,13 +214,14 @@ const pdf = () => { const f = new FormData(); f.set("file", new File(["%PDF-1.4 
 const credentials = (b: Id, me: string) => seal({ students: [{ userId: b("student3"), name: "x", loginId: "x", collegeId: b("college"), password: "x" }] }, "credentials", { ttlSec: 600, actorId: me });
 const ROUTES: Record<string, Route[]> = {
   "/api/ping": [{ url: () => "/api/ping", by: "student", status: 200 }],
-  "/api/templates/[kind]": [{ url: () => "/api/templates/students.xlsx", by: "admin", status: 200, see: "Roll Number" }],
+  "/api/templates/[kind]": [{ url: () => "/api/templates/students.xlsx", by: "admin", status: 200, see: "Roll Number" }, { url: () => "/api/templates/employees.xlsx", by: "admin", status: 200, see: "Joining Date" }],
   "/api/auth/login": [{ method: "POST", url: () => "/api/auth/login", body: (b) => json({ identifier: b("hr") + "@example.test", password: PASSWORD }), by: null, status: 200 }],
   "/api/auth/logout": [{ url: () => "/api/auth/logout", by: "admin", status: 303 }, { method: "POST", url: () => "/api/auth/logout", by: "admin", status: 303 }],
   "/api/google/oauth/start": [{ url: () => "/api/google/oauth/start", by: "interviewer", status: 303 }],
   "/api/google/oauth/callback": [{ url: () => "/api/google/oauth/callback?error=1", by: "interviewer", status: 303 }], // no code: nothing is sent to Google
   "/api/export/assessment/[id]": [{ url: (b) => `/api/export/assessment/${b("test")}?college=${b("college")}`, by: "admin", status: 200, see: `${H} student` }],
   "/api/export/combined": [{ url: (b) => `/api/export/combined?tests=${b("test")},${b("test2")}`, by: "admin", status: 200, see: `${H} student` }],
+  "/api/export/employees": [{ url: () => "/api/export/employees", by: "admin", status: 200, see: `${H} person` }],
   "/api/export/drive/[id]": [{ url: (b) => `/api/export/drive/${b("drive")}`, by: "admin", status: 200, see: `${H} student` }],
   "/api/credentials/download": [{ method: "POST", url: () => "/api/credentials/download", body: (b, me) => json({ token: credentials(b, me) }), by: "admin", status: 200, see: `${H} college` }],
   "/api/resume/[userId]": [{ url: (b) => `/api/resume/${b("student")}`, by: "admin", status: 200, see: /resume|%PDF/ }, { method: "POST", url: (b) => `/api/resume/${b("student2")}`, body: pdf, by: "admin", status: 200 }],
@@ -266,6 +290,15 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "editComment", by: "hr", args: ({ b, t }) => [b("comment"), t] },
     { name: "deleteComment", by: "hr", args: ({ b }) => [b("comment")] },
     { name: "setUserActive", args: ({ b }) => [b("viewer"), false] },
+  ],
+  [`${C}import-actions.ts`]: [
+    { name: "uploadPeople", args: ({ t }) => form({ kind: "PEOPLE", file: new File([`number,name\n901,${t}`], "people.csv") }) },
+    { name: "matchPeople", args: ({ b }) => form({ id: b("import-match"), sheet: 0, row: 1, ...Object.fromEntries(HEAD.map((h, i) => [`column ${i}`, h])) }) },
+    { name: "matchWords", args: ({ a, b }) => form({ id: a("import-words"), [`word LOCATION ${MARK[a("x") === "home-x" ? "home" : "other"].toLowerCase()} elsewhere`]: b("location") }) },
+    { name: "confirmPeople", args: ({ b }) => form({ id: b("import-preview"), digest: "x" }), want: /changed since this preview/ },
+    { name: "cancelPeople", args: ({ b }) => [b("import-preview")] },
+    { name: "checkPeople", args: ({ b }) => [b("import")] },
+    { name: "undoPeople", args: ({ b }) => [b("import")] },
   ],
   [`${C}employee-actions.ts`]: [ // versions follow on from the call before
     { name: "saveStructureItem", args: ({ b, t }) => form({ kind: "DEPARTMENT", name: t, parentId: b("team") }) },
@@ -461,9 +494,9 @@ test("a suspended company's people are signed out at once (AC-A6)", opts, async 
 });
 
 test("employee pages exist for Company Admin and allowed HR only, and access ends with the HR role", opts, async () => {
-  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure"];
+  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import"];
   const reply = async (w: Who) => Promise.all(pages.map((u) => ask(u, { as: cookie.home[w] })));
-  const closed = async (w: Who) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity)/.test(r.text)) failures.push(`${w} saw an employee page`); };
+  const closed = async (w: Who) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import)/.test(r.text)) failures.push(`${w} saw an employee page`); };
   for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) await closed(w);
   assert.ok((await reply("hr")).every((r) => r.status === 200));
   const role = (to: string) => call(`${C}people-actions.ts`, { name: "changeStaffRole", args: () => ["home-hr", to] }, { a: home, b: home, t: "", me: "" }, cookie.home.admin);
@@ -473,8 +506,20 @@ test("employee pages exist for Company Admin and allowed HR only, and access end
   await closed("hr");
   const menu = await ask("/console", { as: cookie.home.hr });
   assert.ok(menu.status === 200 && !menu.text.includes('href="/console/employees"'));
+  // HR for some places can work there, but moving in and the full export are for those who may see everyone.
+  await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "locationIds", "grantedById", "updatedAt", "companyId") VALUES ('home-hr', false, '{home-location}', 'home-admin', now(), 'home')`);
+  const some = await Promise.all(["/console/employees", "/console/employees/import", "/api/export/employees"].map((u) => ask(u, { as: cookie.home.hr })));
+  assert.match(some[0].text, /HOMEMARK person/);
+  assert.doesNotMatch(some[0].text, /employees\/import|export\/employees/);
+  assert.doesNotMatch(some[1].text, /Upload a file|HOMEMARK import/);
+  assert.equal(some[2].status, 404);
+  await d.query(`DELETE FROM "EmployeeAccess" WHERE "userId" = 'home-hr'`);
   await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "grantedById", "updatedAt", "companyId") VALUES ('home-hr', true, 'home-admin', now(), 'home')`);
   assert.ok((await ask("/console", { as: cookie.home.hr })).text.includes('href="/console/employees"'));
+  // The full export is Company Admin's (FR-B24), also when HR may see everyone.
+  assert.equal((await ask("/api/export/employees", { as: cookie.home.hr })).status, 404);
+  const all = (await ask("/console/employees", { as: cookie.home.hr })).text;
+  assert.ok(all.includes("employees/import") && !all.includes("export/employees"));
   report("employee pages");
 });
 

@@ -21,9 +21,9 @@ export default async function Employee({ params, searchParams: s }: { params: { 
   if (!now) notFound();
   const { today } = viewer;
   const on = isDay(s.on) ? s.on : today;
-  const [p, { version, periods }, history] = await Promise.all([
+  const [p, { version, periods, knownFrom }, history] = await Promise.all([
     on === today ? now : personOn(now.id, on),
-    prisma.employee.findUniqueOrThrow({ where: { id: now.id }, select: { version: true, periods: { orderBy: { joinedOn: "desc" } } } }),
+    prisma.employee.findUniqueOrThrow({ where: { id: now.id }, select: { version: true, knownFrom: true, periods: { orderBy: { joinedOn: "desc" } } } }),
     historyOf(now.id, today),
   ]);
   const used = [p, now].flatMap((x) => FIELDS.map((f) => x[COLUMN[f]])).filter((x): x is string => !!x);
@@ -40,6 +40,10 @@ export default async function Employee({ params, searchParams: s }: { params: { 
   const panel = manage && isPanel(s.do) ? s.do : null;
   const base = `/console/employees/${now.id}`;
   const planned = history.filter((g) => g.state === "planned").reverse();
+  // Moved in from another system: before the first thing we were told, we say so rather than guess.
+  const unknown = knownFrom && on < toDay(knownFrom) ? "Not known here" : "—";
+  const first = history.filter((g) => g.state === "past" || g.state === "planned").at(-1)?.startsOn;
+  const before = knownFrom && first && first > toDay(periods[periods.length - 1].joinedOn) ? first : null;
   return (
     <>
       <PageHeader
@@ -81,7 +85,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
           {p.status === "joining" && <p className="mb-4 text-sm text-ink-700">{on === today ? "They have not joined yet." : "They had not joined on this date."} This is what they join with.</p>}
           {p.status === "left" && <p className="mb-4 text-sm text-ink-700">{on === today ? "They have left." : "They will have left by this date."} This is what was true on their last day.{on === today && back && ` They come back on ${show(latest.joinedOn)}.`}</p>}
           <dl className="grid grid-cols-[8.5rem_1fr] gap-x-4 gap-y-3 text-sm">
-            {FIELDS.map((f) => <Row key={f} label={FIELD_LABEL[f]}>{value(f) || "—"}</Row>)}
+            {FIELDS.map((f) => <Row key={f} label={FIELD_LABEL[f]}>{value(f) || unknown}</Row>)}
             <Row label="Work email">{now.workEmail ?? "—"}</Row>
             <Row label="Joined">{show(p.joinedOn)}</Row>
             {p.noticeFrom && <Row label="Notice from">{show(p.noticeFrom)}</Row>}
@@ -111,6 +115,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
               );
             })}
           </ol>
+          {before && <p className="mt-5 text-sm text-ink-500">Before {showDay(before)}: not known here.</p>}
           {history.length === 0 && <p className="text-sm text-ink-500">Nothing is recorded yet.</p>}
         </Card>
       </div>

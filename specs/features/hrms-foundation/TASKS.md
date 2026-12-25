@@ -66,19 +66,19 @@ Plan approved 2026-12-25: [PLAN-PART-B.md](PLAN-PART-B.md). Starts once release 
 | 31 | Reporting line: loops on any date, leaving with reports, rehire | AC-B4, BR-3, BR-4, BR-7; a handover on one day; two changes at once | [x] |
 | 32 | Structure page: add, rename, nest, retire | Retiring one in use, today or later, is refused with the names | [x] |
 | 33 | Employees list, record, history, "as of", make a change, private details | AC-B8; second editor is told; nobody edits their own work details | [x] |
-| 34 | Browser check at desktop and 375 px, by keyboard; security and code review; load test; rehearse; then release 5 (with your OK) | AC-B9 for these pages; no open serious findings | Checked 2026-12-25; not live, waiting for the owner |
+| 34 | Browser check at desktop and 375 px, by keyboard; security and code review; load test; rehearse; then release 5 (with your OK) | AC-B9 for these pages; no open serious findings | [x] |
 
 ## Release 6: moving in
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 35 | Read any sheet: choose the heading row, repeated headings, dates, leading zeros; encrypted storage and 7-day deletion | Awkward files in SPEC section 9; expired imports are gone | [ ] |
-| 36 | Match columns and words, saved for next time; preview with row problems | AC-B5; the same person twice is flagged, never merged | [ ] |
-| 37 | Confirm in one step, undo, re-upload with "changed here" and "changed there" | AC-B11; connection cut halfway saves nothing | [ ] |
-| 38 | Salary, bank and PAN columns never kept | AC-B13: searched for in the database, logs and files | [ ] |
-| 39 | Past job changes file; "not known here" before the import | AC-B12 | [ ] |
-| 40 | Check sheet; full export that reads back | AC-B14, AC-B15 | [ ] |
-| 41 | Keka, Darwinbox, greytHR and Zoho layouts with made-up people; 1,000 rows preview under 30 seconds | AC-B10 | [ ] |
+| 35 | Read any sheet: choose the heading row, repeated headings, dates, leading zeros; encrypted storage and 7-day deletion | Awkward files in SPEC section 9; expired imports are gone | [x] |
+| 36 | Match columns and words, saved for next time; preview with row problems | AC-B5; the same person twice is flagged, never merged | [x] |
+| 37 | Confirm in one step, undo, re-upload with "changed here" and "changed there" | AC-B11; connection cut halfway saves nothing | [x] |
+| 38 | Salary, bank and PAN columns never kept | AC-B13: searched for in the database, logs and files | [x] |
+| 39 | Past job changes file; "not known here" before the import | AC-B12 | [x] |
+| 40 | Check sheet; full export that reads back | AC-B14, AC-B15 | [x] |
+| 41 | Keka, Darwinbox, greytHR and Zoho layouts with made-up people; 1,000 rows preview under 30 seconds | AC-B10 | [x] |
 | 42 | Browser check, reviews, rehearse, then release 6 (with your OK). You move your data in | AC-B9; your check sheet matches | [ ] |
 
 ## Release 7: everyone

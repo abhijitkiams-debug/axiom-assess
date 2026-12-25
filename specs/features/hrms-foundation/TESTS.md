@@ -122,7 +122,7 @@ Release 3 dropped nobody and stayed under the limit of 100 connections. **The re
 
 **Not covered:** pages behind sign-in were not opened on live.
 
-## Release 5: records (2026-12-25, not live yet)
+## Release 5: records (live 2026-12-25)
 
 | Criterion | Test |
 |---|---|
@@ -148,4 +148,38 @@ Release 3 dropped nobody and stayed under the limit of 100 connections. **The re
 
 **Load, 1,000 candidates at the test-day pace, one run:** 1,000 of 1,000 finished, 25,000 of 25,000 answers saved, no failed request, at most 29 connections, every response-time target met (slowest at p95: 22 ms). Password sign-in was not part of this run; it was checked in the behaviour comparison.
 
-**Not covered:** speed on Railway; a real spreadsheet of people (release 6).
+**CI** (commit `0ee236e`): passed.
+
+**Live release, 2026-12-25 13:42 IST** (Railway deploy `44ce34cb`):
+- Before: no test open or starting within three hours, no attempt in progress. The 13:28 backup matched live exactly and the full rehearsal was repeated on it.
+- `/login` was checked 29 times during and just after the deploy: 200 every time.
+- `scripts/numbers.sql` before and after: all 29 tables identical (53,301 rows), nine new empty tables, no record outside our company.
+- The lock is on for 39 tables. The site connects as `axiom_app`, which cannot bypass it and owns no tables.
+- The new pages send visitors to sign in. No errors in the log beyond Railway's first health check, made before the site was up.
+
+**Not covered:** the new pages were not opened signed in on live; speed on Railway; a real spreadsheet of people (release 6).
+
+## Release 6: moving in (2026-12-25, this Mac only, not live)
+
+| Criterion | Test |
+|---|---|
+| AC-B5, AC-B10 to AC-B15 | `people-import.test.ts`: preview, confirm, undo, re-upload, history file, pay and ID columns searched for in the database, check sheet, export into an empty company |
+| AC-B10 | `people-import-layouts.test.ts`: Keka, Darwinbox, greytHR and Zoho layouts with made-up people |
+| Awkward files (SPEC section 9) | `people-import-read.test.ts`, `sheets.test.ts` |
+| 7-day deletion | `current-company.test.ts` |
+| AC-A1 for the new page, routes and actions | `isolation.test.ts` |
+
+| Check | Result |
+|---|---|
+| Type check, lint, production build | Clean |
+| All tests, Postgres 18 | 523 of 523 pass, none skipped |
+| Database tests, Postgres 16 | 126 of 126 pass (isolation included) |
+| Browser, 375 and 1280 px, 1,000 made-up people | No sideways scrolling, no console errors. Upload to preview by keyboard. Each step up to the preview about 0.2 s; saving 943 people 1.8 s; 57 real problems explained. Second file, refused save, undo, history file, template and export all work; the export reads back as nothing to do |
+
+**Rehearsal on the live backup** (2026-12-25 13:28, and again on the 14:31 backup, which matched live exactly; 53,301 rows, no internet access). Release 5 to 6, release 5 on the new database, undo, release 5, release 6 again: all 38 tables identical after every step. The change took 3 seconds including the start. With anything imported, undo of the release refuses and nothing changes.
+
+**Behaviour on two copies, release 5 and release 6: identical.** Sign-in, main console pages, 19 exports (673 ranked rows), a combined ranking (175 rows), 20 certificates, 20 simulated students per copy with 500 of 500 answers saved.
+
+**Found while rehearsing:** a backup restored onto a new server needs the login `axiom_app` created first. Added to DEPLOYMENT section 6.
+
+**Not covered:** a real export from any of the four products; the owner's own file; the 1,000-candidate load test (nothing in the test room changed); speed on Railway.

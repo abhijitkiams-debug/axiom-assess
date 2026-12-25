@@ -4,19 +4,20 @@ Where the last session stopped. Overwritten at the end of every session.
 Last updated: 2026-12-25
 
 ## Was working on
-- HRMS foundation, Part B, release 5 (employee records). Built, reviewed and rehearsed on this Mac. Nothing committed, pushed or deployed.
+- HRMS foundation, Part B, release 6 (moving in). Built, reviewed and rehearsed on this Mac. Not committed, not live.
 
 ## State
-- Releases 1 to 3 are live (release 3: 1967d29, Railway deploy 89b33474, 2026-12-25). The notes recording it are not committed yet.
+- Releases 1, 2, 3 and 5 are live (release 5: 0ee236e, Railway deploy 44ce34cb, 2026-12-25). The notes recording release 5 are not committed yet; they go in with release 6.
 - Live runs Postgres 18 and its login is a superuser.
 - Live backups (real student data) are in `~/axiom-backups`, outside the repo. Delete them once release 3 has run cleanly for a week (owner, 2026-12-25).
 
 ## Next step
-1. Release 5: the owner decides on going live. Then a fresh live backup, rehearsal on it, commit, push and deploy outside test hours. No new variable is needed.
+1. Ask the owner to release 6 (task 42): fresh backup, rehearse on it, commit, push, CI, deploy outside test hours, compare `scripts/numbers.sql`. Then they move their own data in. The four HRMS layouts still need checking against real exports.
 2. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
 3. Release 4 waits for a customer; the owner names the Platform Owner before it.
 
 ## Watch out for
+- Restoring a backup onto a new Postgres server: create the login `axiom_app` first (DEPLOYMENT section 6).
 - Saving a variable in the Railway dashboard deploys whatever is on GitHub `main`. A push alone does not. Keep `main` releasable.
 - A local database older than release 1 (such as the `iq-platform_pgdata` volume) may be refused as "does not match". Start commit b537987 on it once, then the current version.
 - Throwaway stacks: this directory is named iq-platform, the same as the live compose project, so always pass `-p <name>` and use `ports: !override` to avoid port 3100.

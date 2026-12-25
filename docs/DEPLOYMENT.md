@@ -160,6 +160,11 @@ throwaway project before the first drive.
   dump (`pg_restore --clean -d iqplatform`), check out the previous tag, start.
 - **VM lost:** create a new VM (section 3), restore the latest dump from Object
   Storage, and repoint DuckDNS to the new IP. Target: under 1 hour.
+- **Restoring onto a new Postgres server** (any host): a dump does not carry the
+  site's limited login. Create it first, and restore without `--no-acl`, or the
+  next migration fails with `role "axiom_app" does not exist` (rehearsed 2026-12-25):
+  `CREATE ROLE axiom_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT;`
+  The site sets its password from `APP_DB_PASSWORD` when it starts.
 
 ## 7. Go-live code changes
 Spec: [specs/features/production-deploy/SPEC.md](../specs/features/production-deploy/SPEC.md) (Done 2026-12-04).
@@ -285,7 +290,8 @@ bypassable. Load testing: `scripts/loadtest/README.md`.
   Postgres TCP proxy only for the dump, then remove it).
 - **Rollback:** Deployments tab → previous deployment → Redeploy. Schema
   changes are additive, so an older image runs against a newer
-  schema; for data problems restore the latest dump with `pg_restore --clean`.
+  schema; for data problems restore the latest dump with `pg_restore --clean`. On a new
+  Postgres server, create the login first (section 6).
 
 ### 8.6 Differences from the VM plan
 | Topic | Oracle VM (sections 2-6) | Railway |

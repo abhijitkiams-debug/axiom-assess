@@ -10,7 +10,7 @@ import {
   addEmployee, changeValues, correctChange, editDetails, moveReports, openPrivate, Refused, rehire, retireItem, saveItem, savePrivate, setLeaving, Stale, undoChange,
   type Private, type Values,
 } from "@/lib/people/changes";
-import { ALWAYS, FIELD_LABEL, FIELDS, isDay, isKind, type Day, type Field } from "@/lib/people/fields";
+import { ALWAYS, FIELD_LABEL, FIELDS, isDay, isKind, NUMBER_RULE, type Day, type Field } from "@/lib/people/fields";
 import { requirePeople } from "@/lib/people/guard";
 import { findEntry } from "@/lib/people/record";
 import type { ActionResult } from "./actions";
@@ -87,7 +87,7 @@ export async function createEmployee(_: ActionResult, f: FormData): Promise<Acti
   const { viewer: v, actor } = await requirePeople();
   return answer(v, async () => {
     const number = need(f, "number", 32, "Enter an employee number.");
-    if (!/^[\p{L}\p{N}][\p{L}\p{N} ._/-]*$/u.test(number)) throw new Refused("An employee number may use letters, digits, spaces and . _ / -");
+    if (!NUMBER_RULE.test(number)) throw new Refused("An employee number may use letters, digits, spaces and . _ / -");
     const name = need(f, "name", 120, "Enter their name.");
     const workEmail = email(f, "workEmail");
     const joinedOn = day(f, "joinedOn", "the joining date");
