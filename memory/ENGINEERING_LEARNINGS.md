@@ -9,7 +9,7 @@ Lessons learned the hard way, so they aren't learned twice.
 | 2026-12-04 | Prisma filters | `equals` with `mode: "insensitive"` is an unescaped `ILIKE` on Postgres, so `_` and `%` are wildcards | Case-insensitive matching |
 | 2026-12-04 | Next.js pages | `searchParams` values can be `string[]` (repeated params); a raw array in a Prisma where throws a 500. Normalise once in the shared parser | Any filter from the URL |
 | 2026-12-04 | Case handling | If options are merged without case, every matcher (query, JS check, counts, upload) must compare without case too, or users silently lose access | Branch/batch and similar free-text groups |
-| 2026-12-04 | Railway | The healthcheck must use a public path (`/login`): `/api/ping` failed with 401 because the middleware blocks `/api/*` without a session | railway.json |
+| 2026-12-04 | Railway | The healthcheck must use a public path (`/login`): `/api/ping` failed with 401 because the middleware blocks `/api/*` without a session | .railway/railway.ts |
 | 2026-12-04 | Server actions | Re-derive college scope from the session for College Admins; never trust a posted `collegeId`/`colleges`, and scope reads, counts and deletes to own rows | Role-scoped actions |
 | 2026-12-25 | Load tests on one Mac | Two identical runs differed by up to 11 times, so they cannot prove "at most 10% slower". Send the same request to both versions, alternating, and compare medians | Any before/after speed check |
 | 2026-12-25 | `next build` and `tsc` | Do not run them at the same time: the build deletes `.next/types` while tsc reads it, giving false "not found" errors | Local checks |

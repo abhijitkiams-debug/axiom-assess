@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION
 
-Status: Approved
+Status: Done
 <!-- Set to "Status: Approved" only after the human approves this spec.
      Code edits are blocked until then. Set "Status: Done" when shipped. -->
 

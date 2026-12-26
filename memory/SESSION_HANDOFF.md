@@ -1,13 +1,13 @@
 # Session handoff
 
 Where the last session stopped. Overwritten at the end of every session.
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 ## Was working on
 - HRMS foundation, Part B, release 7 (everyone). Live.
 
 ## State
-- Releases 1, 2, 3, 5, 6 and 7 are live (release 7: e088587, Railway deploy 38e26f39, 2026-12-25).
+- Releases 1, 2, 3, 5, 6 and 7 are live (release 7: e088587, Railway deploy 38e26f39, 2026-12-25). Live now is deploy 8ee78af1 (2026-12-26): the same app, with deploy settings in `.railway/railway.ts` instead of `railway.json` (DEPLOYMENT 8.7).
 - Live runs Postgres 18 and its login is a superuser.
 - Live backups (real student data) are in `~/axiom-backups`, outside the repo. Delete them once release 3 has run cleanly for a week (owner, 2026-12-25).
 

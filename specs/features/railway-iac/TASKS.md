@@ -8,7 +8,7 @@ Preparation (approved 2026-12-26)
 
 Switch (needs the owner's OK)
 - [x] `railway config apply`, then check (2026-12-26, deploy 526f0183)
-- [ ] Commit and push
-- [ ] Remove `railway.json`; update DEPLOYMENT 8.2 and 8.7
-- [ ] AC-005 on the first deploy without it
-- [ ] REVIEW.md, CHANGELOG, memory, Status: Done
+- [x] Commit and push (8cbbe07)
+- [x] Remove `railway.json`; update DEPLOYMENT 8.2 and 8.7
+- [x] AC-005 on the first deploy without it (8ee78af1)
+- [x] REVIEW.md, CHANGELOG, memory, Status: Done

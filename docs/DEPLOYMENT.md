@@ -215,8 +215,8 @@ sends mail over SMTP (nodemailer).
    resumes) is stored in Singapore. Confirm this with whoever owns DPDP
    compliance before the first drive.
 5. App service → Settings:
-   - **Healthcheck path:** `/login`, timeout 300 s (set in `railway.json`,
-     which overrides the dashboard). Not `/api/ping`: every `/api/*` route
+   - **Healthcheck path:** `/login`, timeout 300 s (kept in
+     `.railway/railway.ts`, section 8.7). Not `/api/ping`: every `/api/*` route
      except login and logout returns 401 without a session, and the first
      deploy failed on that. The first start seeds 3,000 questions before the
      server listens.
@@ -310,8 +310,8 @@ bypassable. Load testing: `scripts/loadtest/README.md`.
 | Cost | $0 (Always Free) | Usage-based on the paid plan |
 
 ### 8.7 Railway settings file (`.railway/railway.ts`)
-Status: **applied 2026-12-26** (steps 1-4 below); step 5 is still to do. Until `railway.json` is removed, it
-still sets the deploy settings; Railway stops reading it on 2027-01-01. Spec:
+The deploy settings live here. They replaced `railway.json`, removed 2026-12-26
+(Railway stops reading that file on 2027-01-01). Spec:
 [railway-iac](../specs/features/railway-iac/SPEC.md).
 
 Railway reads `.railway/railway.ts` only when someone runs `railway config plan`
@@ -327,26 +327,18 @@ railway config plan --verbose
 Stop if the plan shows anything to destroy, or any change to Postgres, a volume,
 a variable or the domain.
 
-**Switch (needs the owner's OK; not during a release or a drive).**
-1. Check that GitHub `main` is the version already live: `apply` deploys it when
+**Change a setting (needs the owner's OK; not during a release or a drive).**
+1. Edit `.railway/railway.ts` and `tests/unit/railway-settings.test.ts`.
+2. Check that GitHub `main` is the version already live: `apply` deploys it when
    a setting changes (seen 2026-12-26).
-2. Run the plan. On 2026-12-26: 0 to add, 2 to change, 0 to destroy (`build.builder`
-   to `DOCKERFILE`, `deploy.healthcheckTimeout` to 300).
-3. `railway config apply`; confirm only if it shows the same changes.
-4. Run the plan again: it should show no changes. Open `/login`, and
-   wait for the deploy to succeed.
-5. Remove `railway.json` in the next normal release. Check that the new version
-   took over only after `/login` answered.
+3. Run the plan. It should show only your change.
+4. `railway config apply`, then run the plan again: it should show no changes.
+   Wait for the deploy to succeed and open `/login`.
 
-Skip `railway config migrate cutover`, although the CLI suggests it: no Config
-File path is set on this service, so there is nothing to switch.
+If you regenerate the file with `railway config migrate`, put the restart policy
+back: the generator drops it.
 
 **Undo.**
-- Before step 5: nothing to restore, `railway.json` still overrides until
-  2027-01-01. To drop the new file's ownership without touching the service:
-  `railway config partials release axiom-assess`.
-- After step 5, until 2027-01-01: put `railway.json` back (`git revert`) and
-  deploy.
-- From 2027-01-01: correct `railway.ts` and apply, or change the setting in the
-  Railway dashboard (service, Settings).
+- A setting is wrong: correct the file and apply, or change it in the Railway
+  dashboard (service, Settings).
 - A bad version is live: Deployments, previous deployment, Redeploy.
