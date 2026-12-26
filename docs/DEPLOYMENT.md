@@ -308,3 +308,45 @@ bypassable. Load testing: `scripts/loadtest/README.md`.
 | Email | Brevo SMTP | Brevo SMTP on Pro only |
 | Client IP | Caddy replaces `X-Forwarded-For` | Railway edge; verify once (8.4 step 4) |
 | Cost | $0 (Always Free) | Usage-based on the paid plan |
+
+### 8.7 Railway settings file (`.railway/railway.ts`)
+Status: **applied 2026-12-26** (steps 1-4 below); step 5 is still to do. Until `railway.json` is removed, it
+still sets the deploy settings; Railway stops reading it on 2027-01-01. Spec:
+[railway-iac](../specs/features/railway-iac/SPEC.md).
+
+Railway reads `.railway/railway.ts` only when someone runs `railway config plan`
+or `railway config apply`, never during a deploy. It covers the `axiom-assess`
+service only, and variables are unmanaged: keep setting those in Railway.
+
+**Look (changes nothing).** The npm package is not saved to `package.json`, and
+`npm ci` removes it, so install it first:
+```bash
+npm install --no-save railway@3.26.0
+railway config plan --verbose
+```
+Stop if the plan shows anything to destroy, or any change to Postgres, a volume,
+a variable or the domain.
+
+**Switch (needs the owner's OK; not during a release or a drive).**
+1. Check that GitHub `main` is the version already live: `apply` deploys it when
+   a setting changes (seen 2026-12-26).
+2. Run the plan. On 2026-12-26: 0 to add, 2 to change, 0 to destroy (`build.builder`
+   to `DOCKERFILE`, `deploy.healthcheckTimeout` to 300).
+3. `railway config apply`; confirm only if it shows the same changes.
+4. Run the plan again: it should show no changes. Open `/login`, and
+   wait for the deploy to succeed.
+5. Remove `railway.json` in the next normal release. Check that the new version
+   took over only after `/login` answered.
+
+Skip `railway config migrate cutover`, although the CLI suggests it: no Config
+File path is set on this service, so there is nothing to switch.
+
+**Undo.**
+- Before step 5: nothing to restore, `railway.json` still overrides until
+  2027-01-01. To drop the new file's ownership without touching the service:
+  `railway config partials release axiom-assess`.
+- After step 5, until 2027-01-01: put `railway.json` back (`git revert`) and
+  deploy.
+- From 2027-01-01: correct `railway.ts` and apply, or change the setting in the
+  Railway dashboard (service, Settings).
+- A bad version is live: Deployments, previous deployment, Redeploy.
