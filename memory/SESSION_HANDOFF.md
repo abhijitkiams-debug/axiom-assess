@@ -1,13 +1,14 @@
 # Session handoff
 
 Where the last session stopped. Overwritten at the end of every session.
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 ## Was working on
-- Offer and join, release 8 (offers). Built, reviewed, rehearsed. Not committed, not live.
+- Offer and join, release 8 (offers). Live since 2026-12-27.
 
 ## State
-- Releases 1, 2, 3, 5, 6 and 7 are live (release 7: e088587, Railway deploy 38e26f39, 2026-12-25). Live now is deploy 8ee78af1 (2026-12-26): the same app, with deploy settings in `.railway/railway.ts` instead of `railway.json` (DEPLOYMENT 8.7).
+- Release 8 (offers) is live: 1f0d1a0, Railway deploy 386c20c3, 2026-12-27.
+- Releases 1, 2, 3, 5, 6 and 7 are live (release 7: e088587, Railway deploy 38e26f39, 2026-12-25). Deploy settings are in `.railway/railway.ts` instead of `railway.json` since 2026-12-26 (DEPLOYMENT 8.7).
 - Live runs Postgres 18 and its login is a superuser.
 - Live backups (real student data) are in `~/axiom-backups`, outside the repo. Delete them once release 3 has run cleanly for a week (owner, 2026-12-25).
 
@@ -15,7 +16,7 @@ Last updated: 2026-12-26
 1. The owner moves their own people in and compares the check sheet (task 42 stays open until then). The four HRMS layouts still need checking against real exports. Then give people sign-ins (Employees, Sign-ins).
 2. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
 3. Release 4 waits for a customer; the owner names the Platform Owner before it.
-4. Release 8 (specs/features/offer-and-join) waits for the owner's OK to commit and go live. Before it: `SETTINGS_KEY` saved outside Railway, a fresh backup, and a check that `SETTINGS_KEY` is set on live (without it no letter is saved). After it, to make an offer: at least one legal entity and location, and two people who can approve.
+4. The owner makes a first offer on live: it needs one legal entity, one location and two people who can approve. The lawyer still has to say whether signing in Axiom is enough.
 5. Then release 9, joining (tasks 12 to 19). Include `JOINED` in `behindOffer` before anything sets that state.
 
 ## Watch out for

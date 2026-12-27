@@ -300,7 +300,7 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - **Reviewed:** two independent reviews (REVIEW.md).
 - **Residual:** HR can sign in as an employee whose password they just set, until that person changes it. This is logged. HR can end other staff members' access by recording a last day.
 
-## 2026-12-26: offers (specs/features/offer-and-join, release 8; approved, built, not live)
+## 2026-12-26: offers (specs/features/offer-and-join, release 8; live 2026-12-27)
 
 Change: offer letters with salary, seen and signed by the candidate inside Axiom. Four tables, three routes, a PDF worker, one new dependency (`@cantoo/pdf-lib` 2.11.1, pinned). ADR-008.
 

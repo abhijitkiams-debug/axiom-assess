@@ -1,6 +1,6 @@
 # TESTS: Offer and join
 
-## Release 8: offers (2026-12-26, local only)
+## Release 8: offers (2026-12-26, live 2026-12-27)
 
 | Criterion | Tested by |
 |---|---|
@@ -37,7 +37,14 @@
 
 By accident, also a failed migration: on a server without the `axiom_app` login (DEPLOYMENT section 6), release 8 refused to start and changed nothing.
 
+**Live release, 2026-12-27 14:09 IST** (commit 1f0d1a0, Railway deploy `386c20c3`):
+- Before: CI passed on Linux; no test open or starting within three hours, no attempt in progress; `SETTINGS_KEY` set and different from `AUTH_SECRET`; live unchanged since the 13:58 backup.
+- `/login` was checked 41 times during and just after the deploy: 200 every time.
+- `scripts/numbers.sql` before and after: all 38 tables identical (53,301 rows). Four empty tables added, each locked per company.
+- The new pages send visitors to sign in; the new routes answer 401. No errors in the log beyond Railway's first health check, made before the site was up.
+
 ## Not covered
+- The new pages were not opened signed in on live. No offer has been made there yet.
 - A finger on a real phone. The pad was drawn on with a mouse at phone width.
 - Safari and Firefox.
 - HR's own offers pages by keyboard alone, end to end.
