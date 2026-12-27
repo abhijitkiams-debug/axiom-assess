@@ -1,0 +1,46 @@
+# TESTS: Offer and join
+
+## Release 8: offers (2026-12-26, local only)
+
+| Criterion | Tested by |
+|---|---|
+| AC-A1 nothing retyped | Browser: Leaderboard, Make offer; name and title filled in |
+| AC-A2 nothing before approval | `offers.test.ts` "from draft to sent"; `isolation.test.ts` roles |
+| AC-A3 preparer can't approve | `offers.test.ts` "from draft to sent"; database check in `offer-tables.test.ts`; browser: no button |
+| AC-A4 version, time, fingerprint | `offers.test.ts` "accepting stores"; browser: fingerprint on the page equals the SHA-256 of the downloaded letter |
+| AC-A5 old versions refused | `offers.test.ts` "an expired, withdrawn or replaced version" |
+| AC-A6 one result | `offers.test.ts` "accept and withdraw", with each side given a turn to win |
+| AC-A7 roles | `offers.test.ts` "each viewer sees"; `isolation.test.ts`, on every page, route and action in the build |
+| AC-A8 bytes unreadable | `offers.test.ts` "a letter from a template"; `secrets.test.ts` |
+| AC-A9 nothing else changes | Every existing test; browser: home page without an offer |
+| AC-A10 template letter complete, pay nowhere else | `offer-letter.test.ts`, `offers.test.ts` "a letter from a template" |
+| AC-A11 signed copy | `offer-letter.test.ts` "begins with the letter, byte for byte"; browser at 375 px: drawn with a mouse, and by keyboard alone |
+| AC-1 two companies | `isolation.test.ts`: 17 of 17, over every page, route and action in the build |
+| AC-2 phone width and keyboard | Browser at 375 px: no sideways scroll on any offers page; signing by keyboard alone |
+
+| Check | Result |
+|---|---|
+| Type check, lint, build | Clean |
+| All test files | 591 of 591 pass |
+| Speed with 1,000 offers | Every list, record, leaderboard and candidate page in 0.01 to 0.12 s (limit 2 s) |
+| Load, 1,000 candidates taking a test at once | All finished, 25,000 of 25,000 answers saved, no failed request, slowest p95 32 ms. Run before the review fixes, which don't touch tests |
+| Signing PDFs made by macOS and Chrome | Signed, original kept byte for byte, both open |
+| PDF worker inside the live base image (Node 22) | Works |
+
+**Rehearsal** with the real images, on the live backup of 2026-12-25 16:01, with no internet access:
+38 tables, 53,301 rows. Every table's checksum was identical after each step, and the sign-in page answered 200:
+1. Release 7, then release 8: four empty tables added, started in 3 s.
+2. Release 7 again on the new database.
+3. Undo, then release 7.
+4. Release 8 again.
+5. Undo with one letter template saved: refused, nothing changed.
+
+By accident, also a failed migration: on a server without the `axiom_app` login (DEPLOYMENT section 6), release 8 refused to start and changed nothing.
+
+## Not covered
+- A finger on a real phone. The pad was drawn on with a mouse at phone width.
+- Safari and Firefox.
+- HR's own offers pages by keyboard alone, end to end.
+- PDFs from Word or a scanner.
+- A real letter from the owner's lawyer.
+- The recheck during a long import or bulk reset is read, not run: hitting that moment in a test is luck.

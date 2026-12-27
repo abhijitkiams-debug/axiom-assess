@@ -139,6 +139,24 @@ In `src/app/my/actions.ts`, for anyone with an employee record. The record comes
 - Giving an `EMPLOYEE` account a staff role (Users page) sets a new one-time password.
 - A person whose last day has passed is refused at sign-in and on their next click, whatever their role.
 
+## Offers (offer-and-join release 8, built 2026-12-26, not live)
+For Company Admin, and HR within the legal entities and locations they look after. Anyone else gets 404. Each save names the `revision` it started from; an older one is refused.
+
+In `src/app/console/offer-actions.ts`:
+
+| Action | Does |
+|---|---|
+| `submitOffer`, `approveOffer`, `sendOfferBack` | The approval. Whoever prepared or changed the version cannot approve it |
+| `extendOffer`, `withdrawOffer` | A later last day; an end, with a reason |
+| `addOutside` | A candidate sign-in for someone hired outside a drive, or their existing one |
+| `saveLetterTemplate`, `retireLetterTemplate` | Letter templates: Company Admin, or HR who see all employees |
+
+In `src/app/me/offer/actions.ts`, for the signed-in candidate: `acceptOffer` (offer, version, typed name, password, optional drawing) and `declineOffer` (reason, note).
+
+- `POST /api/offers`: saves a draft, with a template or an uploaded PDF up to 5 MB. Returns `{ id }` or `{ error }`.
+- `POST /api/offers/[id]/paper`: records an acceptance on paper, with the signed copy (PDF, JPG or PNG up to 5 MB) and a reason.
+- `GET /api/offer-files/[id]`: a letter or signed copy, always as a download, never cached, logged before it is sent.
+
 ## Events / Webhooks / Jobs
 None. Email is sent in process from the action (no queue); see TECH_DEBT.
 

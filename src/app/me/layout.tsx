@@ -14,7 +14,7 @@ export default async function CandidateLayout({ children }: { children: React.Re
           <div className="flex items-center gap-4">
             <div className="hidden text-right sm:block">
               <div className="text-sm font-semibold">{u.name}</div>
-              <div className="text-xs text-ink-400">{me?.college?.name} · {me?.department ?? ""} {me?.batch ?? ""}</div>
+              <div className="text-xs text-ink-400">{me?.college && <>{me.college.name} · {me.department ?? ""} {me.batch ?? ""}</>}</div>
             </div>
             {me?.employee && <Link href="/my" className="text-xs text-ink-500 hover:text-ink-800">My record</Link>}
             <Link href="/me/profile" className="text-xs text-ink-500 hover:text-ink-800">Profile</Link>

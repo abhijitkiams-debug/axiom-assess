@@ -168,6 +168,7 @@ model User {
   employee              Employee?             @relation("EmployeeSignIn")
   hiredAs               Employee[]            @relation("EmployeeCandidate")
   employeeAccess        EmployeeAccess?
+  offers                Offer[]               @relation("OfferTo")
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, email])
@@ -548,6 +549,7 @@ model Drive {
   createdAt   DateTime       @default(now())
   colleges    DriveCollege[]
   rounds      DriveRound[]
+  offers      Offer[]
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
@@ -698,6 +700,12 @@ model OrgItem {
   retiredOn DateTime?          @db.Date
   createdAt DateTime           @default(now())
   changes   EmploymentChange[]
+  offerEntity      OfferVersion[] @relation("OfferEntity")
+  offerLocation    OfferVersion[] @relation("OfferLocation")
+  offerDepartment  OfferVersion[] @relation("OfferDepartment")
+  offerGrade       OfferVersion[] @relation("OfferGrade")
+  offerDesignation OfferVersion[] @relation("OfferDesignation")
+  offerCostCentre  OfferVersion[] @relation("OfferCostCentre")
   companyId String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, kind, name])
@@ -723,6 +731,8 @@ model Employee {
   changes     EmploymentChange[] @relation("ChangeOf")
   reports     EmploymentChange[] @relation("ChangeManager")
   private     EmployeePrivate?
+  offers      Offer[]            @relation("OfferLedTo")
+  offersUnder OfferVersion[]     @relation("OfferManager")
   companyId   String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -831,6 +841,111 @@ model ImportMapping {
 }
 
 // retest: a Super Admin / HR lets one student take a test again until openUntil (specs/features/retest).
+/// A letter's text with {{blanks}} (offer-and-join FR-A3a).
+model LetterTemplate {
+  id          String   @id @default(cuid())
+  name        String
+  body        String
+  retired     Boolean  @default(false)
+  updatedById String
+  updatedAt   DateTime @updatedAt
+  companyId   String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, name])
+}
+
+/// Triggers in 7_offers hold the rules the code must not break: one live offer per person, approved versions and answers never change.
+model Offer {
+  id          String         @id @default(cuid())
+  candidateId String
+  candidate   User           @relation("OfferTo", fields: [candidateId], references: [id], onDelete: Cascade)
+  driveId     String?
+  drive       Drive?         @relation(fields: [driveId], references: [id], onDelete: SetNull)
+  state       String         @default("DRAFT") // OfferState in src/lib/offers/terms.ts; an expired one stays SENT until it is closed
+  live        Int            @default(1) // the version that counts
+  answerBy    DateTime?      @db.Date
+  endedAt     DateTime?
+  endReason   String?
+  employeeId  String?
+  employee    Employee?      @relation("OfferLedTo", fields: [employeeId], references: [id], onDelete: NoAction)
+  revision    Int            @default(1) // every save names the one it started from
+  createdAt   DateTime       @default(now())
+  versions    OfferVersion[]
+  files       OfferFile[]
+  companyId   String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([candidateId])
+  @@index([driveId])
+  @@index([employeeId])
+}
+
+model OfferVersion {
+  id             String          @id @default(cuid())
+  offerId        String
+  offer          Offer           @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  number         Int
+  name           String // the person's, as the offer is made out
+  title          String
+  entityId       String
+  entity         OrgItem         @relation("OfferEntity", fields: [entityId], references: [id], onDelete: Restrict)
+  locationId     String
+  location       OrgItem         @relation("OfferLocation", fields: [locationId], references: [id], onDelete: Restrict)
+  departmentId   String?
+  department     OrgItem?        @relation("OfferDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  gradeId        String?
+  grade          OrgItem?        @relation("OfferGrade", fields: [gradeId], references: [id], onDelete: Restrict)
+  designationId  String?
+  designation    OrgItem?        @relation("OfferDesignation", fields: [designationId], references: [id], onDelete: Restrict)
+  costCentreId   String?
+  costCentre     OrgItem?        @relation("OfferCostCentre", fields: [costCentreId], references: [id], onDelete: Restrict)
+  managerId      String?
+  manager        Employee?       @relation("OfferManager", fields: [managerId], references: [id], onDelete: NoAction)
+  employmentType EmploymentType?
+  joinOn         DateTime?       @db.Date
+  letterId       String?
+  letter         OfferFile?      @relation("OfferLetter", fields: [letterId], references: [id], onDelete: NoAction)
+  letterInput    String? // sealed: the template and what HR typed for it, salary included
+  editorIds      String[] // everyone who prepared or changed it; none of them may approve it
+  submittedAt    DateTime?
+  approvedById   String?
+  approvedAt     DateTime?
+  returnReason   String?
+  answer         String? // ACCEPTED | DECLINED | PAPER
+  answeredAt     DateTime?
+  typedName      String?
+  letterSha      String?
+  passwordSetAt  DateTime? // when the password they accepted with was set
+  signedId       String?
+  signed         OfferFile?      @relation("OfferSigned", fields: [signedId], references: [id], onDelete: NoAction)
+  declineReason  String?
+  answerNote     String?
+  recordedById   String?
+  createdAt      DateTime        @default(now())
+  companyId      String          @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([offerId, number])
+}
+
+/// Sealed with sealBytes for "offer-file:<id>" (ADR-008). Empty once cleared away; the fingerprint stays.
+model OfferFile {
+  id          String         @id @default(cuid())
+  offerId     String
+  offer       Offer          @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  kind        String // LETTER | SIGNED
+  name        String
+  type        String // pdf | jpg | png
+  size        Int
+  sha256      String
+  data        Bytes?
+  createdById String
+  createdAt   DateTime       @default(now())
+  letterOf    OfferVersion[] @relation("OfferLetter")
+  signedOf    OfferVersion[] @relation("OfferSigned")
+  companyId   String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([offerId])
+}
+
 model Retest {
   id           String     @id @default(cuid())
   assessmentId String

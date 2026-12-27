@@ -17,3 +17,4 @@ Lessons learned the hard way, so they aren't learned twice.
 | 2026-12-25 | Next.js server to client props | `Object.groupBy` returns an object without a prototype, and passing it to a client component breaks the page. Spread it into a plain object | Any server page with client parts |
 | 2026-12-25 | Next.js streamed pages | A part that fails after the page has started still answers 200. Page tests must look for the error marker (`"digest"`), not only the status | Page tests |
 | 2026-12-25 | Speed tests in a busy suite | Other work only ever adds time. Assert on the fastest of several runs and print the slowest | Any timed test |
+| 2026-12-26 | Untrusted PDFs and images | A worker's heap limit doesn't count unpacked buffers, so a small file can still take gigabytes. Watch the process's total memory too, and pass on only the parts of an image you need | Any upload that is parsed |

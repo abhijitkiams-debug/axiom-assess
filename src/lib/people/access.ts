@@ -59,7 +59,7 @@ export async function viewerFor(u: Pick<SessionUser, "id" | "role" | "email">, o
 type Target = Pick<Person, "id" | "entityId" | "locationId" | "status">;
 /** An empty list means any; when both are chosen, both must match. Someone with no place yet is in nobody's chosen places. */
 const within = (chosen: string[], id: string | null) => !chosen.length || (id !== null && chosen.includes(id));
-const inScope = (s: Scope | null, t: Target) =>
+export const inScope = (s: Scope | null, t: Pick<Target, "entityId" | "locationId">) =>
   s === "all" || (s !== null && s.entityIds.length + s.locationIds.length > 0 && within(s.entityIds, t.entityId) && within(s.locationIds, t.locationId));
 
 export function seen(v: Viewer, t: Target): Seen {

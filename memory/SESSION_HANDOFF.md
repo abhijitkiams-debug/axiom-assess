@@ -4,7 +4,7 @@ Where the last session stopped. Overwritten at the end of every session.
 Last updated: 2026-12-26
 
 ## Was working on
-- HRMS foundation, Part B, release 7 (everyone). Live.
+- Offer and join, release 8 (offers). Built, reviewed, rehearsed. Not committed, not live.
 
 ## State
 - Releases 1, 2, 3, 5, 6 and 7 are live (release 7: e088587, Railway deploy 38e26f39, 2026-12-25). Live now is deploy 8ee78af1 (2026-12-26): the same app, with deploy settings in `.railway/railway.ts` instead of `railway.json` (DEPLOYMENT 8.7).
@@ -15,6 +15,8 @@ Last updated: 2026-12-26
 1. The owner moves their own people in and compares the check sheet (task 42 stays open until then). The four HRMS layouts still need checking against real exports. Then give people sign-ins (Employees, Sign-ins).
 2. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
 3. Release 4 waits for a customer; the owner names the Platform Owner before it.
+4. Release 8 (specs/features/offer-and-join) waits for the owner's OK to commit and go live. Before it: `SETTINGS_KEY` saved outside Railway, a fresh backup, and a check that `SETTINGS_KEY` is set on live (without it no letter is saved). After it, to make an offer: at least one legal entity and location, and two people who can approve.
+5. Then release 9, joining (tasks 12 to 19). Include `JOINED` in `behindOffer` before anything sets that state.
 
 ## Watch out for
 - Restoring a backup onto a new Postgres server: create the login `axiom_app` first (DEPLOYMENT section 6).

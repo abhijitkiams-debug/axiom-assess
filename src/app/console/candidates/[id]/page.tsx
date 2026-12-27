@@ -4,6 +4,9 @@ import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
 import { trailFor } from "@/lib/drives-server";
 import { DECISION_LABEL } from "@/lib/drives";
+import { offersFor } from "@/lib/offers/access";
+import { LIVE, OFFER_LABEL, OFFER_TONE } from "@/lib/offers/terms";
+import { viewerFor } from "@/lib/people/access";
 import { REC_LABEL, avgRating, type Recommendation } from "@/lib/interviews";
 import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole } from "@/lib/access";
 import { ActionForm, Submit } from "@/components/forms";
@@ -39,7 +42,10 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
   if (!c) notFound();
   const hr = isHiringAdmin(u);
   const roleOptions = hr ? await prisma.jobRole.findMany({ where: { OR: [{ active: true }, { students: { some: { userId: params.id } } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, active: true } }) : [];
+  const viewer = hr ? await viewerFor(u) : null;
+  const offers = viewer ? await offersFor(viewer, { candidateId: params.id }) : null; // null: they see nothing of offers
   const trails = team ? [] : await trailFor(params.id, collegeScope(u)); // hiring-drives: per-student trail
+  const selectedIn = trails.find((t) => t.student.selected);
   // interview-scheduling: interviewer recommendations on the trail, HR / Super Admin only.
   const recs = hr && trails.length
     ? new Map((await prisma.interviewBooking.findMany({ where: { studentId: params.id, scorecard: { isNot: null } }, select: { id: true, roundId: true, scorecard: { select: { recommendation: true, ratings: true } } } })).map((x) => [x.roundId, x]))
@@ -58,7 +64,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
       <PageHeader
         kicker="Candidate"
         title={c.name}
-        subtitle={team ? undefined : `${c.email ?? "—"} · ${c.college?.name ?? ""} · ${c.department ?? "—"} · batch ${c.batch ?? "—"}`}
+        subtitle={team ? undefined : `${c.email ?? "—"} · ${c.college ? `${c.college.name} · ${c.department ?? "—"} · batch ${c.batch ?? "—"}` : "no college"}`}
       />
       <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
         <div className="space-y-6">
@@ -106,6 +112,12 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
           )}
         </div>
         <div className="space-y-6">
+          {offers && (viewer?.scope || offers.length > 0) && (
+            <Card title="Offers">
+              {offers.length > 0 && <ul className="mb-3 space-y-2 text-sm">{offers.map((o) => <li key={o.id}>{o.mayOpen && <Link href={`/console/offers/${o.id}`} className="mr-2 font-semibold text-brand-700 hover:underline">Open offer</Link>}<Badge tone={OFFER_TONE[o.state]}>{OFFER_LABEL[o.state]}</Badge></li>)}</ul>}
+              {viewer?.scope && !offers.some((o) => LIVE.includes(o.state) || o.state === "EXPIRED" || o.state === "JOINED") && <Link href={`/console/offers/new?${new URLSearchParams({ candidate: params.id, ...(selectedIn && { drive: selectedIn.drive.id }) })}`} className="btn-outline btn-sm">Make offer</Link>}
+            </Card>
+          )}
           <Card title="Roles">
             {hr ? (
               <JobRolesEditor userId={params.id} options={roleOptions} selected={c.jobRoles.map((j) => j.roleId)} />

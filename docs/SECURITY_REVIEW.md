@@ -299,3 +299,28 @@ Per-task reviews are listed above and in specs/features/assessment-operations/RE
 - **Candidates:** an account linked to an employee can no longer be changed, reset or deleted by those who look after students.
 - **Reviewed:** two independent reviews (REVIEW.md).
 - **Residual:** HR can sign in as an employee whose password they just set, until that person changes it. This is logged. HR can end other staff members' access by recording a last day.
+
+## 2026-12-26: offers (specs/features/offer-and-join, release 8; approved, built, not live)
+
+Change: offer letters with salary, seen and signed by the candidate inside Axiom. Four tables, three routes, a PDF worker, one new dependency (`@cantoo/pdf-lib` 2.11.1, pinned). ADR-008.
+
+What each sees: Company Admin everything; HR with employee access, offers in their legal entities and locations; other HR only the state, on the drive and candidate page; the candidate their own, once approved; College Admin, Interviewer and Viewer nothing. One file decides (`src/lib/offers/access.ts`).
+
+| Threat | Mitigation |
+|---|---|
+| Reading letters in the database or a backup | Letters and typed pay are sealed with `SETTINGS_KEY`, bound to their own row. On a live site without that key nothing is saved. |
+| Opening a letter by resetting the person's password | From approval until the offer ends, only someone who may see the offer can reset, switch off or change that account: single, bulk, upload and downloads, asked again just before saving. Approval also ends any temporary password. A unit test lists every place that writes a password. |
+| Approving one's own offer | Refused in code and by a database check. |
+| Two actions at once | Every write moves a revision; the candidate's answer holds the row. |
+| Hostile PDF or signature | Read in a worker, one at a time, with a time limit and a heap limit. A buffer over 64 MB ends it at once, and total memory is watched as well. PDFs that act are refused. Only the header and picture of a signature are used. |
+| Changing a signed letter | The signed copy starts with the approved letter byte for byte; its fingerprint is stored and printed; the database refuses edits to approved versions. |
+
+Found in review and fixed the same day, each with a test that failed first where one was possible: a signature with a second header could use gigabytes; a temporary password given before approval still worked after it; a small PDF could unpack past the heap limit; letters could be sealed with the sign-in secret; opens could push resets off the history; an approval during a long import was missed; the signed copy was rewritten rather than added to; one very long word could hold the server for minutes.
+
+Residual:
+- Someone who may see the offer can reset the password, sign in as the person and accept. The record shows the reset. No in-app acceptance can rule this out; Aadhaar signing would.
+- Someone who was given a temporary password earlier, used it and set their own keeps that access. The history shows the reset, whenever it was.
+- 2026-12-27, before release: the memory watch alone stopped a hostile file late, after up to 1.5 GB (live has 8 GB). With the 64 MB limit the same file peaks at 128 MB.
+- The memory watch measures the whole process, so a very large job elsewhere at the same second could stop a good PDF. The person is asked to try again.
+- Losing `SETTINGS_KEY` loses every letter. It must also be kept outside Railway.
+- Part B: include `JOINED` in `behindOffer` before anything sets that state.

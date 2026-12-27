@@ -112,6 +112,15 @@ test("an unfinished import is deleted after 7 days, also when its company is sus
   } finally { await d.query(`UPDATE "Company" SET status = 'ACTIVE' WHERE id = 'other'`); }
 });
 
+test("letters of offers that ended over 30 days ago are cleared by the same job, also when the company is suspended", opts, async () => {
+  await d.query(`UPDATE "Offer" SET state = 'WITHDRAWN', "endedAt" = current_date - 40 WHERE id LIKE '%-offer'`);
+  await d.query(`UPDATE "Company" SET status = 'SUSPENDED' WHERE id = 'other'`);
+  try {
+    await purgeEveryCompany();
+    assert.deepEqual(await d.query(`SELECT id FROM "OfferFile" WHERE data IS NULL ORDER BY id`), [{ id: "home-letter" }, { id: "other-letter" }]);
+  } finally { await d.query(`UPDATE "Company" SET status = 'ACTIVE' WHERE id = 'other'`); }
+});
+
 test("the connection with no company reads no company records", opts, async () => {
   assert.equal(await sys.user.count(), 0);
   assert.equal(await sys.company.count(), 2);

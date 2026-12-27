@@ -30,6 +30,9 @@ per module. Last updated: 2026-12-12
 | `src/app/console/groups`, `employees/sign-ins`, `employees/[id]/Cards.tsx` | Groups; sign-ins for many; sign-in and hiring on a record | `../employee-actions.ts` |
 | `src/lib/people/signins.ts`, `groups.ts`, `hiring.ts`, `form.ts` | Giving, linking and stopping sign-ins; group rules; hiring evidence; reading form fields | `giveSignIns`, `membersOf`, `hiringOf` |
 | `src/lib/people` | Employee rules: `changes.ts` (every write), `access.ts` (who sees whom), `record.ts` (history), `fields.ts` (names and dates), `guard.ts` | |
+| `src/app/console/offers` | Offers list, one offer, a new one, letter templates (offer-and-join release 8) | `[id]/page.tsx`, `../offer-actions.ts` |
+| `src/app/me/offer` | The candidate's offer: read, sign, decline | `page.tsx`, `actions.ts` |
+| `src/lib/offers` | Offer rules: `offers.ts` (every write), `access.ts` (who sees what), `terms.ts` (states, dates), `letter.ts` and `pdf.ts` (making, checking and signing a PDF, in `pdf-worker.mjs`), `files.ts` (encrypted files), `templates.ts` | `accept`, `findOffer`, `inPdfWorker` |
 | `src/app/console/candidates/[id]` | Candidate page: profile, resume, comments, attempts, by candidate view | `page.tsx` |
 | `src/app/me/` | Candidate portal: assessments, test room, results, certificate, profile | `layout.tsx` |
 | `src/app/api/` | Auth, attempt APIs, exports, templates, credentials download, resume upload (`me/resume`) and download (`resume/[userId]`) | route handlers |

@@ -72,6 +72,17 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "EmployeePrivate"("employeeId", address, "updatedAt", "companyId") VALUES (${id("person")}, '${m} home address', now(), '${c}')`,
     `INSERT INTO "EmployeeAccess"("userId", everyone, "grantedById", "updatedAt", "companyId") VALUES (${id("hr")}, true, ${id("admin")}, now(), '${c}')`,
     `INSERT INTO "PeopleGroup"(id, name, rules, "companyId") VALUES (${id("group")}, '${m} group', '{}', '${c}')`,
+    // Offers: one waiting for an approver, one signed by someone hired outside a drive, and a template. The admin prepared them, HR approved.
+    `INSERT INTO "LetterTemplate"(id, name, body, "updatedById", "updatedAt", "companyId") VALUES (${id("template")}, '${m} template', '${m} letter for {{name}}: {{salary}}', ${id("admin")}, now(), '${c}')`,
+    `INSERT INTO "User"(id, name, role, "passwordHash", email, "companyId") VALUES (${id("hired")}, '${m} hired', 'CANDIDATE', '${passwordHash}', '${c}-hired@example.test', '${c}')`,
+    `INSERT INTO "Offer"(id, "candidateId", "driveId", state, "answerBy", "companyId") VALUES
+      (${id("offer")}, ${id("student2")}, ${id("drive")}, 'WAITING', current_date + 7, '${c}'), (${id("offer2")}, ${id("hired")}, NULL, 'ACCEPTED', current_date + 7, '${c}')`,
+    `INSERT INTO "OfferFile"(id, "offerId", kind, name, type, size, sha256, data, "createdById", "companyId") VALUES
+      (${id("letter")}, ${id("offer")}, 'LETTER', '${m} letter.pdf', 'pdf', 1, 'x', 'x', ${id("admin")}, '${c}'),
+      (${id("letter2")}, ${id("offer2")}, 'LETTER', '${m} letter2.pdf', 'pdf', 1, 'x', 'x', ${id("admin")}, '${c}'), (${id("signed")}, ${id("offer2")}, 'SIGNED', '${m} signed.pdf', 'pdf', 1, 'x', 'x', ${id("hired")}, '${c}')`,
+    `INSERT INTO "OfferVersion"(id, "offerId", number, name, title, "entityId", "locationId", "departmentId", "gradeId", "designationId", "costCentreId", "managerId", "employmentType", "joinOn", "letterId", "editorIds", "submittedAt", "approvedById", "approvedAt", answer, "answeredAt", "typedName", "letterSha", "signedId", "companyId") VALUES
+      (${id("version")}, ${id("offer")}, 1, '${m} student2', '${m} title', ${id("entity")}, ${id("location")}, ${id("department")}, ${id("grade")}, ${id("designation")}, ${id("cost")}, ${id("boss")}, 'PERMANENT', current_date + 30, ${id("letter")}, ARRAY[${id("admin")}], now(), NULL, NULL, NULL, NULL, NULL, NULL, NULL, '${c}'),
+      (${id("version2")}, ${id("offer2")}, 1, '${m} hired', '${m} title2', ${id("entity")}, ${id("location")}, NULL, NULL, NULL, NULL, NULL, 'PERMANENT', current_date + 30, ${id("letter2")}, ARRAY[${id("admin")}], now(), ${id("hr")}, now(), 'ACCEPTED', now(), '${m} hired', 'x', ${id("signed")}, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

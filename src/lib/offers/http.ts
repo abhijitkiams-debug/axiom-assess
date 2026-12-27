@@ -1,0 +1,28 @@
+import "server-only";
+import { NextResponse } from "next/server";
+import { HIRING_ROLES } from "../access";
+import { apiUser } from "../auth";
+import { viewerFor, type Viewer } from "../people/access";
+import { Refused, Stale, type Actor } from "../people/changes";
+import { rateLimit } from "../ratelimit";
+import { readForm } from "./files";
+
+const HEADERS = { "cache-control": "no-store" };
+export const said = (error: string, status: number) => NextResponse.json({ error }, { status, headers: HEADERS });
+export const notFound = () => said("Not found", 404);
+
+/** An upload by someone who may make offers. To anyone else the address doesn't exist, and nothing they sent is read. */
+export async function offerUpload(req: Request, work: (v: Viewer, actor: Actor, f: FormData) => Promise<string>): Promise<NextResponse> {
+  const u = await apiUser(...HIRING_ROLES);
+  const v = u && (await viewerFor(u));
+  if (!v?.scope) return notFound();
+  if (!(await rateLimit(`offer-upload:${v.userId}`, 30, 10 * 60_000))) return said("Too many uploads. Try again in a few minutes.", 429);
+  const f = await readForm(req);
+  if (!(f instanceof FormData)) return said(f.error, f.status);
+  try {
+    return NextResponse.json({ id: await work(v, { id: v.userId, today: v.today }, f) }, { headers: HEADERS });
+  } catch (e) {
+    if (e instanceof Refused) return said(e.message, e instanceof Stale ? 409 : 400);
+    throw e;
+  }
+}

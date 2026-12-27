@@ -46,6 +46,24 @@ export function open<T = unknown>(token: string, purpose: string, opts: { actorI
   return p.d;
 }
 
+/** The same for a file: 0x01 | iv(12) | tag(16) | bytes. Going through JSON as `seal` does would nearly double it. */
+export function sealBytes(data: Uint8Array, purpose: string): Buffer {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key(), iv);
+  c.setAAD(aad(purpose));
+  const ct = Buffer.concat([c.update(data), c.final()]);
+  return Buffer.concat([Buffer.from([VERSION]), iv, c.getAuthTag(), ct]);
+}
+
+/** Throws unless these bytes were sealed for this purpose and are unchanged. */
+export function openBytes(sealed: Uint8Array, purpose: string): Buffer {
+  if (sealed.length < 29 || sealed[0] !== VERSION) throw new Error("Invalid file");
+  const d = createDecipheriv("aes-256-gcm", key(), sealed.subarray(1, 13));
+  d.setAAD(aad(purpose));
+  d.setAuthTag(sealed.subarray(13, 29));
+  return Buffer.concat([d.update(sealed.subarray(29)), d.final()]);
+}
+
 /** "••••", plus the last 4 characters only for long secrets (API keys); empty when unset. */
 export function redact(secret?: string): string {
   if (!secret) return "";

@@ -306,6 +306,7 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
     if (moved.length) throw new Refused(`This import can no longer be undone: ${moved.length === 1 ? "one record has" : `${moved.length} records have`} been changed since.`, moved);
     const leaning = await tx.employmentChange.findMany({ where: { managerId: { in: u.created }, employeeId: { notIn: u.created }, id: { notIn: u.rows } }, distinct: ["employeeId"], select: { employeeId: true } });
     if (leaning.length) throw new Refused("This import can no longer be undone: people have been changed since to report to someone it added.", leaning.map((r) => r.employeeId));
+    if (await tx.offerVersion.count({ where: { managerId: { in: u.created } } })) throw new Refused("This import can no longer be undone: an offer names someone it added as the manager.");
 
     // A corrected row cannot be switched on again, so it is written back as it was, after the ones it corrected itself.
     await tx.employmentChange.deleteMany({ where: { OR: [{ id: { in: u.rows } }, { employeeId: { in: u.created } }] } });
@@ -344,7 +345,7 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
 
     // Structure it added goes too, unless something uses it by now.
     const chosen = (await tx.employeeAccess.findMany({ select: { entityIds: true, locationIds: true } })).flatMap((a) => [...a.entityIds, ...a.locationIds]);
-    while ((await tx.orgItem.deleteMany({ where: { id: { in: u.items, notIn: chosen }, changes: { none: {} }, children: { none: {} } } })).count);
+    while ((await tx.orgItem.deleteMany({ where: { id: { in: u.items, notIn: chosen }, changes: { none: {} }, children: { none: {} }, offerEntity: { none: {} }, offerLocation: { none: {} }, offerDepartment: { none: {} }, offerGrade: { none: {} }, offerDesignation: { none: {} }, offerCostCentre: { none: {} } } })).count);
 
     await tx.auditLog.createMany({ data: u.versions.map(([entityId]) => ({ actorId: actor.id, action: "employee.import.undone", entity: "employee", entityId, meta: { import: id } })) });
     await move(id, ["DONE"], { status: "UNDONE", undo: null, state: json(state) }, tx);

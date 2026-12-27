@@ -8,6 +8,9 @@ import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader, Tabs, fmtDate } from "@/components/ui";
 import { DECISION_LABEL, DRIVE_TONE, filterBoardRows, sortComparison } from "@/lib/drives";
 import { mergeValues } from "@/lib/groups";
+import { offersFor, type OfferBrief } from "@/lib/offers/access";
+import { LIVE, OFFER_LABEL, OFFER_TONE, type OfferState } from "@/lib/offers/terms";
+import { viewerFor } from "@/lib/people/access";
 import { getBaseUrl } from "@/lib/settings";
 import { RoundShareLink } from "@/components/RoundDecisions";
 import { comparison, leaderboard, loadBoard, type Board } from "@/lib/drives-server";
@@ -29,6 +32,8 @@ export default async function DrivePage({ params, searchParams }: { params: { id
   const tab = TABS.find((t) => t.toLowerCase() === searchParams.tab) ?? "Rounds";
   const { drive } = b;
   const base = `/console/drives/${drive.id}`;
+  const viewer = hr && tab === "Leaderboard" ? await viewerFor(u) : null;
+  const offers = viewer && (await offersFor(viewer, { driveId: drive.id }));
   const college = !scope && typeof searchParams.college === "string" ? searchParams.college : undefined;
   return (
     <>
@@ -45,7 +50,7 @@ export default async function DrivePage({ params, searchParams }: { params: { id
       />
       <Tabs items={TABS.map((t) => ({ href: `${base}?tab=${t.toLowerCase()}`, label: t }))} active={tab} />
       {tab === "Rounds" && <RoundsTab b={b} hr={hr} />}
-      {tab === "Leaderboard" && <LeaderboardTab b={b} college={college} dept={str(searchParams.dept)} batch={str(searchParams.batch)} />}
+      {tab === "Leaderboard" && <LeaderboardTab b={b} college={college} dept={str(searchParams.dept)} batch={str(searchParams.batch)} offers={offers} makes={!!viewer?.scope} />}
       {tab === "Colleges" && <CollegesTab b={b} sort={str(searchParams.sort) ?? "college"} />}
       {tab === "Rounds" && hr && <SettingsCard id={drive.id} title={drive.title} selected={drive.colleges.map((c) => c.collegeId)} />}
     </>
@@ -139,7 +144,10 @@ async function SettingsCard({ id, title, selected }: { id: string; title: string
   );
 }
 
-function LeaderboardTab({ b, college, dept, batch }: { b: Board; college?: string; dept?: string; batch?: string }) {
+/** `offers`: latest first; null for a College Admin, and then nothing here mentions offers. `makes`: may make offers. */
+function LeaderboardTab({ b, college, dept, batch, offers, makes }: { b: Board; college?: string; dept?: string; batch?: string; offers: OfferBrief[] | null; makes: boolean }) {
+  const offerOf = new Map((offers ?? []).toReversed().map((o) => [o.candidateId, o]));
+  const n = (s: OfferState) => [...offerOf.values()].filter((o) => o.state === s).length;
   const rows = filterBoardRows(leaderboard(b), { college, dept, batch });
   const multi = b.drive.colleges.length > 1;
   const branches = mergeValues(b.students.map((s) => s.department));
@@ -160,10 +168,11 @@ function LeaderboardTab({ b, college, dept, batch }: { b: Board; college?: strin
         </form>
         <a className="btn-outline btn-sm" href={`/api/export/drive/${b.drive.id}${qs ? `?${qs}` : ""}`}>Export CSV</a>
       </div>
+      {offers && <p className="px-4 pb-4 text-sm text-ink-700">{leaderboard(b).filter((r) => r.selected).length} selected, {offerOf.size - n("WITHDRAWN")} with an offer: {n("ACCEPTED")} accepted, {n("DECLINED")} declined, {n("JOINED")} joined.</p>}
       {rows.length === 0 ? <div className="p-5"><Empty title={qs ? "No one matches these filters" : "No one has reached a round yet"} body={qs ? "Widen the filters to see more." : "Candidates appear here once they join round 1."} /></div> : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="table">
-            <thead><tr><th className="text-right">Rank</th><th>Candidate</th><th>College</th><th>Reached</th>{b.rounds.map((r) => <th key={r.id}>{r.order}. {r.title}</th>)}<th className="text-right">Avg %ile</th></tr></thead>
+            <thead><tr><th className="text-right">Rank</th><th>Candidate</th><th>College</th><th>Reached</th>{offers && <th>Offer</th>}{b.rounds.map((r) => <th key={r.id}>{r.order}. {r.title}</th>)}<th className="text-right">Avg %ile</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.userId}>
@@ -171,6 +180,7 @@ function LeaderboardTab({ b, college, dept, batch }: { b: Board; college?: strin
                   <td><Link href={`/console/candidates/${r.userId}`} className="font-semibold hover:underline">{r.name}</Link><div className="font-mono text-xs text-ink-400">{r.rollNumber ?? ""}</div></td>
                   <td className="text-xs">{r.collegeName}</td>
                   <td>{r.selected ? <Badge tone="green">Selected</Badge> : `Round ${r.reached + 1}`}</td>
+                  {offers && <td className="whitespace-nowrap"><OfferCell offer={offerOf.get(r.userId)} start={makes && r.selected ?`/console/offers/new?candidate=${r.userId}&drive=${b.drive.id}` : null} name={r.name} /></td>}
                   {r.cells.map((c, i) => <td key={i} className="whitespace-nowrap text-xs">{c.score != null && <span className="tabular-nums">{Math.round(c.score)} · </span>}{c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "—"}</td>)}
                   <td className="text-right tabular-nums">{r.avgPercentile ?? "—"}</td>
                 </tr>
@@ -181,6 +191,18 @@ function LeaderboardTab({ b, college, dept, batch }: { b: Board; college?: strin
       )}
       <p className="px-4 pb-4 text-xs text-ink-500">Order: selected first, then the furthest round reached (stopped candidates after the rest), then the average percentile across test rounds.</p>
     </Card>
+  );
+}
+
+function OfferCell({ offer, start, name }: { offer?: OfferBrief; start: string | null; name: string }) {
+  const over = offer && !LIVE.includes(offer.state) && offer.state !== "EXPIRED" && offer.state !== "JOINED";
+  const badge = offer && <Badge tone={OFFER_TONE[offer.state]}>{OFFER_LABEL[offer.state]}</Badge>;
+  return (
+    <span className="inline-flex items-center gap-2">
+      {offer && !offer.mayOpen && badge}
+      {offer?.mayOpen && <Link href={`/console/offers/${offer.id}`}>{badge}<span className="sr-only"> offer for {name}</span></Link>}
+      {start && (!offer || over) && <Link href={start} className="btn-outline btn-sm">Make offer<span className="sr-only"> to {name}</span></Link>}
+    </span>
   );
 }
 

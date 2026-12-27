@@ -1,6 +1,8 @@
 import Sidebar, { MobileNav, type NavItem } from "@/components/Sidebar";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { waitingFor } from "@/lib/offers/access";
+import { viewerFor } from "@/lib/people/access";
 import { CONSOLE_ROLES, SUPER_ONLY_PAGES, isHiringAdmin, isSuperAdmin, isTeamRole } from "@/lib/access";
 
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {
@@ -15,6 +17,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const platformItems = isSuperAdmin(user) ? SUPER_ONLY_PAGES.map((p) => platform[p]) : [];
   // HR has employee pages only once Company Admin gives access.
   const employees = isSuperAdmin(user) || (user.role === "HR" && (await prisma.employeeAccess.count({ where: { userId: user.id } })) > 0);
+  const waiting = employees ? await waitingFor(await viewerFor(user)) : 0;
   const interviews = hiring || user.role === "INTERVIEWER";
   const linked = await prisma.employee.count({ where: { userId: user.id } });
   const myInterviews: NavItem[] = [
@@ -36,6 +39,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         ...platformItems.filter((i) => i.href !== "/console/settings"),
         { href: "/console/candidates", label: "Candidates", icon: "☰" },
         { href: "/console/drives", label: "Drives", icon: "⇶" },
+        ...(employees ? [{ href: "/console/offers", label: waiting ? `Offers (${waiting} to approve)` : "Offers", icon: "✎" }] : []),
         ...myInterviews,
         { href: "/console/monitor", label: "Live monitor", icon: "●" },
         { href: "/console/violations", label: "Proctoring review", icon: "⚑" },

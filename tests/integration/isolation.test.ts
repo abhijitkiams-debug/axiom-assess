@@ -11,7 +11,8 @@ import { join, resolve } from "node:path";
 import bcrypt from "bcryptjs";
 import JSZip from "jszip";
 import { matchColumns, type Target } from "../../src/lib/people/import-read";
-import { seal } from "../../src/lib/secrets";
+import { makeLetter } from "../../src/lib/offers/pdf";
+import { seal, sealBytes } from "../../src/lib/secrets";
 import { signSession, type Role } from "../../src/lib/session";
 import { companyRows, MARK, type CompanyKey } from "../fixtures/company-rows";
 import { appUrl, hasTestDb, run, testDb, type TestDb } from "../helpers/test-db";
@@ -54,6 +55,27 @@ const imports = (c: CompanyKey) => {
   ];
 };
 
+/** Letters the app can open, and offers it can act on: one out for the student, one for a person whose signed copy comes on paper, and someone with none. */
+let letter: Uint8Array;
+const offers = (c: CompanyKey) => {
+  const m = MARK[c];
+  const bytes = (id: string) => `decode('${sealBytes(letter, `offer-file:${c}-${id}`).toString("hex")}', 'hex')`;
+  const sha = createHash("sha256").update(letter).digest("hex");
+  const sent = (n: number, to: string) => [
+    `INSERT INTO "Offer"(id, "candidateId", state, "answerBy", "companyId") VALUES ('${c}-offer${n}', '${c}-${to}', 'SENT', current_date + 7, '${c}')`,
+    `INSERT INTO "OfferFile"(id, "offerId", kind, name, type, size, sha256, data, "createdById", "companyId") VALUES ('${c}-letter${n}', '${c}-offer${n}', 'LETTER', '${m} letter${n}.pdf', 'pdf', ${letter.length}, '${sha}', ${bytes(`letter${n}`)}, '${c}-admin', '${c}')`,
+    `INSERT INTO "OfferVersion"(id, "offerId", number, name, title, "entityId", "locationId", "employmentType", "joinOn", "letterId", "editorIds", "submittedAt", "approvedById", "approvedAt", "companyId") VALUES
+      ('${c}-version${n}', '${c}-offer${n}', 1, '${m} ${to}', '${m} title${n}', '${c}-entity', '${c}-location', 'PERMANENT', current_date + 30, '${c}-letter${n}', '{${c}-admin}', now(), '${c}-hr', now(), '${c}')`,
+  ];
+  const person = (key: string) => `INSERT INTO "User" SELECT (jsonb_populate_record(u, '{"id":"${c}-${key}","name":"${m} ${key}","email":"${c}-${key}@example.test","loginId":"${c.toUpperCase()}-${key.toUpperCase()}"}')).* FROM "User" u WHERE id = '${c}-student2'`;
+  return [
+    `ALTER TABLE "OfferFile" DISABLE TRIGGER USER`, // a stored file can't be changed, and the shared fixture's can't be opened
+    ...["letter", "letter2", "signed"].map((id) => `UPDATE "OfferFile" SET data = ${bytes(id)}, sha256 = '${sha}', size = ${letter.length} WHERE id = '${c}-${id}'`),
+    `ALTER TABLE "OfferFile" ENABLE TRIGGER USER`,
+    person("student4"), person("student5"), ...sent(3, "student"), ...sent(4, "student4"),
+  ];
+};
+
 /** More rows than the shared fixture has: things the working calls below use up. */
 const extras = (c: CompanyKey) => {
   const m = MARK[c];
@@ -84,8 +106,9 @@ before(async () => {
   assert.equal(r.code, 0, r.out);
   await d.query(`INSERT INTO "Company"(id, name, slug) VALUES ('other', 'Other Pvt Ltd', 'other')`);
   const hash = await bcrypt.hash(PASSWORD, 10);
+  letter = await makeLetter("Company", "An offer letter.");
   for (const c of ["home", "other"] as const) {
-    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c)]) await d.query(sql);
+    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c)]) await d.query(sql);
     cookie[c] = {} as Record<Who, string>;
     for (const w of EVERYONE) {
       cookie[c][w] = `iqp_session=${await signSession({ id: `${c}-${w}`, role: ROLES[w], name: `${MARK[c]} ${w}`, email: null, collegeId: null, companyId: c })}`;
@@ -154,6 +177,7 @@ const PAGES: Record<string, Page[]> = {
   "/account/password": [{ url: () => "/account/password", by: "admin", see: /password/i }],
   "/account/calendar": [{ url: () => "/account/calendar", by: "interviewer", see: "is disconnected" }],
   "/me": [{ url: () => "/me", by: "student", see: `${H} test2` }],
+  "/me/offer": [{ url: () => "/me/offer", by: "student", see: `${H} title3` }],
   "/me/profile": [{ url: () => "/me/profile", by: "student", see: `${H} summary` }],
   "/me/assessments/[id]": [{ url: (b) => `/me/assessments/${b("test3")}`, by: "student", see: /home-test3|HOMEMARK test3/ }],
   "/me/attempt/[id]": [{ url: (b) => `/me/attempt/${b("live")}`, by: "student", see: `${H} stem` }],
@@ -173,6 +197,19 @@ const PAGES: Record<string, Page[]> = {
   "/console/drives": [{ url: () => "/console/drives", by: "admin", see: `${H} drive` }],
   "/console/drives/[id]": [{ url: (b) => `/console/drives/${b("drive")}`, by: "admin", see: `${H} round` }, { url: (b, a) => `/console/drives/${a("drive")}?tab=leaderboard&college=${b("college")}`, by: "admin", see: `${H} student` }, { url: (b) => `/console/drives/${b("drive")}?tab=colleges`, by: "admin", see: `${H} college` }],
   "/console/drives/[id]/rounds/[roundId]": [{ url: (b) => `/console/drives/${b("drive")}/rounds/${b("round")}`, by: "admin", see: `${H} student` }, { url: (b, a) => `/console/drives/${a("drive")}/rounds/${b("round2")}`, by: "admin", see: `${H} interviewer` }],
+  "/console/offers": [{ url: () => "/console/offers", by: "hr", see: `${H} title2` }, { url: () => "/console/offers?state=WAITING&q=title", by: "admin", see: `${H} title` }],
+  "/console/offers/new": [
+    { url: () => "/console/offers/new", by: "hr", see: "outside a drive" },
+    { url: (b) => `/console/offers/new?candidate=${b("student5")}&drive=${b("drive")}&found=1`, by: "admin", see: `${H} student5` },
+    { url: (b, a) => `/console/offers/new?candidate=${a("student5")}&drive=${b("drive")}`, by: "admin", see: `${H} entity` },
+    { url: (b) => `/console/offers/new?candidate=${b("student2")}`, by: "admin", see: "already have an offer" },
+  ],
+  "/console/offers/templates": [{ url: () => "/console/offers/templates", by: "admin", see: `${H} template` }, { url: (b) => `/console/offers/templates?edit=${b("template")}`, by: "admin", see: `Edit ${H} template` }],
+  "/console/offers/[id]": [
+    ...["", "?do=back", "?do=withdraw"].map((q) => ({ url: (b: Id) => `/console/offers/${b("offer")}${q}`, by: "hr" as const, see: `${H} title` })),
+    { url: (b) => `/console/offers/${b("offer2")}?do=edit`, by: "admin", see: "Save version 2" },
+    ...["", "?do=paper", "?do=extend"].map((q) => ({ url: (b: Id) => `/console/offers/${b("offer3")}${q}`, by: "admin" as const, see: `${H} title3` })),
+  ],
   "/console/employees": [
     { url: () => "/console/employees", by: "hr", see: `${H} person` },
     { url: (b) => `/console/employees?LOCATION=${b("location")}&status=all&on=2022-01-01`, by: "admin", see: `${H} person` },
@@ -222,7 +259,16 @@ type Route = { method?: "POST"; url: (b: Id) => string; body?: (b: Id, me: strin
 const json = (v: unknown) => JSON.stringify(v);
 const pdf = () => { const f = new FormData(); f.set("file", new File(["%PDF-1.4 test"], "cv.pdf")); return f; };
 const credentials = (b: Id, me: string) => seal({ students: [{ userId: b("student3"), name: "x", loginId: "x", collegeId: b("college"), password: "x" }] }, "credentials", { ttlSec: 600, actorId: me });
+const parts = (o: Record<string, string | number | File>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v instanceof File ? v : String(v)); return f; };
+const offerParts = (b: Id) => ({ name: "New Joiner", title: "Engineer", LEGAL_ENTITY: b("entity"), LOCATION: b("location"), EMPLOYMENT_TYPE: "PERMANENT", MANAGER: b("001"), joinOn: inDays(30).slice(0, 10), answerBy: inDays(7).slice(0, 10) });
+const signedPdf = () => new File([new Uint8Array(letter)], "letter.pdf");
 const ROUTES: Record<string, Route[]> = {
+  "/api/offers": [
+    { method: "POST", url: () => "/api/offers", body: (b) => parts({ candidate: b("student5"), ...offerParts(b), letter: "template", templateId: b("template"), "blank salary": "1" }), by: "hr", status: 200, see: /"id":/ },
+    { method: "POST", url: () => "/api/offers", body: (b) => parts({ id: b("offer2"), revision: 1, ...offerParts(b), letter: "file", file: signedPdf() }), by: "admin", status: 200, see: /"id":"home-offer2"/ },
+  ],
+  "/api/offers/[id]/paper": [{ method: "POST", url: (b) => `/api/offers/${b("offer4")}/paper`, body: () => parts({ revision: 1, note: "Sent by post", file: signedPdf() }), by: "admin", status: 200, see: /"id":"home-offer4"/ }],
+  "/api/offer-files/[id]": [{ url: (b) => `/api/offer-files/${b("letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter3")}`, by: "student", status: 200, see: "%PDF" }],
   "/api/ping": [{ url: () => "/api/ping", by: "student", status: 200 }],
   "/api/templates/[kind]": [{ url: () => "/api/templates/students.xlsx", by: "admin", status: 200, see: "Roll Number" }, { url: () => "/api/templates/employees.xlsx", by: "admin", status: 200, see: "Joining Date" }],
   "/api/auth/login": [{ method: "POST", url: () => "/api/auth/login", body: (b) => json({ identifier: b("hr") + "@example.test", password: PASSWORD }), by: null, status: 200 }],
@@ -270,6 +316,21 @@ const ACTIONS: Record<string, Action[]> = {
   "src/app/my/actions.ts": [
     { name: "showMine", by: "employee", page: "/my", args: () => [], want: /"details":/ },
     { name: "saveMine", by: "employee", page: "/my", args: ({ t }) => form({ version: t.startsWith("own") ? 1 : 0, phone: t, birthDate: "1990-01-01" }) },
+  ],
+  [`${C}offer-actions.ts`]: [ // revisions follow on from the call before; the offer ends, so its drive and person can change again
+    { name: "sendOfferBack", by: "hr", args: ({ b, t }) => form({ id: b("offer"), revision: 1, reason: t }) },
+    { name: "submitOffer", args: ({ b }) => form({ id: b("offer"), revision: 2 }) },
+    { name: "approveOffer", by: "hr", args: ({ b }) => form({ id: b("offer"), revision: 3 }) },
+    { name: "extendOffer", args: ({ b }) => form({ id: b("offer"), revision: 4, answerBy: inDays(12).slice(0, 10) }) },
+    { name: "withdrawOffer", args: ({ b, t }) => form({ id: b("offer"), revision: 5, reason: t }) },
+    { name: "addOutside", by: "hr", args: ({ t }) => form({ who: `${t}@example.test`, name: t, phone: "1" }) },
+    { name: "saveLetterTemplate", args: ({ t }) => form({ name: t, body: "Dear {{name}}" }) },
+    { name: "saveLetterTemplate", args: ({ b, t }) => form({ id: b("template"), name: t, body: "Dear {{name}}" }) },
+    { name: "retireLetterTemplate", args: ({ b }) => form({ id: b("template"), retired: "1" }) },
+  ],
+  "src/app/me/offer/actions.ts": [
+    { name: "acceptOffer", by: "student", args: ({ b }) => form({ id: b("offer3"), version: 1, typedName: `${MARK[b("x") === "home-x" ? "home" : "other"]} student`, password: PASSWORD }) },
+    { name: "declineOffer", by: "student", args: ({ b }) => form({ id: b("offer3"), version: 1, reason: "PAY" }), want: /This offer has changed/ }, // they accepted it just above
   ],
   [`${C}interview-actions.ts`]: [
     { name: "setRoundCriteria", args: ({ b }) => [b("round2"), ["Clarity"]], want: /"ok":true/ },
@@ -519,16 +580,22 @@ test("a suspended company's people are signed out at once (AC-A6)", opts, async 
 });
 
 test("employee pages exist for Company Admin and allowed HR only, and access ends with the HR role", opts, async () => {
-  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups"];
+  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5"];
   const reply = async (w: Who) => Promise.all(pages.map((u) => ask(u, { as: cookie.home[w] })));
-  const closed = async (w: Who) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import|fresh|group)/.test(r.text)) failures.push(`${w} saw an employee page`); };
+  const closed = async (w: Who, status = false) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import|fresh|group|title)/.test(r.text)) failures.push(`${w} saw an employee page`);
+    // Nothing says that there is an offer, and its letter doesn't open (BR-10). HR who only run tests see its status, and no way in (D6).
+    for (const u of ["/console/candidates/home-student2", "/console/drives/home-drive?tab=leaderboard", "/console"]) if ((status ? /console\/offers|HOMEMARK (title|hired)/ : /console\/offers|with an offer|>Offers</).test((await ask(u, { as: cookie.home[w] })).text)) failures.push(`${w} ${u} mentions offers`);
+    for (const f of ["home-letter", "home-signed"]) if ((await ask(`/api/offer-files/${f}`, { as: cookie.home[w] })).status !== 404) failures.push(`${w} opened ${f}`);
+  };
   for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) await closed(w);
   assert.ok((await reply("hr")).every((r) => r.status === 200));
   const role = (to: string) => call(`${C}people-actions.ts`, { name: "changeStaffRole", args: () => ["home-hr", to] }, { a: home, b: home, t: "", me: "" }, cookie.home.admin);
   assert.match((await role("VIEWER")).text, /"ok":true/);
   await closed("hr");
   assert.match((await role("HR")).text, /"ok":true/);
-  await closed("hr");
+  await closed("hr", true);
+  assert.match((await ask("/console/drives/home-drive?tab=leaderboard", { as: cookie.home.hr })).text, /with an offer/);
+  assert.match((await ask("/console/candidates/home-student2", { as: cookie.home.hr })).text, />Offers</);
   const menu = await ask("/console", { as: cookie.home.hr });
   assert.ok(menu.status === 200 && !menu.text.includes('href="/console/employees"'));
   // HR for some places can work there, but moving in and the full export are for those who may see everyone.
@@ -562,6 +629,24 @@ test("employees and managers see only what is theirs to see (AC-B7, FR-B9 to B12
   for (const w of ["employee", "interviewer", "viewer", "student"] as const) assert.doesNotMatch((await act("employee-actions.ts", "showPrivate", ["home-person"], w, w === "employee" ? "/my" : undefined)).text, /home address/, w);
   const landed = await ask("/console", { as: cookie.home.employee });
   assert.doesNotMatch(landed.text, /HOMEMARK (test|student|flag|college)/);
+});
+
+test("while an offer is live its candidate stays selected, can't be deleted, and HR without employee access can't reset them (BR-5, BR-6)", opts, async () => {
+  await d.query(`UPDATE "Offer" SET "driveId" = 'home-drive' WHERE id = 'home-offer3'`);
+  await d.query(`DELETE FROM "EmployeeAccess" WHERE "userId" = 'home-hr'`);
+  const was = await rowsOf("home", ["AuditLog", "RateLimit"]);
+  assert.match((await act("drive-actions.ts", "decideRound", [{ roundId: "home-round2", userIds: ["home-student"], decision: "FAIL" }], "admin")).text, /1 have an offer/);
+  assert.match((await act("drive-actions.ts", "addRound", form({ driveId: "home-drive", kind: "TEST", assessmentId: "home-test4", title: "One more" }), "admin")).text, /can't get another round/);
+  assert.match((await act("actions.ts", "deleteCandidate", form({ id: "home-student4", confirm: "HOME-STUDENT4" }), "admin")).text, /They have an offer/);
+  await act("actions.ts", "deleteCandidates", [{ userIds: ["home-student4"], confirm: "DELETE 1" }], "admin");
+  for (const id of ["home-student", "home-student4"]) {
+    await act("actions.ts", "resetPassword", [id], "hr");
+    await act("actions.ts", "toggleUser", [id], "hr");
+    await act("actions.ts", "resetForDownload", [{ userIds: [id] }], "hr");
+  }
+  assert.deepEqual(await rowsOf("home", ["AuditLog", "RateLimit"]), was);
+  await d.query(`UPDATE "Offer" SET "driveId" = NULL WHERE id = 'home-offer3'`);
+  await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "grantedById", "updatedAt", "companyId") VALUES ('home-hr', true, 'home-admin', now(), 'home')`);
 });
 
 test("the sign-in ends on the last day, for the next click and the next login (AC-B7)", opts, async () => {

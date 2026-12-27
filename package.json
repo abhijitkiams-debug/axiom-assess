@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
+    "@cantoo/pdf-lib": "2.11.1",
     "@mediapipe/tasks-vision": "^0.10.14",
     "@prisma/client": "^6.16.1",
     "bcryptjs": "^3.0.3",

@@ -26,3 +26,8 @@ regressions. Remove an entry when it is fixed.
 - **"Unranked attempts" card** on Results ignores the group filters (scope is still forced).
 - **HR sees College Admin emails** on the Colleges page (accepted low, recorded in SECURITY_REVIEW).
 - **Import rate limit:** HR hit "Too many imports" after 3 uploads during testing; expected from the in-memory limiter, wait or use another role.
+
+## Offers (release 8, 2026-12-26)
+- The Rounds table on a drive page is wider than a phone (585 px at 375). Older than offers.
+- Extending an offer moves its last day, not the date printed in the letter. To change the letter, make a new version.
+- Only the latest send-back reason of a version is kept.

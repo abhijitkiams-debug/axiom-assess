@@ -4,6 +4,10 @@ import { assessmentsForCandidate, sweepExpired, windowState } from "@/lib/engine
 import { parseProctoring } from "@/lib/engine/config";
 import { overallSubjectPct } from "@/lib/engine/subjects";
 import { totalQuestions } from "@/lib/subjects";
+import { candidateOffer } from "@/lib/offers/offers";
+import { OFFER_LABEL } from "@/lib/offers/terms";
+import { companyToday } from "@/lib/people/access";
+import { showDay } from "@/lib/people/fields";
 import { Badge, Empty, fmtDate, statusTone } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +21,7 @@ function headlinePct(scores: unknown) {
 export default async function CandidateHome() {
   const u = await requireRole("CANDIDATE");
   await sweepExpired();
-  const list = await assessmentsForCandidate(u.id);
+  const [list, offer] = await Promise.all([assessmentsForCandidate(u.id), companyToday().then((today) => candidateOffer(u.id, today))]);
   const todo = list.filter((a) => !a.attempts[0] || a.attempts[0].status === "IN_PROGRESS").filter((a) => windowState(a) !== "closed" || a.attempts[0]?.status === "IN_PROGRESS");
   const done = list.filter((a) => a.attempts[0] && a.attempts[0].status !== "IN_PROGRESS");
   return (
@@ -25,6 +29,16 @@ export default async function CandidateHome() {
       <div className="kicker mb-2">Home</div>
       <h1 className="font-display text-4xl font-semibold tracking-tight">Hello, {u.name.split(" ")[0]}.</h1>
       <p className="mt-2 text-ink-500">Your tests, and where each one stands.</p>
+
+      {offer && (
+        <section className="card mt-8 flex flex-wrap items-center justify-between gap-4 p-6">
+          <div className="min-w-0">
+            <h2 className="break-words font-display text-xl font-semibold">Your offer from {offer.version.entity.name}</h2>
+            <p className="mt-1 text-sm text-ink-700">{offer.updating ? "It is being updated." : offer.state === "SENT" ? `${offer.version.title}. Answer by ${showDay(offer.answerBy)}.` : `${OFFER_LABEL[offer.state]}.`}</p>
+          </div>
+          <Link href="/me/offer" className={offer.state === "SENT" ? "btn-primary" : "btn-outline"}>{offer.state === "SENT" ? "Read and answer" : "Open offer"}</Link>
+        </section>
+      )}
 
       <h2 className="mb-4 mt-10 text-sm font-semibold uppercase tracking-wider text-ink-500">Up next</h2>
       {todo.length === 0 ? (

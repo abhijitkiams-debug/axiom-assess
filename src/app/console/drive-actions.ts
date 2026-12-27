@@ -8,8 +8,9 @@ import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
 import { audit, requireRole } from "@/lib/auth";
 import { isUniqueViolation } from "@/lib/students";
-import { decisionsFor, type Decision } from "@/lib/drives";
+import { advances, decisionsFor, type Decision } from "@/lib/drives";
 import { finished, loadBoard } from "@/lib/drives-server";
+import { LIVE } from "@/lib/offers/terms";
 import type { ActionResult } from "./actions";
 
 // hiring-drives Parts 2-3: Super Admin and HR run drives; College Admins only read (pages).
@@ -81,6 +82,8 @@ export async function addRound(_: ActionResult, f: FormData): Promise<ActionResu
   if (!isId(driveId)) return { error: "Drive not found." };
   const d = await prisma.drive.findUnique({ where: { id: driveId }, include: { rounds: { select: { order: true } } } });
   if (!d) return { error: "Drive not found." };
+  // One more round would undo everyone's Selected (offer-and-join BR-5).
+  if (await prisma.offer.count({ where: { driveId, state: { in: LIVE } } })) return { error: "People selected in this drive have an offer, so it can't get another round." };
   const order = d.rounds.reduce((m, r) => Math.max(m, r.order), 0) + 1;
   if (kind === "TEST") {
     const a = isId(assessmentId) ? await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { title: true, published: true, archived: true } }) : null;
@@ -166,13 +169,16 @@ export async function decideRound(input: unknown): Promise<ActionResult> {
   const next = b.rounds[i + 1];
   const byId = new Map(b.students.map((s) => [s.userId, s]));
   const ok: string[] = [];
-  const skipped = { notInRound: 0, didNotTake: 0, startedNext: 0 };
+  // Someone with a live offer from this drive stays Selected (offer-and-join BR-5).
+  const offered = new Set(next || advances(decision as Decision) ? [] : (await prisma.offer.findMany({ where: { driveId: round.driveId, state: { in: LIVE } }, select: { candidateId: true } })).map((o) => o.candidateId));
+  const skipped = { notInRound: 0, didNotTake: 0, startedNext: 0, offered: 0 };
   for (const id of new Set(userIds)) {
     const s = byId.get(id);
     if (!s || !s.cells[i]?.admitted) { skipped.notInRound++; continue; }
     if (r.kind === "TEST" && decision === "SHORTLISTED" && !finished(s.cells[i].status)) { skipped.didNotTake++; continue; }
     // Locked once the student has a decision in the next round or has started its test.
     if (next && (s.cells[i + 1]?.decision || (next.kind === "TEST" && s.cells[i + 1]?.status))) { skipped.startedNext++; continue; }
+    if (offered.has(id)) { skipped.offered++; continue; }
     ok.push(id);
   }
   if (ok.length) {
@@ -191,6 +197,7 @@ export async function decideRound(input: unknown): Promise<ActionResult> {
   const parts = [`Updated ${ok.length} student(s).`];
   if (skipped.didNotTake) parts.push(`${skipped.didNotTake} did not take this round.`);
   if (skipped.startedNext) parts.push(`${skipped.startedNext} already moved on in the next round (change that round first).`);
+  if (skipped.offered) parts.push(`${skipped.offered} have an offer, so their result stays until it has ended.`);
   if (skipped.notInRound) parts.push(`${skipped.notInRound} not in this round.`);
   return { ok: true, message: parts.join(" ") };
 }

@@ -28,3 +28,9 @@ specs, code names and UI text.
 | Sign-in | The account a person uses. HR gives, links or stops it; an employee may have none. | `Employee.userId`, role `EMPLOYEE` |
 | Group | People picked by rule, such as a department and a location. Follows them when they move. | `PeopleGroup` |
 | Employee access | Which employees an HR user may see. None until Company Admin gives it. | `EmployeeAccess` |
+| Offer | The terms offered to one person, and their answer. One live offer per person. | `Offer` |
+| Offer version | The terms as they stood when approved. New terms make a new version, approved and signed again. | `OfferVersion` |
+| Approver | The second person who checks an offer. Never someone who prepared or changed it. | `OfferVersion.approvedById` |
+| Letter template | Wording used for many offers. Terms fill themselves in; HR types the rest, such as salary. | `LetterTemplate` |
+| Signed copy | The approved letter, unchanged, plus a page with the name, time and fingerprint. | `OfferFile`, kind `SIGNED` |
+| Fingerprint | A SHA-256 of the letter. If one byte changes, it no longer matches. | `OfferVersion.letterSha` |
