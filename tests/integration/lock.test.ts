@@ -12,8 +12,9 @@ const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database 
 const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
 const SHARED = ["RateLimit", "PilotRequest", "Company", "_prisma_migrations"];
 /** In an order they can be emptied in. */
-const EMPLOYEE_TABLES = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "ImportBatch"];
+const EMPLOYEE_TABLES = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "LeaveRule", "LeaveType", "LeavePolicy", "WorkPattern", "Holiday", "OrgItem", "PeopleGroup", "ImportMapping", "ImportBatch"];
 const OFFER_TABLES = ["Offer", "OfferVersion", "OfferFile", "LetterTemplate", "Joining", "JoiningTask"];
+const LEAVE_TABLES = ["PatternFor", "HolidayPick", "LeaveRequest", "LeaveDay", "LeaveEntry", "LeaveFile"]; // the rest are among the employee ones, for their order
 const OPENING_TABLES = ["Referral", "ApplicationFile", "Application", "Opening"];
 
 let d: TestDb, tables: string[];
@@ -42,7 +43,7 @@ before(async () => {
 after(async () => { for (const c of clients.values()) await c.$disconnect(); await d?.drop(); });
 
 test("the fixture covers every company table", opts, async () => {
-  assert.equal(tables.length, 47, "27 tables, SupportAccess, 9 for employees, 6 for offers and 4 for openings");
+  assert.equal(tables.length, 58, "27 tables, SupportAccess, 9 for employees, 6 for offers, 4 for openings and 11 for leave");
   for (const t of tables) for (const c of ["home", "other"]) assert.ok(await ownerCount(`SELECT count(*) AS n FROM "${t}" WHERE "companyId" = '${c}'`) > 0, `${t} has a ${c} row`);
 });
 
@@ -86,7 +87,7 @@ test("every link to another company's record is refused, and the same link insid
     JOIN pg_class ch ON ch.oid = c.conrelid JOIN pg_class p ON p.oid = c.confrelid
     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_attribute k ON k.attrelid = c.confrelid AND k.attnum = c.confkey[1]
     WHERE c.contype = 'f' AND ch.relname <> 'SupportAccess'`);
-  assert.equal(links.length, 79, "37, 11 for employees, 19 for offers and 12 for openings");
+  assert.equal(links.length, 99, "37, 11 for employees, 19 for offers, 12 for openings and 20 for leave");
   const c = await connect("home");
   for (const l of links) {
     const [theirs] = await d.query<{ k: string }>(`SELECT "${l.key}" AS k FROM "${l.parent}" WHERE "companyId" = 'other' LIMIT 1`);
@@ -182,11 +183,13 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
     assert.match(undo("6_everyone").out, /employee sign-ins exist/, "and for employees who sign in");
     assert.match(undo("9_openings").out, /openings exist/, "and for openings");
     assert.match(undo("9a_referrals").out, /people were referred/, "and for referrals");
+    assert.match(undo("9b_leave").out, /leave has been recorded/, "and for leave");
     for (const t of OPENING_TABLES) await x.query(`DELETE FROM "${t}"`);
     assert.notEqual(undo("9_openings").code, 0, "referrals (9a) have to be undone first");
     assert.equal(undo("9a_referrals").code, 0);
     assert.equal(undo("9_openings").code, 0);
     for (const t of EMPLOYEE_TABLES) await x.query(`DELETE FROM "${t}"`);
+    assert.equal(undo("9b_leave").code, 0, "nobody's leave is left");
     await x.query(`DELETE FROM "User" WHERE role = 'EMPLOYEE'`);
     assert.equal(undo("6_everyone").code, 0);
     assert.match(undo("4_people").out, /undo 5_moving_in first/);
@@ -206,7 +209,7 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
     const r = run("node", ["scripts/migrate.mjs"], x.url);
     assert.equal(r.code, 0, r.out);
     const now = await x.query<{ table: string; rows: number }>(NUMBERS);
-    assert.deepEqual(now.filter((t) => ![...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES].includes(t.table)), ours);
-    assert.ok(now.filter((t) => [...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES].includes(t.table)).every((t) => t.rows === 0));
+    assert.deepEqual(now.filter((t) => ![...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES, ...LEAVE_TABLES].includes(t.table)), ours);
+    assert.ok(now.filter((t) => [...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES, ...LEAVE_TABLES].includes(t.table)).every((t) => t.rows === 0));
   } finally { await x.drop(); }
 });

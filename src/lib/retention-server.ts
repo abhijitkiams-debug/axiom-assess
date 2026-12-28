@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { activeCompanies, everyCompany } from "./company";
 import { prisma, runAs } from "./db";
+import { purgeLeaveFiles, runLeave } from "./leave/entries";
+import { recount } from "./leave/requests";
 import { purgeOffers } from "./offers/offers";
 import { purgeOpenings } from "./openings/cleanup";
 import { companyToday } from "./people/access";
@@ -73,11 +75,14 @@ export async function runDailyPurge(now = new Date()) {
 export async function purgeEveryCompany() {
   for (const id of await activeCompanies()) {
     await runAs(id, () => runDailyPurge()).catch((e) => console.error(`[retention] daily purge failed for ${id}`, e));
+    // Leave that is due is given, and leave ahead is counted again. Both do nothing the second time.
+    await runAs(id, async () => { const today = await companyToday(); await runLeave(today); await recount(today); }).catch((e) => console.error(`[leave] what is due was not given for ${id}`, e));
   }
   // Uploaded files and old offer letters go on their day whatever a company's status.
   for (const id of await everyCompany()) {
     await runAs(id, () => purgeImports()).catch((e) => console.error(`[retention] unfinished imports were not cleared for ${id}`, e));
     await runAs(id, async () => purgeOffers(await companyToday())).catch((e) => console.error(`[retention] old offers were not cleared for ${id}`, e));
+    await runAs(id, async () => purgeLeaveFiles(await companyToday())).catch((e) => console.error(`[retention] old leave documents were not cleared for ${id}`, e));
     await runAs(id, async () => purgeOpenings(await companyToday())).catch((e) => console.error(`[retention] old applications were not cleared for ${id}`, e));
   }
 }

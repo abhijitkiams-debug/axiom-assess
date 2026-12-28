@@ -103,7 +103,7 @@ Server actions in `src/app/console/employee-actions.ts`. All need Company Admin 
 | `changeEmployee`, `correctEntry`, `undoEntry` | Change values from a date; correct an entry; undo one that has not started |
 | `saveLeaving`, `rehireEmployee`, `moveTeam` | Notice and last day; a new period; a new manager for several people, all or none |
 | `showPrivate`, `savePrivateDetails` | Logged, then shown; saved |
-| `saveStructureItem`, `retireStructureItem` | The structure lists |
+| `saveStructureItem`, `retireStructureItem` | The structure lists. Once leave goes by departments, only someone who looks after everyone can move one |
 | `saveHrAccess` | Which employees an HR user may see |
 
 ## Moving in (hrms-foundation release 6, live 2026-12-25)
@@ -192,8 +192,23 @@ Actions in `src/app/console/opening-actions.ts`, for Company Admin and HR:
 
 In `src/app/console/interview-actions.ts`, an interview can be set by hand, with no Google and no email.
 
+## Leave (time-and-exit release 12, not live yet)
+- `POST /api/leave-files`: `ask` (the request) and `file` (PDF, JPG or PNG up to 5 MB). The person themselves, or HR who manage them.
+- `GET /api/leave-files/[id]`: one document, always as a download, logged first. The person and HR in scope; anyone else, the manager too, gets 404.
+- `GET /api/export/leave?what=leave|waiting|balances|entries&from=&to=`: a spreadsheet of the people HR may see, logged. Balances go at most two years ahead (400 beyond). Entries has a State column: carried days not confirmed yet read "To be confirmed".
+
+In `src/app/my/leave-actions.ts`, for anyone with an employee record: `planMyLeave` (what the days cost, before asking), `askForLeave`, `takeHoliday`, `cancelLeaveRequest`; for whoever is above the person, or HR in scope: `answerLeave`, `answerLeaveCancel`.
+
+In `src/app/console/leave-actions.ts`:
+
+| Action | Does |
+|---|---|
+| `planLeaveFor`, `recordLeave`, `changeBalance`, `giveOwnPattern`, `confirmYearEnd` | For one person or a year end: HR within the people they may see, never for themselves |
+| `saveWorkPattern`, `dropPattern`, `saveHolidayDay`, `dropHoliday`, `copyHolidayYear`, `saveLeaveType`, `saveLeavePolicy`, `addStartingPolicy`, `copyLeavePolicy`, `dropPolicy`, `switchLeavePolicy`, `endLeavePolicy`, `saveLeaveRule`, `moveInOrder` | Setup: only those who see everyone |
+| `uploadBalances`, `matchBalances`, `confirmBalances`, `cancelBalances`, `undoBalances` | Opening balances from a file: only those who see everyone |
+
 ## Events / Webhooks / Jobs
-None. Email is sent in process from the action (no queue); see TECH_DEBT.
+The hourly job in `src/lib/retention-server.ts` also writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.
 
 ## Change Rules
 Breaking changes need a version bump or migration path and an ADR. The login body change is breaking for any external caller using `{ email }`.

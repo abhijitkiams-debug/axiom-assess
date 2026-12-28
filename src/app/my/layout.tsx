@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import MyNav from "@/components/MyNav";
+import { prisma } from "@/lib/db";
+import { waitingFor } from "@/lib/leave/requests";
 import { myTasks } from "@/lib/offers/joining";
 import { requireEmployee } from "@/lib/people/guard";
 import { homeFor } from "@/lib/session";
@@ -9,10 +11,13 @@ export const metadata = { title: "My record" };
 
 export default async function MyLayout({ children }: { children: React.ReactNode }) {
   const { user, viewer } = await requireEmployee();
-  const tasks = await myTasks(viewer);
+  const [tasks, leave, waiting] = await Promise.all([myTasks(viewer), prisma.leavePolicy.count({ where: { startsOn: { not: null } } }), waitingFor(viewer)]);
   const open = tasks.filter((t) => !t.done).length;
   const items = [
     { href: "/my", label: "My record" },
+    ...(leave ? [{ href: "/my/leave", label: "My leave" }] : []),
+    ...(waiting.length || (leave && viewer.reports.length) ? [{ href: "/my/approvals", label: waiting.length ? `Approvals (${waiting.length})` : "Approvals" }] : []),
+    ...(leave && viewer.employed ? [{ href: "/my/calendar", label: "Calendar" }] : []),
     ...(tasks.length ? [{ href: "/my/tasks", label: open ? `My tasks (${open})` : "My tasks" }] : []),
     ...(viewer.reports.length ?[{ href: "/my/team", label: "My team" }] : []),
     ...(viewer.employed ? [{ href: "/my/directory", label: "Directory" }, { href: "/my/refer", label: "Refer someone" }] : []),

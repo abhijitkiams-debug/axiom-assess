@@ -104,6 +104,7 @@ test("the hourly purge follows each company's own setting and touches only its o
 });
 
 test("an unfinished import is deleted after 7 days, also when its company is suspended", opts, async () => {
+  await d.query(`DELETE FROM "LeaveEntry" WHERE "importId" IS NOT NULL`); // only a finished import has balances
   await d.query(`UPDATE "ImportBatch" SET status = 'PREVIEW', "createdAt" = now() - interval '8 days'`);
   await d.query(`UPDATE "Company" SET status = 'SUSPENDED' WHERE id = 'other'`);
   try {

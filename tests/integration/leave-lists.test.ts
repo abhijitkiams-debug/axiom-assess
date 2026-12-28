@@ -1,0 +1,133 @@
+// time-and-exit tasks 7, 9 and 10: documents, what each person sees, HR's lists and downloads, opening balances (FR-A7, FR-A15, FR-A16, AC-A7, BR-9).
+import "../helpers/server-only.cjs";
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { prisma } from "../../src/lib/db";
+import { runLeave } from "../../src/lib/leave/entries";
+import { addLeaveFile, openLeaveFile } from "../../src/lib/leave/files";
+import { confirmOpening, listOpenings, matchOpening, openingView, previewOpening, startOpening, undoOpening } from "../../src/lib/leave/opening";
+import { answer, ask, cancelLeave, waitingFor } from "../../src/lib/leave/requests";
+import { balancesList, leaveBook, leaveFor, leaveList } from "../../src/lib/leave/views";
+import { checked } from "../../src/lib/offers/files";
+import { listImports, loadImport } from "../../src/lib/people/import";
+import { readGrid } from "../../src/lib/sheets";
+import { admin, as, form, HR, hrPune, leaveWorld, left, NOW, type World } from "../helpers/leave";
+import { asHome, peopleDb, refused } from "../helpers/people";
+import { hasTestDb } from "../helpers/test-db";
+
+process.env.SETTINGS_KEY = "test-only-settings-key-0123456789abcdef";
+const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
+let d: Awaited<ReturnType<typeof peopleDb>>, w: World;
+before(async () => { if (hasTestDb) { d = await peopleDb(); w = await asHome(() => leaveWorld(d)); } });
+after(async () => d?.close());
+const t = (name: string, fn: () => Promise<void>) => test(name, opts, () => asHome(fn));
+const png = () => checked(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]), "png", "note.png");
+
+t("someone sees each balance, what makes it up, what is booked, and a later date (FR-A7)", async () => {
+  await runLeave(NOW);
+  const v = await as("dev");
+  await ask(v, form(w.types.casual, "2027-07-05", "2027-07-06"));
+  const now = await leaveFor(w.ids.dev, NOW), casual = now.types.find((x) => x.id === w.types.casual)!;
+  assert.deepEqual([casual.left, casual.booked, casual.rows.map((r) => r.amount)], [800, 200, [800]]);
+  assert.equal(now.types.find((x) => x.id === w.types.unpaid)!.left, null);
+  const later = await leaveFor(w.ids.dev, NOW, "2027-12-31");
+  assert.deepEqual([later.types.find((x) => x.id === w.types.casual)!.left, later.types.find((x) => x.id === w.types.earned)!.left], [600, 1800]);
+  for (const x of later.types) if (x.left !== null) assert.equal(x.rows.reduce((n, r) => n + r.amount, 0), x.left, x.name);
+  assert.equal(now.requests.length, 1);
+});
+
+t("a document is for the person and HR in scope, sealed, logged when opened, never for the manager (BR-9)", async () => {
+  const v = await as("dev"), r = await ask(v, form(w.types.sick, "2027-06-14", "2027-06-17"));
+  assert.equal((await waitingFor(await as("mira"))).find((x) => x.id === r)!.needsDocument, true);
+  for (const who of [await as("bala"), await as("mira"), await hrPune()]) await refused(addLeaveFile(who, r, png()), /not found/);
+  const f = await addLeaveFile(v, r, png());
+  const row = await prisma.leaveFile.findUniqueOrThrow({ where: { id: f } });
+  assert.equal(row.deleteOn.toISOString().slice(0, 10), "2028-12-31");
+  assert.ok(!Buffer.from(row.data).includes(Buffer.from([137, 80, 78, 71])));
+  for (const who of [await as("mira"), await as("ceo"), await as("bala"), await hrPune()]) assert.equal(await openLeaveFile(who, f), null);
+  for (const who of [v, await admin()]) assert.deepEqual([...(await openLeaveFile(who, f))!.bytes], [...png().bytes]);
+  assert.equal(await prisma.auditLog.count({ where: { action: "leave.file.open" } }), 2);
+  assert.deepEqual([(await waitingFor(await as("mira"))).find((x) => x.id === r)!.files, (await waitingFor(await admin(), true)).find((x) => x.id === r)!.files.length], [[], 1]);
+  await answer(await as("mira"), [r], true);
+  await d.query(`INSERT INTO "LeaveFile"(id, "requestId", name, type, size, sha256, data, "deleteOn", "createdById") SELECT 'many'||g, '${r}', 'x', 'pdf', 1, 'x', 'x', '2028-12-31', 'admin' FROM generate_series(1,29) g`);
+  const next = await ask(v, form(w.types.sick, "2027-06-21"));
+  await refused(addLeaveFile(v, next, png()), /30 documents a year/);
+  await cancelLeave(v, next);
+  await d.query(`DELETE FROM "LeaveFile" WHERE id LIKE 'many%'`);
+});
+
+t("HR's lists stay within the people they may see, and a download has the same numbers", async () => {
+  const boss = await admin(), all = { from: "2027-01-01", to: "2027-12-31", q: "", page: 1 };
+  await ask(await as("pune"), form(w.types.casual, "2027-07-05"));
+  assert.equal((await leaveList(boss, all)).total, 4, "a cancelled one is still listed");
+  assert.deepEqual((await leaveList(await hrPune(), all)).rows.map((r) => r.name), ["Pune"]);
+  assert.equal((await leaveList(boss, { ...all, q: "dev", state: "APPROVED" })).total, 1);
+  assert.equal((await leaveList(boss, { ...all, from: "2027-08-01" })).total, 0);
+  const list = await balancesList(boss, "2027-12-31", "", 1);
+  assert.equal(list.total, 6);
+  assert.deepEqual(list.rows.find((r) => r.name === "Dev")!.left[w.types.casual], 600);
+  assert.deepEqual((await balancesList(await hrPune(), NOW, "", 1)).rows.map((r) => r.name), ["Pune"]);
+  const [sheet] = await readGrid(await leaveBook(boss, "balances", { from: "2027-01-01", to: "2027-12-31" }), "b.xlsx", { maxRows: 100 });
+  const at = sheet.rows[0].cells.indexOf("Casual");
+  assert.equal(sheet.rows.find((r) => r.cells[1] === "Dev")!.cells[at], "6");
+  const [taken] = await readGrid(await leaveBook(await hrPune(), "leave", { from: "2027-01-01", to: "2027-12-31" }), "b.xlsx", { maxRows: 100 });
+  assert.deepEqual(taken.rows.slice(1).map((r) => r.cells[1]), ["Pune"]);
+  assert.equal(await prisma.auditLog.count({ where: { action: "leave.export" } }), 2);
+  await refused(leaveBook(boss, "balances", { from: "2027-01-01", to: "2199-12-31" }), /two years/);
+});
+
+const csv = (...rows: string[]) => Buffer.from(rows.join("\n"));
+const number = async (id: string) => (await prisma.employee.findUniqueOrThrow({ where: { id } })).number;
+t("opening balances: matched, previewed, checked against the file, undone (FR-A15, AC-A7)", async () => {
+  const boss = await admin(), [dev, bala, ceo] = [await number(w.ids.dev), await number(w.ids.bala), await number(w.ids.ceo)];
+  const before = await left(w.ids.bala, w.types.earned);
+  const file = csv("Employee Number,Name,Earned Leave,Casual Leave,Bank account,Remarks", `${dev},Dev,11.5,2,123,x`, `${bala},Bala,-1.25,,124,y`, `${ceo},Ceo,lots,1,125,z`, `9999,Nobody,1,1,126,`, `${bala},Bala,3,3,127,`);
+  const id = await startOpening(HR, file, "old.csv");
+  assert.deepEqual([(await listImports()).length, await loadImport(id)], [0, null], "not among the employee imports");
+  assert.deepEqual((await listOpenings()).map((x) => [x.id, x.status]), [[id, "MATCH"]]);
+  const m = (await openingView(id))!;
+  assert.deepEqual(m.columns, ["number", "", w.types.earned, w.types.casual, "", ""]);
+  assert.deepEqual(m.samples[4], [], "nothing of a bank account is shown");
+  await refused(matchOpening(HR, id, { columns: ["", "", w.types.earned], on: NOW }), /employee number/);
+  await refused(matchOpening(HR, id, { columns: ["number", "", ""], on: NOW }), /at least one/);
+  await refused(matchOpening(HR, id, { columns: m.columns, on: "2027-06-02" }), /today or before/);
+  await refused(matchOpening(HR, id, { columns: ["number", "", "", "", w.types.sick], on: NOW }), /pay, bank or ID/);
+  await matchOpening(HR, id, { columns: m.columns, on: "2027-05-31" });
+  assert.ok((await openingView(id))!.types.some((x) => x.name === "Earned" && x.id === w.types.earned), "still the names once columns are matched");
+  const p = await previewOpening({ ...boss, selves: [w.ids.ceo] }, id);
+  assert.deepEqual(p.lines.map((l) => [l.row, l.why?.replace(/ .*/, "") ?? null]), [[2, null], [3, "This"], [4, "This"], [5, "No"], [6, "This"]]);
+  assert.ok(!JSON.stringify(p.lines).includes("lots"), "what the file said isn't kept with the reason");
+  await undoneFile(boss, id);
+  const again = await startOpening(HR, csv("Emp Code,Earned,Casual,Sick", `${dev},11.5,2,0`, `${bala},-1.25,,`), "old.csv");
+  await matchOpening(HR, again, { columns: (await openingView(again))!.columns, on: "2027-05-31" });
+  const q = await previewOpening(boss, again);
+  assert.deepEqual(q.totals.map((x) => [x.name, x.file]), [["Casual", 200], ["Earned", 1025], ["Sick", 0]]);
+  await refused(confirmOpening(boss, HR, again, "old"), /changed since/);
+  await Promise.allSettled([confirmOpening(boss, HR, again, q.digest), confirmOpening(boss, HR, again, q.digest)]);
+  assert.deepEqual([await left(w.ids.dev, w.types.earned, "2027-05-31"), await left(w.ids.dev, w.types.casual, "2027-05-31"), await left(w.ids.bala, w.types.earned, "2027-05-31")], [1150, 200, -125]);
+  assert.equal(await left(w.ids.dev, w.types.earned), 1300, "and June is earned on top");
+  assert.deepEqual((await openingView(again))!.totals!.map((x) => [x.name, x.file, x.here]), [["Casual", 200, 200], ["Earned", 1025, 1025], ["Sick", 0, 0]]);
+  const twice = await startOpening(HR, csv("Emp Code,Earned", `${dev},3`), "b.csv");
+  await matchOpening(HR, twice, { columns: ["number", w.types.earned], on: NOW });
+  assert.match((await previewOpening(boss, twice)).lines[0].why!, /already/);
+  const r = await ask(await as("dev"), form(w.types.earned, "2027-08-02"));
+  await refused(undoOpening(boss, HR, again), /used/);
+  await cancelLeave(await as("dev"), r);
+  await undoOpening(boss, HR, again);
+  assert.equal(await left(w.ids.bala, w.types.earned), before);
+  assert.equal(await prisma.leaveEntry.count({ where: { kind: "OPENING" } }), 0);
+});
+t("an opening balance is the file's number, also while last year's days wait to be confirmed (AC-A7)", async () => {
+  const boss = await admin("2028-01-05"), who = { id: "admin", today: "2028-01-05" }, on = "2028-01-05";
+  await runLeave("2027-12-31");
+  assert.ok((await left(w.ids.chitra, w.types.earned, on)) > 150, "days carry over, not confirmed yet");
+  const book = async () => (await readGrid(await leaveBook(boss, "entries", { from: "2027-01-01", to: on }), "e.xlsx", { maxRows: 1000 }))[0].rows.map((r) => r.cells).filter((c) => c[1] === "Chitra" && c[2] === "Earned" && c[6] === "2028-01-01");
+  await runLeave(on);
+  assert.equal((await book()).reduce((n, c) => n + Number(c[4]), 0) * 100, await left(w.ids.chitra, w.types.earned, on), "the entries add up to the balance (AC-A2)");
+  assert.ok((await book()).some((c) => c[9] === "To be confirmed"));
+  const id = await startOpening(who, csv("Emp Code,Earned", `${await number(w.ids.chitra)},10`), "jan.csv");
+  await matchOpening(who, id, { columns: ["number", w.types.earned], on });
+  await confirmOpening(boss, who, id, (await previewOpening(boss, id)).digest);
+  assert.equal(await left(w.ids.chitra, w.types.earned, on), 1000);
+});
+async function undoneFile(_: unknown, id: string) { await prisma.importBatch.delete({ where: { id } }); }

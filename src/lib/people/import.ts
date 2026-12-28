@@ -39,10 +39,11 @@ const log = (db: Db, actor: Actor, action: string, id: string, meta: object) =>
 export async function loadImport(id: string, db: Db = prisma) {
   if (!isId(id)) return null;
   const b = await db.importBatch.findUnique({ where: { id }, select: { id: true, status: true, state: true, createdById: true, createdAt: true } });
-  return b && { ...b, status: b.status as ImportStatus, state: b.state as unknown as State };
+  // Opening leave balances have steps of their own: ../leave/opening.ts.
+  return b && (b.state as { kind?: string }).kind !== "LEAVE" ? { ...b, status: b.status as ImportStatus, state: b.state as unknown as State } : null;
 }
 export const listImports = async () =>
-  (await prisma.importBatch.findMany({ orderBy: { createdAt: "desc" }, take: 50, select: { id: true, status: true, state: true, createdById: true, createdAt: true } })).map((b) => ({ ...b, status: b.status as ImportStatus, state: b.state as unknown as State }));
+  (await prisma.importBatch.findMany({ where: { NOT: { state: { path: ["kind"], equals: "LEAVE" } } }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, status: true, state: true, createdById: true, createdAt: true } })).map((b) => ({ ...b, status: b.status as ImportStatus, state: b.state as unknown as State }));
 
 const OVER = "This import has moved on. Reload the page.";
 async function at(id: string, steps: ImportStatus[], db: Db = prisma) {
@@ -308,6 +309,8 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
     if (leaning.length) throw new Refused("This import can no longer be undone: people have been changed since to report to someone it added.", leaning.map((r) => r.employeeId));
     if (await tx.offerVersion.count({ where: { managerId: { in: u.created } } })) throw new Refused("This import can no longer be undone: an offer names someone it added as the manager.");
     if (await tx.joiningTask.count({ where: { ownerId: { in: u.created } } })) throw new Refused("This import can no longer be undone: a joining task belongs to someone it added.");
+    // What Axiom gave them by policy goes with them; what a person did does not.
+    if ((await tx.leaveRequest.count({ where: { employeeId: { in: u.created } } })) || (await tx.leaveEntry.count({ where: { employeeId: { in: u.created }, OR: [{ createdById: { not: null } }, { importId: { not: null } }] } }))) throw new Refused("This import can no longer be undone: someone it added has leave recorded.");
 
     // A corrected row cannot be switched on again, so it is written back as it was, after the ones it corrected itself.
     await tx.employmentChange.deleteMany({ where: { OR: [{ id: { in: u.rows } }, { employeeId: { in: u.created } }] } });
@@ -346,7 +349,7 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
 
     // Structure it added goes too, unless something uses it by now.
     const chosen = (await tx.employeeAccess.findMany({ select: { entityIds: true, locationIds: true } })).flatMap((a) => [...a.entityIds, ...a.locationIds]);
-    while ((await tx.orgItem.deleteMany({ where: { id: { in: u.items, notIn: chosen }, changes: { none: {} }, children: { none: {} }, offerEntity: { none: {} }, offerLocation: { none: {} }, offerDepartment: { none: {} }, offerGrade: { none: {} }, offerDesignation: { none: {} }, offerCostCentre: { none: {} }, openingEntity: { none: {} }, openingLocation: { none: {} }, openingDepartment: { none: {} } } })).count);
+    while ((await tx.orgItem.deleteMany({ where: { id: { in: u.items, notIn: chosen }, changes: { none: {} }, children: { none: {} }, offerEntity: { none: {} }, offerLocation: { none: {} }, offerDepartment: { none: {} }, offerGrade: { none: {} }, offerDesignation: { none: {} }, offerCostCentre: { none: {} }, openingEntity: { none: {} }, openingLocation: { none: {} }, openingDepartment: { none: {} }, holidays: { none: {} } } })).count);
 
     await tx.auditLog.createMany({ data: u.versions.map(([entityId]) => ({ actorId: actor.id, action: "employee.import.undone", entity: "employee", entityId, meta: { import: id } })) });
     await move(id, ["DONE"], { status: "UNDONE", undo: null, state: json(state) }, tx);

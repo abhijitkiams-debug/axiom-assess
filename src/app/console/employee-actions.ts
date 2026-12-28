@@ -11,7 +11,9 @@ import {
 } from "@/lib/people/changes";
 import { ALWAYS, FIELD_LABEL, FIELDS, isKind, NUMBER_RULE, type Field } from "@/lib/people/fields";
 import { contact, day, email, need, optionalDay, refuse, text, version } from "@/lib/people/form";
-import { deleteGroup, membersOf, readRules, RULES, saveGroup } from "@/lib/people/groups";
+import { recount } from "@/lib/leave/requests";
+import { deleteGroup, groupUses, leaveByDepartment, membersOf, readRules, RULES, saveGroup } from "@/lib/people/groups";
+import { movedBy } from "@/lib/time/setup";
 import { requirePeople } from "@/lib/people/guard";
 import { setCandidate } from "@/lib/people/hiring";
 import { findEntry } from "@/lib/people/record";
@@ -252,17 +254,26 @@ export async function clearHiredFrom(id: string, atVersion: number): Promise<Act
 
 const rulesOf = (f: FormData) => readRules(Object.fromEntries(RULES.map((k) => [k, f.getAll(k)])));
 
-/** Who would be in it, while the rules are still being chosen. */
-export async function previewGroup(f: FormData): Promise<{ total: number; names: string[] }> {
+/** Whoever changes a group that leave goes by changes leave for everyone in it, and only those who see everyone may (time-and-exit BR-2). */
+async function mayRegroup(v: Viewer, id: string) {
+  if (v.scope !== "all" && (await groupUses(id)).length) throw new Refused("Leave goes by this group, so only someone who looks after everyone can change it.");
+}
+
+/** Who would be in it, while the rules are still being chosen, and how many people's leave policy or work pattern would change. */
+export async function previewGroup(f: FormData): Promise<{ total: number; names: string[]; moved: number }> {
   const { viewer } = await requirePeople();
-  return membersOf(viewer, rulesOf(f));
+  const id = f.get("id"), rules = rulesOf(f);
+  const used = viewer.scope === "all" && isId(id) && (await groupUses(id)).length > 0;
+  return { ...(await membersOf(viewer, rules)), moved: used ? await movedBy(id, rules, viewer.today) : 0 };
 }
 
 export async function savePeopleGroup(_: ActionResult, f: FormData): Promise<ActionResult> {
   const { viewer: v, actor } = await requirePeople();
   return answer(v, async () => {
     const id = text(f, "id", 64) || null;
+    if (id) await mayRegroup(v, id);
     await saveGroup(actor, id, { name: need(f, "name", 80, "Enter a name."), rules: rulesOf(f) });
+    if (id && (await groupUses(id)).length) await recount(v.today);
     revalidatePath("/console/groups");
     if (id) redirect("/console/groups?saved=1");
     return { ok: true, message: "Added." };
@@ -285,7 +296,10 @@ export async function saveStructureItem(_: ActionResult, f: FormData): Promise<A
   return answer(v, async () => {
     const [id, kind] = [text(f, "id", 64), f.get("kind")];
     if (!isKind(kind)) throw new Refused("That list was not found. Reload the page.");
-    await saveItem(actor, id ? { id } : { kind }, { name: need(f, "name", 80, "Enter a name."), code: text(f, "code", 20) || null, parentId: text(f, "parentId", 64) || null });
+    const moved = id && kind === "DEPARTMENT" ? await leaveByDepartment() : false;
+    // A department's place decides who is in a group, and so whose leave policy is whose.
+    await saveItem(actor, id ? { id } : { kind }, { name: need(f, "name", 80, "Enter a name."), code: text(f, "code", 20) || null, parentId: text(f, "parentId", 64) || null }, moved && v.scope !== "all");
+    if (moved) await recount(v.today);
     revalidatePath("/console/structure");
     if (id) redirect(`/console/structure?kind=${kind}`);
     return { ok: true, message: "Added." };

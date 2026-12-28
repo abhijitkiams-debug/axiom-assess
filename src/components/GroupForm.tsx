@@ -1,22 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { ActionResult } from "@/app/console/actions";
 import { previewGroup, savePeopleGroup } from "@/app/console/employee-actions";
-import { ActionForm, Submit } from "@/components/forms";
+import { ActionForm, OnSaved, Submit } from "@/components/forms";
 import { Field } from "@/components/ui";
 import { FIELD_LABEL } from "@/lib/people/fields";
 import type { Rules } from "@/lib/people/groups";
 
-type Who = { total: number; names: string[] };
+type Who = { total: number; names: string[]; moved: number };
 const say = ({ total, names }: Who) => (total === 0 ? "Nobody." : `${total.toLocaleString("en-IN")} ${total === 1 ? "person" : "people"}: ${names.join(", ")}${total > names.length ? ` and ${(total - names.length).toLocaleString("en-IN")} more` : ""}.`);
-
-/** Empties the form for the next group; "Added." stays. */
-function OnAdded({ state, run }: { state: ActionResult; run: () => void }) {
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each answer
-  useEffect(() => { if (state?.ok) run(); }, [state]);
-  return null;
-}
 
 /** Shows who is in the group while its rules are being chosen. */
 export default function GroupForm({ group, choices }: { group?: { id: string; name: string; rules: Rules }; choices: [keyof Rules, { id: string; name: string }[]][] }) {
@@ -33,7 +25,7 @@ export default function GroupForm({ group, choices }: { group?: { id: string; na
   useEffect(ask, []);
   return (
     <div ref={box} onChange={(e) => { if ((e.target as HTMLInputElement).type === "checkbox") ask(); }}>
-      <ActionForm action={savePeopleGroup} className="space-y-4" render={(s) => <OnAdded state={s} run={() => { box.current?.querySelector("form")?.reset(); ask(); }} />}>
+      <ActionForm action={savePeopleGroup} className="space-y-4" render={(s) => <OnSaved state={s} run={() => { box.current?.querySelector("form")?.reset(); ask(); }} />}>
         {group && <input type="hidden" name="id" value={group.id} />}
         <Field label="Name"><input name="name" className="input" maxLength={80} defaultValue={group?.name} placeholder="Risk team, Bengaluru" autoFocus={!!group} required /></Field>
         {choices.map(([rule, items]) => (
@@ -48,7 +40,7 @@ export default function GroupForm({ group, choices }: { group?: { id: string; na
         <p className="text-sm text-ink-500">Someone must match every heading you use, with any one of the choices under it. A department includes those inside it. Choose nothing for everyone.</p>
         <div className="rounded-lg bg-ink-50 px-3 py-2 text-sm">
           <div className="font-semibold">In this group today</div>
-          <p role="status" className="mt-0.5 break-words text-ink-700">{who === "asking" ? "Checking…" : who === "failed" ? "This could not be checked. Change a choice to try again." : say(who)}</p>
+          <p role="status" className="mt-0.5 break-words text-ink-700">{who === "asking" ? "Checking…" : who === "failed" ? "This could not be checked. Change a choice to try again." : `${say(who)}${who.moved ? ` Saving changes the leave policy or work pattern of ${who.moved.toLocaleString("en-IN")} ${who.moved === 1 ? "person" : "people"}.` : ""}`}</p>
         </div>
         <div className="flex gap-2">
           <Submit>{group ? "Save" : "Add group"}</Submit>

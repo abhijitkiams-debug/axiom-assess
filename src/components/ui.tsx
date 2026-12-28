@@ -93,9 +93,10 @@ export function Pager({ page, total, size, link }: { page: number; total: number
   );
 }
 
-export function Search({ q, placeholder }: { q: string; placeholder: string }) {
+export function Search({ q, placeholder, tab }: { q: string; placeholder: string; tab?: string }) {
   return (
     <form role="search" className="mb-6 flex gap-2">
+      {tab && <input type="hidden" name="tab" value={tab} />}
       <input key={q} name="q" type="search" aria-label="Search" defaultValue={q} className="input min-w-0 max-w-md flex-1" placeholder={placeholder} maxLength={120} />
       <button className="btn-dark">Search</button>
     </form>

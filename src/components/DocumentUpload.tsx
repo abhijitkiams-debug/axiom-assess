@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 
 const MAX_BYTES = 5 * 1024 * 1024; // the server checks again
 
-/** Sends a document as soon as it is chosen. `replaces`: the file it takes the place of. */
-export default function DocumentUpload({ ask, name, label, replaces }: { ask: string; name: string; label: string; replaces?: string }) {
+/** Sends a document as soon as it is chosen, for `ask`: what it answers. `replaces`: the file it takes the place of. */
+export default function DocumentUpload({ ask, name, label, replaces, to = "/api/me/documents" }: { ask: string; name: string; label: string; replaces?: string; to?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -23,7 +23,7 @@ export default function DocumentUpload({ ask, name, label, replaces }: { ask: st
     if (replaces) body.append("replaces", replaces);
     body.append("file", file);
     try {
-      const r = await fetch("/api/me/documents", { method: "POST", body });
+      const r = await fetch(to, { method: "POST", body });
       if (r.ok) { setSent(`${file.name} sent.`); router.refresh(); } else setError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "It wasn’t sent. Try again.");
     } catch {
       setError("It wasn’t sent. Check your connection and try again.");

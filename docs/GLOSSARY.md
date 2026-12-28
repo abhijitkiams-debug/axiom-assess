@@ -44,3 +44,9 @@ specs, code names and UI text.
 | Turn down | HR stops an applicant, with a reason only HR sees. Can be undone. | `Application.stoppedAt`, `reason` |
 | Referral | An applicant who came through an employee's own link, or whom HR marked as referred. The first one stands. | `Referral`, `Application.referredById` |
 | Places | How many people a job is for. One is filled when someone joins. | `Opening.places` |
+| Work pattern | Which days someone works, whole or half, in a cycle of one to six weeks. | `WorkPattern` |
+| Leave policy | What leave a group of people gets. The first in the list that fits someone is theirs. | `LeavePolicy`, `LeaveRule` |
+| Kind of leave | Earned, casual, sick and so on. A private kind shows managers only "Away". | `LeaveType` |
+| Entry | One change to a balance: earned, given, taken, carried. A balance is the sum of its entries. | `LeaveEntry` |
+| Recount | Working out leave ahead again after a holiday, pattern or place changes. Days no longer needed go back. | `recount` |
+| Opening balance | What someone had left in the old system, on one date. Earlier grants are already in it. | `LeaveEntry`, kind `OPENING` |

@@ -1,0 +1,126 @@
+/**
+ * Someone's own time (time-and-exit, DESIGN section 4): which pattern, holidays and leave policy are theirs on any date, worked out from
+ * their dated record. Patterns and policies are ordered lists, each tied to a group; the first that fits on the day wins.
+ * Reads only. Setting them up is setup.ts.
+ */
+import { prisma } from "../db";
+import type { Give, Person, Policy } from "../leave/balance";
+import type { Tx } from "../people/changes";
+import { addDays, toDay, type Day, type Field } from "../people/fields";
+import { readRules, RULES, type Rules } from "../people/groups";
+import { calendar, eachDay, OFFICE_WEEK, workOn, type DayKind, type Pattern } from "./calendar";
+
+export type Db = Tx | typeof prisma;
+type At = Partial<Record<Field, string | null>>;
+
+export type Timeline = Person & {
+  id: string; number: string; name: string;
+  at: (day: Day) => At; // where they worked
+  patternOn: (day: Day) => Pattern;
+  holidayOn: (day: Day) => string | undefined;
+  days: (from: Day, to: Day) => DayKind[];
+};
+
+/** Is someone who works there in the group? The same rule as membersOf in people/groups.ts; a test holds them to each other. */
+export const fits = (rules: Rules, at: At, above: (department: string) => string[]) =>
+  RULES.every((k) => {
+    const ids = rules[k], mine = at[k];
+    if (!ids) return true;
+    if (!mine) return false;
+    return k === "DEPARTMENT" ? above(mine).some((d) => ids.includes(d)) : ids.includes(mine);
+  });
+
+/** The company's lists, in their order. */
+async function lists(db: Db) {
+  const [groups, patterns, policies, holidays, departments] = await Promise.all([
+    db.peopleGroup.findMany({ select: { id: true, rules: true } }),
+    db.workPattern.findMany({ where: { OR: [{ groupId: { not: null } }, { forAll: true }, { people: { some: {} } }] }, orderBy: [{ forAll: "asc" }, { position: "asc" }, { id: "asc" }] }),
+    db.leavePolicy.findMany({ where: { startsOn: { not: null } }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { rules: true } }),
+    db.holiday.findMany({ select: { id: true, locationId: true, day: true, name: true, optional: true } }),
+    db.orgItem.findMany({ where: { kind: "DEPARTMENT" }, select: { id: true, parentId: true } }),
+  ]);
+  const parent = new Map(departments.map((d) => [d.id, d.parentId]));
+  const above = (id: string) => {
+    const line = [id];
+    for (let up = parent.get(id); up && !line.includes(up); up = parent.get(up)) line.push(up);
+    return line;
+  };
+  const places = new Map<string, Map<Day, { id: string; name: string; optional: boolean }>>();
+  for (const h of holidays) {
+    if (!places.has(h.locationId)) places.set(h.locationId, new Map());
+    places.get(h.locationId)!.set(toDay(h.day), h);
+  }
+  return {
+    rules: new Map(groups.map((g) => [g.id, readRules(g.rules)])), above, places,
+    patterns: patterns.map((p) => ({ id: p.id, groupId: p.groupId, forAll: p.forAll, startsOn: toDay(p.startsOn), days: p.days })),
+    policies: policies.map((p) => ({
+      id: p.id, groupId: p.groupId, yearMonth: p.yearMonth, startsOn: toDay(p.startsOn!), endsOn: p.endsOn && toDay(p.endsOn),
+      rules: p.rules.map((r) => ({ ...r, give: r.give as Give, rest: r.rest as "LAPSE" | "ENCASH", startsOn: toDay(r.startsOn) })),
+    })),
+  };
+}
+
+/** These people's timelines, or everyone's. `instead` answers "what if this group had other rules". */
+export async function timelines(db: Db, ids: string[] | null, today: Day, instead?: { groupId: string; rules: Rules }) {
+  const who = ids && { employeeId: { in: ids } };
+  const [l, people, changes, own, picks] = await Promise.all([
+    lists(db),
+    db.employee.findMany({ where: ids ? { id: { in: ids } } : {}, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, number: true, name: true, periods: { orderBy: { joinedOn: "asc" }, select: { joinedOn: true, lastDay: true } } } }),
+    db.employmentChange.findMany({ where: { ...who, current: true, field: { in: [...RULES] } }, orderBy: { startsOn: "asc" }, select: { employeeId: true, field: true, itemId: true, employmentType: true, startsOn: true } }),
+    db.patternFor.findMany({ where: { ...who }, orderBy: { startsOn: "asc" }, select: { employeeId: true, patternId: true, startsOn: true } }),
+    db.holidayPick.findMany({ where: { ...who }, select: { employeeId: true, holidayId: true } }),
+  ]);
+  if (instead) l.rules.set(instead.groupId, instead.rules);
+  // Unpaid days don't count as worked. Read only when a policy gives leave by days worked.
+  const unpaid = l.policies.some((p) => p.rules.some((r) => r.give === "WORKED"))
+    ? await db.leaveDay.findMany({ where: { ...who, type: { paid: false } }, select: { employeeId: true, day: true } }) : [];
+  const of = <T extends { employeeId: string }>(rows: T[]) => Map.groupBy(rows, (r) => r.employeeId);
+  const [changesOf, ownOf, picksOf, unpaidOf] = [of(changes), of(own), of(picks), of(unpaid)];
+
+  const one = (p: (typeof people)[number]): [string, Timeline] => {
+    const n = Math.max(0, p.periods.findLastIndex((x) => toDay(x.joinedOn) <= today));
+    const { joinedOn, lastDay } = p.periods[n];
+    const [joined, first] = [toDay(joinedOn), toDay(p.periods[0].joinedOn)];
+    const moves = Map.groupBy((changesOf.get(p.id) ?? []).map((c) => ({ field: c.field as Field, value: c.itemId ?? c.employmentType, from: toDay(c.startsOn) })), (c) => c.field);
+    // Before they first joined, what they have on that day: as employees_as_of() does.
+    const at = (day: Day): At => Object.fromEntries([...moves].map(([field, rows]) => [field, rows.findLast((r) => r.from <= (day > first ? day : first))?.value ?? null]));
+    const inGroup = (groupId: string, day: Day) => fits(l.rules.get(groupId)!, at(day), l.above);
+
+    // Everything that decides changes only on these days, so each stretch is worked out once.
+    const mine = (ownOf.get(p.id) ?? []).map((o) => ({ patternId: o.patternId, from: toDay(o.startsOn) }));
+    const turns = [...new Set([...moves.values()].flat().map((m) => m.from))];
+    const stretch = <T>(more: Day[], pick: (day: Day) => T, start: Day) => {
+      const from = [...new Set([start, ...turns, ...more])].filter((d) => d >= start).sort();
+      return from.map((d) => ({ from: d, is: pick(d) }));
+    };
+    const patterns = stretch(mine.map((m) => m.from), (day): Pattern => {
+      const named = mine.findLast((m) => m.from <= day)?.patternId;
+      return l.patterns.find((x) => (named ? x.id === named : x.forAll || (x.groupId !== null && inGroup(x.groupId, day)))) ?? OFFICE_WEEK;
+    }, first);
+    const policies = stretch(l.policies.flatMap((x) => [x.startsOn, ...(x.endsOn ? [addDays(x.endsOn, 1)] : [])]), (day): Policy | null => {
+      const type = at(day).EMPLOYMENT_TYPE;
+      return l.policies.find((x) => x.startsOn <= day && (!x.endsOn || day <= x.endsOn) && (x.groupId ? inGroup(x.groupId, day) : !!type && type !== "CONTRACTOR")) ?? null;
+    }, joined);
+
+    const patternOn = (day: Day) => (patterns.findLast((x) => x.from <= day) ?? patterns[0]).is;
+    const picked = new Set((picksOf.get(p.id) ?? []).map((x) => x.holidayId));
+    const places = stretch([], (day) => l.places.get(at(day).LOCATION ?? ""), first);
+    const holidayOn = (day: Day) => {
+      const h = (places.findLast((x) => x.from <= day) ?? places[0]).is?.get(day);
+      return h && (!h.optional || picked.has(h.id)) ? h.name : undefined;
+    };
+    const off = Map.groupBy(unpaidOf.get(p.id) ?? [], (x) => toDay(x.day));
+    const known = new Map<string, number>();
+    return [p.id, {
+      id: p.id, number: p.number, name: p.name, joinedOn: joined, lastDay: lastDay && toDay(lastDay), spell: n + 1, at, patternOn, holidayOn,
+      spans: policies.filter((x, i) => x.is !== policies[i - 1]?.is).map((x) => ({ from: x.from, policy: x.is })),
+      days: (from, to) => calendar(patternOn, holidayOn, from, to),
+      worked: (from, to) => {
+        const [a, key] = [from > joined ? from : joined, `${from} ${to}`];
+        if (!known.has(key)) known.set(key, eachDay(a, to).reduce((sum, d) => sum + (holidayOn(d) === undefined ? Math.max(0, workOn(patternOn(d), d) - (off.get(d)?.length ?? 0)) : 0), 0));
+        return known.get(key)!;
+      },
+    }];
+  };
+  return { people: new Map(people.filter((p) => p.periods.length).map(one)), above: l.above };
+}

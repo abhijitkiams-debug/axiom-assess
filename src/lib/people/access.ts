@@ -28,8 +28,8 @@ export type Viewer = {
   reports: string[]; // everyone under them today, directly or not
 };
 
-export const companyToday = async (): Promise<Day> =>
-  todayIn((await prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { timeZone: true } })).timeZone);
+export const companyZone = async (): Promise<string> => (await prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { timeZone: true } })).timeZone;
+export const companyToday = async (): Promise<Day> => todayIn(await companyZone());
 
 export async function viewerFor(u: Pick<SessionUser, "id" | "role" | "email">, on?: Day): Promise<Viewer> {
   const today = on ?? (await companyToday());

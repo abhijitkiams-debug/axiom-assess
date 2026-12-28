@@ -57,6 +57,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
         actions={
           <>
             <Link href="/console/employees" className="btn-ghost">Employees</Link>
+            {full && <Link href={`/console/leave/${now.id}`} className="btn-outline">Leave</Link>}
             {manage && <Link href={`${base}?do=details`} className="btn-outline">Edit details</Link>}
             {manage && <Link href={`${base}?do=leave`} className="btn-outline">{latest.lastDay || latest.noticeFrom ? "Change leaving" : "Leaving"}</Link>}
             {manage && (gone ? <Link href={`${base}?do=rehire`} className="btn-primary">Rehire</Link> : <Link href={`${base}?do=change`} className="btn-primary">Make a change</Link>)}

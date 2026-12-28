@@ -46,3 +46,7 @@ regressions. Remove an entry when it is fixed.
 - Someone who withdrew and is moved in again keeps their earlier results and decisions.
 - Release 10 only: the applicant list takes 5 to 6 s with 5,000 applicants. Fixed in release 11 (0.2 s).
 - HR who referred someone is recognised by their employee record or a matching work email, and the person by account or email. A different email gets round it (release 11, REVIEW.md rulings).
+
+## Leave (release 12)
+- See specs/features/time-and-exit/REVIEW.md, "Left as they are".
+- Undoing release 12's database change deletes all leave; it refuses while there is any.

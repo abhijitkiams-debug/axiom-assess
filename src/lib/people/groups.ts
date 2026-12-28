@@ -62,9 +62,21 @@ export async function saveGroup(actor: Actor, id: string | null, x: { name: stri
   }
 }
 
-export const deleteGroup = (actor: Actor, id: string): Promise<void> =>
+/** The leave policies and work patterns that go by this group. Whoever changes it changes them for everyone in it. */
+export async function groupUses(id: string, db: Tx | typeof prisma = prisma): Promise<string[]> {
+  const g = await db.peopleGroup.findUnique({ where: { id }, select: { policies: { select: { name: true } }, patterns: { select: { name: true } } } });
+  return g ? [...g.policies.map((p) => `the leave policy ${p.name}`), ...g.patterns.map((p) => `the work pattern ${p.name}`)] : [];
+}
+
+/** Does any leave policy or work pattern go by a department, so that moving one moves people? */
+export const leaveByDepartment = async (): Promise<boolean> =>
+  (await prisma.peopleGroup.findMany({ where: { OR: [{ policies: { some: {} } }, { patterns: { some: {} } }] }, select: { rules: true } })).some((g) => (g.rules as Rules).DEPARTMENT?.length);
+
+export const deleteGroup =(actor: Actor, id: string): Promise<void> =>
   prisma.$transaction(async (tx) => {
     const g = await tx.peopleGroup.findUnique({ where: { id }, select: { name: true, rules: true } });
-    if (!g || !(await tx.peopleGroup.deleteMany({ where: { id } })).count) throw gone();
+    const uses = await groupUses(id, tx);
+    if (uses.length) throw new Refused(`This group is used by ${uses.join(" and ")}. Give ${uses.length > 1 ? "them" : "it"} another group first.`);
+    if (!g ||!(await tx.peopleGroup.deleteMany({ where: { id } })).count) throw gone();
     await log(tx, actor, "delete", id, { name: g.name, rules: g.rules });
   });

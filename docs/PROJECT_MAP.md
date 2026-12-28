@@ -40,6 +40,10 @@ per module. Last updated: 2026-12-12
 | `src/app/my/tasks`, `src/components/MyJoining.tsx` | A manager's or colleague's tasks for joiners; what a joiner fills in, sends and signs | `joining-actions.ts` |
 | `src/lib/offers/joining.ts`, `setup.ts` | Joining rules, Joined, appointment letter; the lists and their copies | `joined`, `joiningOf`, `startJoining` |
 | `src/lib/offers` | Offer rules: `offers.ts` (every write), `access.ts` (who sees what), `terms.ts` (states, dates), `letter.ts` and `pdf.ts` (making, checking and signing a PDF, in `pdf-worker.mjs`), `files.ts` (encrypted files), `templates.ts` | `accept`, `findOffer`, `inPdfWorker` |
+| `src/app/my/leave`, `approvals`, `calendar` | Own balances and requests; requests to answer; who is away (time-and-exit release 12) | `../leave-actions.ts` |
+| `src/app/console/leave` | HR: waiting, all leave, balances, year end; one person; policies, patterns and holidays; opening balances | `[id]`, `setup`, `opening`, `../leave-actions.ts` |
+| `src/lib/time` | `calendar.ts` (what kind of day it is, what a request costs; pure), `timeline.ts` (a person's pattern, holidays and policy on any date), `setup.ts` (every setup write) | `timelines`, `cost` |
+| `src/lib/leave` | `balance.ts` (grants, balances, taking days; pure), `entries.ts` (hourly grants, corrections, year end), `requests.ts` (ask, answer, cancel, recount, team calendar), `views.ts` (pages and downloads), `opening.ts` (balances from a file), `files.ts`, `show.ts` (words) | `project`, `take`, `ask`, `answer` |
 | `src/app/console/candidates/[id]` | Candidate page: profile, resume, comments, attempts, by candidate view | `page.tsx` |
 | `src/app/me/` | Candidate portal: assessments, test room, results, certificate, profile | `layout.tsx` |
 | `src/app/api/` | Auth, attempt APIs, exports, templates, credentials download, resume upload (`me/resume`) and download (`resume/[userId]`) | route handlers |

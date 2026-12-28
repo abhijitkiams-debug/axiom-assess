@@ -206,12 +206,13 @@ export async function readSheet(file: File | Buffer, name: string, opts: { maxRo
 
 export const writeSheet = (columns: string[], rows: string[][]): Promise<Buffer> => writeBook([{ name: "Sheet1", columns, rows }]);
 
-export async function writeBook(sheets: { name: string; columns: string[]; rows: string[][] }[]): Promise<Buffer> {
+/** A number stays one, so it can be added up. */
+export async function writeBook(sheets: { name: string; columns: string[]; rows: (string | number)[][] }[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   for (const { name, columns, rows } of sheets) {
     const ws = wb.addWorksheet(name);
     ws.addRow(columns).font = { bold: true };
-    for (const r of rows) ws.addRow(r.map((c) => neutralise(String(c ?? ""))));
+    for (const r of rows) ws.addRow(r.map((c) => (typeof c === "number" ? c : neutralise(String(c ?? "")))));
     ws.columns.forEach((c) => { c.width = 22; });
   }
   return Buffer.from(await wb.xlsx.writeBuffer());

@@ -93,6 +93,35 @@ const offers = (c: CompanyKey) => {
   ];
 };
 
+/** Leave: a year that has ended, someone who asks, someone who gives days back, a document that opens, and opening balances at each step. */
+const leave = (c: CompanyKey) => {
+  const m = MARK[c];
+  const bytes = (b: Buffer) => `decode('${b.toString("hex")}', 'hex')`;
+  const batch = (step: string, status: string, state: object, file?: unknown) =>
+    `INSERT INTO "ImportBatch"(id, status, state, file, "createdById", "companyId") VALUES ('${c}-opening-${step}', '${status}', '${JSON.stringify({ kind: "LEAVE", name: `${m} balances ${step}.csv`, ...state })}', ${file ? bytes(Buffer.from(seal(file, `import:${c}-opening-${step}`))) : "NULL"}, '${c}-hr', '${c}')`;
+  const request = (id: string, who: string, from: number, state: string, more = "NULL, NULL, NULL") => [
+    `INSERT INTO "LeaveRequest"(id, "employeeId", "typeId", "ruleId", "fromDay", "toDay", state, note, "createdById", "answeredById", "answeredAt", "cancelFrom", "companyId") VALUES ('${c}-${id}', '${c}-${who}', '${c}-leave-type2', '${c}-rule2', current_date + ${from}, current_date + ${from + 6}, '${state}', '${m} ${id}', '${c}-admin', ${more}, '${c}')`,
+    `INSERT INTO "LeaveDay"(id, "requestId", "employeeId", "typeId", day, part, "companyId") VALUES ('${c}-${id}-day', '${c}-${id}', '${c}-${who}', '${c}-leave-type2', current_date + ${from + 1}, 1, '${c}')`,
+  ];
+  const type = `${c}-leave-type`;
+  return [
+    `UPDATE "LeavePolicy" SET "startsOn" = '2025-01-01' WHERE id = '${c}-policy'`, `UPDATE "LeaveRule" SET "startsOn" = '2025-01-01' WHERE id = '${c}-rule'`,
+    `INSERT INTO "LeaveEntry"(id, "employeeId", "typeId", year, amount, kind, "on", note, "createdById", "companyId") VALUES ('${c}-last-year', '${c}-person', '${type}', '2025-01-01', 300, 'GIVEN', '2025-01-01', '${m} last year', '${c}-hr', '${c}')`,
+    `INSERT INTO "LeaveType"(id, name, position, "companyId") VALUES ('${c}-leave-type2', '${m} free kind', 1, '${c}')`,
+    `INSERT INTO "LeaveRule"(id, "policyId", "typeId", "startsOn", give, "companyId") VALUES ('${c}-rule2', '${c}-policy', '${c}-leave-type2', '2025-01-01', 'NONE', '${c}')`,
+    `INSERT INTO "Holiday"(id, "locationId", day, name, optional, "companyId") VALUES ('${c}-holiday2', '${c}-location', current_date + 60, '${m} chosen day', true, '${c}')`,
+    ...request("leave3", "next", 20, "WAITING"), ...request("leave4", "person", -2, "APPROVED", `'${c}-hr', now(), current_date`),
+    `INSERT INTO "LeavePolicy"(id, name, "groupId", position, "companyId") VALUES ('${c}-policy2', '${m} policy2', '${c}-group', 1, '${c}')`,
+    `INSERT INTO "WorkPattern"(id, name, position, "startsOn", days, "companyId") VALUES ('${c}-pattern2', '${m} pattern2', 1, '2026-01-05', '{2,2,2,2,2,1,0}', '${c}')`,
+    `INSERT INTO "PeopleGroup"(id, name, rules, "companyId") VALUES ('${c}-group2', '${m} group2', '{}', '${c}')`, // one that leave doesn't go by
+    `UPDATE "LeaveFile" SET data = ${bytes(Buffer.from(sealBytes(letter, `leave-file:${c}-leave-file`)))}, size = ${letter.length} WHERE id = '${c}-leave-file'`,
+    batch("match", "MATCH", {}, { headings: ["Employee Number", `${m} column`], rows: [{ row: 2, cells: [`${c}-003`, "5"] }] }),
+    batch("preview", "PREVIEW", { on: "2026-06-30", types: [type] }, { rows: [{ row: 2, number: `${c}-003`, cells: { [type]: "5" } }, { row: 3, number: "none", cells: {} }] }),
+    batch("done", "DONE", { on: "2026-06-30", types: [type], people: 1, skipped: [], totals: [{ typeId: type, name: `${m} leave type`, people: 1, file: 100, here: 100 }] }),
+    `INSERT INTO "LeaveEntry"(id, "employeeId", "typeId", year, amount, kind, "on", "importId", "createdById", "companyId") VALUES ('${c}-opened', '${c}-fresh', '${type}', '2026-01-01', 100, 'OPENING', '2026-06-30', '${c}-opening-done', '${c}-hr', '${c}')`,
+  ];
+};
+
 /** More rows than the shared fixture has: things the working calls below use up. */
 const extras = (c: CompanyKey) => {
   const m = MARK[c];
@@ -126,7 +155,7 @@ before(async () => {
   const hash = await bcrypt.hash(PASSWORD, 10);
   letter = await makeLetter("Company", "An offer letter.");
   for (const c of ["home", "other"] as const) {
-    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c)]) await d.query(sql);
+    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c)]) await d.query(sql);
     cookie[c] = {} as Record<Who, string>;
     for (const w of EVERYONE) {
       cookie[c][w] = `iqp_session=${await signSession({ id: `${c}-${w}`, role: ROLES[w], name: `${MARK[c]} ${w}`, email: null, collegeId: null, companyId: c })}`;
@@ -267,6 +296,23 @@ const PAGES: Record<string, Page[]> = {
     { url: (b) => `/console/employees/${b("next")}`, by: "admin", see: "Letters and documents" },
   ],
   "/console/groups": [{ url: () => "/console/groups", by: "hr", see: `${H} group` }, { url: (b) => `/console/groups?edit=${b("group")}`, by: "admin", see: `Edit ${H} group` }],
+  "/console/leave": [
+    { url: () => "/console/leave", by: "hr", see: `${H} leave note` }, { url: (b) => `/console/leave?tab=requests&from=2026-01-01&to=2099-12-31&q=${b("002")}`, by: "admin", see: `${H} leave type` },
+    { url: (b) => `/console/leave?tab=balances&q=${b("002")}`, by: "admin", see: `${H} person` }, { url: (b) => `/console/leave?tab=year&q=${b("002")}`, by: "hr", see: `${H} leave type<!-- -->, year to` },
+  ],
+  "/console/leave/[id]": [{ url: (b) => `/console/leave/${b("person")}`, by: "hr", see: `${H} leave note` }, { url: (b) => `/console/leave/${b("person")}`, by: "admin", see: "Give or correct days" }],
+  "/console/leave/setup": [
+    { url: () => "/console/leave/setup", by: "hr", see: `${H} policy2` }, { url: (b) => `/console/leave/setup?policy=${b("policy")}`, by: "admin", see: "Parts of this may be below" },
+    { url: (b, a) => `/console/leave/setup?policy=${a("policy")}&rule=${b("leave-type")}`, by: "admin", see: `${H} leave type in this policy` }, { url: (b) => `/console/leave/setup?tab=types&edit=${b("leave-type")}`, by: "admin", see: `Edit ${H} leave type` },
+    { url: (b) => `/console/leave/setup?tab=patterns&edit=${b("pattern")}`, by: "admin", see: `Edit ${H} pattern` }, { url: (b) => `/console/leave/setup?tab=holidays&at=${b("location")}&year=2026&edit=${b("holiday")}`, by: "admin", see: `Edit ${H} holiday` },
+  ],
+  "/console/leave/opening": [
+    { url: () => "/console/leave/opening", by: "hr", see: `${H} balances done.csv` }, { url: (b) => `/console/leave/opening?id=${b("opening-match")}`, by: "admin", see: `${H} column` },
+    { url: (b) => `/console/leave/opening?id=${b("opening-preview")}`, by: "admin", see: "Set these balances on" }, { url: (b) => `/console/leave/opening?id=${b("opening-done")}`, by: "admin", see: "Undo this import" },
+  ],
+  "/my/leave": [{ url: () => "/my/leave", by: "employee", see: `${H} chosen day` }],
+  "/my/approvals": [{ url: () => "/my/approvals", by: "interviewer", see: `${H} person` }],
+  "/my/calendar": [{ url: () => "/my/calendar", by: "employee", see: `title="${H} next"` }, { url: () => "/my/calendar?who=reports", by: "interviewer", see: `title="${H} person"` }],
   "/my": [{ url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }],
   "/my/refer": [{ url: () => "/my/refer", by: "employee", see: `${H} job` }, { url: () => "/my/refer", by: "interviewer", see: `${H} applicant` }],
   "/my/tasks": [{ url: () => "/my/tasks", by: "interviewer", see: `${H} task6b` }],
@@ -314,6 +360,9 @@ const ROUTES: Record<string, Route[]> = {
   "/api/me/documents": [{ method: "POST", url: () => "/api/me/documents", body: (b) => parts({ ask: b("x") === "home-x" ? "photo-id" : "none", file: signedPdf() }), by: "employee", status: 200, see: /"id":"home-offer8"/ }],
   "/api/offer-files/[id]": [{ url: (b) => `/api/offer-files/${b("appointment8")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("doc6")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter3")}`, by: "student", status: 200, see: "%PDF" }],
   "/api/apply/[slug]/[id]": [{ method: "POST", url: (b) => `/api/apply/home-co/${b("opening")}`, body: () => parts({ name: "New", email: "new@example.test", phone: "+91 90000 00009", consent: "yes", key: "k".repeat(43), file: signedPdf() }), by: null, status: 200, see: "/c/home-co/application/" }],
+  "/api/leave-files": [{ method: "POST", url: () => "/api/leave-files", body: (b) => parts({ ask: b("leave3"), file: signedPdf() }), by: "employee", status: 200, see: /"id":/ }],
+  "/api/leave-files/[id]": [{ url: (b) => `/api/leave-files/${b("leave-file")}`, by: "hr", status: 200, see: "%PDF" }],
+  "/api/export/leave": ["leave", "waiting", "balances", "entries"].map((what) => ({ url: () => `/api/export/leave?what=${what}&from=2025-01-01&to=${what === "balances" ? week(1).toDay : "2099-12-31"}`, by: "hr" as const, status: 200, see: `${H} person` })),
   "/api/ping": [{ url: () => "/api/ping", by: "student", status: 200 }],
   "/api/templates/[kind]": [{ url: () => "/api/templates/students.xlsx", by: "admin", status: 200, see: "Roll Number" }, { url: () => "/api/templates/employees.xlsx", by: "admin", status: 200, see: "Joining Date" }],
   "/api/auth/login": [{ method: "POST", url: () => "/api/auth/login", body: (b) => json({ identifier: b("hr") + "@example.test", password: PASSWORD }), by: null, status: 200 }],
@@ -353,6 +402,8 @@ const form = (o: Fields) => {
  */
 type Action = { name: string; args: (x: { a: Id; b: Id; t: string; me: string }) => unknown[]; by?: Who; want?: RegExp; never?: RegExp; page?: string };
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+/** Seven days hold five working ones, whichever day this runs. */
+const week = (n: number) => ({ fromDay: inDays(n).slice(0, 10), toDay: inDays(n + 6).slice(0, 10) });
 const draft = { stem: "Which letter comes first in the alphabet?", options: ["A", "B", "C", "D"], correctIndex: 0, explanation: "A is first." };
 const C = "src/app/console/";
 /** In the order the working calls run: what uses a thing comes before what removes it. */
@@ -439,6 +490,45 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "deleteComment", by: "hr", args: ({ b }) => [b("comment")] },
     { name: "setUserActive", args: ({ b }) => [b("viewer"), false] },
   ],
+  "src/app/my/leave-actions.ts": [
+    { name: "planMyLeave", by: "employee", page: "/my/leave", args: ({ b }) => [form({ typeId: b("leave-type2"), ...week(40) })[1]], want: /"days":5/ },
+    { name: "askForLeave", by: "employee", page: "/my/leave", args: ({ b, t }) => form({ typeId: b("leave-type2"), ...week(40), formKey: t, note: t }) },
+    { name: "takeHoliday", by: "employee", page: "/my/leave", args: ({ b }) => [b("holiday2"), true] },
+    { name: "cancelLeaveRequest", by: "employee", page: "/my/leave", args: ({ b }) => form({ id: b("leave3") }) },
+    { name: "answerLeave", by: "interviewer", page: "/my/approvals", args: ({ b }) => [[b("leave")], true, ""] },
+    { name: "answerLeaveCancel", by: "hr", page: "/console/leave", args: ({ b }) => [b("leave4"), true] },
+  ],
+  [`${C}leave-actions.ts`]: [
+    { name: "planLeaveFor", by: "hr", args: ({ a, b }) => [form({ employeeId: b("person"), typeId: a("leave-type2"), ...week(50) })[1]], want: /"days":5/ },
+    { name: "recordLeave", by: "hr", args: ({ a, b, t }) => form({ employeeId: b("person"), typeId: a("leave-type2"), ...week(50), formKey: t, note: t }) },
+    { name: "changeBalance", by: "hr", args: ({ a, b, t }) => form({ employeeId: b("person"), typeId: a("leave-type"), what: "give", days: "1", reason: t }) },
+    { name: "changeBalance", args: ({ a, b, t }) => form({ employeeId: a("person"), typeId: b("leave-type"), what: "correct", days: "-0.5", reason: t }) },
+    { name: "confirmYearEnd", args: ({ b }) => form({ id: [b("person")] }) },
+    { name: "giveOwnPattern", args: ({ a, b }) => form({ employeeId: a("person"), patternId: b("pattern"), startsOn: "2026-02-02" }) },
+    { name: "saveWorkPattern", args: ({ b, t }) => form({ name: t, groupId: b("group"), startsOn: "2026-01-05", weeks: 1, "day 0": 2, "day 1": 2 }) },
+    { name: "saveWorkPattern", args: ({ a, b, t }) => form({ id: b("pattern2"), name: t, groupId: a("group"), startsOn: "2026-01-05", weeks: 1, "day 0": 2, "day 1": 2, "day 2": 2, "day 3": 2, "day 4": 2 }) },
+    { name: "moveInOrder", args: ({ b }) => ["pattern", b("pattern2"), -1] },
+    { name: "dropPattern", args: ({ b }) => [b("pattern2")] },
+    { name: "saveHolidayDay", args: ({ b, t }) => form({ locationId: b("location"), day: "2026-01-26", name: t }) },
+    { name: "saveHolidayDay", args: ({ a, b, t }) => form({ id: b("holiday2"), locationId: a("location"), day: inDays(61).slice(0, 10), name: t, optional: "1" }) },
+    { name: "copyHolidayYear", args: ({ b }) => [b("location"), 2026, 2098] },
+    { name: "dropHoliday", args: ({ b }) => [b("holiday2")] },
+    { name: "saveLeaveType", args: ({ t }) => form({ name: t, paid: "1" }) },
+    { name: "saveLeaveType", args: ({ b, t }) => form({ id: b("leave-type2"), name: t, paid: "1" }) },
+    { name: "saveLeavePolicy", args: ({ b, t }) => form({ name: t, groupId: b("group"), yearMonth: 4, optionalHolidays: 1 }) },
+    { name: "saveLeavePolicy", args: ({ a, b, t }) => form({ id: b("policy2"), name: t, groupId: a("group"), yearMonth: 1, optionalHolidays: 1 }) },
+    { name: "saveLeaveRule", args: ({ a, b }) => form({ policyId: b("policy2"), typeId: a("leave-type2"), offered: "1", give: "NONE", rest: "LAPSE", canAsk: "1" }) },
+    { name: "switchLeavePolicy", args: ({ b }) => form({ id: b("policy2"), startsOn: inDays(5).slice(0, 10) }) },
+    { name: "endLeavePolicy", args: ({ b }) => form({ id: b("policy"), endsOn: inDays(300).slice(0, 10) }) },
+    { name: "copyLeavePolicy", args: ({ b }) => [b("policy")] },
+    { name: "dropPolicy", args: ({ b }) => [b("policy2")] },
+    { name: "addStartingPolicy", args: () => [] },
+    { name: "uploadBalances", args: ({ t }) => form({ file: new File([`Employee Number,Earned\n1,${t}`], "balances.csv") }) },
+    { name: "matchBalances", args: ({ a, b }) => form({ id: b("opening-match"), "column 0": "number", "column 1": a("leave-type"), on: "2026-06-30" }) },
+    { name: "confirmBalances", args: ({ b }) => form({ id: b("opening-preview"), digest: "x" }), want: /Something has changed since this preview/ },
+    { name: "cancelBalances", args: ({ b }) => [b("opening-preview")] },
+    { name: "undoBalances", args: ({ b }) => [b("opening-done")] },
+  ],
   [`${C}import-actions.ts`]: [
     { name: "uploadPeople", args: ({ t }) => form({ kind: "PEOPLE", file: new File([`number,name\n901,${t}`], "people.csv") }) },
     { name: "matchPeople", args: ({ b }) => form({ id: b("import-match"), sheet: 0, row: 1, ...Object.fromEntries(HEAD.map((h, i) => [`column ${i}`, h])) }) },
@@ -473,7 +563,8 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "savePeopleGroup", args: ({ b, t }) => form({ name: t, DEPARTMENT: [b("team")] }) },
     { name: "savePeopleGroup", args: ({ b, t }) => form({ id: b("group"), name: t, LOCATION: [b("location")] }) },
     { name: "previewGroup", args: ({ b }) => [form({ LOCATION: [b("location")] })[1]], want: /HOMEMARK boss/ },
-    { name: "removePeopleGroup", args: ({ b }) => [b("group")] },
+    { name: "removePeopleGroup", args: ({ b }) => [b("group")], want: /used|leave/i },
+    { name: "removePeopleGroup", args: ({ b }) => [b("group2")] },
     { name: "saveHrAccess", args: ({ a, b }) => form({ userId: a("hr"), who: "chosen", entity: [b("entity")], location: [b("location")] }) },
     { name: "saveHrAccess", args: ({ b }) => form({ userId: b("hr"), who: "everyone" }) },
   ],
@@ -607,6 +698,19 @@ test("the same pages work with our own ids", opts, async () => {
   report("own pages");
 });
 
+test("a manager sees the dates of private leave, not the kind, the note or the document (time-and-exit AC-A8, BR-9)", opts, async () => {
+  const seen = await ask("/my/approvals", { as: cookie.home.interviewer });
+  assert.match(seen.text, /HOMEMARK person/);
+  assert.doesNotMatch(seen.text, /HOMEMARK (leave (type|note)|note\.pdf)/);
+  for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) {
+    assert.equal((await ask("/api/leave-files/home-leave-file", { as: cookie.home[w] })).status, 404, w);
+    assert.equal((await ask("/api/export/leave?what=leave&from=2026-01-01&to=2026-12-31", { as: cookie.home[w] })).status, 404, w);
+    for (const url of ["/console/leave", "/console/leave/home-person", "/console/leave/setup", "/console/leave/opening"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|leave|policy|balances)/, `${w} ${url}`);
+  }
+  for (const w of ["viewer", "college-admin", "student"] as const) for (const url of ["/my/leave", "/my/approvals", "/my/calendar"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|next|boss|chosen)/, `${w} ${url}`);
+  assert.doesNotMatch((await ask("/my/calendar?who=reports", { as: cookie.home.interviewer })).text, /HOMEMARK (leave|free)/);
+});
+
 test("the other company's people see their own pages and nothing of ours", opts, async () => {
   for (const [who, url, see] of [["admin", "/console/candidates", "student2"], ["admin", "/console/assessments", "test2"], ["hr", "/console/drives", "drive"], ["interviewer", "/console/interviews", "student"], ["student", "/me", "test2"]] as const) {
     const r = await ask(url, { as: cookie.other[who] });
@@ -704,6 +808,19 @@ test("employee pages exist for Company Admin and allowed HR only, and access end
   assert.ok(menu.status === 200 && !menu.text.includes('href="/console/employees"'));
   // HR for some places can work there, but moving in and the full export are for those who may see everyone.
   await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "locationIds", "grantedById", "updatedAt", "companyId") VALUES ('home-hr', false, '{home-location}', 'home-admin', now(), 'home')`);
+  const [list, ...set] = await Promise.all(["/console/leave?tab=balances", "/console/leave/setup", "/console/leave/opening"].map((u) => ask(u, { as: cookie.home.hr })));
+  assert.match(list.text, /HOMEMARK person/);
+  assert.doesNotMatch(list.text, /leave\/(setup|opening)/, "one policy for the company is set by those who see everyone (time-and-exit BR-2)");
+  for (const x of set) assert.doesNotMatch(x.text, /HOMEMARK (policy|balances)|Upload a file|Add an empty policy/);
+  const group = () => d.query(`SELECT name, rules FROM "PeopleGroup" WHERE id = 'home-group'`), before = await group();
+  assert.match((await act("employee-actions.ts", "savePeopleGroup", form({ id: "home-group", name: "Mine now", LOCATION: ["home-location"] }), "hr")).text, /Leave goes by this group/);
+  assert.deepEqual(await group(), before, "changing the group would change other people's leave");
+  const parent = () => d.query(`SELECT "parentId" FROM "OrgItem" WHERE id = 'home-team'`), under = await parent();
+  await d.query(`UPDATE "PeopleGroup" SET rules = '{"DEPARTMENT":["home-team"]}' WHERE id = 'home-group'`);
+  const tree = (parentId: string) => act("employee-actions.ts", "saveStructureItem", form({ id: "home-team", kind: "DEPARTMENT", name: "HOMEMARK team", parentId }), "hr");
+  assert.match((await tree(under[0].parentId ? "" : "home-department")).text, /Leave goes by departments/);
+  assert.deepEqual(await parent(), under, "nor can moving a department");
+  await d.query(`UPDATE "PeopleGroup" SET rules = $r$${JSON.stringify(before[0].rules)}$r$ WHERE id = 'home-group'`);
   const some = await Promise.all(["/console/employees", "/console/employees/import", "/api/export/employees"].map((u) => ask(u, { as: cookie.home.hr })));
   assert.match(some[0].text, /HOMEMARK person/);
   assert.doesNotMatch(some[0].text, /employees\/import|export\/employees/);

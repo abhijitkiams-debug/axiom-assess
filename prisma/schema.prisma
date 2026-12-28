@@ -818,7 +818,8 @@ model OrgItem {
   openingEntity     Opening[] @relation("OpeningEntity")
   openingLocation   Opening[] @relation("OpeningLocation")
   openingDepartment Opening[] @relation("OpeningDepartment")
-  companyId String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+  holidays          Holiday[]
+  companyId String            @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, kind, name])
 }
@@ -848,6 +849,11 @@ model Employee {
   tasks       JoiningTask[]      @relation("TaskOwner")
   links       Referral[]
   referred    Application[]
+  patterns    PatternFor[]
+  picks       HolidayPick[]
+  leave       LeaveRequest[]
+  leaveDays   LeaveDay[]
+  leaveEntries LeaveEntry[]
   companyId   String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -919,12 +925,13 @@ model EmployeeAccess {
   companyId   String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
-/// Unused until release 7.
 model PeopleGroup {
   id        String   @id @default(cuid())
   name      String
   rules     Json
   createdAt DateTime @default(now())
+  patterns  WorkPattern[]
+  policies  LeavePolicy[]
   companyId String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, name])
@@ -941,7 +948,229 @@ model ImportBatch {
   createdById String
   createdAt   DateTime   @default(now())
   employees   Employee[]
+  leave       LeaveEntry[]
   companyId   String     @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// Which days someone works (time-and-exit FR-A1). `days` repeats from `startsOn`, a Monday: 0 off, 1 half, 2 working.
+/// The first by position whose group fits is someone's; forAll comes last; with neither it is only for people given it by name.
+model WorkPattern {
+  id        String       @id @default(cuid())
+  name      String
+  groupId   String?
+  group     PeopleGroup? @relation(fields: [groupId], references: [id], onDelete: NoAction)
+  forAll    Boolean      @default(false) // one per company, by an index of its own
+  position  Int          @default(0)
+  startsOn  DateTime     @db.Date
+  days      Int[]
+  people    PatternFor[]
+  companyId String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([groupId])
+}
+
+/// One person's own pattern from a date; none: back to their group's.
+model PatternFor {
+  id          String       @id @default(cuid())
+  employeeId  String
+  employee    Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  patternId   String?
+  pattern     WorkPattern? @relation(fields: [patternId], references: [id], onDelete: NoAction)
+  startsOn    DateTime     @db.Date
+  createdById String
+  companyId   String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([employeeId, startsOn])
+  @@index([patternId])
+}
+
+model Holiday {
+  id         String        @id @default(cuid())
+  locationId String
+  location   OrgItem       @relation(fields: [locationId], references: [id], onDelete: NoAction)
+  day        DateTime      @db.Date
+  name       String
+  optional   Boolean       @default(false)
+  picks      HolidayPick[]
+  companyId  String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([locationId, day])
+}
+
+/// An optional holiday someone chose to take.
+model HolidayPick {
+  id         String   @id @default(cuid())
+  holidayId  String
+  holiday    Holiday  @relation(fields: [holidayId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([holidayId, employeeId])
+  @@index([employeeId])
+}
+
+/// The first by position that fits is someone's. No group: everyone except contractors. No startsOn: not switched on.
+model LeavePolicy {
+  id               String       @id @default(cuid())
+  name             String
+  groupId          String?
+  group            PeopleGroup? @relation(fields: [groupId], references: [id], onDelete: NoAction)
+  position         Int          @default(0)
+  yearMonth        Int          @default(1) // the month its year starts
+  optionalHolidays Int          @default(0) // how many a person may pick in a year
+  startsOn         DateTime?    @db.Date
+  endsOn           DateTime?    @db.Date
+  rules            LeaveRule[]
+  companyId        String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([groupId])
+}
+
+/// One list for the company, so a balance survives a move to another policy.
+model LeaveType {
+  id        String         @id @default(cuid())
+  name      String
+  paid      Boolean        @default(true)
+  private   Boolean        @default(false) // managers see only the dates (D6)
+  position  Int            @default(0)
+  rules     LeaveRule[]
+  requests  LeaveRequest[]
+  days      LeaveDay[]
+  entries   LeaveEntry[]
+  companyId String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, name])
+}
+
+/// What a policy says about a type from a date. Amounts of leave are whole hundredths of a day, here and in LeaveEntry.
+model LeaveRule {
+  id            String         @id @default(cuid())
+  policyId      String
+  policy        LeavePolicy    @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  typeId        String
+  type          LeaveType      @relation(fields: [typeId], references: [id], onDelete: NoAction)
+  startsOn      DateTime       @db.Date
+  offered       Boolean        @default(true)
+  give          String // YEARLY | MONTHLY | WORKED | HAND: only what HR gives | NONE: no balance is kept
+  days          Int            @default(0) // a year
+  workedPer     Int? // WORKED: one day for every so many worked,
+  workedAfter   Int? // once so many were worked in the year
+  canAsk        Boolean        @default(true) // false: HR records it
+  halfDays      Boolean        @default(true)
+  mostAtOnce    Int?
+  noticeDays    Int            @default(0)
+  documentAfter Int?
+  carry         Int? // empty: all of it
+  rest          String         @default("LAPSE") // LAPSE | ENCASH
+  lapseDays     Int? // for days HR gives
+  waitMonths    Int            @default(0) // can be used after so many months here
+  countsOff     Boolean        @default(false) // days off and holidays inside it count too
+  requests      LeaveRequest[]
+  companyId     String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([policyId, typeId, startsOn])
+  @@index([typeId])
+}
+
+model LeaveRequest {
+  id            String       @id @default(cuid())
+  employeeId    String
+  employee      Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  typeId        String
+  type          LeaveType    @relation(fields: [typeId], references: [id], onDelete: NoAction)
+  ruleId        String? // the rule it was made under, which it keeps
+  rule          LeaveRule?   @relation(fields: [ruleId], references: [id], onDelete: NoAction)
+  fromDay       DateTime     @db.Date
+  toDay         DateTime     @db.Date
+  fromHalf      Boolean      @default(false) // starts with the second half
+  toHalf        Boolean      @default(false) // ends with the first half
+  note          String?
+  state         String       @default("WAITING") // WAITING | APPROVED | DECLINED | CANCELLED
+  formKey       String?
+  createdById   String // HR, when they recorded it for someone
+  createdAt     DateTime     @default(now())
+  answeredById  String?
+  answeredAt    DateTime?
+  answer        String?
+  cancelFrom    DateTime?    @db.Date // they asked to take back the days from here on; it had started, so the approver has to agree
+  recountedAt   DateTime? // a holiday, pattern or place changed the days it uses
+  days          LeaveDay[]
+  entries       LeaveEntry[]
+  files         LeaveFile[]
+  companyId     String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([employeeId, formKey])
+  @@index([employeeId, fromDay])
+  @@index([state])
+  @@index([typeId])
+  @@index([ruleId])
+}
+
+/// Each half day a live request uses. They go when it is turned down or cancelled.
+model LeaveDay {
+  id         String       @id @default(cuid())
+  requestId  String
+  request    LeaveRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  typeId     String // the request's, or unpaid for what the balance didn't cover
+  type       LeaveType    @relation(fields: [typeId], references: [id], onDelete: NoAction)
+  day        DateTime     @db.Date
+  part       Int // 1 the first half, 2 the second
+  companyId  String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([employeeId, day, part])
+  @@index([requestId])
+  @@index([typeId])
+  @@index([day])
+}
+
+/// A balance is the sum of these (ADR-010). Never edited; the database refuses.
+model LeaveEntry {
+  id          String        @id @default(cuid())
+  employeeId  String
+  employee    Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  typeId      String
+  type        LeaveType     @relation(fields: [typeId], references: [id], onDelete: NoAction)
+  year        DateTime      @db.Date // the first day of the leave year it belongs to
+  amount      Int
+  kind        String // OPENING | EARNED | LEAVING | GIVEN | TAKEN | RETURNED | CARRIED | LAPSED | ENCASH | CORRECTED
+  on          DateTime      @db.Date // the day it counts from
+  lapsesOn    DateTime?     @db.Date // the last day it can be used
+  key         String? // names a grant, so that it counts once
+  note        String?
+  requestId   String?
+  request     LeaveRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  importId    String?
+  import      ImportBatch?  @relation(fields: [importId], references: [id], onDelete: NoAction)
+  createdById String? // empty: Axiom, by the policy
+  createdAt   DateTime      @default(now())
+  companyId   String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([employeeId, typeId, key])
+  @@index([typeId])
+  @@index([requestId])
+  @@index([importId])
+}
+
+/// A document for a leave request, sealed (ADR-008). For HR, never the manager. Deleted a year after that leave year.
+model LeaveFile {
+  id          String       @id @default(cuid())
+  requestId   String
+  request     LeaveRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  name        String
+  type        String // pdf | jpg | png
+  size        Int
+  sha256      String
+  data        Bytes
+  deleteOn    DateTime     @db.Date
+  createdById String
+  createdAt   DateTime     @default(now())
+  companyId   String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([requestId])
+  @@index([deleteOn])
 }
 
 /// Column and word matches, kept for the next file. One row per kind of file.

@@ -226,6 +226,20 @@ An application has no account until HR moves it into round 1. `accountMade` says
 
 On Joined, in one step: the employee record is made or reopened, the details move to `EmployeePrivate` and are cleared here, and the offer becomes `JOINED` with its `employeeId`. The database refuses one without the other. If they did not come, details and documents are deleted 30 days later.
 
+### Leave (time-and-exit release 12, not live yet)
+Migration `9b_leave`. All eleven tables have `companyId` and the lock.
+
+| Table | Holds |
+|---|---|
+| `WorkPattern`, `PatternFor` | Halves worked on each day of a one-to-six-week cycle that starts on a Monday; who has one of their own, from a date. Nobody set: Monday to Friday, in code |
+| `Holiday`, `HolidayPick` | A location's holidays; who took which optional one |
+| `LeavePolicy`, `LeaveType`, `LeaveRule` | Policies in order, the first that fits a person applies; one list of kinds for the company; what a policy says about a kind, from a date. No group means everyone except contractors; no start date means not switched on |
+| `LeaveRequest`, `LeaveDay` | A request and its answer; each half day it uses. The database refuses one half day twice |
+| `LeaveEntry` | Every change to a balance, in hundredths of a day (ADR-010). A balance is their sum. Never edited; removed only with the person or by undoing an import of opening balances |
+| `LeaveFile` | A document for a request, sealed with `SETTINGS_KEY`, deleted a year after that leave year ends |
+
+`ImportBatch` also holds imports of opening balances (`state.kind = "LEAVE"`), which the employee import never lists.
+
 ## 3. Relationships Overview
 Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.
 

@@ -101,6 +101,20 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "DriveRound"(id, "driveId", "order", title, kind, "companyId") VALUES (${id("job-round")}, ${id("job-drive")}, 1, '${m} talk', 'INTERVIEW', '${c}')`,
     `INSERT INTO "Comment"(id, "applicationId", "authorId", text, "companyId") VALUES (${id("comment-applied")}, ${id("application")}, ${id("hr")}, '${m} remark', '${c}')`,
     `INSERT INTO "ApplicationFile"("applicationId", name, type, size, sha256, data, "companyId") VALUES (${id("application")}, '${m} cv.pdf', 'pdf', 1, 'x', 'x', '${c}')`,
+    // Leave: a pattern given to the person by name, a holiday they picked, a policy with one type, and one request that waits, with its half day, its entry and its document.
+    `INSERT INTO "WorkPattern"(id, name, "groupId", "startsOn", days, "companyId") VALUES (${id("pattern")}, '${m} pattern', ${id("group")}, '2026-01-05', '{2,2,2,2,2,0,0}', '${c}')`,
+    `INSERT INTO "PatternFor"(id, "employeeId", "patternId", "startsOn", "createdById", "companyId") VALUES (${id("pattern-for")}, ${id("person")}, ${id("pattern")}, '2026-01-05', ${id("hr")}, '${c}')`,
+    `INSERT INTO "Holiday"(id, "locationId", day, name, optional, "companyId") VALUES (${id("holiday")}, ${id("location")}, '2026-08-20', '${m} holiday', true, '${c}')`,
+    `INSERT INTO "HolidayPick"(id, "holidayId", "employeeId", "companyId") VALUES (${id("pick")}, ${id("holiday")}, ${id("person")}, '${c}')`,
+    `INSERT INTO "LeavePolicy"(id, name, "groupId", "optionalHolidays", "startsOn", "companyId") VALUES (${id("policy")}, '${m} policy', ${id("group")}, 2, '2026-01-01', '${c}')`,
+    `INSERT INTO "LeaveType"(id, name, private, "companyId") VALUES (${id("leave-type")}, '${m} leave type', true, '${c}')`,
+    `INSERT INTO "LeaveRule"(id, "policyId", "typeId", "startsOn", give, days, "companyId") VALUES (${id("rule")}, ${id("policy")}, ${id("leave-type")}, '2026-01-01', 'HAND', 0, '${c}')`,
+    `INSERT INTO "LeaveRequest"(id, "employeeId", "typeId", "ruleId", "fromDay", "toDay", "toHalf", note, "createdById", "companyId") VALUES (${id("leave")}, ${id("person")}, ${id("leave-type")}, ${id("rule")}, '2026-06-01', '2026-06-01', true, '${m} leave note', ${id("admin")}, '${c}')`,
+    `INSERT INTO "LeaveDay"(id, "requestId", "employeeId", "typeId", day, part, "companyId") VALUES (${id("leave-day")}, ${id("leave")}, ${id("person")}, ${id("leave-type")}, '2026-06-01', 1, '${c}')`,
+    `INSERT INTO "LeaveEntry"(id, "employeeId", "typeId", year, amount, kind, "on", note, "requestId", "importId", "createdById", "companyId") VALUES
+      (${id("leave-given")}, ${id("person")}, ${id("leave-type")}, '2026-01-01', 500, 'OPENING', '2026-01-01', '${m} given', NULL, ${id("import")}, ${id("hr")}, '${c}'),
+      (${id("leave-taken")}, ${id("person")}, ${id("leave-type")}, '2026-01-01', -50, 'TAKEN', '2026-06-01', NULL, ${id("leave")}, NULL, NULL, '${c}')`,
+    `INSERT INTO "LeaveFile"(id, "requestId", name, type, size, sha256, data, "deleteOn", "createdById", "companyId") VALUES (${id("leave-file")}, ${id("leave")}, '${m} note.pdf', 'pdf', 1, 'x', 'x', '2027-12-31', ${id("admin")}, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

@@ -389,3 +389,21 @@ Change: an employee's link per job (`Referral.code`, 16 random bytes), `Applicat
 | Another company | `Referral` is locked per company like every table; its links are checked by the database |
 
 Accepted: an application under an unknown email counts as another person, and HR staff without a linked record or matching work email aren't recognised. Status: findings of two independent reviews fixed; the fixes themselves weren't reviewed by anyone else. What is tested and what was only read: specs/features/openings/REVIEW.md.
+
+## 2026-12-28 — Time and exit, release 12: leave
+
+Change: eleven new tables under the company lock, leave requests and approvals, sealed documents, HR's corrections, opening balances from a file.
+
+| Threat | Mitigation |
+|---|---|
+| Approving or changing your own leave | `mayAnswer` and `theirs` leave out every record that is the viewer's own; year end and opening balances too |
+| Seeing a colleague's kind of leave | Colleagues get "Away". For private kinds the manager gets only the dates. Decided on the server |
+| Reading a doctor's note | Sealed like offer documents, for the person and HR in scope, never the manager; logged before it is handed over; deleted a year after the leave year |
+| HR for some places changing the whole company | Setup, opening balances, groups and departments that leave goes by need someone who looks after everyone |
+| Free days: twice at once, or through an optional holiday | One lock per person; the database refuses the same half day twice; a holiday inside leave can't be given up |
+| Changing history | The database refuses to edit or delete an entry. Corrections are new entries with a reason and a name |
+| Keeping the server busy with far dates or many files | Two years ahead at most; 30 documents a person a year; 5 MB each; the shared upload limit |
+| Pay or bank details in a balance file | Such columns are refused on the server; the rest of the file is let go once columns are matched |
+| Another company | Every new table is locked, and its links are checked by the database |
+
+Accepted: a manager sees that someone is away on a private kind of leave, and for how long. Status: findings of two independent reviews fixed; the fixes themselves weren't reviewed by anyone else. Details: specs/features/time-and-exit/REVIEW.md.

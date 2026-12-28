@@ -405,8 +405,8 @@ const itemLog = (tx: Tx, actor: Actor, action: string, entityId: string, meta: P
 
 export type ItemInput = { name: string; code: string | null; parentId: string | null };
 
-/** Adds an item, or renames, recodes and moves one. */
-export function saveItem(actor: Actor, target: { kind: Kind } | { id: string }, x: ItemInput): Promise<string> {
+/** Adds an item, or renames, recodes and moves one. `stay`: a department keeps its place. */
+export function saveItem(actor: Actor, target: { kind: Kind } | { id: string }, x: ItemInput, stay = false): Promise<string> {
   return peopleWrite(async (tx) => {
     const was = "id" in target ? await tx.orgItem.findUnique({ where: { id: target.id } }) : null;
     if ("id" in target && !was) throw new Refused("That entry was not found. Reload the page.");
@@ -415,6 +415,7 @@ export function saveItem(actor: Actor, target: { kind: Kind } | { id: string }, 
     const same = await tx.orgItem.findFirst({ where: { kind, name: { equals: name.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" }, id: { not: was?.id ?? "" } }, select: { retiredOn: true } });
     if (same) throw new Refused(`${FIELD_LABEL[kind]} “${name}” already exists${same.retiredOn ? ", but it is retired. Bring it back instead" : ""}.`);
     const parentId = kind === "DEPARTMENT" ? x.parentId : null;
+    if (stay && was && parentId !== was.parentId) throw new Refused("Leave goes by departments, so only someone who looks after everyone can move one.");
     for (let at = parentId, first = true; at; first = false) {
       if (at === was?.id) throw new Refused("A department cannot sit inside itself.");
       const above: { parentId: string | null; retiredOn: Date | null; kind: string } | null = await tx.orgItem.findUnique({ where: { id: at }, select: { parentId: true, retiredOn: true, kind: true } });
