@@ -198,7 +198,7 @@ Salary is not a column. What HR types for a letter is kept encrypted in `OfferVe
 
 An offer past its last day stays `SENT` in the table and reads as expired. Letters, signed copies and typed values are cleared 30 days after an offer ends, and the offer itself is deleted after 12 months. Accepted offers stay.
 
-### Joining (offer-and-join release 9, built 2026-12-27, not live)
+### Joining (offer-and-join release 9, live 2026-12-28)
 Migration `8_joining`. Both tables have `companyId` and the lock. Whoever accepted earlier gets a joining from the migration; the hourly job makes any that are missing.
 
 | Table | Holds |

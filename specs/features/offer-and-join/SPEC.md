@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION (two shippable parts)
 
-Status: Approved
+Status: Done
 <!-- Approved by the owner on 2026-12-26, with the defaults in section 15. -->
 
 Parent: [docs/HRMS_PRD.md](../../../docs/HRMS_PRD.md), Release 1, Offer and join (FR-031 to FR-035, FR-037). Builds on [hrms-foundation](../hrms-foundation/SPEC.md).

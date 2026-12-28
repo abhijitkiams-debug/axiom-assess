@@ -325,7 +325,7 @@ Residual:
 - Losing `SETTINGS_KEY` loses every letter. It must also be kept outside Railway.
 - Part B: include `JOINED` in `behindOffer` before anything sets that state. Done, see the next entry.
 
-## 2026-12-27: joining (specs/features/offer-and-join, release 9; not live)
+## 2026-12-27: joining (specs/features/offer-and-join, release 9; live 2026-12-28)
 
 Change: ID documents and private details from people who are not employees yet, a second signed letter, and one button that makes an employee. Two tables, two routes, no new dependency.
 

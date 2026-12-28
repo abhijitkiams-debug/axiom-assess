@@ -30,4 +30,4 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 16 | Joined, rehire, did not join | AC-B1, AC-B2, AC-B3, AC-B5, BR-3 | [x] |
 | 17 | Appointment letter, acknowledgement; files on the record and My record | FR-B12, FR-B13; managers see none | [x] |
 | 18 | Joining page; clean-up of details and documents | AC-B7, BR-8; late people are listed, never assumed joined | [x] |
-| 19 | Browser check, reviews, rehearse, documents, then release 9 (with your OK) | Every AC-B in TESTS.md | [ ] |
+| 19 | Browser check, reviews, rehearse, documents, then release 9 (with your OK) | Every AC-B in TESTS.md | [x] |

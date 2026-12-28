@@ -52,7 +52,7 @@ By accident, also a failed migration: on a server without the `axiom_app` login 
 - A real letter from the owner's lawyer.
 - The recheck during a long import or bulk reset is read, not run: hitting that moment in a test is luck.
 
-## Release 9: joining (built 2026-12-27, not live)
+## Release 9: joining (2026-12-27, live 2026-12-28)
 
 | Criterion | Tested by |
 |---|---|
@@ -82,7 +82,13 @@ By accident, also a failed migration: on a server without the `axiom_app` login 
 
 The backup holds no offers, so moving accepted offers into joining was tested on made-up ones only (`joining-tables.test.ts`), as was the refusal to undo once a joiner has data.
 
+**Live release, 2026-12-28** (commit be1f075, Railway deploy `7f6b3577`):
+- Before: 618 of 618 tests, CI passed on Linux; no test open or starting within three hours, no attempt in progress; a fresh backup, read to the end; live unchanged since it.
+- `/login` was checked 39 times during and just after the deploy: 200 every time.
+- `scripts/numbers.sql` before and after: every table identical (53,301 rows). Two empty tables added, both locked per company.
+- The new pages send visitors to sign in; the new routes answer 401. No errors in the log beyond Railway's first health check, made before the site was up.
+
 ## Not covered in release 9
-- Nothing has run on live yet.
+- The new pages were not opened signed in on live. Nobody has joined there yet.
 - A finger on a real phone; Safari and Firefox; documents photographed with a real phone.
 - The 1,000-user test load was not repeated: this release doesn't touch tests.

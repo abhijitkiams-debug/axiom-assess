@@ -157,7 +157,7 @@ In `src/app/me/offer/actions.ts`, for the signed-in candidate: `acceptOffer` (of
 - `POST /api/offers/[id]/paper`: records an acceptance on paper, with the signed copy (PDF, JPG or PNG up to 5 MB) and a reason.
 - `GET /api/offer-files/[id]`: a letter or signed copy, always as a download, never cached, logged before it is sent.
 
-## Joining (offer-and-join release 9, built 2026-12-27, not live)
+## Joining (offer-and-join release 9, live 2026-12-28)
 HR's actions follow the same rules as offers, in `src/app/console/offer-actions.ts`:
 
 | Action | Does |
