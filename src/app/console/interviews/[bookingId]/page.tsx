@@ -55,14 +55,16 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
   const earlier = canSeeScorecard(u, all) ? all.filter((x) => x.round.order < bk.round.order && x.scorecard) : [];
   const decision = await prisma.roundDecision.findUnique({ where: { roundId_userId: { roundId: bk.roundId, userId: bk.studentId } }, select: { decision: true } });
   const editable = canEditScorecard(u, bk, !!decision);
+  // openings BR-10: what they sent for this job, while the interviewer holds the interview. openResume checks again and logs it.
+  const applied = bk.status === "CANCELLED" ? null : await prisma.application.findFirst({ where: { userId: bk.studentId, opening: { driveId: bk.round.driveId } }, select: { id: true, link: true, file: { select: { name: true } } } });
 
   return (
     <>
       <PageHeader
         kicker={<Link href="/console/interviews" className="hover:underline">My interviews</Link>}
         title={bk.student.name}
-        subtitle={<>{bk.student.college?.name ?? ""}{bk.student.rollNumber ? ` · ${bk.student.rollNumber}` : ""} · {bk.round.drive.title}, round {bk.round.order}: {bk.round.title}</>}
-        actions={bk.meetUrl && bk.status === "BOOKED" ? <a href={bk.meetUrl} target="_blank" rel="noopener noreferrer" className="btn-primary btn-sm">Join Meet</a> : undefined}
+        subtitle={<>{[bk.student.college?.name, bk.student.rollNumber].filter(Boolean).map((x) => `${x} · `).join("")}{bk.round.drive.title}, round {bk.round.order}: {bk.round.title}</>}
+        actions={bk.meetUrl && bk.status === "BOOKED" ? <a href={bk.meetUrl} target="_blank" rel="noopener noreferrer" className="btn-primary btn-sm">Join</a> : undefined}
       />
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Card title="Your scorecard">
@@ -77,6 +79,15 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
             : <p className="text-sm text-ink-500">No scorecard was sent.</p>}
           {!editable && bk.scorecard && decision && <p className="mt-4 text-xs text-ink-400">Locked: HR has decided this round.</p>}
         </Card>
+        <div className="space-y-6">
+        {applied && (applied.file || applied.link) && (
+          <Card title="Application">
+            <ul className="space-y-2 text-sm">
+              {applied.file && <li><a href={`/api/application-files/${applied.id}`} className="font-semibold hover:underline">Download resume</a><div className="text-xs text-ink-500">{applied.file.name}</div></li>}
+              {applied.link && <li className="break-all"><a href={applied.link} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold hover:underline">{applied.link}</a></li>}
+            </ul>
+          </Card>
+        )}
         <Card title="Earlier rounds">
           {earlier.length === 0 ? <p className="text-sm text-ink-500">No earlier interview feedback for this candidate in this drive.</p> : (
             <ol className="space-y-6">
@@ -84,6 +95,7 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
             </ol>
           )}
         </Card>
+        </div>
       </div>
     </>
   );

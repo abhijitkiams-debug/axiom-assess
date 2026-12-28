@@ -5,7 +5,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
 import { audit, requireRole } from "@/lib/auth";
-import { loadBoard } from "@/lib/drives-server";
+import { interviewRound, setInterview } from "@/lib/interviews-server";
+import { Refused } from "@/lib/people/changes";
 import { open } from "@/lib/secrets";
 import { CalendarDisconnected, createEvent, deleteEvent, googleConfigured, isFree, isFreeExcept, moveEvent, revoke } from "@/lib/google-calendar";
 import { claimBooking, releaseClaim } from "@/lib/interview-claim";
@@ -74,12 +75,8 @@ export async function bookInterview(input: unknown): Promise<ActionResult> {
   const { roundId, studentId, interviewerId, date, time, minutes } = p.data;
   const win = parseSlot(date, time, minutes);
   if ("error" in win) return win;
-  const round = await prisma.driveRound.findUnique({ where: { id: roundId }, select: { driveId: true, kind: true, order: true, drive: { select: { title: true } } } });
-  if (!round || round.kind !== "INTERVIEW") return { error: "Round not found." };
-  const b = await loadBoard(round.driveId);
-  const i = b ? b.rounds.findIndex((r) => r.id === roundId) : -1;
-  const s = b?.students.find((x) => x.userId === studentId);
-  if (!s || i < 0 || !s.cells[i]?.admitted) return { error: "This candidate isn’t in this round. Reload the page." };
+  const round = await interviewRound(roundId, studentId);
+  if ("error" in round) return round;
   const student = await prisma.user.findUnique({ where: { id: studentId }, select: { name: true, email: true } });
   if (!student) return { error: "This candidate isn’t in this round. Reload the page." };
 
@@ -114,6 +111,21 @@ export async function bookInterview(input: unknown): Promise<ActionResult> {
   return { ok: true, message: `Booked with ${who}.${note}` };
 }
 
+/** openings FR-A19: an interview set without Google Calendar, or a new time for one. Nothing is emailed. */
+export async function setInterviewByHand(input: unknown): Promise<ActionResult> {
+  const u = await hiring();
+  const p = bookSchema.extend({ link: z.string().max(1000) }).safeParse(input);
+  if (!p.success) return { error: "That didn’t work. Reload the page and try again." };
+  try {
+    const { who, driveId } = await setInterview(u.id, p.data);
+    refresh(driveId, p.data.roundId);
+    return { ok: true, message: `Set with ${who}. Send the candidate the message.` };
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    return { error: e.message };
+  }
+}
+
 const rescheduleSchema = slotSchema.extend({ bookingId: id });
 
 export async function rescheduleInterview(input: unknown): Promise<ActionResult> {
@@ -129,6 +141,7 @@ export async function rescheduleInterview(input: unknown): Promise<ActionResult>
     include: { scorecard: { select: { bookingId: true } }, student: { select: { name: true, email: true } }, round: { select: { driveId: true, order: true, drive: { select: { title: true } } } } },
   });
   if (!bk || bk.status !== "BOOKED") return { error: "Only booked interviews can be rescheduled." };
+  if (!bk.eventId) return { error: "This interview was set without Google Calendar. Reload the page and move it there." };
   if (bk.scorecard) return { error: "The interviewer has already sent a scorecard, so this interview can't be moved." };
   const same = interviewerId === bk.interviewerId;
   // Same calendar: the booking's own event must not count as busy (freeBusy can't leave it out).
@@ -179,7 +192,7 @@ export async function cancelInterview(bookingId: string, notify = true): Promise
   await prisma.interviewBooking.update({ where: { id: bk.id }, data: { status: "CANCELLED" } });
   await audit(u.id, "interview.cancel", "drive", bk.round.driveId, { bookingId });
   refresh(bk.round.driveId, bk.roundId);
-  const note = notify === false ? "" : await emailInterview(u.id, bk.id, "cancelled");
+  const note = notify === false || !bk.eventId ? "" : await emailInterview(u.id, bk.id, "cancelled");
   return { ok: true, message: `Interview cancelled.${note}` };
 }
 

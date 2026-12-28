@@ -15,13 +15,3 @@ export async function accessFor(userId: string): Promise<string> {
     throw e;
   }
 }
-
-/** Staff who can be booked: active, a calendar role, a live connection. */
-export async function connectedStaff(): Promise<{ id: string; name: string; googleEmail: string }[]> {
-  const rows = await prisma.calendarConnection.findMany({
-    where: { revokedAt: null, user: { active: true, role: { in: [...CALENDAR_ROLES] } } },
-    select: { googleEmail: true, user: { select: { id: true, name: true } } },
-    orderBy: { user: { name: "asc" } },
-  });
-  return rows.map((r) => ({ id: r.user.id, name: r.user.name, googleEmail: r.googleEmail }));
-}

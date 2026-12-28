@@ -18,8 +18,8 @@ Last updated: 2026-12-28
 2. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
 3. Release 4 waits for a customer; the owner names the Platform Owner before it.
 4. The owner makes a first offer on live: it needs one legal entity, one location and two people who can approve. The lawyer still has to say whether signing in Axiom is enough.
-5. The next HRMS part, from docs/PRD.md. Its own spec first.
-6. `specs/bugs/ilike-wildcard-match` waits for the owner's approval.
+5. The next HRMS part is openings (jobs page, applications, referrals). `specs/features/openings/SPEC.md` is approved (2026-12-28). DESIGN.md, PLAN.md and TASKS.md are approved too; release 10 is built, reviewed and rehearsed (2026-12-28), see TESTS.md and REVIEW.md. The owner approved its release on 2026-12-28.
+6. `specs/bugs/ilike-wildcard-match` is fixed and goes live before release 10 (1198c7a, owner's approval 2026-12-28).
 
 ## Watch out for
 - Restoring a backup onto a new Postgres server: create the login `axiom_app` first (DEPLOYMENT section 6).

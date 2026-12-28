@@ -1,0 +1,132 @@
+/**
+ * Every write to an opening, and its state by date (openings, DESIGN section 2). It runs on a drive without colleges, which holds its title
+ * and role (ADR-009). A write holds the opening's row, so of two at once the second sees what the first did.
+ */
+import type { Prisma } from "@prisma/client";
+import { isId } from "../access";
+import { unnamed } from "../company";
+import { companyId, prisma } from "../db";
+import { PAGE } from "../people/access";
+import { Refused, type Actor, type Tx } from "../people/changes";
+import { FIELD_LABEL, isDay, toDay, TYPE_LABEL, type Day, type EmploymentType, type Kind } from "../people/fields";
+import { OPENING_LABEL, type OpeningState } from "./state";
+
+export type OpeningInput = {
+  title: string; roleId: string; description: string; entityId: string | null; locationId: string | null; departmentId: string | null;
+  employmentType: EmploymentType | null; places: number; lastDay: Day | null;
+};
+
+const NEXT: Record<OpeningState, OpeningState[]> = { DRAFT: ["OPEN"], OPEN: ["PAUSED", "CLOSED"], PAUSED: ["OPEN", "CLOSED"], CLOSED: ["OPEN"] };
+const PLACES = [["entityId", "LEGAL_ENTITY"], ["locationId", "LOCATION"], ["departmentId", "DEPARTMENT"]] as const satisfies [keyof OpeningInput, Kind][];
+const UNREADY = "A job needs a description and a location before people can see it.";
+
+/** Past its last day an open job takes nobody. Worked out from the company's date, never stored. */
+export const takesApplications = (o: { state: string; lastDay: Date | null }, today: Day) => o.state === "OPEN" && (!o.lastDay || toDay(o.lastDay) >= today);
+
+/** How much of the database's disk is used, from 0 to 1. Resumes share it with the tests, so applications stop before it is full. */
+export async function diskUsed(): Promise<number> {
+  const [{ bytes }] = await prisma.$queryRaw<{ bytes: bigint }[]>`SELECT pg_database_size(current_database()) AS bytes`;
+  return Number(bytes) / ((Number(process.env.DATABASE_DISK_GB) || 5) * 1024 ** 3);
+}
+export const FULL = 0.85;
+export const databaseFull = async () => (await diskUsed()) >= FULL;
+
+const log = (tx: Tx, actor: Actor, action: string, id: string, meta: Prisma.InputJsonObject = {}) =>
+  tx.auditLog.create({ data: { actorId: actor.id, action: `opening.${action}`, entity: "opening", entityId: id, meta } });
+
+/** Holds the opening until the write is saved. */
+export async function holdOpening(tx: Tx, id: string) {
+  if (!isId(id) || !(await tx.$queryRaw<unknown[]>`SELECT 1 FROM "Opening" WHERE "id" = ${id} FOR UPDATE`).length) throw new Refused("Opening not found. Reload the page.");
+  return tx.opening.findUniqueOrThrow({ where: { id }, include: { drive: { select: { title: true, roleId: true } } } });
+}
+
+export async function saveOpening(actor: Actor, id: string | null, x: OpeningInput): Promise<string> {
+  const [title, description] = [x.title.trim().replace(/\s+/g, " "), x.description.trim()];
+  if (title.length < 2 || title.length > 120) throw new Refused("Enter a title of 2 to 120 characters.");
+  if (description.length > 10_000) throw new Refused("Keep the description to 10,000 characters.");
+  if (x.employmentType && !Object.hasOwn(TYPE_LABEL, x.employmentType)) throw new Refused("Choose an employment type from the list.");
+  if (!Number.isInteger(x.places) || x.places < 1 || x.places > 1000) throw new Refused("Enter how many places there are, from 1 to 1,000.");
+  if (x.lastDay && !isDay(x.lastDay)) throw new Refused("Enter the last day to apply as a real date.");
+  return prisma.$transaction(async (tx) => {
+    const was = id === null ? null : await holdOpening(tx, id);
+    // What it already has may stay, though retired or past since.
+    if (x.roleId !== was?.drive.roleId && !(isId(x.roleId) && (await tx.jobRole.count({ where: { id: x.roleId, active: true } })))) throw new Refused("Choose a job role from the list.");
+    for (const [key, kind] of PLACES) {
+      const to = x[key];
+      if (to && to !== was?.[key] && !(await tx.orgItem.count({ where: { id: to, kind, retiredOn: null } }))) throw new Refused(`Choose a ${FIELD_LABEL[kind].toLowerCase()} from the list.`);
+    }
+    if (x.lastDay && x.lastDay < actor.today && !(was?.lastDay && toDay(was.lastDay) === x.lastDay)) throw new Refused("The last day to apply can't be in the past.");
+    if (was && was.state !== "DRAFT" && !(description && x.locationId)) throw new Refused(UNREADY);
+    const data = {
+      description, entityId: x.entityId, locationId: x.locationId, departmentId: x.departmentId, employmentType: x.employmentType, places: x.places,
+      lastDay: x.lastDay && new Date(x.lastDay), activeAt: new Date(),
+    };
+    if (was) {
+      await tx.drive.update({ where: { id: was.driveId }, data: { title, roleId: x.roleId } });
+      await tx.opening.update({ where: { id: was.id }, data });
+      await log(tx, actor, "update", was.id);
+      return was.id;
+    }
+    const drive = await tx.drive.create({ data: { title, roleId: x.roleId, createdById: actor.id }, select: { id: true } });
+    const made = await tx.opening.create({ data: { ...data, driveId: drive.id, createdById: actor.id }, select: { id: true } });
+    await log(tx, actor, "create", made.id);
+    return made.id;
+  });
+}
+
+export async function setOpeningState(actor: Actor, id: string, to: OpeningState): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const o = await holdOpening(tx, id);
+    const from = o.state as OpeningState;
+    if (from === to) throw new Refused(`This job is already ${from === "DRAFT" ? "a draft" : OPENING_LABEL[to].toLowerCase()}.`);
+    if (!NEXT[from].includes(to)) throw new Refused(`This job is ${from === "DRAFT" ? "a draft" : OPENING_LABEL[from].toLowerCase()}, so that can't be done. Reload the page.`);
+    if (to === "OPEN") {
+      if (!o.description || !o.locationId) throw new Refused(UNREADY);
+      if (o.lastDay && toDay(o.lastDay) < actor.today) throw new Refused("Its last day to apply has passed. Change that day first, or clear it.");
+      if (unnamed(await tx.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } }))) throw new Refused("People will see your company on this page. A Company Admin sets its name and web address in Settings first.");
+    }
+    const now = new Date();
+    if (to === "CLOSED") await closeOpening(tx, id, actor.today);
+    else await tx.opening.update({ where: { id }, data: { state: to, activeAt: now, ...(to === "OPEN" && !o.openedAt && { openedAt: now }) } });
+    await log(tx, actor, "state", id, { from, to });
+  });
+}
+
+/** Fixes the date people were promised. Opening the job again doesn't move it for those who applied before. */
+export async function closeOpening(tx: Tx, id: string, today: Day) {
+  const now = new Date();
+  await tx.opening.update({ where: { id }, data: { state: "CLOSED", activeAt: now, closedAt: now }, select: { id: true } });
+  await tx.$executeRaw`UPDATE "Application" SET "deleteOn" = (${today}::date + interval '12 months')::date WHERE "openingId" = ${id} AND "deleteOn" IS NULL`;
+}
+
+const PLACE = { select: { id: true, name: true, retiredOn: true } } as const;
+const WITH = {
+  drive: { select: { title: true, roleId: true, status: true, role: { select: { name: true } }, _count: { select: { offers: { where: { state: "JOINED" } } } } } }, entity: PLACE, location: PLACE, department: PLACE, _count: { select: { applications: { where: { sameAsId: null } } } },
+} as const;
+/** A place is filled once someone has joined. */
+export const placesFilled = (o: { drive: { _count: { offers: number } } }) => o.drive._count.offers;
+export const allFilled = (o: { places: number; drive: { _count: { offers: number } } }) => placesFilled(o) >= o.places;
+
+/** What an offer to someone selected in this drive starts with; null for a campus drive. */
+export async function offerFrom(driveId: string) {
+  const o = await prisma.opening.findUnique({ where: { driveId }, include: { drive: { select: { title: true } } } });
+  return o && { title: o.drive.title, LEGAL_ENTITY: o.entityId ?? "", LOCATION: o.locationId ?? "", DEPARTMENT: o.departmentId ?? "", EMPLOYMENT_TYPE: o.employmentType ?? "PERMANENT" };
+}
+
+/** One opening, and which of its places have been retired since. */
+export async function openingFor(id: string) {
+  const o = isId(id) ? await prisma.opening.findUnique({ where: { id }, include: WITH }) : null;
+  return o && { ...o, retired: [o.entity, o.location, o.department].filter((p) => p?.retiredOn).map((p) => p!.name) };
+}
+
+export async function listOpenings(x: { q: string; state: OpeningState | "all"; page: number }) {
+  const has = { contains: x.q.trim().replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } as const;
+  const where: Prisma.OpeningWhereInput = has.contains ? { OR: [{ drive: { title: has } }, { location: { name: has } }] } : {};
+  const mine = { ...where, ...(x.state !== "all" && { state: x.state }) };
+  const [rows, total, counts] = await Promise.all([
+    prisma.opening.findMany({ where: mine, include: WITH, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: PAGE, skip: (x.page - 1) * PAGE }),
+    prisma.opening.count({ where: mine }),
+    prisma.opening.groupBy({ by: ["state"], where, _count: true }),
+  ]);
+  return { rows, total, counts: Object.fromEntries(counts.map((c) => [c.state, c._count])) as Partial<Record<OpeningState, number>> };
+}

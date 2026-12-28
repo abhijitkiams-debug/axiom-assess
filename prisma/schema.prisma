@@ -169,6 +169,7 @@ model User {
   hiredAs               Employee[]            @relation("EmployeeCandidate")
   employeeAccess        EmployeeAccess?
   offers                Offer[]               @relation("OfferTo")
+  applications          Application[]         @relation("AppliedAs")
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, email])
@@ -433,8 +434,10 @@ model ResumeFile {
 
 model Comment {
   id          String    @id @default(cuid())
-  candidateId String
-  candidate   User      @relation("CommentsAbout", fields: [candidateId], references: [id], onDelete: Cascade)
+  candidateId String? // or, until they have an account:
+  candidate   User?     @relation("CommentsAbout", fields: [candidateId], references: [id], onDelete: Cascade)
+  applicationId String?
+  application Application? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   authorId    String?
   author      User?     @relation("CommentsBy", fields: [authorId], references: [id], onDelete: SetNull) // "former user"
   attemptId   String?
@@ -446,6 +449,7 @@ model Comment {
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
   @@index([candidateId, createdAt])
   @@index([attemptId])
+  @@index([applicationId])
 }
 
 enum OrgType {
@@ -550,7 +554,93 @@ model Drive {
   colleges    DriveCollege[]
   rounds      DriveRound[]
   offers      Offer[]
+  opening     Opening?
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// A job people apply for (specs/features/openings). It runs on a drive without colleges, which holds its title, role and rounds (ADR-009).
+model Opening {
+  id             String        @id @default(cuid())
+  driveId        String        @unique
+  drive          Drive         @relation(fields: [driveId], references: [id], onDelete: Restrict)
+  description    String        @default("")
+  entityId       String?
+  entity         OrgItem?      @relation("OpeningEntity", fields: [entityId], references: [id], onDelete: NoAction)
+  locationId     String?
+  location       OrgItem?      @relation("OpeningLocation", fields: [locationId], references: [id], onDelete: NoAction)
+  departmentId   String?
+  department     OrgItem?      @relation("OpeningDepartment", fields: [departmentId], references: [id], onDelete: NoAction)
+  employmentType String?
+  places         Int           @default(1)
+  lastDay        DateTime?     @db.Date // to apply; past it an open job takes nobody
+  state          String        @default("DRAFT") // OpeningState in src/lib/openings/openings.ts
+  openedAt       DateTime? // first
+  closedAt       DateTime? // last
+  activeAt       DateTime      @default(now()) // when anything last happened; a year without closes it (BR-8)
+  createdById    String
+  createdAt      DateTime      @default(now())
+  applications   Application[]
+  companyId      String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([entityId])
+  @@index([locationId])
+  @@index([departmentId])
+}
+
+/// Someone who applied. Not a candidate until HR moves them into round 1: then userId is their account.
+model Application {
+  id          String           @id @default(cuid())
+  openingId   String
+  opening     Opening          @relation(fields: [openingId], references: [id], onDelete: Cascade)
+  name        String
+  email       String?
+  phone       String?
+  link        String?
+  note        String?
+  source      String
+  consentText String // the words they agreed to
+  consentAt   DateTime
+  formKey     String? // one per opened form, so pressing Apply twice is one application
+  statusHash  String?          @unique // of their private link; the link itself is kept nowhere
+  addedById   String? // HR, when added by hand
+  createdAt   DateTime         @default(now())
+  movedAt     DateTime?
+  movedById   String?
+  userId      String?
+  user        User?            @relation("AppliedAs", fields: [userId], references: [id], onDelete: SetNull)
+  accountMade Boolean          @default(false) // the account was made for this, so it may go with it (BR-7)
+  sameAsId    String? // the application of the same person that HR moved in
+  sameAs      Application?     @relation("SameApplicant", fields: [sameAsId], references: [id], onDelete: SetNull)
+  others      Application[]    @relation("SameApplicant")
+  stoppedAt   DateTime?
+  stoppedById String?
+  reason      String? // Reason in src/lib/openings/applicants.ts
+  stopNote    String?
+  decisionWas Json? // what turning down replaced in the rounds, for undoing it: DecisionWas in applicants.ts
+  withdrawnAt DateTime?
+  deleteOn    DateTime?        @db.Date // fixed when the job first closes after they applied
+  file        ApplicationFile?
+  comments    Comment[] // until they are moved in
+  companyId  String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([openingId, formKey])
+  @@unique([openingId, userId])
+  @@index([openingId, createdAt])
+  @@index([userId])
+  @@index([sameAsId])
+  @@index([deleteOn])
+}
+
+/// Their resume, sealed (ADR-008).
+model ApplicationFile {
+  applicationId String      @id
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  name          String
+  type          String // pdf | docx
+  size          Int
+  sha256        String
+  data          Bytes
+  companyId     String      @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 model DriveCollege {
@@ -706,6 +796,9 @@ model OrgItem {
   offerGrade       OfferVersion[] @relation("OfferGrade")
   offerDesignation OfferVersion[] @relation("OfferDesignation")
   offerCostCentre  OfferVersion[] @relation("OfferCostCentre")
+  openingEntity     Opening[] @relation("OpeningEntity")
+  openingLocation   Opening[] @relation("OpeningLocation")
+  openingDepartment Opening[] @relation("OpeningDepartment")
   companyId String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, kind, name])

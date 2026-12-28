@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { avgRating, canEditScorecard, canSeeScorecard, eventBody, fmtIST, istParts, overlaps, parseCriteria, parseScorecard, parseSlot } from "../../src/lib/interviews";
+import { avgRating, canEditScorecard, canSeeScorecard, eventBody, fmtIST, interviewMessage, istParts, meetingLink, overlaps, parseCriteria, parseScorecard, parseSlot } from "../../src/lib/interviews";
 
 const now = new Date("2026-12-12T06:00:00Z"); // 11:30 am IST
 const at = (iso: string) => new Date(iso);
@@ -106,4 +106,21 @@ test("avgRating: mean of the ratings to one decimal, null when none", () => {
   assert.equal(avgRating({ a: 4, b: 5, c: 4 }), 4.3);
   assert.equal(avgRating({}), null);
   assert.equal(avgRating(null), null);
+});
+
+test("a meeting link is https with a host and no sign-in inside, or left out (openings FR-A19)", () => {
+  assert.equal(meetingLink("  "), null);
+  assert.equal(meetingLink(" https://meet.example.com/abc "), "https://meet.example.com/abc");
+  for (const bad of ["http://meet.example.com", "javascript:alert(1)", "meet.example.com/abc", "https://user:pw@meet.example.com", "https://localhost", `https://meet.example.com/${"a".repeat(500)}`])
+    assert.ok(typeof meetingLink(bad) === "object" && meetingLink(bad), bad.slice(0, 40));
+});
+
+test("the message HR copies says when, for how long and where, or that it is off", () => {
+  const b = { name: "Meera Joshi", title: "Accounts Executive", startsAt: new Date("2026-12-30T05:30:00Z"), minutes: 45, link: "https://meet.example.com/abc" };
+  const on = interviewMessage(b, false);
+  for (const part of ["Meera Joshi", "Accounts Executive", "30 Dec 2026", "11:00", "IST", "45 minutes", "https://meet.example.com/abc"]) assert.ok(on.includes(part), part);
+  assert.ok(!interviewMessage({ ...b, link: null }, false).includes("http"));
+  const off = interviewMessage(b, true);
+  assert.match(off, /cancelled/);
+  assert.ok(!off.includes("http"));
 });

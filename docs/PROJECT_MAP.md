@@ -33,6 +33,9 @@ per module. Last updated: 2026-12-12
 | `src/app/console/offers` | Offers list, one offer, a new one, letter templates (offer-and-join release 8) | `[id]/page.tsx`, `../offer-actions.ts` |
 | `src/app/me/offer` | The candidate's offer: read, sign, decline | `page.tsx`, `actions.ts` |
 | `src/app/console/joining`, `offers/[id]/Joining.tsx` | Who joins when and what is in the way; the lists everyone starts from; everything between accepting and the signed appointment letter (offer-and-join release 9) | `page.tsx`, `setup/page.tsx` |
+| `src/app/c/[slug]` | Public pages, no sign-in: a company's jobs, one job with its form, an applicant's status (openings release 10) | `../api/apply/[slug]/[id]/route.ts` |
+| `src/app/console/openings` | Jobs, applicants, one applicant, moving into round 1 | `[id]/page.tsx`, `../opening-actions.ts` |
+| `src/lib/openings` | `openings.ts` (jobs and their states), `apply.ts` (the public side), `applicants.ts` (lists, stage), `deciding.ts` (move in, turn down, undo), `resume.ts` (who may open one), `cleanup.ts` | `apply`, `stageSql`, `moveIn`, `openResume` |
 | `src/app/my/tasks`, `src/components/MyJoining.tsx` | A manager's or colleague's tasks for joiners; what a joiner fills in, sends and signs | `joining-actions.ts` |
 | `src/lib/offers/joining.ts`, `setup.ts` | Joining rules, Joined, appointment letter; the lists and their copies | `joined`, `joiningOf`, `startJoining` |
 | `src/lib/offers` | Offer rules: `offers.ts` (every write), `access.ts` (who sees what), `terms.ts` (states, dates), `letter.ts` and `pdf.ts` (making, checking and signing a PDF, in `pdf-worker.mjs`), `files.ts` (encrypted files), `templates.ts` | `accept`, `findOffer`, `inPdfWorker` |

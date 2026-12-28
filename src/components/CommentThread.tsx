@@ -59,12 +59,15 @@ function Item({ c }: { c: CommentRow }) {
 /** Staff-only thread. Text is rendered as plain React text, never HTML. */
 export function CommentThread({
   candidateId,
+  applicationId,
   comments,
   attemptOptions,
   fixedAttemptId,
   olderHref,
 }: {
-  candidateId: string;
+  candidateId?: string;
+  applicationId?: string; // instead, until an applicant has an account
+
   comments: CommentRow[];
   attemptOptions?: { id: string; label: string }[];
   fixedAttemptId?: string;
@@ -73,7 +76,8 @@ export function CommentThread({
   return (
     <div>
       <ActionForm action={addComment} className="px-5 py-4">
-        <input type="hidden" name="candidateId" value={candidateId} />
+        {candidateId && <input type="hidden" name="candidateId" value={candidateId} />}
+        {applicationId && <input type="hidden" name="applicationId" value={applicationId} />}
         {fixedAttemptId && <input type="hidden" name="attemptId" value={fixedAttemptId} />}
         <label className="label" htmlFor={`c-${fixedAttemptId ?? "new"}`}>Add a comment (staff only)</label>
         <textarea id={`c-${fixedAttemptId ?? "new"}`} name="text" className="input w-full" rows={3} maxLength={COMMENT_MAX} required />

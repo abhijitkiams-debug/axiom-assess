@@ -7,8 +7,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { isId } from "../access";
+import { KIND_OF } from "../accounts";
 import { prisma } from "../db";
+import { notWithdrawn } from "../drive-access";
 import { progress, type Decision } from "../drives";
+import { sameText } from "../groups";
 import { parseIdentifier } from "../identifier";
 import { inScope, type Viewer } from "../people/access";
 import { Refused, Stale, type Actor, type Tx } from "../people/changes";
@@ -150,8 +153,10 @@ export const save = (actor: Actor, o: Offer, action: string, data: Prisma.OfferU
     await log(tx, actor.id, action, o.id, { version: o.live, ...meta });
   }, { timeout: 20_000 });
 
+const withdrew = async (candidateId: string, driveId: string) => !(await prisma.drive.count({ where: { id: driveId, ...notWithdrawn(candidateId) } }));
 /** Was this person selected in this drive? */
 async function selectedIn(candidateId: string, driveId: string): Promise<boolean> {
+  if (await withdrew(candidateId, driveId)) return false;
   const rounds = await prisma.driveRound.findMany({ where: { driveId }, select: { id: true, order: true, kind: true, assessmentId: true, decisions: { where: { userId: candidateId }, select: { decision: true } } } });
   return progress(rounds, false, new Map(rounds.flatMap((r) => r.decisions.map((d) => [r.id, d.decision as Decision])))).selected;
 }
@@ -191,6 +196,7 @@ export async function saveDraft(v: Viewer, actor: Actor, id: string, revision: n
 /** Why this version can't go to the person yet. */
 async function check(v: Viewer, actor: Actor, o: Offer) {
   const n = o.now;
+  if (o.driveId && (await withdrew(o.candidateId, o.driveId))) throw new Refused("They withdrew their application, so this offer can't go to them.");
   if (n.letterInput && !n.letterId) {
     const { empty } = await prepare(v, actor, inputOf(o), n);
     if (empty?.length) throw new Refused(`The letter still needs: ${empty.join(", ")}.`);
@@ -381,14 +387,12 @@ export async function decline(candidateId: string, id: string, number: number, x
 
 /* ------------------------------ People hired outside a drive ------------------------------ */
 
-const KIND_OF: Record<string, string> = { SUPER_ADMIN: "a Company Admin", HR: "an HR user", COLLEGE_ADMIN: "a College Admin", INTERVIEWER: "an interviewer", VIEWER: "a viewer", EMPLOYEE: "an employee" };
-
 /** The candidate with this email or login ID, or a new one for an email nobody has. HR gives them a password when the offer is out. */
 export async function hireOutside(actor: Actor, x: { name: string; who: string; phone: string }): Promise<{ id: string; existing: boolean }> {
   const [name, who, phone] = [x.name.trim().replace(/\s+/g, " "), x.who.trim(), x.phone.trim()];
   if (!who || who.length > 200) throw new Refused("Enter their email or login ID.");
   const by = parseIdentifier(who);
-  const had = await prisma.user.findFirst({ where: "email" in by ? { email: { equals: by.email.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } } : { loginId: by.loginId }, select: { id: true, role: true } });
+  const had = await prisma.user.findFirst({ where: "email" in by ? { email: sameText(by.email) } : { loginId: by.loginId }, select: { id: true, role: true } });
   if (had && had.role !== "CANDIDATE") throw new Refused(`That account belongs to ${KIND_OF[had.role]}. Use the person's own email.`);
   if (had) return { id: had.id, existing: true };
   if (!("email" in by)) throw new Refused("No candidate has that login ID. Enter their email to add them.");

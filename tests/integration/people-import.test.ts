@@ -369,6 +369,15 @@ test("an import isn't undone while a joining task belongs to someone it added", 
   assert.equal(await count(`"Employee" WHERE number = 'J1'`), 0);
 });
 
+test("undoing an import leaves the places a job uses by now", opts, async () => {
+  const { id } = await moveIn(["J2,Jaya Rao,,2021-01-01,Acme India,Surat,Risk,Permanent,"], { words: { LOCATION: { surat: "new" } } });
+  await d.query(`INSERT INTO "JobRole"(id, name) VALUES ('import-role', 'Import role')`);
+  await d.query(`INSERT INTO "Drive"(id, title, "roleId", "createdById") VALUES ('import-drive', 'A job', 'import-role', 'admin')`);
+  await d.query(`INSERT INTO "Opening"(id, "driveId", description, "locationId", places, "createdById") SELECT 'import-job', 'import-drive', 'x', id, 1, 'admin' FROM "OrgItem" WHERE name = 'Surat'`);
+  await asHome(() => undoImport(v, ACTOR, id));
+  assert.deepEqual([await count(`"Employee" WHERE number = 'J2'`), await count(`"OrgItem" WHERE name = 'Surat'`)], [0, 1]);
+});
+
 test("two imports can be undone one after the other", opts, async () => {
   const row = (place: string) => `V1,Vani Rao,,2021-01-01,Acme India,${place},Risk,Permanent,`;
   const was = await everything();

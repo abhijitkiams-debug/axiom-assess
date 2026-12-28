@@ -5,6 +5,7 @@ import { Badge, Card, Empty, PageHeader } from "@/components/ui";
 import { firstParam, parseGroupFilter } from "@/lib/groups";
 import { parseTestIds } from "@/lib/combined";
 import { combinedRanking } from "@/lib/combined-server";
+import { notThroughOpening } from "@/lib/drive-access";
 
 const SHOW = 500; // combined-ranking: the page shows the top 500; the CSV has everyone
 
@@ -22,7 +23,7 @@ export default async function Results({ searchParams }: { searchParams: SP }) {
   });
   const stats = await prisma.attempt.groupBy({
     by: ["assessmentId"],
-    where: { replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, assessmentId: { in: list.map((l) => l.id) }, ...(scope ? { candidate: { collegeId: scope } } : {}) },
+    where: { replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, assessmentId: { in: list.map((l) => l.id) }, ...(await notThroughOpening(scope)) },
     _count: true,
     _avg: { iq: true, integrityScore: true },
     _max: { iq: true },

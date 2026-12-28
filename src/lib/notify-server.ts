@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "./db";
-import { driveStudentWhere } from "./drive-access";
+import { driveStudentWhere, inRoundWhere } from "./drive-access";
 import { sameText } from "./groups";
 import { DAILY_COLLEGE_CAP, MailConfigError, mailErrorCategory, sendBatch, smtpTransport, type Message } from "./mail";
 import { buildInterviewEmail, type InterviewChange } from "./notify";
@@ -53,16 +53,7 @@ export async function notStartedWhere(assessmentId: string) {
 }
 
 /** Active candidates admitted to a drive round: round 1 = the drive's colleges with its role; later = moved on from the round before. */
-export function roundStudentWhere(r: { order: number; drive: { roleId: string; colleges: { collegeId: string }[]; rounds: { id: string; order: number }[] } }) {
-  const prev = r.drive.rounds.find((x) => x.order === r.order - 1);
-  return {
-    role: "CANDIDATE" as const,
-    active: true,
-    ...(r.order === 1
-      ? { collegeId: { in: r.drive.colleges.map((c) => c.collegeId) }, jobRoles: { some: { roleId: r.drive.roleId } } }
-      : { roundDecisions: { some: { roundId: prev?.id ?? "__none__", decision: { in: ["SHORTLISTED" as const, "PASS" as const] } } } }),
-  };
-}
+export const roundStudentWhere = (r: Parameters<typeof inRoundWhere>[0]) => ({ role: "CANDIDATE" as const, active: true, ...inRoundWhere(r) });
 
 /** Error when a send would pass a college's 24-hour email cap, else null. */
 export async function dailyCapError(items: { collegeId: string; email?: string | null }[], o: { toStudents: boolean; toCollege: boolean }): Promise<string | null> {

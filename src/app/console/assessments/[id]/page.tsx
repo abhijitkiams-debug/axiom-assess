@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
 import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole, TEAM_ROLES } from "@/lib/access";
 import { isTeamMember } from "@/lib/access-server";
+import { notThroughOpening } from "@/lib/drive-access";
 import { rankings, windowState } from "@/lib/engine/attempt";
 import { activeSubjectsForForm, type AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
@@ -58,7 +59,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
   const base = `/console/assessments/${a.id}`;
   const w = windowState(a);
   const proctoring = parseProctoring(a.proctoring);
-  const attemptsCount = await prisma.attempt.count({ where: { assessmentId: a.id, ...(scope ? { candidate: { collegeId: scope } } : {}) } });
+  const attemptsCount = await prisma.attempt.count({ where: { assessmentId: a.id, ...(await notThroughOpening(scope)) } });
   const groupOptions = tab === "settings" && canEdit ? await collegeGroups(scope ? [scope] : undefined) : [];
 
   return (
@@ -331,7 +332,8 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, ro
   const jobRoles = await prisma.jobRole.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   // Based on what the user set in the URL, not the forced College Admin scope.
   const filtered = !!((!scope && college) || batch || dept || role);
-  const rows = await rankings(assessmentId, filter);
+  const mayShow = await notThroughOpening(scope);
+  const rows = await rankings(assessmentId, filter, mayShow);
   const opts = await groupOptions({ assessmentId, collegeId: scope });
   // Subject columns: names and scores only, never question text (BR-008).
   const asm = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, questionCount: true, kind: true } });
@@ -348,7 +350,7 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, ro
   }
   const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", sort: sortKey === "overall" ? undefined : sortKey, ...(scope ? {} : { college }), batch, dept, role, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
   const iqIds = (r: (typeof rows)[number]) => (r.items as unknown as AttemptItem[]).filter((i) => dsa || !i.s).map((i) => i.q);
-  const others = await prisma.attempt.findMany({ where: { assessmentId, replacedAt: null, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...(scope ? { candidate: { collegeId: scope } } : {}) }, include: { candidate: { select: { id: true, name: true, college: { select: { code: true } } } } } });
+  const others = await prisma.attempt.findMany({ where: { assessmentId, replacedAt: null, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...mayShow }, include: { candidate: { select: { id: true, name: true, college: { select: { code: true } } } } } });
   const exportQs = new URLSearchParams(Object.entries({ ...(scope ? {} : { college }), batch, dept, role }).filter((e): e is [string, string] => !!e[1])).toString();
   const exportHref = `/api/export/assessment/${assessmentId}${exportQs ? `?${exportQs}` : ""}`;
   return (

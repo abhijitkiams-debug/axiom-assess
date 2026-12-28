@@ -27,7 +27,6 @@ regressions. Remove an entry when it is fixed.
 - **Import rate limit:** HR hit "Too many imports" after 3 uploads during testing; expected from the in-memory limiter, wait or use another role.
 
 ## Offers (release 8, 2026-12-26)
-- The Rounds table on a drive page is wider than a phone (585 px at 375). Older than offers.
 - Extending an offer moves its last day, not the date printed in the letter. To change the letter, make a new version.
 - Only the latest send-back reason of a version is kept.
 
@@ -36,3 +35,13 @@ regressions. Remove an entry when it is fixed.
 - A task for "their manager" waits with that manager even if they have left, until the first day. HR sees it as late and can do it or give it to someone else.
 - Someone who comes back keeps their old work email. If it now belongs to someone else, Joined refuses until HR changes it on the old record.
 - My tasks shows everything in one list. With the tasks of 1,000 joiners given to one person the page is 3 MB (0.26 s).
+
+## Openings (release 10, 2026-12-28)
+- A draft job can't be deleted or closed, only opened first.
+- Someone already turned down can't withdraw from their status page. HR can delete the application.
+- After HR makes a new status link, sending the same form again shows the old link, which no longer works.
+- A test of round 1 stays open for someone turned down after they were moved in, as in campus drives.
+- Two people booking the same interviewer in the same second, one by hand and one through Google, could overlap.
+- Comments on an account that is kept, and a retest given by HR, stay after the applications are deleted.
+- Someone who withdrew and is moved in again keeps their earlier results and decisions.
+- With 2,000 applicants the list opens in 1 to 1.7 s, because every stage is worked out on the spot. Past about 3,000 in one job it will pass 2 s.

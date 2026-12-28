@@ -210,6 +210,19 @@ Migration `8_joining`. Both tables have `companyId` and the lock. Whoever accept
 
 The lists every joiner starts from are in the company's settings (`joining.documents`, `joining.tasks`). Each joining keeps its own copy.
 
+### Openings (openings release 10, not live yet)
+Migration `9_openings`. The three tables have `companyId` and the lock.
+
+| Table | Holds |
+|---|---|
+| `Opening` | One job, on a drive of its own (ADR-009): description, legal entity, location, department, type, places, last day, state (`DRAFT`, `OPEN`, `PAUSED`, `CLOSED`). The title and role are the drive's |
+| `Application` | One application: contact details, source, the consent text as it was shown, who moved it into round 1 and its account, who turned it down and why, withdrawn, and the day it is deleted. Only the fingerprint of the status link is kept |
+| `ApplicationFile` | The resume, sealed with `SETTINGS_KEY` and bound to its application |
+
+The company's own `name` and `slug` (the short address of its jobs page) can now be changed in Settings. `Comment` may be about an application instead of a candidate.
+
+An application has no account until HR moves it into round 1. `accountMade` says the account was made for it, so the clean-up may delete that account too. Applications are deleted 12 months after the job closes, unless the person joined or has an offer.
+
 On Joined, in one step: the employee record is made or reopened, the details move to `EmployeePrivate` and are cleared here, and the offer becomes `JOINED` with its `employeeId`. The database refuses one without the other. If they did not come, details and documents are deleted 30 days later.
 
 ## 3. Relationships Overview

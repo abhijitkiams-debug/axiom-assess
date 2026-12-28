@@ -1,0 +1,235 @@
+/**
+ * What HR decides about applicants: into the rounds, turned down, brought back (openings, DESIGN sections 2 and 5).
+ * Every one of these holds the opening's row, so of two at once the second sees what the first did.
+ */
+import { Prisma } from "@prisma/client";
+import { isId } from "../access";
+import { KIND_OF } from "../accounts";
+import { prisma } from "../db";
+import { progress, stops, unready, type Decision } from "../drives";
+import { sameText } from "../groups";
+import { LIVE } from "../offers/terms";
+import { Refused, type Actor, type Tx } from "../people/changes";
+import { secrets } from "../people/signins";
+import { isUniqueViolation } from "../students";
+import { AT_ONCE, stageSql } from "./applicants";
+import { holdOpening } from "./openings";
+import { isReason } from "./state";
+
+const NO_SUCH = "Application not found. Reload the page.";
+
+/* Into the rounds */
+
+export type Match = { id: string; name: string; email: string | null; found: "new" | "candidate" | "staff" | "no-email" | "same-person"; who?: string; accountId?: string };
+
+/** Whose account each applicant's email belongs to. Only for people still waiting for an answer; anyone else is left out. */
+export async function matchAccounts(ids: string[], db: Tx | typeof prisma = prisma): Promise<Match[]> {
+  const apps = await db.application.findMany({
+    where: { id: { in: ids }, movedAt: null, stoppedAt: null, withdrawnAt: null, sameAsId: null }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, name: true, email: true, openingId: true },
+  });
+  const emails = apps.flatMap((a) => (a.email ? [{ email: sameText(a.email) }] : []));
+  if (!emails.length) return apps.map(({ openingId: _, ...a }) => ({ ...a, found: "no-email" }));
+  const [users, all] = await Promise.all([
+    db.user.findMany({ where: { OR: emails }, select: { id: true, name: true, email: true, role: true, college: { select: { name: true } }, employee: { select: { id: true } } } }),
+    db.application.findMany({ where: { openingId: { in: apps.map((a) => a.openingId) }, sameAsId: null, withdrawnAt: null, OR: emails }, select: { id: true, email: true, openingId: true } }),
+  ]);
+  const same = (x: string | null, y: string | null) => !!x && x.toLowerCase() === y?.toLowerCase();
+  return apps.map(({ openingId, ...a }): Match => {
+    if (!a.email) return { ...a, found: "no-email" };
+    if (all.some((b) => b.id !== a.id && b.openingId === openingId && same(b.email, a.email))) return { ...a, found: "same-person" };
+    const u = users.find((x) => same(x.email, a.email));
+    if (!u) return { ...a, found: "new" };
+    if (u.role !== "CANDIDATE" || u.employee) return { ...a, found: "staff", who: KIND_OF[u.employee ? "EMPLOYEE" : u.role] };
+    return { ...a, found: "candidate", accountId: u.id, who: [u.name, u.college?.name].filter(Boolean).join(", ") };
+  });
+}
+
+/** Whether people can enter: a first round, and every test published. `ended`: its test's last day, once that has passed. */
+export async function entry(driveId: string): Promise<{ title: string; ended: Date | null } | { error: string }> {
+  const rounds = await prisma.driveRound.findMany({ where: { driveId }, orderBy: { order: "asc" }, include: { assessment: { select: { published: true, archived: true, endsAt: true } } } });
+  if (!rounds.length) return { error: "Set up the rounds first: a test or an interview." };
+  const bad = unready(rounds);
+  if (bad) return { error: `Round ${bad.order} (${bad.title}) needs a published test first.` };
+  const ends = rounds[0].assessment?.endsAt;
+  return { title: rounds[0].title, ended: ends && ends < new Date() ? ends : null };
+}
+
+export type Moved = { id: string; name: string; email: string; password: string | null };
+export type Pick = { id: string; confirmedAccountId?: string };
+
+/**
+ * Each person is saved on their own: if one can't be moved in, the others are. An existing account is used only when HR confirmed that very one (BR-3),
+ * and keeps its password. `late`: HR knows the test of round 1 has ended.
+ */
+export async function moveIn(actor: Actor, openingId: string, picks: Pick[], late = false): Promise<{ moved: Moved[]; failed: { id: string; why: string }[] }> {
+  if (!picks.length) throw new Refused("Choose who to move.");
+  if (picks.length > AT_ONCE) throw new Refused(`Move at most ${AT_ONCE} people at a time.`);
+  const o = isId(openingId) ? await prisma.opening.findUnique({ where: { id: openingId }, select: { driveId: true } }) : null;
+  if (!o) throw new Refused("Opening not found. Reload the page.");
+  const first = await entry(o.driveId);
+  if ("error" in first) throw new Refused(first.error);
+  if (first.ended && !late) throw new Refused(`${first.title} closed on ${first.ended.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}, so nobody could take it. Give it a later end first, or confirm that you know.`);
+  const keys = await secrets(picks.length); // before the writes: making them is slow
+  const moved: Moved[] = [], failed: { id: string; why: string }[] = [];
+  for (const [i, pick] of picks.entries()) {
+    try {
+      moved.push(await prisma.$transaction((tx) => moveOne(tx, actor, openingId, pick, keys[i])));
+    } catch (e) {
+      // The others' passwords exist only in this answer, so nothing here may lose it.
+      if (!(e instanceof Refused) && !isUniqueViolation(e)) console.error("[openings] moving someone in failed", e instanceof Error ? e.name : "unknown");
+      failed.push({ id: pick.id, why: e instanceof Refused ? e.message : "Something else changed at the same moment. Try again." });
+    }
+  }
+  return { moved, failed };
+}
+
+async function moveOne(tx: Tx, actor: Actor, openingId: string, { id, confirmedAccountId }: Pick, key: Awaited<ReturnType<typeof secrets>>[number]): Promise<Moved> {
+  const o = await holdOpening(tx, openingId);
+  if (o.state === "CLOSED") throw new Refused("This job is closed. Open it again first.");
+  const a = isId(id) ? await tx.application.findFirst({ where: { id, openingId } }) : null;
+  if (!a) throw new Refused(NO_SUCH);
+  if (a.movedAt) throw new Refused("They are already in the rounds.");
+  const [m] = await matchAccounts([id], tx);
+  if (!m) throw new Refused(a.withdrawnAt ? "They withdrew." : a.stoppedAt ? "They were turned down. Bring them back first." : "This is marked as the same person as another application. Move that one.");
+  if (m.found === "no-email" || !a.email) throw new Refused("Add their email first.");
+  if (m.found === "same-person") throw new Refused("They applied more than once. Say which application to keep first.");
+  if (m.found === "staff") throw new Refused(`That email belongs to ${m.who}. They need to apply with their own.`);
+  if (m.accountId && m.accountId !== confirmedAccountId) throw new Refused(`That email already has an account: ${m.who}. Confirm it is the same person.`);
+  if (m.accountId && !(await tx.user.count({ where: { id: m.accountId, active: true } }))) throw new Refused("Their account is switched off. Switch it on first.");
+  const email = a.email.toLowerCase(); // signing in looks for small letters
+  const userId = m.accountId ?? (await tx.user.create({ data: { ...key.data, role: "CANDIDATE", name: a.name, email, profile: { create: { phone: a.phone } } }, select: { id: true } })).id;
+  // They withdrew and applied again: the account is this application's now.
+  const before = await tx.application.findFirst({ where: { openingId, userId, withdrawnAt: { not: null } }, select: { id: true, accountMade: true } });
+  if (before) await tx.application.update({ where: { id: before.id }, data: { userId: null, accountMade: false }, select: { id: true } });
+  const accountMade = !m.accountId || !!before?.accountMade;
+  await tx.application.update({ where: { id }, data: { movedAt: new Date(), movedById: actor.id, userId, accountMade }, select: { id: true } });
+  await tx.comment.updateMany({ where: { applicationId: id }, data: { applicationId: null, candidateId: userId } });
+  await tx.drive.updateMany({ where: { id: o.driveId, status: { not: "RUNNING" } }, data: { status: "RUNNING" } });
+  await active(tx, openingId);
+  await log(tx, actor, "move", id, { openingId, userId, accountMade: !m.accountId });
+  return { id, name: a.name, email, password:m.accountId ? null : key.password };
+}
+
+const active = (tx: Tx, id: string) => tx.opening.update({ where: { id }, data: { activeAt: new Date() }, select: { id: true } });
+const log = (tx: Tx, actor: Actor, action: string, id: string, meta: Prisma.InputJsonObject) =>
+  tx.auditLog.create({ data: { actorId: actor.id, action: `application.${action}`, entity: "application", entityId: id, meta } });
+
+/* Turned down, and brought back */
+
+/** The round decision that turning someone down replaced; `was` is null when there was none. */
+type DecisionWas = { roundId: string; was: { decision: Decision; note: string; decidedById: string; decidedAt: string } | null };
+type Why = { reason?: string; note?: string };
+type Held = Awaited<ReturnType<typeof holdOpening>>;
+
+const checked = ({ reason, note = "" }: Why) => {
+  if (!isReason(reason)) throw new Refused("Choose a reason.");
+  if (note.length > 1000) throw new Refused("Keep the note to 1,000 characters.");
+  return { reason, stopNote: note.trim() || null };
+};
+const RUNNING = { select: { id: true, userId: true, stoppedAt: true } } as const;
+
+/** Someone in the rounds stops at this round: the decision and their application say so together. Changing the reason keeps what undoing restores. */
+async function stopAt(tx: Tx, actor: Actor, a: { id: string; userId: string; stoppedAt: Date | null }, roundId: string, decision: Decision, note: string | undefined, why: ReturnType<typeof checked>) {
+  const key = { roundId_userId: { roundId, userId: a.userId } };
+  const had = await tx.roundDecision.findUnique({ where: key });
+  const decisionWas: DecisionWas = { roundId, was: had && { decision: had.decision, note: had.note, decidedById: had.decidedById, decidedAt: had.decidedAt.toISOString() } };
+  await tx.roundDecision.upsert({
+    where: key, create: { roundId, userId: a.userId, decision, note: note ?? "", decidedById: actor.id },
+    update: { decision, ...(note !== undefined && { note }), decidedById: actor.id, decidedAt: new Date() },
+  });
+  await tx.application.update({ where: { id: a.id }, data: { ...why, stoppedById: actor.id, ...(!a.stoppedAt && { stoppedAt: new Date(), decisionWas }) }, select: { id: true } });
+}
+const BACK = { stoppedAt: null, stoppedById: null, reason: null, stopNote: null, decisionWas: Prisma.DbNull };
+
+/**
+ * A decision in one of an opening's rounds, made on the round's page. Returns whom it was saved for: not those who withdrew, nor, once the job
+ * has closed, those already turned down.
+ */
+export async function decideInOpening(tx: Tx, actor: Actor, o: Held, x: { roundId: string; userIds: string[]; decision: Decision | "PENDING"; note?: string; reason?: string }): Promise<string[]> {
+  const stop = x.decision !== "PENDING" && stops(x.decision);
+  const why = stop ? checked({ reason: x.reason, note: x.note }) : null;
+  const apps = await tx.application.findMany({ where: { openingId: o.id, userId: { in: x.userIds }, withdrawnAt: null, ...(o.state === "CLOSED" && !stop && { stoppedAt: null }) }, ...RUNNING });
+  for (const { userId, ...a } of apps) {
+    if (!userId) continue;
+    const key = { roundId_userId: { roundId: x.roundId, userId } };
+    if (why) await stopAt(tx, actor, { ...a, userId }, x.roundId, x.decision as Decision, x.note, why);
+    else {
+      if (a.stoppedAt) await bringBack(tx, a.id);
+      if (x.decision === "PENDING") await tx.roundDecision.deleteMany({ where: { roundId: x.roundId, userId } });
+      else await tx.roundDecision.upsert({
+        where: key, create: { roundId: x.roundId, userId, decision: x.decision, note: x.note ?? "", decidedById: actor.id },
+        update: { decision: x.decision, ...(x.note !== undefined && { note: x.note }), decidedById: actor.id, decidedAt: new Date() },
+      });
+    }
+    await log(tx, actor, why ? "stop" : "decide", a.id, { roundId: x.roundId, decision: x.decision, ...(why && { reason: why.reason }) });
+  }
+  if (apps.length) await active(tx, o.id);
+  return apps.flatMap((a) => a.userId ?? []);
+}
+
+/** From the list of applicants: wherever each one stands. Someone with an offer under way is left alone, since that is ended on the offer. */
+export async function turnDown(actor: Actor, openingId: string, ids: string[], reason: string, note = "", onlyClosed = false): Promise<{ done: number; offered: number }> {
+  const why = checked({ reason, note });
+  return prisma.$transaction(async (tx) => {
+    const o = await holdOpening(tx, openingId);
+    if (onlyClosed && o.state !== "CLOSED") throw new Refused("This job is open again, so nobody was turned down. Reload the page.");
+    const apps = await tx.application.findMany({ where: { id: { in: ids }, openingId, stoppedAt: null, withdrawnAt: null, sameAsId: null }, ...RUNNING });
+    const inRounds = apps.flatMap((a) => (a.userId ? [{ ...a, userId: a.userId }] : []));
+    const users = inRounds.map((a) => a.userId);
+    const [rounds, decisions, offers] = await Promise.all([
+      tx.driveRound.findMany({ where: { driveId: o.driveId }, orderBy: { order: "asc" }, select: { id: true, kind: true, order: true, assessmentId: true } }),
+      tx.roundDecision.findMany({ where: { userId: { in: users }, round: { driveId: o.driveId } }, select: { roundId: true, userId: true, decision: true } }),
+      tx.offer.findMany({ where: { driveId: o.driveId, candidateId: { in: users }, state: { in: LIVE } }, select: { candidateId: true } }),
+    ]);
+    const offered = new Set(offers.map((f) => f.candidateId));
+    const chosen = apps.filter((a) => !a.userId || !offered.has(a.userId));
+    for (const a of inRounds) {
+      if (offered.has(a.userId)) continue;
+      const mine = new Map(decisions.filter((d) => d.userId === a.userId).map((d) => [d.roundId, d.decision as Decision]));
+      const at = rounds[progress(rounds, true, mine).reached]; // the furthest they are in
+      if (at) await stopAt(tx, actor, a, at.id, at.kind === "TEST" ? "NOT_SHORTLISTED" : "FAIL", undefined, why);
+    }
+    // Everyone else is waiting for an answer (or their rounds were removed), so there is only the application to mark.
+    await tx.application.updateMany({ where: { id: { in: chosen.map((a) => a.id) }, stoppedAt: null }, data: { ...why, stoppedAt: new Date(), stoppedById: actor.id } });
+    if (chosen.length) {
+      await active(tx, o.id);
+      await tx.auditLog.createMany({ data: chosen.map((a) => ({ actorId: actor.id, action: "application.stop", entity: "application", entityId: a.id, meta: { reason: why.reason } })) });
+    }
+    return { done: chosen.length, offered: apps.length - chosen.length };
+  }, { timeout: 60_000, maxWait: 10_000 });
+}
+
+/** Who has had no answer yet: not turned down, no offer, and not Selected either, since that calls for an offer. */
+export async function unanswered(openingId: string): Promise<string[]> {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`SELECT a."id" FROM "Application" a JOIN "Opening" p ON p."id" = a."openingId"
+    WHERE p."id" = ${openingId} AND a."sameAsId" IS NULL AND ${stageSql} IN ('RECEIVED', 'IN_PROGRESS')
+      AND NOT EXISTS (SELECT 1 FROM "RoundDecision" d WHERE d."userId" = a."userId" AND d."decision" IN ('SHORTLISTED', 'PASS')
+        AND d."roundId" = (SELECT r."id" FROM "DriveRound" r WHERE r."driveId" = p."driveId" ORDER BY r."order" DESC LIMIT 1))`;
+  return rows.map((r) => r.id);
+}
+
+async function bringBack(tx: Tx, id: string) {
+  const a = await tx.application.findUniqueOrThrow({ where: { id }, select: { userId: true, decisionWas: true } });
+  const x = a.decisionWas as DecisionWas | null;
+  if (a.userId && x) {
+    const at = { roundId: x.roundId, userId: a.userId };
+    if (x.was) await tx.roundDecision.updateMany({ where: at, data: x.was });
+    else await tx.roundDecision.deleteMany({ where: at });
+  }
+  await tx.application.update({ where: { id }, data: BACK, select: { id: true } });
+}
+
+/** Everyone goes back to exactly where they were. Not once the job has closed: they have had their answer, and the date they are deleted is set. */
+export async function undoTurnDown(actor: Actor, openingId: string, ids: string[]): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    const o = await holdOpening(tx, openingId);
+    if (o.state === "CLOSED") throw new Refused("This job is closed. Open it again to bring people back.");
+    const apps = await tx.application.findMany({ where: { id: { in: ids }, openingId, stoppedAt: { not: null }, withdrawnAt: null }, select: { id: true } });
+    for (const { id } of apps) {
+      await bringBack(tx, id);
+      await log(tx, actor, "back", id, { openingId });
+    }
+    if (apps.length) await active(tx, o.id);
+    return apps.length;
+  }, { timeout: 60_000, maxWait: 10_000 });
+}

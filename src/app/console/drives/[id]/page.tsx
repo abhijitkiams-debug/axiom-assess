@@ -29,8 +29,10 @@ export default async function DrivePage({ params, searchParams }: { params: { id
   const hr = isHiringAdmin(u);
   const b = await loadBoard(params.id, scope);
   if (!b) notFound();
-  const tab = TABS.find((t) => t.toLowerCase() === searchParams.tab) ?? "Rounds";
   const { drive } = b;
+  const { opening } = drive;
+  const tabs = TABS.filter((t) => !opening || t !== "Colleges");
+  const tab = tabs.find((t) => t.toLowerCase() === searchParams.tab) ?? "Rounds";
   const base = `/console/drives/${drive.id}`;
   const viewer = hr && tab === "Leaderboard" ? await viewerFor(u) : null;
   const offers = viewer && (await offersFor(viewer, { driveId: drive.id }));
@@ -38,21 +40,21 @@ export default async function DrivePage({ params, searchParams }: { params: { id
   return (
     <>
       <PageHeader
-        kicker={<Link href="/console/drives" className="hover:underline">Drives</Link>}
+        kicker={opening ? <Link href={`/console/openings/${opening.id}`} className="hover:underline">Back to applicants</Link> : <Link href="/console/drives" className="hover:underline">Drives</Link>}
         title={drive.title}
-        subtitle={<>{drive.role.name} · {drive.colleges.map((c) => c.college.name).join(", ")} · <Badge tone={DRIVE_TONE[drive.status]}>{drive.status.toLowerCase()}</Badge></>}
-        actions={hr ? (
+        subtitle={opening ? drive.role.name : <>{drive.role.name} · {drive.colleges.map((c) => c.college.name).join(", ")} · <Badge tone={DRIVE_TONE[drive.status]}>{drive.status.toLowerCase()}</Badge></>}
+        actions={hr && !opening ? (
           <div className="flex gap-2">
             {drive.status !== "RUNNING" && <ActionButton className="btn-primary btn-sm" action={setDriveStatus.bind(null, drive.id, "RUNNING")} confirm="Run the drive? Candidates admitted to a round can then open its test while the test is open.">Run drive</ActionButton>}
             {drive.status === "RUNNING" && <ActionButton action={setDriveStatus.bind(null, drive.id, "CLOSED")} confirm="Close the drive? Its round tests stop opening through the drive.">Close drive</ActionButton>}
           </div>
         ) : undefined}
       />
-      <Tabs items={TABS.map((t) => ({ href: `${base}?tab=${t.toLowerCase()}`, label: t }))} active={tab} />
+      <Tabs items={tabs.map((t) => ({ href: `${base}?tab=${t.toLowerCase()}`, label: t }))} active={tab} />
       {tab === "Rounds" && <RoundsTab b={b} hr={hr} />}
       {tab === "Leaderboard" && <LeaderboardTab b={b} college={college} dept={str(searchParams.dept)} batch={str(searchParams.batch)} offers={offers} makes={!!viewer?.scope} />}
       {tab === "Colleges" && <CollegesTab b={b} sort={str(searchParams.sort) ?? "college"} />}
-      {tab === "Rounds" && hr && <SettingsCard id={drive.id} title={drive.title} selected={drive.colleges.map((c) => c.collegeId)} />}
+      {tab === "Rounds" && hr && !opening && <SettingsCard id={drive.id} title={drive.title} selected={drive.colleges.map((c) => c.collegeId)} />}
     </>
   );
 }
@@ -63,8 +65,8 @@ async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
   return (
     <div className={hr ? "grid gap-6 xl:grid-cols-[1fr_360px]" : ""}>
       {rounds.length === 0 ? <Empty title="No rounds yet" body={hr ? "Add round 1, usually the aptitude test." : "Rounds appear here once HR adds them."} /> : (
-        <Card pad={false}>
-          <div className="overflow-x-auto">
+        <Card pad={false} className="min-w-0">
+          <div className="relative overflow-x-auto">
             <table className="table">
               <thead><tr><th>#</th><th>Round</th><th>Test window</th><th className="text-right">In round</th><th className="text-right">Cleared</th><th className="text-right">Pending</th>{hr && <th><span className="sr-only">Actions</span></th>}</tr></thead>
               <tbody>
@@ -109,14 +111,14 @@ async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
             <div><label className="label" htmlFor="r-test">Test (for a test round)</label>
               <select id="r-test" name="assessmentId" className="input"><option value="">Choose…</option>{tests.map((t) => <option key={t.id} value={t.id}>{t.title}{t.published ? "" : " (draft)"}</option>)}</select></div>
             <div><label className="label" htmlFor="r-title">Round title (optional)</label><input id="r-title" name="title" className="input" maxLength={120} placeholder="Defaults to the test's title" /></div>
-            {rounds.length > 0 && <p className="text-xs text-ink-500">Round 2 and later: only candidates shortlisted in the previous round take the test, so don’t assign it to colleges.</p>}
+            {rounds.length > 0 && <p className="text-xs text-ink-500">Round 2 and later: only candidates shortlisted in the previous round take the test{drive.opening ? "." : ", so don’t assign it to colleges."}</p>}
             <Submit>Add round</Submit>
           </ActionForm>
         </Card>
       )}
       {hr && rounds.length > 0 && (
         <Card title="Share the selected list" className="xl:col-start-2">
-          <p className="mb-3 text-sm text-ink-500">A read-only page of the students who passed the last round ({rounds[rounds.length - 1].title}): name, college and roll number. It is the last round&apos;s link; if you add a round later, share that round&apos;s link instead.</p>
+          <p className="mb-3 text-sm text-ink-500">A read-only page of the {drive.opening ? "people" : "students"} who passed the last round ({rounds[rounds.length - 1].title}): {drive.opening ? "names only" : "name, college and roll number"}. It is the last round&apos;s link; if you add a round later, share that round&apos;s link instead.</p>
           <RoundShareLink roundId={rounds[rounds.length - 1].id} token={rounds[rounds.length - 1].shareToken} origin={await getBaseUrl()} />
         </Card>
       )}
@@ -156,7 +158,7 @@ function LeaderboardTab({ b, college, dept, batch, offers, makes }: { b: Board; 
   return (
     <Card pad={false}>
       <div className="flex flex-wrap items-end justify-between gap-3 p-4">
-        <form method="get" className="flex flex-wrap items-end gap-2">
+        {!b.drive.opening && <form method="get" className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="tab" value="leaderboard" />
           {multi && <div><label className="label" htmlFor="lb-college">College</label>
             <select id="lb-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{b.drive.colleges.map((c) => <option key={c.collegeId} value={c.collegeId}>{c.college.name}</option>)}</select></div>}
@@ -165,20 +167,20 @@ function LeaderboardTab({ b, college, dept, batch, offers, makes }: { b: Board; 
           <div><label className="label" htmlFor="lb-batch">Batch</label>
             <select id="lb-batch" name="batch" defaultValue={batch ?? ""} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
           <button className="btn-dark btn-sm">Apply</button>
-        </form>
+        </form>}
         <a className="btn-outline btn-sm" href={`/api/export/drive/${b.drive.id}${qs ? `?${qs}` : ""}`}>Export CSV</a>
       </div>
       {offers && <p className="px-4 pb-4 text-sm text-ink-700">{leaderboard(b).filter((r) => r.selected).length} selected, {offerOf.size - n("WITHDRAWN")} with an offer: {n("ACCEPTED")} accepted, {n("DECLINED")} declined, {n("JOINED")} joined.</p>}
       {rows.length === 0 ? <div className="p-5"><Empty title={qs ? "No one matches these filters" : "No one has reached a round yet"} body={qs ? "Widen the filters to see more." : "Candidates appear here once they join round 1."} /></div> : (
         <div className="relative overflow-x-auto">
           <table className="table">
-            <thead><tr><th className="text-right">Rank</th><th>Candidate</th><th>College</th><th>Reached</th>{offers && <th>Offer</th>}{b.rounds.map((r) => <th key={r.id}>{r.order}. {r.title}</th>)}<th className="text-right">Avg %ile</th></tr></thead>
+            <thead><tr><th className="text-right">Rank</th><th>Candidate</th>{!b.drive.opening && <th>College</th>}<th>Reached</th>{offers && <th>Offer</th>}{b.rounds.map((r) => <th key={r.id}>{r.order}. {r.title}</th>)}<th className="text-right">Avg %ile</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.userId}>
                   <td className="text-right tabular-nums">{r.rank}</td>
                   <td><Link href={`/console/candidates/${r.userId}`} className="font-semibold hover:underline">{r.name}</Link><div className="font-mono text-xs text-ink-400">{r.rollNumber ?? ""}</div></td>
-                  <td className="text-xs">{r.collegeName}</td>
+                  {!b.drive.opening && <td className="text-xs">{r.collegeName}</td>}
                   <td>{r.selected ? <Badge tone="green">Selected</Badge> : `Round ${r.reached + 1}`}</td>
                   {offers && <td className="whitespace-nowrap"><OfferCell offer={offerOf.get(r.userId)} start={makes && r.selected ?`/console/offers/new?candidate=${r.userId}&drive=${b.drive.id}` : null} name={r.name} /></td>}
                   {r.cells.map((c, i) => <td key={i} className="whitespace-nowrap text-xs">{c.score != null && <span className="tabular-nums">{Math.round(c.score)} · </span>}{c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "—"}</td>)}

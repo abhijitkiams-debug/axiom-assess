@@ -9,8 +9,9 @@ import { RoundDecisions, RoundShareLink, type InterviewCell } from "@/components
 import { RoundCriteria } from "@/components/RoundCriteria";
 import { prisma } from "@/lib/db";
 import { googleConfigured } from "@/lib/google-calendar";
-import { connectedStaff } from "@/lib/calendar-server";
-import { REC_LABEL, fmtIST, istParts } from "@/lib/interviews";
+import { interviewers } from "@/lib/interviews-server";
+import { REC_LABEL, fmtIST, interviewMessage, istParts } from "@/lib/interviews";
+import { ENTRY } from "@/lib/drive-access";
 import { roundStudentWhere } from "@/lib/notify-server";
 import { notifyNextRound } from "@/app/console/notify-actions";
 import NotifyButton from "@/components/NotifyButton";
@@ -24,7 +25,7 @@ const STATUS: Record<string, string> = { IN_PROGRESS: "In progress", SUBMITTED: 
 /** hiring-drives Parts 2-3: one round's students, scores and decisions; HR decides, College Admins read. */
 /** notify-students AC-2: email candidates who are in this round. */
 async function NotifyRoundCard({ roundId }: { roundId: string }) {
-  const r = await prisma.driveRound.findUniqueOrThrow({ where: { id: roundId }, select: { order: true, kind: true, drive: { select: { roleId: true, colleges: { select: { collegeId: true } }, rounds: { select: { id: true, order: true } } } } } });
+  const r = await prisma.driveRound.findUniqueOrThrow({ where: { id: roundId }, select: { order: true, kind: true, drive: { select: ENTRY } } });
   const where = roundStudentWhere(r);
   const [count, noEmail] = await Promise.all([prisma.user.count({ where }), prisma.user.count({ where: { ...where, email: null } })]);
   return (
@@ -43,26 +44,27 @@ export default async function RoundPage({ params }: { params: { id: string; roun
   const i = b?.rounds.findIndex((r) => r.id === params.roundId) ?? -1;
   if (!b || i < 0) notFound();
   const r = b.rounds[i];
-  // interview-scheduling: bookings, criteria and connected staff, for HR on interview rounds only (College Admins never see scorecards).
+  // interview-scheduling: bookings, criteria and interviewers, for HR on interview rounds only (College Admins never see scorecards).
   const iv = hr && r.kind === "INTERVIEW";
   const [bookings, staff, crit] = iv
     ? await Promise.all([
         prisma.interviewBooking.findMany({ where: { roundId: r.id }, include: { interviewer: { select: { name: true, calendar: { select: { revokedAt: true } } } }, scorecard: { select: { recommendation: true } } } }),
-        connectedStaff(),
+        interviewers(),
         prisma.driveRound.findUnique({ where: { id: r.id }, select: { criteria: true } }),
       ])
     : [[], [], null];
   const byStudent = new Map(bookings.map((x) => [x.studentId, x]));
-  const cell = (userId: string, admitted: boolean): InterviewCell => {
+  const cell = (userId: string, name: string, admitted: boolean): InterviewCell => {
     const x = byStudent.get(userId);
     if (!x) return { booking: null, interviewer: null, when: null, status: "Not booked", disconnected: false, rec: null };
+    const byHand = x.eventId ? null : { link: x.meetUrl ?? "", message: interviewMessage({ name, title: b.drive.title, startsAt: x.startsAt, minutes: x.minutes, link: x.meetUrl }, x.status === "CANCELLED") };
     return {
-      booking: { id: x.id, interviewerId: x.interviewerId, ...istParts(x.startsAt), minutes: x.minutes, status: x.status },
+      booking: { id: x.id, interviewerId: x.interviewerId, ...istParts(x.startsAt), minutes: x.minutes, status: x.status, byHand },
       interviewer: x.interviewer.name,
       when: x.status === "CANCELLED" ? null : fmtIST(x.startsAt),
       // A student taken out of the round keeps the booking until HR cancels it (spec edge case).
       status: admitted || x.status !== "BOOKED" ? BOOKING_LABEL[x.status] : "Booked · no longer in this round",
-      disconnected: x.status === "BOOKED" && (!x.interviewer.calendar || !!x.interviewer.calendar.revokedAt),
+      disconnected: !byHand && x.status === "BOOKED" && (!x.interviewer.calendar || !!x.interviewer.calendar.revokedAt),
       rec: x.scorecard ? REC_LABEL[x.scorecard.recommendation] : null,
     };
   };
@@ -70,7 +72,7 @@ export default async function RoundPage({ params }: { params: { id: string; roun
     .filter((s) => s.cells[i].admitted || byStudent.get(s.userId)?.status === "BOOKED")
     .map((s) => {
       const c = s.cells[i];
-      return { userId: s.userId, name: s.name, rollNumber: s.rollNumber, collegeName: s.collegeName, score: c.score ?? null, percentile: c.percentile ?? null, status: c.status ? STATUS[c.status] ?? c.status : "Not started", decision: c.decision ?? null, note: c.note ?? "", changed: !!c.changed, ...(iv && { interview: cell(s.userId, s.cells[i].admitted) }) };
+      return { userId: s.userId, name: s.name, rollNumber: s.rollNumber, collegeName: s.collegeName, score: c.score ?? null, percentile: c.percentile ?? null, status: c.status ? STATUS[c.status] ?? c.status : "Not started", decision: c.decision ?? null, note: c.note ?? "", changed: !!c.changed, ...(iv && { interview: cell(s.userId, s.name, s.cells[i].admitted) }) };
     })
     .sort((a, b2) => (b2.score ?? -1) - (a.score ?? -1) || a.name.localeCompare(b2.name));
   const cleared = rows.filter((x) => x.decision === "SHORTLISTED" || x.decision === "PASS").length;
@@ -82,9 +84,9 @@ export default async function RoundPage({ params }: { params: { id: string; roun
         subtitle={`${r.kind === "INTERVIEW" ? "Interview · Pass / Fail" : `Test: ${r.assessment?.title ?? "removed"}`} · ${b.students.filter((s) => s.cells[i].admitted).length} in round · ${cleared} ${r.kind === "TEST" ? "shortlisted" : "passed"}`}
       />
       <div className={hr ? "grid gap-6 xl:grid-cols-[1fr_320px]" : ""}>
-        <Card pad={false}>
-          {rows.length === 0 ? <p className="p-5 text-sm text-ink-500">{i === 0 ? `No students yet. Students of the drive's colleges with the ${b.drive.role.name} role join this round.` : "No one has been moved on from the previous round yet."}</p>
-            : <RoundDecisions roundId={r.id} kind={r.kind} rows={rows} canEdit={hr} interviews={iv ? { staff: staff.map((x) => ({ id: x.id, name: x.name })), enabled: googleConfigured() } : undefined} />}
+        <Card pad={false} className="min-w-0">
+          {rows.length === 0 ? <p className="p-5 text-sm text-ink-500">{i === 0 ? (b.drive.opening ? "Nobody yet. People you move in from the applicants list join this round." : `No students yet. Students of the drive's colleges with the ${b.drive.role.name} role join this round.`) : "No one has been moved on from the previous round yet."}</p>
+            : <RoundDecisions roundId={r.id} kind={r.kind} rows={rows} canEdit={hr} opening={!!b.drive.opening} interviews={iv ? { staff, enabled: googleConfigured() } : undefined} />}
         </Card>
         {hr && (
           <div className="space-y-6">
@@ -95,7 +97,7 @@ export default async function RoundPage({ params }: { params: { id: string; roun
           )}
           {rows.length > 0 && <NotifyRoundCard roundId={r.id} />}
           <Card title="Share the list">
-            <p className="mb-3 text-sm text-ink-500">A read-only page with the {r.kind === "TEST" ? "shortlisted" : "passed"} students: name, college and roll number. No sign-in needed.</p>
+            <p className="mb-3 text-sm text-ink-500">A read-only page with {b.drive.opening ? `the names of the people ${r.kind === "TEST" ? "shortlisted" : "passed"}` : `the ${r.kind === "TEST" ? "shortlisted" : "passed"} students: name, college and roll number`}. No sign-in needed.</p>
             <RoundShareLink roundId={r.id} token={r.shareToken} origin={await getBaseUrl()} />
           </Card>
           </div>

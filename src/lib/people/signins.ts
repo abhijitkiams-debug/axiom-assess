@@ -37,7 +37,7 @@ export async function signInsOf(people: Person[], db: Tx | typeof prisma = prism
 
 const HASHES = 25; // at a time: hashing keeps the processor busy, and others are using the site
 /** New one-time passwords. Saving one ends every session that used the old password. */
-async function secrets(n: number) {
+export async function secrets(n: number) {
   const one = async () => {
     const password = generatePassword();
     return { password, data: { passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true, passwordChangedAt: new Date(), active: true } };

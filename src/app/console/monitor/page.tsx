@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
+import { notThroughOpening } from "@/lib/drive-access";
 import { sweepExpired, type AnswerMap } from "@/lib/engine/attempt";
 import AutoRefresh from "@/components/AutoRefresh";
 import { Badge, Bar, Empty, PageHeader, integrityTone } from "@/components/ui";
@@ -12,7 +13,7 @@ export default async function Monitor() {
   await sweepExpired();
   const scope = collegeScope(u);
   const live = await prisma.attempt.findMany({
-    where: { status: "IN_PROGRESS", ...(scope ? { candidate: { collegeId: scope } } : {}) },
+    where: { status: "IN_PROGRESS", ...(await notThroughOpening(scope)) },
     orderBy: [{ integrityScore: "asc" }, { startedAt: "asc" }],
     include: { candidate: { select: { name: true, rollNumber: true, college: { select: { code: true } } } }, assessment: { select: { title: true } } },
   });

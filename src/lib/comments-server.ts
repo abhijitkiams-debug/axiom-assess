@@ -6,10 +6,10 @@ import type { CommentRow } from "@/components/CommentThread";
 
 const fmt = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
-/** Newest first, live comments only. Callers must already have checked the view is "full". */
+/** Newest first, live comments only. Callers must already have checked the view is "full", or for an application that this is HR. */
 export async function loadComments(
   u: { id: string; role: Role },
-  where: { candidateId: string; attemptId?: string },
+  where: { candidateId: string; attemptId?: string } | { applicationId: string },
   opts: { before?: Date; take: number } = { take: 200 },
   teamIds?: string[], // set for team roles: attempt labels outside their team are hidden
 ): Promise<{ rows: CommentRow[]; olderBefore: string | null }> {

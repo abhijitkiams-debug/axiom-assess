@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
 import { CONSOLE_ROLES, isHiringAdmin, isTeamRole } from "@/lib/access";
 import { teamAssessmentIds } from "@/lib/access-server";
+import { notThroughOpening } from "@/lib/drive-access";
 import { sweepExpired, windowState } from "@/lib/engine/attempt";
 import { questionBreakdown } from "@/lib/subjects";
 import { Badge, Card, Empty, PageHeader, Stat, fmtDate, integrityTone, statusTone } from "@/components/ui";
@@ -16,7 +17,7 @@ export default async function Overview() {
   await sweepExpired();
   const college = collegeScope(u);
   const candWhere = { role: "CANDIDATE" as const, ...(college ? { collegeId: college } : {}) };
-  const attemptWhere = { replacedAt: null, ...(college ? { candidate: { collegeId: college } } : {}) }; // retest: current attempts only
+  const attemptWhere = { replacedAt: null, ...(await notThroughOpening(college)) }; // retest: current attempts only
   const assessmentWhere = college ? { OR: [{ collegeId: college }, { assignments: { some: { collegeId: college } } }] } : {};
   const weekAgo = new Date(Date.now() - 7 * 86_400_000);
 

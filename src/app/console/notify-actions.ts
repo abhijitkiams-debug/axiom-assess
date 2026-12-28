@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
 import { audit, requireRole } from "@/lib/auth";
 import { getBaseUrl } from "@/lib/settings";
+import { ENTRY } from "@/lib/drive-access";
 import { windowState } from "@/lib/engine/attempt";
 import { buildNextRoundEmail, buildTestOpenEmail, notifyBatchKey } from "@/lib/notify";
 import { notStartedWhere, roundStudentWhere, sendToStudents } from "@/lib/notify-server";
@@ -30,7 +31,7 @@ export async function notifyTestOpen(assessmentId: string): Promise<ActionResult
 export async function notifyNextRound(roundId: string): Promise<ActionResult> {
   const u = await requireRole(...HIRING_ROLES);
   if (!isId(roundId)) return { error: "Round not found." };
-  const r = await prisma.driveRound.findUnique({ where: { id: roundId }, select: { id: true, order: true, title: true, kind: true, assessmentId: true, drive: { select: { title: true, roleId: true, colleges: { select: { collegeId: true } }, rounds: { select: { id: true, order: true } } } } } });
+  const r = await prisma.driveRound.findUnique({ where: { id: roundId }, select: { id: true, order: true, title: true, kind: true, assessmentId: true, drive: { select: { title: true, ...ENTRY } } } });
   if (!r) return { error: "Round not found." };
   const students = await prisma.user.findMany({ where: roundStudentWhere(r), select: pick, take: 5000 });
   const base = await getBaseUrl();

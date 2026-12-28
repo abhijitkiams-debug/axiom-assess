@@ -61,6 +61,12 @@ export async function HiringCard({ person: p, candidateId, version }: { person: 
       <p className="text-sm text-ink-700">Hired from <Link href={`/console/candidates/${h.id}`} className="font-semibold text-brand-600 hover:underline">{h.name}</Link>{h.loginId && `, ${h.loginId}`}. Only HR sees this.</p>
       {h.attempts.length + h.interviews.length === 0 && <p className="mt-3 text-sm text-ink-500">No finished tests or interviews.</p>}
       <ul className="mt-3 divide-y divide-ink-100 text-sm">
+        {h.jobs.map((j) => (
+          <li key={j.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
+            <Link href={`/console/openings/${j.openingId}/${j.id}`} className="min-w-0 break-words font-medium hover:underline">Applied for {j.title}</Link>
+            <span className="text-ink-500">{j.source} · {fmtDate(j.on, false)}</span>
+          </li>
+        ))}
         {h.attempts.map((a) => (
           <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
             <Link href={`/console/attempts/${a.id}`} className="min-w-0 break-words font-medium hover:underline">{a.title}</Link>

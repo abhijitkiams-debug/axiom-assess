@@ -4,6 +4,7 @@ import { isId } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { offersFor, otherApprovers } from "@/lib/offers/access";
 import { listTemplates } from "@/lib/offers/templates";
+import { offerFrom } from "@/lib/openings/openings";
 import { LIVE } from "@/lib/offers/terms";
 import { managerChoices, structureChoices } from "@/lib/people/access";
 import { addDays } from "@/lib/people/fields";
@@ -36,7 +37,8 @@ export default async function NewOffer({ searchParams: s }: { searchParams: { ca
     );
   }
   if (!isId(s.candidate)) notFound();
-  const [c, drive, items, people, templates, others, had] = await Promise.all([
+  const [job, c, drive, items, people, templates, others, had] = await Promise.all([
+    isId(s.drive) ? offerFrom(s.drive) : null,
     prisma.user.findFirst({ where: { id: s.candidate, role: "CANDIDATE" }, select: { id: true, name: true, email: true, loginId: true, profile: { select: { phone: true } } } }),
     isId(s.drive) ? prisma.drive.findUnique({ where: { id: s.drive }, select: { id: true, title: true, role: { select: { name: true } } } }) : null,
     structureChoices(), managerChoices(viewer), listTemplates(), otherApprovers(viewer), offersFor(viewer, { candidateId: s.candidate }),
@@ -58,7 +60,7 @@ export default async function NewOffer({ searchParams: s }: { searchParams: { ca
         <Card className="max-w-3xl">
           <OfferForm
             hidden={{ candidate: c.id, ...(drive && { drive: drive.id }) }} button="Save draft" choices={{ items, people }} templates={templates}
-            values={{ name: c.name, title: drive?.role.name ?? "", joinOn: "", answerBy: addDays(viewer.today, 7), LEGAL_ENTITY: only("LEGAL_ENTITY"), LOCATION: only("LOCATION"), EMPLOYMENT_TYPE: "PERMANENT" }}
+            values={{ name: c.name, title: drive?.role.name ?? "", joinOn: "", answerBy: addDays(viewer.today, 7), LEGAL_ENTITY: only("LEGAL_ENTITY"), LOCATION: only("LOCATION"), EMPLOYMENT_TYPE: "PERMANENT", ...job }}
           />
         </Card>
       )}

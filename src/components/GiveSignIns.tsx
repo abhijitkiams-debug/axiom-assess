@@ -11,7 +11,7 @@ const save = (file: string) => {
 };
 
 /** The passwords are only in this file, so it saves itself, and can be saved again until the page is left. */
-function Passwords({ state }: { state: ActionResult }) {
+export function Passwords({ state }: { state: ActionResult }) {
   const file = (state?.data as { file?: string } | undefined)?.file;
   const [files, setFiles] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);

@@ -86,6 +86,19 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "OfferFile"(id, "offerId", kind, name, type, size, sha256, data, "createdById", "documentId", review, "companyId") VALUES (${id("document")}, ${id("offer2")}, 'DOCUMENT', '${m} photo.jpg', 'jpg', 1, 'x', 'x', ${id("hired")}, 'photo-id', 'WAITING', '${c}')`,
     `INSERT INTO "Joining"(id, "offerId", "joinOn", documents, "personalEmail", address, "checkNote", "companyId") VALUES (${id("joining")}, ${id("offer2")}, current_date + 30, '[{"id":"photo-id","name":"${m} Photo ID","why":"","required":true}]', '${m}@personal.test', '${m} address', '${m} note', '${c}')`,
     `INSERT INTO "JoiningTask"(id, "joiningId", name, owner, "ownerId", days, "companyId") VALUES (${id("task")}, ${id("joining")}, '${m} laptop', 'PERSON', ${id("boss")}, -3, '${c}')`,
+    `INSERT INTO "Drive"(id, title, "roleId", status, "createdById", "companyId") VALUES (${id("job-drive")}, '${m} job', ${id("role")}, 'DRAFT', ${id("hr")}, '${c}')`,
+    `INSERT INTO "Opening"(id, "driveId", description, "entityId", "locationId", "departmentId", "employmentType", places, state, "openedAt", "createdById", "companyId") VALUES
+      (${id("opening")}, ${id("job-drive")}, '${m} description', ${id("entity")}, ${id("location")}, ${id("department")}, 'PERMANENT', 2, 'OPEN', now(), ${id("hr")}, '${c}')`,
+    `INSERT INTO "Application"(id, "openingId", name, email, phone, link, note, source, "consentText", "consentAt", "formKey", "statusHash", "companyId") VALUES
+      (${id("application")}, ${id("opening")}, '${m} applicant', '${c}-applicant@example.test', '+91 90000 0000${c === "home" ? 1 : 2}', 'https://example.test/${m}', '${m} cover', '${m} source', '${m} consent', now(), '${c}-form-key',
+       encode(sha256('${c}-status-link'::bytea), 'hex'), '${c}')`,
+    // One known only by phone, and one person who applied twice.
+    `INSERT INTO "Application"(id, "openingId", name, email, phone, source, "consentText", "consentAt", "companyId") VALUES
+      (${id("application2")}, ${id("opening")}, '${m} caller', NULL, '+91 90000 0001${c === "home" ? 1 : 2}', '${m} source', 'x', now(), '${c}'),
+      (${id("application3")}, ${id("opening")}, '${m} twice', '${c}-twice@example.test', NULL, '${m} source', 'x', now(), '${c}'), (${id("application4")}, ${id("opening")}, '${m} twice again', '${c}-twice@example.test', NULL, '${m} source', 'x', now(), '${c}')`,
+    `INSERT INTO "DriveRound"(id, "driveId", "order", title, kind, "companyId") VALUES (${id("job-round")}, ${id("job-drive")}, 1, '${m} talk', 'INTERVIEW', '${c}')`,
+    `INSERT INTO "Comment"(id, "applicationId", "authorId", text, "companyId") VALUES (${id("comment-applied")}, ${id("application")}, ${id("hr")}, '${m} remark', '${c}')`,
+    `INSERT INTO "ApplicationFile"("applicationId", name, type, size, sha256, data, "companyId") VALUES (${id("application")}, '${m} cv.pdf', 'pdf', 1, 'x', 'x', '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

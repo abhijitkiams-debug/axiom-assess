@@ -37,4 +37,5 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/console/:path*", "/me/:path*", "/my/:path*", "/account/:path*", "/api/:path*", "/login"] };
+// Not /api/apply/…: anyone may send there, and passing through here would read the whole upload before its size is checked.
+export const config = { matcher: ["/console/:path*", "/me/:path*", "/my/:path*", "/account/:path*", "/api/((?!apply/).*)", "/login"] };

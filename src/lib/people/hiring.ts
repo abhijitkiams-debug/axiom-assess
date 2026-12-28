@@ -6,8 +6,19 @@ import { claim, log, peopleWrite, Refused, type Actor } from "./changes";
 export type Hiring = {
   id: string; name: string; loginId: string | null;
   attempts: { id: string; title: string; iq: number | null; score: number | null; on: Date }[];
+  jobs: JobApplied[];
   interviews: { id: string; round: string; drive: string; recommendation: Recommendation; rating: number | null; on: Date }[];
 };
+
+/** The jobs someone was moved into the rounds of, newest first (openings FR-A18). For HR, and whoever may see the candidate in full. */
+export type JobApplied = { id: string; openingId: string; title: string; source: string; on: Date; file: boolean };
+export async function jobsOf(candidateId: string): Promise<JobApplied[]> {
+  const rows = await prisma.application.findMany({
+    where: { userId: candidateId }, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    select: { id: true, openingId: true, source: true, createdAt: true, file: { select: { applicationId: true } }, opening: { select: { drive: { select: { title: true } } } } },
+  });
+  return rows.map((a) => ({ id: a.id, openingId: a.openingId, title: a.opening.drive.title, source: a.source, on: a.createdAt, file: !!a.file }));
+}
 
 export async function hiringOf(candidateId: string): Promise<Hiring | null> {
   const c = await prisma.user.findUnique({
@@ -23,7 +34,7 @@ export async function hiringOf(candidateId: string): Promise<Hiring | null> {
     select: { id: true, startsAt: true, round: { select: { title: true, drive: { select: { title: true } } } }, scorecard: { select: { recommendation: true, ratings: true } } },
   });
   return {
-    id: c.id, name: c.name, loginId: c.loginId,
+    id: c.id, name: c.name, loginId: c.loginId, jobs: await jobsOf(candidateId),
     attempts: c.attempts.map((a) => ({ id: a.id, title: a.assessment.title, iq: a.iq, score: a.combinedScore, on: a.submittedAt ?? a.startedAt })),
     interviews: booked.map((b) => ({ id: b.id, round: b.round.title, drive: b.round.drive.title, recommendation: b.scorecard!.recommendation, rating: avgRating(b.scorecard!.ratings), on: b.startsAt })),
   };

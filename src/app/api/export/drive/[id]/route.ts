@@ -20,9 +20,10 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const sp = new URL(req.url).searchParams;
   const opt = (k: string) => sp.get(k)?.trim().slice(0, 120) || undefined;
   const rows = filterBoardRows(leaderboard(b), { college: scope ? undefined : opt("college"), dept: opt("dept"), batch: opt("batch") });
-  const head = ["Rank", "Name", "Roll no", "Login", "College", "Department", "Batch", "Reached", ...b.rounds.flatMap((r) => (r.kind === "TEST" ? [`R${r.order} score`, `R${r.order} decision`] : [`R${r.order} decision`, ...(scope ? [] : [`R${r.order} note`])])), "Avg percentile"];
+  const campus = !b.drive.opening;
+  const head = ["Rank", "Name", ...(campus ? ["Roll no", "Login", "College", "Department", "Batch"] : []), "Reached", ...b.rounds.flatMap((r) => (r.kind === "TEST" ? [`R${r.order} score`, `R${r.order} decision`] : [`R${r.order} decision`, ...(scope ? [] : [`R${r.order} note`])])), "Avg percentile"];
   const lines = rows.map((r) => [
-    r.rank, r.name, r.rollNumber, r.loginId, r.collegeName, r.department, r.batch, r.selected ? "Selected" : `Round ${r.reached + 1}`,
+    r.rank, r.name, ...(campus ? [r.rollNumber, r.loginId, r.collegeName, r.department, r.batch] : []), r.selected ? "Selected" : `Round ${r.reached + 1}`,
     ...r.cells.flatMap((c, i) => {
       const d = c.decision ? DECISION_LABEL[c.decision] : c.admitted ? "Pending" : "";
       return b.rounds[i].kind === "TEST" ? [c.score != null ? Math.round(c.score) : "", d] : [d, ...(scope ? [] : [c.note ?? ""])];

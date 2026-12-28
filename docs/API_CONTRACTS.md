@@ -174,6 +174,23 @@ In `src/app/my/joining-actions.ts`: `saveMyDetails`, `removeMyDocument` and `sig
 - `POST /api/offers/[id]/appointment`: gives an appointment letter, from a template or a PDF; with `signed`, records one signed on paper.
 - `GET /api/offer-files/[id]` serves these files too: to HR who manage the person, and to the person. Never to managers.
 
+## Openings (openings release 10, not live yet)
+- `POST /api/apply/[slug]/[id]`: **public, no sign-in.** Form fields `name`, `email`, `phone`, `file` (PDF or .docx up to 5 MB), `consent`, and optionally `link`, `note`, `from`. Returns `{ link }`, the status page, or `{ error }`. A known email gives the same answer as a new one. Limits: 20 an hour per address and 300 per company, 20 fields, 5 resume checks at once (503, try again). A sender from another site gets 403; the middleware leaves this route out so that a large file isn't copied first.
+- `GET /api/application-files/[id]`: one resume, always as a download, logged first. HR, the interviewer booked with that person for that job, and the team of a test of that job the person took.
+- `GET /api/export/applicants/[id]`: HR's list as a spreadsheet, with the page's filters, logged first.
+
+Actions in `src/app/console/opening-actions.ts`, for Company Admin and HR:
+
+| Action | Does |
+|---|---|
+| `keepOpening`, `moveOpening` | Create or edit; open, pause, close, reopen |
+| `addApplicant`, `addApplicantEmail`, `giveStatusLink` | Someone who applied elsewhere; their email; a new status link, which ends the old one |
+| `decideApplicants`, `answerEveryone` | Turn down, undo, delete; after closing, turn down everyone still waiting |
+| `markSame` | Two applications are one person's, or not |
+| `moveApplicants` | Into round 1, making accounts where needed. Returns the one-time passwords once |
+
+In `src/app/console/interview-actions.ts`, an interview can be set by hand, with no Google and no email.
+
 ## Events / Webhooks / Jobs
 None. Email is sent in process from the action (no queue); see TECH_DEBT.
 

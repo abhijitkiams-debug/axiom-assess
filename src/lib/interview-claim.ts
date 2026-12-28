@@ -9,7 +9,7 @@ export type Claim = { id: string; prior: Prior | null };
 // A structural slice of the Prisma client, so tests can pass a fake.
 type Db = { interviewBooking: { findUnique(a: any): Promise<any>; create(a: any): Promise<{ id: string }>; updateMany(a: any): Promise<{ count: number }>; delete(a: any): Promise<unknown>; update(a: any): Promise<unknown> } };
 
-const TAKEN = { error: "This student already has an interview in this round. Reschedule it instead." };
+const TAKEN = { error: "This person already has an interview in this round. Reschedule it instead." };
 
 /** Writes a BOOKED row (no event yet) or refuses if someone else holds it. */
 export async function claimBooking(db: Db, key: Key, slot: Slot): Promise<Claim | { error: string }> {

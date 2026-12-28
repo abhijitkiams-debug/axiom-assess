@@ -298,6 +298,8 @@ Order matters more than dates. Each release is useful alone.
 
 **R1: Hire to join.** Foundation, openings, pipeline, offer, joining, employee record.
 First spec (approved 2026-12-24): [hrms-foundation](../specs/features/hrms-foundation/SPEC.md).
+Second (done 2026-12-28): [offer-and-join](../specs/features/offer-and-join/SPEC.md).
+Third (approved 2026-12-28): [openings](../specs/features/openings/SPEC.md).
 *Done when* a candidate goes from application to active employee with nothing retyped, and a test proves one company cannot see another's data.
 
 **R2: Run the day.** Attendance, leave, shifts, documents, assets, helpdesk, basic exit, reports.

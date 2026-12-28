@@ -1,0 +1,1 @@
+export const KIND_OF: Record<string, string> = { SUPER_ADMIN: "a Company Admin", HR: "an HR user", COLLEGE_ADMIN: "a College Admin", INTERVIEWER: "an interviewer", VIEWER: "a viewer", EMPLOYEE: "an employee" };

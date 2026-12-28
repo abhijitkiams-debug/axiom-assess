@@ -6,6 +6,7 @@ import { CONSOLE_ROLES, isHiringAdmin, isTeamRole } from "@/lib/access";
 import { isTeamMember, loadCandidateView, teamAssessmentIds } from "@/lib/access-server";
 import { loadComments } from "@/lib/comments-server";
 import { CommentThread } from "@/components/CommentThread";
+import { notThroughOpening } from "@/lib/drive-access";
 import { EVENT_RULES } from "@/lib/engine/config";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
 import { aiEnabled } from "@/lib/ai";
@@ -37,7 +38,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
     if (!(await isTeamMember(u.id, at.assessmentId))) notFound();
   } else {
     const scope = collegeScope(u);
-    if (scope && at.candidate.collegeId !== scope) notFound();
+    if (scope && !(await prisma.attempt.count({ where: { AND: [{ id: at.id }, await notThroughOpening(scope)] } }))) notFound();
   }
   // Comments: staff with the "full" candidate view only (never College Admins).
   const showComments = (await loadCandidateView(u, at.candidateId)) === "full";

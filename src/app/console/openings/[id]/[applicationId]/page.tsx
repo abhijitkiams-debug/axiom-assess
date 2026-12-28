@@ -1,0 +1,91 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { HIRING_ROLES } from "@/lib/access";
+import { requireRole } from "@/lib/auth";
+import { loadComments } from "@/lib/comments-server";
+import { applicantFor } from "@/lib/openings/applicants";
+import { REASONS, STAGE_LABEL, STAGE_TONE } from "@/lib/openings/state";
+import { companyToday } from "@/lib/people/access";
+import { addApplicantEmail, markSame } from "../../../opening-actions";
+import { Decide, StatusLink } from "@/components/Applicants";
+import { CommentThread } from "@/components/CommentThread";
+import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { Badge, Card, Facts, Field, fmtDate, PageHeader } from "@/components/ui";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Applicant" };
+
+export default async function ApplicantPage({ params }: { params: { id: string; applicationId: string } }) {
+  const u = await requireRole(...HIRING_ROLES);
+  const a = await applicantFor(params.applicationId, await companyToday());
+  if (!a || a.openingId !== params.id) notFound();
+  const thread = await loadComments(u, a.userId ? { candidateId: a.userId } : { applicationId: a.id });
+  const closed = a.opening.state === "CLOSED";
+  const lead = !a.sameAsId && !a.withdrawnAt;
+  const row = { id: a.id, name: a.name, contact: "", on: "", source: a.source, stage: a.stage, reason: null, stopped: !!a.stoppedAt && lead, moved: !!a.movedAt, applied: 1, twin: null };
+  return (
+    <>
+      <PageHeader
+        kicker={<Link href={`/console/openings/${a.openingId}`} className="hover:underline">{a.opening.drive.title}</Link>}
+        title={<span className="break-words">{a.name}</span>}
+        subtitle={<><Badge tone={STAGE_TONE[a.stage]}>{STAGE_LABEL[a.stage]}</Badge>{a.worksHere && <Badge tone="dark" className="ml-2">Works here</Badge>}<span className="ml-2">Applied {fmtDate(a.createdAt, false)} · {a.source}</span></>}
+        actions={
+          <>
+            {a.userId && <Link href={`/console/candidates/${a.userId}`} className="btn-outline">Tests and interviews</Link>}
+            {a.file && <a href={`/api/application-files/${a.id}`} download className="btn-primary">Download resume</a>}
+          </>
+        }
+      />
+      <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
+        <div className="min-w-0 space-y-6">
+          <Card title="Details">
+            <Facts rows={[
+              ["Email", a.email], ["Phone", a.phone],
+              ["Link", a.link && <a href={a.link} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-brand-700 hover:underline">{a.link}</a>],
+              ["Their note", a.note && <span className="whitespace-pre-wrap font-normal">{a.note}</span>],
+              ...(a.addedById ? [["Added by", a.by(a.addedById)] as [string, string]] : []),
+              ...(a.movedAt ? [["Moved in", `${fmtDate(a.movedAt)}, by ${a.by(a.movedById)}`] as [string, string]] : []),
+              ...(a.stoppedAt ? [["Turned down", `${a.reason ? REASONS[a.reason] : ""}, ${fmtDate(a.stoppedAt)}, by ${a.by(a.stoppedById)}`] as [string, string]] : []),
+              ...(a.stopNote ? [["Why", <span key="why" className="whitespace-pre-wrap font-normal">{a.stopNote}</span>] as [string, React.ReactNode]] : []),
+              ...(a.withdrawnAt ? [["Withdrew", fmtDate(a.withdrawnAt)] as [string, string]] : []),
+            ]} />
+            {!a.email && !a.movedAt && lead && (
+              <ActionForm action={addApplicantEmail} className="mt-5 border-t border-ink-100 pt-5">
+                <input type="hidden" name="id" value={a.id} />
+                <Field label="Add their email" hint="They need one before round 1."><input name="email" type="email" className="input" required maxLength={200} autoComplete="off" /></Field>
+                <div className="mt-3"><Submit className="btn-outline btn-sm">Add email</Submit></div>
+              </ActionForm>
+            )}
+          </Card>
+          <Card title="Comments" pad={false}><CommentThread {...(a.userId ? { candidateId: a.userId } : { applicationId: a.id })} comments={thread.rows} /></Card>
+        </div>
+        <div className="min-w-0 space-y-6">
+          {a.sameAs ? (
+            <Card title="Same person">
+              <p className="text-sm text-ink-700">HR marked this as the same person as <Link href={`/console/openings/${a.openingId}/${a.sameAs.id}`} className="font-semibold hover:underline">{a.sameAs.name}</Link>, and decides there.</p>
+              <div className="mt-3"><ActionButton action={markSame.bind(null, a.id, null)}>Not the same person</ActionButton></div>
+            </Card>
+          ) : lead && <Card title="Decide"><Decide openingId={a.openingId} closed={closed} chosen={[row]} /></Card>}
+          {a.alike.length > 0 && (
+            <Card title="Other applications">
+              <p className="text-sm text-ink-500">The same email, phone or account.</p>
+              <ul className="mt-2 divide-y divide-ink-100 text-sm">
+                {a.alike.map((b) => (
+                  <li key={b.id} className="py-3">
+                    <Link href={`/console/openings/${b.openingId}/${b.id}`} className="break-words font-semibold hover:underline">{b.name}</Link>
+                    <p className="text-ink-500">{b.title} · {fmtDate(b.createdAt, false)} · {STAGE_LABEL[b.stage]}</p>
+                    {b.openingId === a.openingId && lead && !b.sameAsId && !b.movedAt && <div className="mt-2"><ActionButton action={markSame.bind(null, a.id, b.id)} confirm={`Keep ${a.name}’s application on this page and count the other with it?`}>Same person: keep this one</ActionButton></div>}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          <Card title="Their status page">
+            <p className="mb-3 text-sm text-ink-500">They see where they stand there, and can withdraw.</p>
+            <StatusLink id={a.id} had={!!a.statusHash} />
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}

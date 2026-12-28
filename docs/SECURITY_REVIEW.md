@@ -348,3 +348,30 @@ Residual:
 - An HR user who is being hired through a separate candidate account is not recognised as the same person until they have joined.
 - Pictures are checked by their first bytes only. They are always sent as a download, never shown in the page.
 - Going back to release 8 while someone has joined: that release would let HR outside their places reset their old candidate password. Fix forward instead.
+
+## 2026-12-28: openings (specs/features/openings, release 10; not live yet)
+
+Change: the first page where anyone, without an account, can send Axiom a file. Three tables, one public route, two private ones, no new dependency.
+
+What each sees: Company Admin and HR everything about a job. An interviewer the resume of someone they are booked with, for that job; the team of a test of that job, of someone who took it. College Admins nothing. The applicant job, date and stage of their own application; never the reason, a score or a name.
+
+| Threat | Mitigation |
+|---|---|
+| Flooding the form | 20 an hour per address and 300 per company, counted before anything is read; size limit; at most 20 fields; 5 checks at once, 8 seconds each; new applications stop when the database is 85% full, so tests keep running. |
+| Hostile file | Type read from its bytes; PDFs opened in the separate worker used for letters; always sent as a download. |
+| Finding out who has applied or has an account | Same answer, words and status for a known and an unknown email. |
+| Reading resumes in the database or a backup | Sealed with `SETTINGS_KEY`, bound to their own row; one download route, logged first. |
+| Taking over an account by applying with someone else's email | Applying makes no account and changes none. When the email has one, HR sees whose and must tick that it is the same person; their password stays. |
+| Reading or withdrawing someone else's application by typing their email | A status link speaks only for its own application, also when HR has marked two as one person. |
+| Guessing a status link | 32 random bytes; only the fingerprint is stored; no search engine, no address sent onward. |
+| Keeping people's data for ever | Deleted 12 months after the job closes; withdrawing deletes the resume at once. |
+
+Found in two independent reviews and fixed the same day: a second application with someone's email could show and withdraw the first one (this changed the approved design); a form with thousands of fields and many slow files at once could hold the server; the middleware copied each upload before the limits ran; a kept comment-view rule gave resume access wider than the job; deleting a candidate left their applications.
+
+Residual:
+- Someone can use up a company's 300 an hour and block real people for that hour. HR can pause the job and delete the junk. A puzzle can be added if it ever happens.
+- During such an attack a letter HR uploads may wait up to about 40 seconds.
+- The email is not confirmed, since nothing is sent. HR hands over the sign-in themselves, so they should send it to the address on the application.
+- A company's old web address can be taken by another company once it changes. Matters from release 4.
+- Whether Railway's own logs keep status addresses was not checked.
+- Not checked on live: that `x-real-ip` can't be set by the sender on this route. It is the rule every other limit already relies on.

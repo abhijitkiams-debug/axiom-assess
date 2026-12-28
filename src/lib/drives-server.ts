@@ -1,6 +1,7 @@
 import "server-only";
 import type { AttemptStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { drivesOpenTo, inRound1Where } from "@/lib/drive-access";
 import { rankings } from "@/lib/engine/attempt";
 import { admitted, collegeComparison, noteFor, progress, rankLeaderboard, resultChanged, stops, type Decision, type RoundKind } from "@/lib/drives";
 
@@ -31,6 +32,7 @@ export async function loadBoard(driveId: string, scope?: string, rankCache: Rank
     where: { id: driveId },
     include: {
       role: { select: { id: true, name: true } },
+      opening: { select: { id: true } },
       colleges: { include: { college: { select: { id: true, name: true, code: true } } } },
       rounds: { orderBy: { order: "asc" }, include: { assessment: { select: { id: true, title: true, published: true, startsAt: true, endsAt: true } } } },
     },
@@ -39,20 +41,20 @@ export async function loadBoard(driveId: string, scope?: string, rankCache: Rank
   if (scope && !drive.colleges.some((c) => c.collegeId === scope)) return null;
   const rounds: BoardRound[] = drive.rounds.map((r) => ({ id: r.id, order: r.order, title: r.title, kind: r.kind, shareToken: r.shareToken, assessmentId: r.assessmentId, assessment: r.assessment }));
   const roundIds = rounds.map((r) => r.id);
-  const collegeIds = drive.colleges.map((c) => c.collegeId).filter((id) => !scope || id === scope);
 
   // Population: students admitted to round 1 now, plus anyone with a decision (history survives role or college changes).
-  const decisions = await prisma.roundDecision.findMany({ where: { roundId: { in: roundIds }, ...(scope ? { user: { collegeId: scope } } : {}) } });
+  const mineOnly = scope ? { collegeId: scope } : {};
+  const [decisions, entered] = await Promise.all([
+    prisma.roundDecision.findMany({ where: { roundId: { in: roundIds }, ...(scope ? { user: mineOnly } : {}) } }),
+    prisma.user.findMany({ where: { AND: [inRound1Where(drive), mineOnly] }, select: { id: true } }),
+  ]);
+  const round1 = new Set(entered.map((u) => u.id));
   const users = await prisma.user.findMany({
     where: {
-      role: "CANDIDATE",
-      OR: [
-        { collegeId: { in: collegeIds }, jobRoles: { some: { roleId: drive.roleId } } },
-        { id: { in: [...new Set(decisions.map((d) => d.userId))] } },
-      ],
-      ...(scope ? { collegeId: scope } : {}),
+      role: "CANDIDATE", id: { in: [...new Set([...round1, ...decisions.map((d) => d.userId)])] },
+      ...(drive.opening && { NOT: { applications: { some: { openingId: drive.opening.id, withdrawnAt: { not: null } } } } }), // out of the running, whatever was decided
     },
-    select: { id: true, name: true, rollNumber: true, loginId: true, collegeId: true, department: true, batch: true, college: { select: { name: true } }, jobRoles: { where: { roleId: drive.roleId }, select: { roleId: true } } },
+    select: { id: true, name: true, rollNumber: true, loginId: true, collegeId: true, department: true, batch: true, college: { select: { name: true } } },
     orderBy: { name: "asc" },
   });
   const ids = users.map((u) => u.id);
@@ -78,11 +80,10 @@ export async function loadBoard(driveId: string, scope?: string, rankCache: Rank
     m.set(d.roundId, { decision: d.decision as Decision, note: d.note, decidedAt: d.decidedAt });
     mineBy.set(d.userId, m);
   }
-  const collegeSet = new Set(drive.colleges.map((c) => c.collegeId));
   const students: BoardStudent[] = users.map((u) => {
     const mine = mineBy.get(u.id) ?? new Map<string, { decision: Decision; note: string; decidedAt: Date }>();
     const just = new Map([...mine].map(([k, v]) => [k, v.decision]));
-    const inRound1 = !!u.collegeId && collegeSet.has(u.collegeId) && u.jobRoles.length > 0;
+    const inRound1 = round1.has(u.id);
     const adm = admitted(rounds, inRound1, just);
     const cells: BoardCell[] = rounds.map((r, i) => {
       const s = scores.get(r.id)?.get(u.id);
@@ -129,14 +130,11 @@ export function comparison(b: Board) {
 
 /** A student's trail across every drive they appear in (student page "Drives" card). */
 export async function trailFor(userId: string, scope?: string) {
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { collegeId: true, jobRoles: { select: { roleId: true } } } });
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, collegeId: true } });
   if (!u) return [];
   const drives = await prisma.drive.findMany({
     where: {
-      OR: [
-        ...(u.collegeId && u.jobRoles.length ? [{ roleId: { in: u.jobRoles.map((r) => r.roleId) }, colleges: { some: { collegeId: u.collegeId } } }] : []),
-        { rounds: { some: { decisions: { some: { userId } } } } },
-      ],
+      OR: [drivesOpenTo(u), { rounds: { some: { decisions: { some: { userId } } } } }],
       ...(scope ? { colleges: { some: { collegeId: scope } } } : {}),
     },
     select: { id: true },

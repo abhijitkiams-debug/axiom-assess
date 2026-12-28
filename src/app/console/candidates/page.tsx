@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { candidateWhere } from "@/lib/students";
 import { collegeScope, requireRole } from "@/lib/auth";
+import { notThroughOpening } from "@/lib/drive-access";
 import ImportCandidates from "@/components/ImportCandidates";
 import { SelectPage, SendSelected } from "@/components/SendCredentials";
 import ResetPasswordButton from "@/components/ResetPasswordButton";
@@ -21,7 +22,7 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
   const where = candidateWhere(scope, { ...filter, jobRole: filter.role || undefined });
   const [total, rows, jobRoles, colleges] = await Promise.all([
     prisma.user.count({ where }),
-    prisma.user.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * PAGE, take: PAGE, include: { college: { select: { code: true } }, jobRoles: { select: { role: { select: { name: true } } } }, _count: { select: { attempts: true } } } }),
+    prisma.user.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * PAGE, take: PAGE, include: { college: { select: { code: true } }, jobRoles: { select: { role: { select: { name: true } } } }, _count: { select: { attempts: { where: await notThroughOpening(scope) } } } } }),
     prisma.jobRole.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.college.findMany({ where: scope ? { id: scope } : {}, orderBy: { name: "asc" }, select: { id: true, name: true, code: true, active: true, departments: true, batches: true, placementContactName: true, placementContactEmail: true } }),
   ]);

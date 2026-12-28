@@ -73,6 +73,20 @@ export function eventBody(p: { studentName: string; studentEmail: string | null;
   };
 }
 
+/** The meeting link HR types for an interview set without Google Calendar; null when there is none. */
+export function meetingLink(input: string): string | null | { error: string } {
+  const s = input.trim();
+  if (!s) return null;
+  const u = URL.canParse(s) ? new URL(s) : null;
+  return u && s.length <= 500 && u.protocol === "https:" && u.hostname.includes(".") && !u.username && !u.password ? u.href : { error: "Enter the full meeting link, starting with https://" };
+}
+
+/** What HR sends the candidate themself, since nothing is emailed for an interview set without Google Calendar. */
+export const interviewMessage = (b: { name: string; title: string; startsAt: Date; minutes: number; link: string | null }, cancelled: boolean) =>
+  cancelled
+    ? `Hi ${b.name}, your interview for ${b.title} on ${fmtIST(b.startsAt)} (IST) is cancelled.`
+    : `Hi ${b.name}, your interview for ${b.title} is on ${fmtIST(b.startsAt)} (IST), for ${b.minutes} minutes.${b.link ? ` Join here: ${b.link}` : ""}`;
+
 /** The IST `date` (YYYY-MM-DD) and `time` (HH:MM) of an instant: the inverse of parseSlot, for pre-filling a form. */
 export function istParts(d: Date): { date: string; time: string } {
   const ist = new Date(d.getTime() + IST_OFFSET_MIN * 60_000).toISOString();

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { HIRING_ROLES, isId, isTeamRole, staffChangeAllowed } from "@/lib/access";
+import { HIRING_ROLES, isHiringAdmin, isId, isTeamRole,staffChangeAllowed } from "@/lib/access";
 import { loadCandidateView, teamAssessmentIds } from "@/lib/access-server";
 import { canDeleteComment, canEditComment, COMMENT_MAX } from "@/lib/comments";
 import { rateLimit } from "@/lib/ratelimit";
@@ -133,28 +133,41 @@ function commentText(raw: string): { text: string } | { error: string } {
 
 export async function addComment(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await requireRole(...COMMENT_ROLES);
-  const candidateId = str(f, "candidateId");
-  if ((await loadCandidateView(u, candidateId)) !== "full") return { error: "Candidate not found." };
+  let candidateId: string | null = str(f, "candidateId") || null;
+  let applicationId = str(f, "applicationId") || null;
+  if (applicationId) {
+    const a = isHiringAdmin(u) && isId(applicationId) ? await prisma.application.findUnique({ where: { id: applicationId }, select: { userId: true } }) : null;
+    if (!a) return { error: "Application not found. Reload the page." };
+    [candidateId, applicationId] = [a.userId, a.userId ? null : applicationId]; // moved in since: it belongs with the rest, on their candidate page
+  }
+  if (!applicationId && (!candidateId || (await loadCandidateView(u, candidateId)) !== "full")) return { error: "Candidate not found." };
   const t = commentText(String(f.get("text") ?? ""));
   if ("error" in t) return t;
-  const attemptId = str(f, "attemptId") || null;
+  const attemptId = (candidateId && str(f, "attemptId")) || null;
   if (attemptId) {
     const at = await prisma.attempt.findUnique({ where: { id: attemptId }, select: { candidateId: true, assessmentId: true } });
     if (!at || at.candidateId !== candidateId) return { error: "Attempt not found." };
     if (isTeamRole(u) && !(await teamAssessmentIds(u.id)).includes(at.assessmentId)) return { error: "Attempt not found." };
   }
   if (!await rateLimit(`comment:${u.id}`, 30, 60_000)) return { error: "Too many comments. Try again in a minute." };
-  const c = await prisma.comment.create({ data: { candidateId, authorId: u.id, attemptId, text: t.text }, select: { id: true } });
-  await audit(u.id, "comment.add", "comment", c.id, { candidateId, attemptId }); // ids only, never the text (BR-006)
-  revalidatePath(`/console/candidates/${candidateId}`);
-  if (attemptId) revalidatePath(`/console/attempts/${attemptId}`);
+  const c = await prisma.comment.create({ data: { candidateId, applicationId, authorId: u.id, attemptId, text: t.text }, select: { id: true } });
+  await audit(u.id, "comment.add", "comment", c.id, { candidateId, applicationId, attemptId }); // ids only, never the text (BR-006)
+  showComments({ candidateId, attemptId });
   return { ok: true, message: "Comment added." };
+}
+
+/** Every page a comment is on, an applicant's included. */
+function showComments(c: { candidateId: string | null; attemptId: string | null }) {
+  revalidatePath("/console/openings", "layout");
+  if (c.candidateId) revalidatePath(`/console/candidates/${c.candidateId}`);
+  if (c.attemptId) revalidatePath(`/console/attempts/${c.attemptId}`);
 }
 
 /** Loads a live comment and re-checks visibility server-side; client-sent ids are never trusted. */
 async function ownedComment(u: Parameters<typeof loadCandidateView>[0], commentId: string) {
-  const c = await prisma.comment.findFirst({ where: { id: commentId, deletedAt: null }, select: { id: true, candidateId: true, authorId: true, attemptId: true, createdAt: true, deletedAt: true } });
-  return c && (await loadCandidateView(u, c.candidateId)) === "full" ? c : null;
+  const c = await prisma.comment.findFirst({ where: { id: commentId, deletedAt: null }, select: { id: true, candidateId: true, applicationId: true, authorId: true, attemptId: true, createdAt: true, deletedAt: true } });
+  // About an application, before the person has an account: HR only.
+  return c && (c.candidateId ? (await loadCandidateView(u, c.candidateId)) === "full" : isHiringAdmin(u)) ? c : null;
 }
 
 export async function editComment(commentId: string, text: string): Promise<ActionResult> {
@@ -166,9 +179,8 @@ export async function editComment(commentId: string, text: string): Promise<Acti
   const t = commentText(text);
   if ("error" in t) return t;
   await prisma.comment.update({ where: { id: c.id }, data: { text: t.text, editedAt: new Date() } });
-  await audit(u.id, "comment.edit", "comment", c.id, { candidateId: c.candidateId, attemptId: c.attemptId });
-  revalidatePath(`/console/candidates/${c.candidateId}`);
-  if (c.attemptId) revalidatePath(`/console/attempts/${c.attemptId}`);
+  await audit(u.id, "comment.edit", "comment", c.id, { candidateId: c.candidateId, applicationId: c.applicationId, attemptId: c.attemptId });
+  showComments(c);
   return { ok: true, message: "Comment updated." };
 }
 
@@ -179,9 +191,8 @@ export async function deleteComment(commentId: string): Promise<ActionResult> {
   if (!c) return { error: "Comment not found." };
   if (!canDeleteComment(c, u, new Date())) return { error: "You can’t delete this comment." };
   await prisma.comment.update({ where: { id: c.id }, data: { deletedAt: new Date() } });
-  await audit(u.id, "comment.delete", "comment", c.id, { candidateId: c.candidateId, attemptId: c.attemptId });
-  revalidatePath(`/console/candidates/${c.candidateId}`);
-  if (c.attemptId) revalidatePath(`/console/attempts/${c.attemptId}`);
+  await audit(u.id, "comment.delete", "comment", c.id, { candidateId: c.candidateId, applicationId: c.applicationId, attemptId: c.attemptId });
+  showComments(c);
   return { ok: true, message: "Comment deleted." };
 }
 

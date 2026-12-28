@@ -299,7 +299,7 @@ test("a candidate's or a drive's offers show HR their status, and an offer tells
   const { to, id } = await sent({ locationId: "blr" });
   const seen = (v: Viewer) => asHome(async () => (await offersFor(v, { candidateId: to })).map((o) => [o.id, o.state, o.mayOpen]));
   assert.deepEqual(await Promise.all([seen(asha), seen(omar), seen(pune), seen(none)]), [[[id, "SENT", true]], [[id, "SENT", true]], [[id, "SENT", false]], [[id, "SENT", false]]], "D6: other HR see its status, and cannot open it");
-  await d.query(`INSERT INTO "AuditLog"(id, "actorId", action, entity, "entityId", "companyId") VALUES ('reset-1', 'omar', 'reset-password', 'user', '${to}', 'home')`);
+  await d.query(`INSERT INTO "AuditLog"(id, "actorId", action, entity, "entityId", "companyId", "createdAt") VALUES ('reset-1', 'omar', 'reset-password', 'user', '${to}', 'home', '${new Date().toISOString()}')`); // by this clock, like the rest: the database's may be a little behind
   await d.query(`INSERT INTO "AuditLog"(id, "actorId", action, entity, "entityId", "companyId", "createdAt") VALUES ('reset-0', 'omar', 'reset-password', 'user', '${to}', 'home', '2026-01-01')`);
   await asHome(() => withdraw(omar, actor(omar), id, 3, "Role closed"));
   const lines = await asHome(async () => offerHistory((await findOffer(asha, id))!));

@@ -2,11 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { collegeScope, requireRole } from "@/lib/auth";
+import { notThroughOpening } from "@/lib/drive-access";
 import { trailFor } from "@/lib/drives-server";
 import { DECISION_LABEL } from "@/lib/drives";
 import { offersFor } from "@/lib/offers/access";
 import { LIVE, OFFER_LABEL, OFFER_TONE } from "@/lib/offers/terms";
 import { viewerFor } from "@/lib/people/access";
+import { jobsFor } from "@/lib/openings/resume";
 import { REC_LABEL, avgRating, type Recommendation } from "@/lib/interviews";
 import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole } from "@/lib/access";
 import { ActionForm, Submit } from "@/components/forms";
@@ -34,13 +36,14 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
     view === "full" ? prisma.resumeFile.findUnique({ where: { userId: params.id }, select: { name: true, size: true, uploadedAt: true } }) : null, // never the bytes
     // Team roles see only attempts on their team assessments; hiring admins and the college admin (already scoped by the view) see all.
     prisma.attempt.findMany({
-      where: { candidateId: params.id, ...(team ? { assessmentId: { in: await teamAssessmentIds(u.id) } } : {}) },
+      where: { candidateId: params.id, ...(team ? { assessmentId: { in: await teamAssessmentIds(u.id) } } : await notThroughOpening(collegeScope(u))) },
       orderBy: { startedAt: "desc" },
       select: { id: true, status: true, iq: true, startedAt: true, replacedAt: true, assessment: { select: { title: true } } },
     }),
   ]);
   if (!c) notFound();
   const hr = isHiringAdmin(u);
+  const jobs = await jobsFor(u, params.id);
   const roleOptions = hr ? await prisma.jobRole.findMany({ where: { OR: [{ active: true }, { students: { some: { userId: params.id } } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, active: true } }) : [];
   const viewer = hr ? await viewerFor(u) : null;
   const offers = viewer ? await offersFor(viewer, { candidateId: params.id }) : null; // null: they see nothing of offers
@@ -116,6 +119,18 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
             <Card title="Offers">
               {offers.length > 0 && <ul className="mb-3 space-y-2 text-sm">{offers.map((o) => <li key={o.id}>{o.mayOpen && <Link href={`/console/offers/${o.id}`} className="mr-2 font-semibold text-brand-700 hover:underline">Open offer</Link>}<Badge tone={OFFER_TONE[o.state]}>{OFFER_LABEL[o.state]}</Badge></li>)}</ul>}
               {viewer?.scope && !offers.some((o) => LIVE.includes(o.state) || o.state === "EXPIRED" || (o.state === "JOINED" && !o.left)) && <Link href={`/console/offers/new?${new URLSearchParams({ candidate: params.id, ...(selectedIn && { drive: selectedIn.drive.id }) })}`} className="btn-outline btn-sm">Make offer</Link>}
+            </Card>
+          )}
+          {jobs.length > 0 && (
+            <Card title="Applied for">
+              <ul className="space-y-3 text-sm">
+                {jobs.map((j) => (
+                  <li key={j.id}>
+                    {hr ? <Link href={`/console/openings/${j.openingId}/${j.id}`} className="break-words font-semibold text-brand-700 hover:underline">{j.title}</Link> : <span className="break-words font-medium text-ink-900">{j.title}</span>}
+                    <p className="text-ink-500">{j.source} · {fmtDate(j.on, false)}{j.file && <> · <a href={`/api/application-files/${j.id}`} className="font-semibold text-brand-700 hover:underline">Download resume</a></>}</p>
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
           <Card title="Roles">

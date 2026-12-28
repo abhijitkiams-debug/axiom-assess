@@ -16,7 +16,9 @@ import { SubjectInput, SubjectDraftRequest, iqCountOk, sameMix } from "@/lib/sub
 import { DEFAULT_PROCTORING, type ProctoringConfig } from "@/lib/engine/config";
 import { readSheet, SheetError } from "@/lib/sheets";
 import { candidateWhere, collegeCodeOk, collegeRollKey, generatePassword, ID_IN_USE, isRolesOnlySheet, isUniqueViolation, looksLikeUrl, makeLoginId, splitResetEligible, tokenCounterKey, validateRoleRows, validateStudentRows } from "@/lib/students";
+import { saveCompany } from "@/lib/company";
 import { signInsKept } from "@/lib/offers/access";
+import { Refused } from "@/lib/people/changes";
 import { LIVE } from "@/lib/offers/terms";
 import { rateLimit } from "@/lib/ratelimit";
 import { seal } from "@/lib/secrets";
@@ -30,7 +32,7 @@ import { MAX_QUESTION_ROWS, validateQuestionRows } from "@/lib/question-import";
 import { AI_PROVIDERS, dbStore, getAiSettings, getBaseUrl, saveAiSettings as storeAi, saveEmailSettings as storeEmail } from "@/lib/settings";
 import { bulkDeleteWord, confirmMatches, parseRetentionDays } from "@/lib/retention";
 import { parseResumeUrl, roleNameError } from "@/lib/job-roles";
-import { isLaterRoundTest } from "@/lib/drive-access";
+import { attemptInSight, isLaterRoundTest } from "@/lib/drive-access";
 import { getRetention, logPurge, purgeProctoring, setRetention } from "@/lib/retention-server";
 import { dsaShortfall, ensureVariant } from "@/lib/engine/dsa-server";
 import { DSA_PAPER_SIZE } from "@/lib/engine/dsa";
@@ -954,8 +956,8 @@ export async function saveSubjectDrafts(payload: { subjectId: string; difficulty
 /* ============================ Proctoring review ============================ */
 
 async function loadAttemptScoped(u: SessionUser, attemptId: string) {
-  const at = await prisma.attempt.findUniqueOrThrow({ where: { id: attemptId }, include: { candidate: { select: { collegeId: true } } } });
-  assertCollege(u, at.candidate.collegeId);
+  const at = await attemptInSight(collegeScope(u), attemptId);
+  if (!at) throw new Error("Attempt not found.");
   return at;
 }
 
@@ -1021,6 +1023,19 @@ export async function saveSettings(_: ActionResult, f: FormData): Promise<Action
   await audit(u.id, "update", "settings", "platform", value);
   revalidatePath("/console/settings");
   return { ok: true, message: "Settings saved." };
+}
+
+/** What people outside see on the jobs page, and where it is (openings). */
+export async function saveCompanyName(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  try {
+    await saveCompany(u, { name: str(f, "name"), slug: str(f, "slug") });
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    return { error: e.message };
+  }
+  revalidatePath("/console/settings");
+  return { ok: true, message: "Company saved." };
 }
 
 const smtpSchema = z.object({
@@ -1120,6 +1135,9 @@ export async function deleteAssessment(_: ActionResult, f: FormData): Promise<Ac
   redirect("/console/assessments");
 }
 
+/** With those HR marked as the same person's. Once the account is gone nothing says whose they were. */
+const applicationsOf = (user: Prisma.UserWhereInput): Prisma.ApplicationWhereInput => ({ OR: [{ user }, { sameAs: { user } }] });
+
 export async function deleteCandidate(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await superOnly();
   const id = str(f, "id");
@@ -1131,7 +1149,7 @@ export async function deleteCandidate(_: ActionResult, f: FormData): Promise<Act
   if (await prisma.attempt.count({ where: { candidateId: id, status: "IN_PROGRESS" } })) return { error: IN_PROGRESS_REFUSAL };
   if (await prisma.offer.count({ where: { candidateId: id, ...KEEPS_CANDIDATE } })) return { error: "They have an offer. Withdraw it first, then delete." };
   // cascades: attempts (with flags, photos, certificates), profile, resume, comments about them
-  await prisma.$transaction([prisma.emailLog.deleteMany({ where: { userId: id } }), prisma.user.delete({ where: { id } })]);
+  await prisma.$transaction([prisma.emailLog.deleteMany({ where: { userId: id } }), prisma.application.deleteMany({ where: applicationsOf({ id }) }), prisma.user.delete({ where: { id } })]);
   await audit(u.id, "delete", "candidate", id, { attempts: c._count.attempts });
   revalidatePath("/console/candidates");
   redirect("/console/candidates");
@@ -1150,9 +1168,11 @@ export async function deleteCandidates(input: unknown): Promise<ActionResult> {
   const ids = found.filter((c) => !c.attempts.length && !c.employee && !c.offers.length).map((c) => c.id);
   const skipped = found.length - ids.length;
   // cascades: attempts (with flags, photos, certificates), profile, resume, comments about them; re-checks mid-test at delete time
-  const [, del] = await prisma.$transaction([
+  const them = { id: { in: ids }, role: "CANDIDATE", employee: null, attempts: { none: { status: "IN_PROGRESS" } }, offers: { none: KEEPS_CANDIDATE } } satisfies Prisma.UserWhereInput;
+  const [, , del] = await prisma.$transaction([
     prisma.emailLog.deleteMany({ where: { userId: { in: ids } } }),
-    prisma.user.deleteMany({ where: { id: { in: ids }, role: "CANDIDATE", employee: null, attempts: { none: { status: "IN_PROGRESS" } }, offers: { none: KEEPS_CANDIDATE } } }),
+    prisma.application.deleteMany({ where: applicationsOf(them) }),
+    prisma.user.deleteMany({ where: them }),
   ]);
   await audit(u.id, "delete-bulk", "candidate", undefined, { count: del.count, skipped, ids });
   revalidatePath("/console/candidates");

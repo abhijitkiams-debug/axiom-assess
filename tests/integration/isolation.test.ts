@@ -78,6 +78,7 @@ const offers = (c: CompanyKey) => {
   ];
   const person = (key: string) => `INSERT INTO "User" SELECT (jsonb_populate_record(u, '{"id":"${c}-${key}","name":"${m} ${key}","email":"${c}-${key}@example.test","loginId":"${c.toUpperCase()}-${key.toUpperCase()}"}')).* FROM "User" u WHERE id = '${c}-student2'`;
   return [
+    `UPDATE "ApplicationFile" SET data = decode('${sealBytes(letter, `application-file:${c}-application`).toString("hex")}', 'hex') WHERE "applicationId" = '${c}-application'`,
     `ALTER TABLE "OfferFile" DISABLE TRIGGER USER`, // a stored file can't be changed, and the shared fixture's can't be opened
     ...["letter", "letter2", "signed"].map((id) => `UPDATE "OfferFile" SET data = ${bytes(id)}, sha256 = '${sha}', size = ${letter.length} WHERE id = '${c}-${id}'`),
     `ALTER TABLE "OfferFile" ENABLE TRIGGER USER`,
@@ -107,7 +108,7 @@ const extras = (c: CompanyKey) => {
     attempt("old", "attempt", `,"submittedAt":"2020-01-01","deadlineAt":"2020-01-01"`), attempt("live2", "live", `,"candidateId":"${c}-student2"`),
     `INSERT INTO "AssessmentCandidate"(id, "assessmentId", "userId", "companyId") VALUES ('${c}-named3', '${c}-test3', '${c}-student', '${c}')`,
     `INSERT INTO "ProctorEvent"(id, "attemptId", type, severity, message, "companyId") VALUES ('${c}-old-event', '${c}-old', 'TAB', 'HIGH', '${m} old flag', '${c}')`,
-    `INSERT INTO "InterviewBooking"(id, "roundId", "studentId", "interviewerId", "startsAt", minutes, "createdById", "companyId") VALUES ('${c}-booking2', '${c}-round2', '${c}-student2', '${c}-interviewer', now(), 30, '${c}-hr', '${c}')`,
+    `INSERT INTO "InterviewBooking"(id, "roundId", "studentId", "interviewerId", "startsAt", minutes, "createdById", "eventId", "companyId") VALUES ('${c}-booking2', '${c}-round2', '${c}-student2', '${c}-interviewer', now(), 30, '${c}-hr', 'ev', '${c}')`,
   ];
 };
 
@@ -121,6 +122,7 @@ before(async () => {
   const r = run("node", ["scripts/migrate.mjs"], d.url);
   assert.equal(r.code, 0, r.out);
   await d.query(`INSERT INTO "Company"(id, name, slug) VALUES ('other', 'Other Pvt Ltd', 'other')`);
+  await d.query(`UPDATE "Company" SET name = '${H} company', slug = 'home-co' WHERE id = 'home'`);
   const hash = await bcrypt.hash(PASSWORD, 10);
   letter = await makeLetter("Company", "An offer letter.");
   for (const c of ["home", "other"] as const) {
@@ -189,6 +191,9 @@ const PAGES: Record<string, Page[]> = {
   "/": [{ url: () => "/", by: null, see: "pilot" }],
   "/login": [{ url: () => "/login", by: null, see: "Sign in" }],
   "/verify/[code]": [{ url: (b) => `/verify/${b("x") === "home-x" ? "AAAA1111" : "NOPE0000"}`, by: null, see: `${H} student` }],
+  "/c/[slug]/jobs": [{ url: (b) => `/c/${b("x") === "home-x" ? "home-co" : "nobody"}/jobs`, by: null, see: `${H} job` }],
+  "/c/[slug]/jobs/[id]": [{ url: (b) => `/c/home-co/jobs/${b("opening")}`, by: null, see: `${H} description` }],
+  "/c/[slug]/application/[code]": [{ url: (b) => `/c/home-co/application/${b("x").replace("-x", "")}-status-link`, by: null, see: `${H} job` }],
   "/s/[token]": [{ url: (b) => `/s/${b("x") === "home-x" ? "home" : "nope"}-share-token-000000000000`, by: null, see: `${H} student` }],
   "/account/password": [{ url: () => "/account/password", by: "admin", see: /password/i }],
   "/account/calendar": [{ url: () => "/account/calendar", by: "interviewer", see: "is disconnected" }],
@@ -213,6 +218,15 @@ const PAGES: Record<string, Page[]> = {
   "/console/drives": [{ url: () => "/console/drives", by: "admin", see: `${H} drive` }],
   "/console/drives/[id]": [{ url: (b) => `/console/drives/${b("drive")}`, by: "admin", see: `${H} round` }, { url: (b, a) => `/console/drives/${a("drive")}?tab=leaderboard&college=${b("college")}`, by: "admin", see: `${H} student` }, { url: (b) => `/console/drives/${b("drive")}?tab=colleges`, by: "admin", see: `${H} college` }],
   "/console/drives/[id]/rounds/[roundId]": [{ url: (b) => `/console/drives/${b("drive")}/rounds/${b("round")}`, by: "admin", see: `${H} student` }, { url: (b, a) => `/console/drives/${a("drive")}/rounds/${b("round2")}`, by: "admin", see: `${H} interviewer` }],
+  "/console/openings": [{ url: () => "/console/openings", by: "hr", see: `${H} job` }, { url: () => "/console/openings?q=job&state=OPEN", by: "admin", see: `${H} location` }],
+  "/console/openings/new": [{ url: () => "/console/openings/new", by: "hr", see: `${H} role` }],
+  "/console/openings/[id]": [
+    { url: (b) => `/console/openings/${b("opening")}?tab=details`, by: "hr", see: `${H} description` }, { url: (b) => `/console/openings/${b("opening")}`, by: "admin", see: `Possible duplicate of <!-- -->${H} twice` },
+    { url: (b) => `/console/openings/${b("opening")}?q=caller&stage=RECEIVED&source=${H}%20source`, by: "hr", see: `${H} caller` },
+  ],
+  "/console/openings/[id]/add": [{ url: (b) => `/console/openings/${b("opening")}/add`, by: "hr", see: `${H} job` }],
+  "/console/openings/[id]/move": [{ url: (b, a) => `/console/openings/${a("opening")}/move?a=${b("application")}&a=${b("application2")}`, by: "hr", see: `${H} applicant` }],
+  "/console/openings/[id]/[applicationId]": [{ url: (b, a) => `/console/openings/${a("opening")}/${b("application")}`, by: "hr", see: `${H} remark` }, { url: (b) => `/console/openings/${b("opening")}/${b("application3")}`, by: "admin", see: "Same person: keep this one" }],
   "/console/offers": [{ url: () => "/console/offers", by: "hr", see: `${H} title2` }, { url: () => "/console/offers?state=WAITING&q=title", by: "admin", see: `${H} title` }],
   "/console/offers/new": [
     { url: () => "/console/offers/new", by: "hr", see: "outside a drive" },
@@ -298,6 +312,7 @@ const ROUTES: Record<string, Route[]> = {
   ],
   "/api/me/documents": [{ method: "POST", url: () => "/api/me/documents", body: (b) => parts({ ask: b("x") === "home-x" ? "photo-id" : "none", file: signedPdf() }), by: "employee", status: 200, see: /"id":"home-offer8"/ }],
   "/api/offer-files/[id]": [{ url: (b) => `/api/offer-files/${b("appointment8")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("doc6")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter3")}`, by: "student", status: 200, see: "%PDF" }],
+  "/api/apply/[slug]/[id]": [{ method: "POST", url: (b) => `/api/apply/home-co/${b("opening")}`, body: () => parts({ name: "New", email: "new@example.test", phone: "+91 90000 00009", consent: "yes", key: "k".repeat(43), file: signedPdf() }), by: null, status: 200, see: "/c/home-co/application/" }],
   "/api/ping": [{ url: () => "/api/ping", by: "student", status: 200 }],
   "/api/templates/[kind]": [{ url: () => "/api/templates/students.xlsx", by: "admin", status: 200, see: "Roll Number" }, { url: () => "/api/templates/employees.xlsx", by: "admin", status: 200, see: "Joining Date" }],
   "/api/auth/login": [{ method: "POST", url: () => "/api/auth/login", body: (b) => json({ identifier: b("hr") + "@example.test", password: PASSWORD }), by: null, status: 200 }],
@@ -306,6 +321,8 @@ const ROUTES: Record<string, Route[]> = {
   "/api/google/oauth/callback": [{ url: () => "/api/google/oauth/callback?error=1", by: "interviewer", status: 303 }], // no code: nothing is sent to Google
   "/api/export/assessment/[id]": [{ url: (b) => `/api/export/assessment/${b("test")}?college=${b("college")}`, by: "admin", status: 200, see: `${H} student` }],
   "/api/export/combined": [{ url: (b) => `/api/export/combined?tests=${b("test")},${b("test2")}`, by: "admin", status: 200, see: `${H} student` }],
+  "/api/application-files/[id]": [{ url: (b) => `/api/application-files/${b("application")}`, by: "hr", status: 200, see: "%PDF" }],
+  "/api/export/applicants/[id]": [{ url: (b) => `/api/export/applicants/${b("opening")}?q=applicant`, by: "hr", status: 200, see: `${H} applicant` }],
   "/api/export/employees": [{ url: () => "/api/export/employees", by: "admin", status: 200, see: `${H} person` }],
   "/api/export/drive/[id]": [{ url: (b) => `/api/export/drive/${b("drive")}`, by: "admin", status: 200, see: `${H} student` }],
   "/api/credentials/download": [{ method: "POST", url: () => "/api/credentials/download", body: (b, me) => json({ token: credentials(b, me) }), by: "admin", status: 200, see: `${H} college` }],
@@ -340,6 +357,7 @@ const C = "src/app/console/";
 /** In the order the working calls run: what uses a thing comes before what removes it. */
 const ACTIONS: Record<string, Action[]> = {
   "src/app/pilot-actions.ts": [{ name: "submitPilotRequest", args: ({ t }) => form({ name: t, email: "p@example.test", organisation: t, orgType: "COMPANY" }), want: /"ok":true/ }],
+  "src/app/c/actions.ts": [{ name: "withdrawApplication", args: ({ b }) => form({ slug: "home-co", code: `${b("x").replace("-x", "")}-status-link` }) }],
   "src/app/me/profile/actions.ts": [{ name: "saveProfile", by: "student", args: ({ t }) => form({ profile: json({ phone: "", links: [], education: [], experience: [], skills: [], summary: t }) }) }],
   "src/app/account/actions.ts": [{ name: "changePassword", by: "viewer", args: ({ t }) => form({ current: t.startsWith("own") ? PASSWORD : "wrong", next: "test-only-pass-2", confirm: "test-only-pass-2" }) }],
   "src/app/my/actions.ts": [
@@ -384,6 +402,7 @@ const ACTIONS: Record<string, Action[]> = {
   [`${C}interview-actions.ts`]: [
     { name: "setRoundCriteria", args: ({ b }) => [b("round2"), ["Clarity"]], want: /"ok":true/ },
     { name: "bookInterview", args: ({ a, b }) => [{ roundId: a("round2"), studentId: b("student"), interviewerId: b("interviewer"), date: inDays(2).slice(0, 10), time: "11:00", minutes: 30, notify: false }], want: /already|disconnected|connected Google/ },
+    { name: "setInterviewByHand", args: ({ a, b }) => [{ roundId: b("round2"), studentId: b("student"), interviewerId: a("interviewer"), date: inDays(2).slice(0, 10), time: "11:00", minutes: 30, link: "" }], want: /already sent a scorecard/ },
     { name: "submitScorecard", by: "interviewer", args: ({ b, t }) => [{ bookingId: b("booking"), ratings: { Clarity: 5 }, recommendation: "HOLD", notes: t }] },
     { name: "rescheduleInterview", args: ({ a, b }) => [{ bookingId: a("booking2"), interviewerId: b("interviewer"), date: inDays(3).slice(0, 10), time: "11:00", minutes: 30, notify: false }], want: /disconnected|connected Google/ },
     { name: "cancelInterview", args: ({ b }) => [b("booking2"), false] },
@@ -396,6 +415,8 @@ const ACTIONS: Record<string, Action[]> = {
   [`${C}drive-actions.ts`]: [
     { name: "createDrive", args: ({ a, b, t }) => form({ title: t, roleId: a("role"), colleges: [b("college")] }) },
     { name: "updateDrive", args: ({ a, b, t }) => form({ id: a("drive"), title: t, colleges: [b("college")] }) },
+    { name: "updateDrive", args: ({ b }) => form({ id: b("job-drive"), title: "x", colleges: [b("college")] }), want: /belongs to a job/ },
+    { name: "setDriveStatus", args: ({ b }) => [b("job-drive"), "CLOSED"], want: /belongs to a job/ },
     { name: "roundLink", args: ({ b }) => [b("round"), "new"] },
     { name: "decideRound", args: ({ a, b }) => [{ roundId: a("round2"), userIds: [b("student")], decision: "PASS" }] },
     { name: "decideRound", args: ({ a, b }) => [{ roundId: a("round2"), userIds: [b("student")], decision: "PENDING" }] },
@@ -412,6 +433,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "addTeamMemberForm", args: ({ a, b }) => form({ assessmentId: a("test2"), userId: b("viewer") }) },
     { name: "removeTeamMember", args: ({ b }) => [b("test"), b("viewer")] },
     { name: "addComment", args: ({ a, b, t }) => form({ candidateId: a("student"), text: t, attemptId: b("attempt") }) },
+    { name: "addComment", by: "hr", args: ({ b, t }) => form({ applicationId: b("application3"), text: t }) },
     { name: "editComment", by: "hr", args: ({ b, t }) => [b("comment"), t] },
     { name: "deleteComment", by: "hr", args: ({ b }) => [b("comment")] },
     { name: "setUserActive", args: ({ b }) => [b("viewer"), false] },
@@ -454,6 +476,23 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "saveHrAccess", args: ({ a, b }) => form({ userId: a("hr"), who: "chosen", entity: [b("entity")], location: [b("location")] }) },
     { name: "saveHrAccess", args: ({ b }) => form({ userId: b("hr"), who: "everyone" }) },
   ],
+  [`${C}opening-actions.ts`]: [
+    { name: "keepOpening", by: "hr", args: ({ a, b, t }) => form({ id: b("opening"), title: t, roleId: a("role"), description: t, LOCATION: a("location"), places: "3" }) },
+    { name: "keepOpening", args: ({ b, t }) => form({ title: t, roleId: b("role"), LOCATION: b("location"), places: "1" }) },
+    { name: "moveOpening", by: "hr", args: ({ b }) => form({ id: b("opening"), to: "PAUSED" }) },
+    { name: "addApplicant", by: "hr", args: ({ b, t }) => form({ id: b("opening"), name: t, phone: "+91 90000 00099", source: t, agreed: "yes" }) },
+    { name: "decideApplicants", by: "hr", args: ({ a, b }) => [{ openingId: a("opening"), ids: [b("application2")], to: "down", reason: "SKILLS" }] },
+    { name: "decideApplicants", args: ({ a, b }) => [{ openingId: a("opening"), ids: [b("application2")], to: "back" }] },
+    { name: "addApplicantEmail", args: ({ b, t }) => form({ id: b("application2"), email: `${t}@example.test` }) },
+    { name: "moveApplicants", by: "hr", args: ({ a, b }) => form({ id: a("opening"), person: [b("application2")] }) },
+    { name: "markSame", args: ({ a, b }) => [a("application3"), b("application4")] },
+    { name: "markSame", args: ({ b }) => [b("application4"), null] },
+    { name: "giveStatusLink", args: ({ b }) => form({ id: b("application4") }) },
+    { name: "decideApplicants", args: ({ a, b }) => [{ openingId: a("opening"), ids: [b("application4")], to: "delete" }] },
+    { name: "moveOpening", args: ({ b }) => form({ id: b("opening"), to: "CLOSED" }) },
+    { name: "answerEveryone", args: ({ b }) => form({ id: b("opening") }) },
+    { name: "moveOpening", args: ({ b }) => form({ id: b("opening"), to: "OPEN" }) },
+  ],
   [`${C}actions.ts`]: [
     { name: "matchingCandidateIds", args: () => [{}], want: /home-student/, never: /other-student/ },
     { name: "saveMyCollegeContact", by: "college-admin", args: ({ t }) => form({ placementContactName: t, placementContactEmail: "c@example.test" }) },
@@ -482,6 +521,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "generateProctorSummary", args: ({ b }) => [b("attempt")] },
     { name: "extendAttempt", args: ({ b }) => [b("live2"), 5] },
     { name: "terminateAttempt", args: ({ b }) => [b("live2")] },
+    { name: "saveCompanyName", args: () => form({ name: `${H} company`, slug: "home-co" }), want: /"ok":true/ },
     { name: "saveSettings", args: ({ t }) => form({ name: t, baseUrl: "http://localhost:3100" }) },
     { name: "saveEmailSettings", args: ({ t }) => form({ host: "127.0.0.1", port: 1, security: "none", user: "", fromName: t, fromAddress: "a@example.test", password: "" }) },
     { name: "saveAiSettings", args: ({ t }) => form({ provider: "selfhosted", apiKey: "", model: t, baseUrl: "http://127.0.0.1:1" }) },
@@ -570,6 +610,18 @@ test("the other company's people see their own pages and nothing of ours", opts,
     if (r.status !== 200 || !r.text.includes(`${MARK.other} ${see}`) || leaked(r, "home")) failures.push(`${who} ${url} → ${r.status}`);
   }
   report("their pages");
+});
+
+test("a job's rounds carry nothing of colleges, and the drives list leaves the job out (openings D5)", opts, async () => {
+  const seen = async (u: string, as: Who) => { const r = await ask(u, { as: cookie.home[as] }); return { status: r.status, text: r.text.replace(/<nav[\s\S]*?<\/nav>/g, "").replace(/<script[\s\S]*?<\/script>/g, "") }; };
+  assert.ok(!(await seen("/console/drives", "hr")).text.includes(`${H} job`));
+  for (const u of ["/console/drives/home-job-drive", "/console/drives/home-job-drive?tab=leaderboard", "/console/drives/home-job-drive?tab=colleges", "/console/drives/home-job-drive/rounds/home-job-round", "/api/export/drive/home-job-drive"]) {
+    const r = await seen(u, "hr");
+    assert.equal(r.status, 200, u);
+    const said = r.text.slice(Math.max(0, r.text.indexOf("<main"))).replace(/<(style|head|aside)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, "|").replaceAll(`${H} student`, "");
+    assert.deepEqual(said.match(/.{0,60}(college|branch|roll no|student).{0,40}/gi), null, u);
+    assert.equal((await seen(u, "college-admin" as Who)).status, 404, `${u} for a College Admin`);
+  }
 });
 
 test("routes, exports and downloads give and change nothing of the other company, for any role", opts, async () => {
@@ -696,6 +748,15 @@ test("while an offer is live its candidate stays selected, can't be deleted, and
   assert.deepEqual(await rowsOf("home", ["AuditLog", "RateLimit"]), was);
   await d.query(`UPDATE "Offer" SET "driveId" = NULL WHERE id = 'home-offer3'`);
   await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "grantedById", "updatedAt", "companyId") VALUES ('home-hr', true, 'home-admin', now(), 'home')`);
+});
+
+test("deleting a candidate takes their applications and resumes along", opts, async () => {
+  for (const [id, action, args] of [["gone1", "deleteCandidate", form({ id: "gone1", confirm: "GONE1" })], ["gone2", "deleteCandidates", [{ userIds: ["gone2"], confirm: "DELETE 1" }]]] as const) {
+    await d.query(`INSERT INTO "User"(id, name, role, "passwordHash", "loginId", "companyId") VALUES ('${id}', 'Gone', 'CANDIDATE', 'x', '${id.toUpperCase()}', 'home')`);
+    await d.query(`INSERT INTO "Application"(id, "openingId", name, email, source, "consentText", "consentAt", "movedAt", "movedById", "userId", "accountMade", "companyId") SELECT 'app-${id}', id, 'Gone', '${id}@example.test', 'x', 'x', now(), now(), 'home-admin', '${id}', true, 'home' FROM "Opening" WHERE "companyId" = 'home' LIMIT 1`);
+    await act("actions.ts", action, args as never, "admin");
+    assert.deepEqual(await d.query(`SELECT id FROM "User" WHERE id = '${id}' UNION ALL SELECT id FROM "Application" WHERE id = 'app-${id}'`), [], action);
+  }
 });
 
 test("the sign-in ends on the last day, for the next click and the next login (AC-B7)", opts, async () => {

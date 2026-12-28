@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { decideRound, roundLink } from "@/app/console/drive-actions";
-import { BookInterview, type BookingRef, type Staff } from "./BookInterview";
+import { REASONS } from "@/lib/openings/state";
+import { BookInterview,type BookingRef, type Staff } from "./BookInterview";
 
 /** interview-scheduling: what the round page knows about one student's interview (HR view only). */
 export type InterviewCell = { booking: BookingRef | null; interviewer: string | null; when: string | null; status: string; disconnected: boolean; rec: string | null };
@@ -12,7 +13,8 @@ type Res = { ok?: boolean; error?: string; message?: string; data?: { token?: st
 const LABEL: Record<string, string> = { SHORTLISTED: "Shortlisted", NOT_SHORTLISTED: "Not shortlisted", PASS: "Pass", FAIL: "Fail" };
 
 /** hiring-drives Parts 2-3: pick students and set Shortlisted / Not shortlisted (tests) or Pass / Fail with a note (interviews). */
-export function RoundDecisions({ roundId, kind, rows, canEdit, interviews }: { roundId: string; kind: "TEST" | "INTERVIEW"; rows: Row[]; canEdit: boolean; interviews?: { staff: Staff[]; enabled: boolean } }) {
+export function RoundDecisions({ roundId, kind, rows, canEdit, interviews, opening = false }: { roundId: string; kind: "TEST" | "INTERVIEW"; rows: Row[]; canEdit: boolean; interviews?: { staff: Staff[]; enabled: boolean }; opening?: boolean }) {
+  const [reason, setReason] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -22,9 +24,9 @@ export function RoundDecisions({ roundId, kind, rows, canEdit, interviews }: { r
   const all = rows.length > 0 && sel.size === rows.length;
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const decide = (decision: string) => start(async () => {
-    const r = (await decideRound({ roundId, userIds: [...sel], decision, ...(kind === "INTERVIEW" && note.trim() ? { note: note.trim() } : {}) })) as Res;
+    const r = (await decideRound({ roundId, userIds: [...sel], decision, ...(kind === "INTERVIEW" && note.trim() ? { note: note.trim() } : {}), ...(reason && { reason }) })) as Res;
     setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: r.message ?? "Saved." });
-    if (!r.error) { setSel(new Set()); setNote(""); }
+    if (!r.error) { setSel(new Set()); setNote(""); setReason(""); }
   });
   return (
     <div>
@@ -41,17 +43,26 @@ export function RoundDecisions({ roundId, kind, rows, canEdit, interviews }: { r
           {kind === "INTERVIEW" && (
             <div className="min-w-[16rem] flex-1"><label className="label" htmlFor="d-note">Note (optional)</label><input id="d-note" className="input" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></div>
           )}
+          {opening && (
+            <div>
+              <label className="label" htmlFor="d-reason">Reason, if they stop here</label>
+              <select id="d-reason" className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
+                <option value="">Choose</option>
+                {Object.entries(REASONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+          )}
           {choices.map((c) => <button key={c} type="button" className={c === "SHORTLISTED" || c === "PASS" ? "btn-primary btn-sm" : "btn-outline btn-sm"} disabled={pending || !sel.size} onClick={() => decide(c)}>{LABEL[c]}</button>)}
           <button type="button" className="btn-ghost btn-sm" disabled={pending || !sel.size} onClick={() => decide("PENDING")}>Clear decision</button>
         </div>
       )}
       {msg && <p role="status" className={`px-4 pt-3 text-sm ${msg.ok ? "text-emerald-700" : "text-rose-700"}`}>{msg.text}</p>}
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="table">
           <thead>
             <tr>
               {canEdit && <th><input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.userId)))} /></th>}
-              <th>Candidate</th><th>College</th>{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{canEdit && kind === "INTERVIEW" && <th>Note</th>}{interviews && <th><span className="sr-only">Booking</span></th>}
+              <th>Candidate</th>{!opening && <th>College</th>}{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{canEdit && kind === "INTERVIEW" && <th>Note</th>}{interviews && <th><span className="sr-only">Booking</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -59,7 +70,7 @@ export function RoundDecisions({ roundId, kind, rows, canEdit, interviews }: { r
               <tr key={r.userId}>
                 {canEdit && <td><input type="checkbox" aria-label={`Select ${r.name}`} checked={sel.has(r.userId)} onChange={() => toggle(r.userId)} /></td>}
                 <td><a href={`/console/candidates/${r.userId}`} className="font-semibold hover:underline">{r.name}</a><div className="font-mono text-xs text-ink-400">{r.rollNumber ?? ""}</div></td>
-                <td className="text-xs">{r.collegeName}</td>
+                {!opening && <td className="text-xs">{r.collegeName}</td>}
                 {kind === "TEST" && <><td className="text-xs">{r.status}</td><td className="text-right tabular-nums">{r.score != null ? Math.round(r.score) : "—"}</td><td className="text-right tabular-nums">{r.percentile ?? "—"}</td></>}
                 {interviews && r.interview && (
                   <>

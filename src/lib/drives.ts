@@ -33,7 +33,11 @@ export function progress(rounds: RoundRef[], inRound1: boolean, mine: Map<string
   return { reached, selected: r.length > 0 && reached === r.length - 1 && advances(mine.get(r[r.length - 1].id)) };
 }
 
-export type LbInput = { userId: string; name: string; college: string; reached: number; selected: boolean; stopped: boolean; percentiles: number[] };
+/** The first round whose test nobody could open: missing, unpublished or archived. */
+export const unready = <T extends { kind: RoundKind; assessment: { published: boolean; archived: boolean } | null }>(rounds: T[]) =>
+  rounds.find((r) => r.kind === "TEST" && (!r.assessment || !r.assessment.published || r.assessment.archived));
+
+export type LbInput ={ userId: string; name: string; college: string; reached: number; selected: boolean; stopped: boolean; percentiles: number[] };
 const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
 
 /** Selected first, then furthest round; inside a round, stopped (Not shortlisted / Fail) after the rest; then average percentile, then name. */

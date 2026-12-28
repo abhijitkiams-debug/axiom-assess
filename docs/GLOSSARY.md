@@ -38,3 +38,8 @@ specs, code names and UI text.
 | Hold | HR's stop on a joining. Nobody can record the person as joined until it is lifted. | `Joining.hold` |
 | Joined | HR says the person came. Only this makes the employee record. | `joined`, offer state `JOINED` |
 | Appointment letter | The letter a new employee signs after joining. | `OfferFile`, kind `APPOINTMENT` |
+| Opening | A job people can apply to. It runs on a drive of its own. Staff see "Job". | `Opening` |
+| Applicant | Someone who applied and has no account yet. A candidate once HR moves them into round 1. | `Application` |
+| Status link | The private address where an applicant sees job, date and stage, and can withdraw. | `Application.statusHash` |
+| Turn down | HR stops an applicant, with a reason only HR sees. Can be undone. | `Application.stoppedAt`, `reason` |
+| Places | How many people a job is for. One is filled when someone joins. | `Opening.places` |

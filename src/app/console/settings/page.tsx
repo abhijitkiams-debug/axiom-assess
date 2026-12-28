@@ -1,13 +1,14 @@
-import { prisma } from "@/lib/db";
+import { companyId, prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { aiEnabled } from "@/lib/ai";
 import SendTestEmailButton from "@/components/SendTestEmailButton";
 import AiProviderFields from "@/components/AiProviderFields";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
-import { Badge, Card, PageHeader, fmtDate } from "@/components/ui";
-import { getAiSettings, getEmailSettings } from "@/lib/settings";
+import { Badge, Card, Field, PageHeader, fmtDate } from "@/components/ui";
+import { unnamed } from "@/lib/company";
+import { getAiSettings, getBaseUrl, getEmailSettings } from "@/lib/settings";
 import { redact } from "@/lib/secrets";
-import { saveSettings, saveEmailSettings, saveAiSettings, saveRetention, purgeNow } from "../actions";
+import { saveCompanyName, saveSettings, saveEmailSettings,saveAiSettings, saveRetention, purgeNow } from "../actions";
 import { RETENTION_DAYS } from "@/lib/retention";
 import { getRetention, previewPurge } from "@/lib/retention-server";
 
@@ -16,7 +17,8 @@ export const dynamic = "force-dynamic";
 export default async function Settings() {
   await requireRole("SUPER_ADMIN");
   const s = (await prisma.setting.findFirst({ where: { key: "platform" } }))?.value as { name?: string; supportEmail?: string; certificateSignatory?: string; baseUrl?: string } | undefined;
-  const [smtp, ai, retention] = await Promise.all([getEmailSettings(), getAiSettings(), getRetention()]);
+  const [smtp, ai, retention, base, company] = await Promise.all([getEmailSettings(), getAiSettings(), getRetention(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } })]);
+  const named = !unnamed(company);
   const due = retention.days ? await previewPurge(retention.days) : null;
   const logs = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
   const actors = new Map((await prisma.user.findMany({ where: { id: { in: logs.map((l) => l.actorId!).filter(Boolean) } }, select: { id: true, email: true } })).map((u) => [u.id, u.email]));
@@ -25,6 +27,13 @@ export default async function Settings() {
       <PageHeader kicker="Platform" title="Settings" />
       <div className="grid gap-6 xl:grid-cols-[400px_1fr]">
         <div className="space-y-6">
+          <Card title="Company">
+            <ActionForm action={saveCompanyName} className="space-y-3">
+              <Field label="Name" hint="On your jobs page, for anyone to see."><input name="name" className="input" required maxLength={120} defaultValue={named ? company.name : ""} autoComplete="organization" /></Field>
+              <Field label="Web address" hint={named ? <>Your jobs are at <span className="break-all">{base}/c/{company.slug}/jobs</span>. Links you’ve shared stop working if this changes.</> : "Small letters, digits and hyphens, such as your company’s name. It becomes part of every job’s address."}><input name="slug" className="input" required maxLength={40} defaultValue={named ? company.slug : ""} autoCapitalize="none" autoComplete="off" spellCheck={false} /></Field>
+              <Submit>Save company</Submit>
+            </ActionForm>
+          </Card>
           <Card title="Branding & certificates">
             <ActionForm action={saveSettings} className="space-y-3">
               <div><label className="label">Platform name</label><input name="name" className="input" defaultValue={s?.name ?? "Axiom Assess"} /></div>

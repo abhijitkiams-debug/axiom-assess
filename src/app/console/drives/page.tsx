@@ -16,7 +16,7 @@ export default async function Drives() {
   const hr = isHiringAdmin(u);
   const [drives, roles, colleges] = await Promise.all([
     prisma.drive.findMany({
-      where: scope ? { colleges: { some: { collegeId: scope } } } : {},
+      where: { opening: null, ...(scope && { colleges: { some: { collegeId: scope } } }) }, // a job's rounds are under Openings
       orderBy: { createdAt: "desc" },
       include: { role: { select: { name: true } }, colleges: { include: { college: { select: { code: true } } } }, _count: { select: { rounds: true } } },
     }),
