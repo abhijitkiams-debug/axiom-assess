@@ -210,7 +210,7 @@ Migration `8_joining`. Both tables have `companyId` and the lock. Whoever accept
 
 The lists every joiner starts from are in the company's settings (`joining.documents`, `joining.tasks`). Each joining keeps its own copy.
 
-### Openings (openings release 10, not live yet)
+### Openings (openings release 10, live 2026-12-28)
 Migration `9_openings`. The three tables have `companyId` and the lock.
 
 | Table | Holds |

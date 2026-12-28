@@ -349,7 +349,7 @@ Residual:
 - Pictures are checked by their first bytes only. They are always sent as a download, never shown in the page.
 - Going back to release 8 while someone has joined: that release would let HR outside their places reset their old candidate password. Fix forward instead.
 
-## 2026-12-28: openings (specs/features/openings, release 10; not live yet)
+## 2026-12-28: openings (specs/features/openings, release 10; live 2026-12-28)
 
 Change: the first page where anyone, without an account, can send Axiom a file. Three tables, one public route, two private ones, no new dependency.
 

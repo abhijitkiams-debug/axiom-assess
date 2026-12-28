@@ -1,6 +1,6 @@
 # TESTS: Openings
 
-## Release 10: openings (2026-12-28, not live yet)
+## Release 10: openings (live 2026-12-28)
 
 | Criterion | Tested by |
 |---|---|
@@ -42,3 +42,12 @@ An earlier load run on the same day missed the speed targets on release 9 and re
 - Resumes made by Word or a scanner.
 - Whether Railway limits uploads or keeps status addresses in its logs.
 - A lawyer's read of the consent wording.
+
+### Release to live (2026-12-28)
+- Commit 58b6ac0, Railway deploy 04e88a6b. The wrong-person fix went first: 1198c7a, deploy 63a2a308.
+- With the fix included: 710/710 tests on this Mac, types, lint and build clean; CI passed on both commits.
+- Backup taken before the change: `axiom-live-20261228-1721.dump`.
+- `/login` answered 200 on all 39 requests during the switch. Migration `9_openings` applied. All 53,301 rows unchanged; three new empty tables, each with its company lock on.
+- Signed out: HR pages go to login, exports and resumes 401, unknown company or job 404.
+- Not checked on live: the signed-in pages.
+- gstack's test lane guesses the `bun` runner and fails on uploads, server-only imports and its 5-second limit. `npm test` (Node) is the authority.

@@ -4,9 +4,10 @@ Where the last session stopped. Overwritten at the end of every session.
 Last updated: 2026-12-28
 
 ## Was working on
-- Offer and join, release 9 (joining). Live since 2026-12-28.
+- Openings, release 10. Live since 2026-12-28.
 
 ## State
+- Release 10 (openings) is live: 58b6ac0, Railway deploy 04e88a6b, 2026-12-28. The wrong-person fix is live too: 1198c7a, deploy 63a2a308.
 - Release 9 (joining) is live: be1f075, Railway deploy 7f6b3577, 2026-12-28. Offer and join is complete.
 - Release 8 (offers) is live: 1f0d1a0, Railway deploy 386c20c3, 2026-12-27.
 - Releases 1, 2, 3, 5, 6 and 7 are live (release 7: e088587, Railway deploy 38e26f39, 2026-12-25). Deploy settings are in `.railway/railway.ts` instead of `railway.json` since 2026-12-26 (DEPLOYMENT 8.7).
@@ -18,8 +19,7 @@ Last updated: 2026-12-28
 2. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
 3. Release 4 waits for a customer; the owner names the Platform Owner before it.
 4. The owner makes a first offer on live: it needs one legal entity, one location and two people who can approve. The lawyer still has to say whether signing in Axiom is enough.
-5. The next HRMS part is openings (jobs page, applications, referrals). `specs/features/openings/SPEC.md` is approved (2026-12-28). DESIGN.md, PLAN.md and TASKS.md are approved too; release 10 is built, reviewed and rehearsed (2026-12-28), see TESTS.md and REVIEW.md. The owner approved its release on 2026-12-28.
-6. `specs/bugs/ilike-wildcard-match` is fixed and goes live before release 10 (1198c7a, owner's approval 2026-12-28).
+5. Openings: release 11 (referrals, tasks 14 to 18) is next; the plan is approved, ask before it goes live. Before HR shares a first job address, the owner sets the public name and web address in Settings, adds a location and a job role, and has a lawyer read the consent wording.
 
 ## Watch out for
 - Restoring a backup onto a new Postgres server: create the login `axiom_app` first (DEPLOYMENT section 6).

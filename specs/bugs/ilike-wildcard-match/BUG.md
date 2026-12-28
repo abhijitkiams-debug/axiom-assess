@@ -1,6 +1,6 @@
 # BUG: `_` and `%` in a login ID, email or branch match other people
 
-Status: Approved
+Status: Done
 <!-- "Status: Approved" only after the human approves the fix scope. -->
 
 ## 1. Summary
@@ -97,4 +97,4 @@ already added to a test by mistake stays on it until HR removes them.
 `tests/unit/groups.test.ts` keeps passing: it has no `_`, `%` or `\` in its values.
 
 ## 9. Verification
-2026-12-28: the regression test failed on all five points before the fix and passes after it. Live check: see below.
+2026-12-28: the regression test failed on all five points before the fix and passes after it. Live since 2026-12-28 (1198c7a, Railway deploy 63a2a308), all rows unchanged. A read-only count on live found no group, student, email or login ID the bug had touched at that time.

@@ -18,7 +18,7 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 10 | Interviews set without Google | AC-A13, FR-A19, BR-10: the booked interviewer opens that applicant and their resume, and no other; no call leaves the server; Google bookings behave as before | [x] |
 | 11 | Offer filled in from the opening; places filled; closing; the opening on the candidate page and employee record | AC-A1 from form to employee record, FR-A15 to FR-A18 | [x] |
 | 12 | Clean-up: 12 months, idle jobs, accounts made only for an application | AC-A10, BR-7, BR-8; each reason to keep an account is tested alone; reopening doesn't move the date | [x] |
-| 13 | Two-company test; roles; load test with applications arriving; browser check; security and code review; rehearse on a live copy; documents; then release 10 (with your OK) | AC-1, AC-2, AC-A11, section 13; every AC-A in TESTS.md; no open serious findings | [ ] |
+| 13 | Two-company test; roles; load test with applications arriving; browser check; security and code review; rehearse on a live copy; documents; then release 10 (with your OK) | AC-1, AC-2, AC-A11, section 13; every AC-A in TESTS.md; no open serious findings | [x] |
 
 ## Release 11: referrals and numbers
 
