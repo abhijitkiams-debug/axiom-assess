@@ -28,3 +28,28 @@ Two independent reviews, code and security, each reading the whole change withou
 - The same three-line text escape for searches exists three times. Kept, not worth touching the employee code now.
 
 **Open, not from this work:** the Rounds table on a drive makes that page wider than a phone.
+
+## Release 9 (2026-12-27)
+Three independent reviews: code, security and database, each without the others' notes. No critical or high security finding. Every fix marked "test" has a test that failed first.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | `%` or `_` in an old employee number picked another person's record | Fixed, test |
+| 2 | Refusing someone who worked here before named a record outside HR's places | Fixed, test: named only if HR manages it |
+| 3 | A password HR gave a new employee did not show beside the letter they signed | Fixed, test: every password given is logged and shown |
+| 4 | Someone who accepts while the old release still serves gets no joining | Fixed, test: the hourly job makes it |
+| 5 | Late tasks and documents of people who had joined were not on the list | Fixed, test |
+| 6 | An appointment template with a term the record lacks gave an unclear refusal | Fixed: names the term |
+| 7 | Someone who joined and left could not be offered a job again from the drive or candidate page | Fixed |
+| 8 | An opened form did not take the keyboard or come into view; a sent document was not announced | Fixed, checked in the browser |
+| 9 | Two links to files had no index | Fixed |
+| Small | Wording, a missing space, long file names, the signed letter missing from the person's page | Fixed |
+
+**Left as they are**, in KNOWN_ISSUES or SECURITY_REVIEW:
+- Someone coming back keeps their old work email. If it now belongs to someone else, Joined refuses until HR changes it.
+- A task for a manager who has left waits until HR gives it to someone else.
+- An accepted offer changed and left as a draft keeps the person's documents until HR sends or withdraws it.
+- HR being hired through a separate candidate account is not recognised until they have joined.
+- Pictures are checked by their first bytes only, and always sent as a download.
+- Going back to release 8 after someone has joined is not safe. Fix forward.
+- Release 7's links to the letter and signed copy on `OfferVersion` have no index either. They matter only when files are deleted.

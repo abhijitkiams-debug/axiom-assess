@@ -11,6 +11,18 @@ const FIELDS = [
   ["emergencyName", "Emergency contact", "text", 120], ["emergencyPhone", "Emergency phone", "tel", 40],
 ] as const;
 
+/** `own`: the date of birth on a record is HR's to correct. */
+export function PrivateInputs({ values, own, focus }: { values: Private | null; own?: boolean; focus?: boolean }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      {FIELDS.map(([k, label, type, max], i) => {
+        const fixed = own && k === "birthDate";
+        return <Field key={k} label={label} hint={fixed ? "Ask HR to correct this." : undefined}><input name={k} type={type} maxLength={type === "date" ? undefined : max} className="input disabled:bg-ink-50 disabled:text-ink-500" defaultValue={values?.[k] ?? ""} autoComplete="off" autoFocus={focus && i === 0} disabled={fixed} /></Field>;
+      })}
+    </div>
+  );
+}
+
 /** Nothing is loaded until asked for, and asking is logged. `own`: one's own record, where the date of birth is HR's to correct. */
 export default function PrivateDetails({ id, version, canEdit, own }: { version: number; canEdit: boolean } & ({ own: true; id?: undefined } | { own?: undefined; id: string })) {
   const [pending, start] = useTransition();
@@ -45,12 +57,7 @@ export default function PrivateDetails({ id, version, canEdit, own }: { version:
     <ActionForm action={own ? saveMine : savePrivateDetails}>
       {id && <input type="hidden" name="id" value={id} />}
       <input type="hidden" name="version" value={version} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        {FIELDS.map(([k, label, type, max], i) => {
-          const fixed = own && k === "birthDate";
-          return <Field key={k} label={label} hint={fixed ? "Ask HR to correct this." : undefined}><input name={k} type={type} maxLength={type === "date" ? undefined : max} className="input disabled:bg-ink-50 disabled:text-ink-500" defaultValue={shown.details?.[k] ?? ""} autoComplete="off" autoFocus={i === 0} disabled={fixed} /></Field>;
-        })}
-      </div>
+      <PrivateInputs values={shown.details} own={own} focus />
       <div className="mt-4"><Submit>Save private details</Submit></div>
     </ActionForm>
   );

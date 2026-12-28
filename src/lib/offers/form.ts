@@ -3,7 +3,7 @@ import { managerFrom, type Viewer } from "../people/access";
 import { TYPE_LABEL, type EmploymentType } from "../people/fields";
 import { optionalDay, refuse, text } from "../people/form";
 import { readUpload } from "./files";
-import type { OfferInput, Typed } from "./offers";
+import type { OfferInput, Signature, Typed } from "./offers";
 
 /** A letter's own blanks travel as fields with this in front of their name. */
 export const BLANK_FIELD = "blank ";
@@ -23,7 +23,14 @@ export async function offerInput(v: Viewer, f: FormData, uploaded: boolean): Pro
   };
 }
 
-async function letterFrom(f: FormData, uploaded: boolean): Promise<OfferInput["letter"]> {
+const PNG = "data:image/png;base64,";
+export function signatureFrom(f: FormData): Signature {
+  const drawn = text(f, "drawn", 100_000); // a picture of a signature; what is in it is checked before it is used
+  const password = String(f.get("password") ?? "").slice(0, 200); // as typed, spaces and all
+  return { typedName: text(f, "typedName", 200), password, drawn: drawn.startsWith(PNG) ? new Uint8Array(Buffer.from(drawn.slice(PNG.length), "base64")) : undefined };
+}
+
+export async function letterFrom(f: FormData, uploaded: boolean): Promise<OfferInput["letter"]> {
   if (f.get("letter") === "template") {
     const templateId = text(f, "templateId", 200);
     const typed: Typed = Object.fromEntries([...f.entries()].flatMap(([k, s]) => (k.startsWith(BLANK_FIELD) && typeof s === "string" ? [[k.slice(BLANK_FIELD.length), s]] : [])));

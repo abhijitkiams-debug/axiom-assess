@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import MyNav from "@/components/MyNav";
+import { myTasks } from "@/lib/offers/joining";
 import { requireEmployee } from "@/lib/people/guard";
 import { homeFor } from "@/lib/session";
 
@@ -8,9 +9,12 @@ export const metadata = { title: "My record" };
 
 export default async function MyLayout({ children }: { children: React.ReactNode }) {
   const { user, viewer } = await requireEmployee();
+  const tasks = await myTasks(viewer);
+  const open = tasks.filter((t) => !t.done).length;
   const items = [
     { href: "/my", label: "My record" },
-    ...(viewer.reports.length ? [{ href: "/my/team", label: "My team" }] : []),
+    ...(tasks.length ? [{ href: "/my/tasks", label: open ? `My tasks (${open})` : "My tasks" }] : []),
+    ...(viewer.reports.length ?[{ href: "/my/team", label: "My team" }] : []),
     ...(viewer.employed ? [{ href: "/my/directory", label: "Directory" }] : []),
   ];
   return (

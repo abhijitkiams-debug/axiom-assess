@@ -31,3 +31,9 @@ regressions. Remove an entry when it is fixed.
 - The Rounds table on a drive page is wider than a phone (585 px at 375). Older than offers.
 - Extending an offer moves its last day, not the date printed in the letter. To change the letter, make a new version.
 - Only the latest send-back reason of a version is kept.
+
+## Joining (release 9, 2026-12-27)
+- An accepted offer that HR changes and leaves as a draft keeps the joiner's documents, and nobody sees them, until it is sent or withdrawn.
+- A task for "their manager" waits with that manager even if they have left, until the first day. HR sees it as late and can do it or give it to someone else.
+- Someone who comes back keeps their old work email. If it now belongs to someone else, Joined refuses until HR changes it on the old record.
+- My tasks shows everything in one list. With the tasks of 1,000 joiners given to one person the page is 3 MB (0.26 s).

@@ -22,6 +22,10 @@ const FROM = {
   answer: ["SENT"],
   revise: ["SENT", "ACCEPTED", "EXPIRED"],
   withdraw: ["DRAFT", "WAITING", "SENT", "ACCEPTED", "EXPIRED"],
+  prepare: ["ACCEPTED"], // date, background check and hold
+  join: ["ACCEPTED"], // or did not join
+  follow: ["ACCEPTED", "JOINED"], // documents and tasks: some are due after the first day
+  appoint: ["JOINED"],
 } as const satisfies Record<string, readonly OfferState[]>;
 export type Action = keyof typeof FROM;
 /** `state` as stateOn gives it. `closed`: the clean-up has ended it for good, 30 days after its last day. */

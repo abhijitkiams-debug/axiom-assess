@@ -203,18 +203,18 @@ const checkBack = async (tx: Tx, actor: Actor, id: string) => checkEmail(tx, act
 
 const given = (values: Values) => (Object.entries(values) as [Field, string | null][]).filter(([, v]) => v !== undefined);
 
-export function addEmployee(actor: Actor, x: NewEmployee): Promise<string> {
-  return peopleWrite(async (tx) => {
-    const number = x.number.trim();
-    if (await tx.employee.findFirst({ where: { number: { equals: number.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } }, select: { id: true } })) throw new Refused("There is already an employee with this number. Numbers are never used twice.");
-    const workEmail = cleanEmail(x.workEmail);
-    await checkEmail(tx, actor, workEmail);
-    const { id } = await tx.employee.create({ data: { number, name: x.name.trim(), workEmail, periods: { create: { joinedOn: new Date(x.joinedOn) } } }, select: { id: true } });
-    for (const [field, value] of given(x.values)) if (value !== null) await addRow(tx, actor, id, { field, value, startsOn: x.joinedOn, reason: "Joined" });
-    await check(tx, actor, id, x.joinedOn);
-    await log(tx, actor, "add", id, { number, joinedOn: x.joinedOn });
-    return id;
-  });
+export const addEmployee = (actor: Actor, x: NewEmployee): Promise<string> => peopleWrite((tx) => addEmployeeIn(tx, actor, x));
+/** This and the other `…In` writes run inside someone else's peopleWrite: Joined (offers/joining.ts) saves the record and the offer together. */
+export async function addEmployeeIn(tx: Tx, actor: Actor, x: NewEmployee): Promise<string> {
+  const number = x.number.trim();
+  if (await tx.employee.findFirst({ where: { number: { equals: number.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } }, select: { id: true } })) throw new Refused("There is already an employee with this number. Numbers are never used twice.");
+  const workEmail = cleanEmail(x.workEmail);
+  await checkEmail(tx, actor, workEmail);
+  const { id } = await tx.employee.create({ data: { number, name: x.name.trim(), workEmail, periods: { create: { joinedOn: new Date(x.joinedOn) } } }, select: { id: true } });
+  for (const [field, value] of given(x.values)) if (value !== null) await addRow(tx, actor, id, { field, value, startsOn: x.joinedOn, reason: "Joined" });
+  await check(tx, actor, id, x.joinedOn);
+  await log(tx, actor, "add", id, { number, joinedOn: x.joinedOn });
+  return id;
 }
 
 export function changeValues(actor: Actor, id: string, version: number, x: { values: Values; startsOn: Day; reason: string }) {
@@ -321,18 +321,17 @@ export function setLeaving(actor: Actor, id: string, version: number, x: { notic
 }
 
 /** The same record, with a new period (BR-7). */
-export function rehire(actor: Actor, id: string, version: number, x: { joinedOn: Day; values: Values }) {
-  return peopleWrite(async (tx) => {
-    await claim(tx, id, version);
-    const { lastDay } = await latestPeriod(tx, id);
-    if (!lastDay) throw new Refused("They have no last day, so they still work here.");
-    if (x.joinedOn <= toDay(lastDay)) throw new Refused(`The new joining date must be after ${showDay(toDay(lastDay))}, their last day.`);
-    await tx.employmentPeriod.create({ data: { employeeId: id, joinedOn: new Date(x.joinedOn) }, select: { id: true } });
-    for (const [field, value] of given(x.values)) await addRow(tx, actor, id, { field, value, startsOn: x.joinedOn, reason: "Rejoined" });
-    await check(tx, actor, id, x.joinedOn);
-    await checkBack(tx, actor, id);
-    await log(tx, actor, "rehire", id, { joinedOn: x.joinedOn });
-  });
+export const rehire = (actor: Actor, id: string, version: number, x: { joinedOn: Day; values: Values }) => peopleWrite((tx) => rehireIn(tx, actor, id, version, x));
+export async function rehireIn(tx: Tx, actor: Actor, id: string, version: number, x: { joinedOn: Day; values: Values }) {
+  await claim(tx, id, version);
+  const { lastDay } = await latestPeriod(tx, id);
+  if (!lastDay) throw new Refused("They have no last day, so they still work here.");
+  if (x.joinedOn <= toDay(lastDay)) throw new Refused(`The new joining date must be after ${showDay(toDay(lastDay))}, their last day.`);
+  await tx.employmentPeriod.create({ data: { employeeId: id, joinedOn: new Date(x.joinedOn) }, select: { id: true } });
+  for (const [field, value] of given(x.values)) await addRow(tx, actor, id, { field, value, startsOn: x.joinedOn, reason: "Rejoined" });
+  await check(tx, actor, id, x.joinedOn);
+  await checkBack(tx, actor, id);
+  await log(tx, actor, "rehire", id, { joinedOn: x.joinedOn });
 }
 
 /**
@@ -385,13 +384,18 @@ export const openPrivate = (actor: Actor, id: string): Promise<Private | null> =
 export function savePrivate(actor: Actor, id: string, version: number, x: Partial<Private>) {
   return peopleWrite(async (tx) => {
     await claim(tx, id, version);
-    const was = await readPrivate(tx, id);
-    const fields = (Object.keys(x) as (keyof Private)[]).filter((k) => x[k] !== (was?.[k] ?? null));
-    if (!fields.length) throw new Refused("Nothing was changed.");
-    const data = { ...x, birthDate: x.birthDate && new Date(x.birthDate) };
-    await tx.employeePrivate.upsert({ where: { employeeId: id }, create: { employeeId: id, ...data }, update: data });
-    await log(tx, actor, "private.edit", id, { fields });
+    if (!(await savePrivateIn(tx, actor, id, x))) throw new Refused("Nothing was changed.");
   });
+}
+/** False when all of it is already so. */
+export async function savePrivateIn(tx: Tx, actor: Actor, id: string, x: Partial<Private>): Promise<boolean> {
+  const was = await readPrivate(tx, id);
+  const fields = (Object.keys(x) as (keyof Private)[]).filter((k) => x[k] !== (was?.[k] ?? null));
+  if (!fields.length) return false;
+  const data = { ...x, birthDate: x.birthDate && new Date(x.birthDate) };
+  await tx.employeePrivate.upsert({ where: { employeeId: id }, create: { employeeId: id, ...data }, update: data });
+  await log(tx, actor, "private.edit", id, { fields });
+  return true;
 }
 
 /* ------------------------------ Structure ------------------------------ */

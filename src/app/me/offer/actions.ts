@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/console/actions";
 import { requireRole } from "@/lib/auth";
+import { signatureFrom } from "@/lib/offers/form";
 import { accept, decline } from "@/lib/offers/offers";
 import { companyToday } from "@/lib/people/access";
 import { Refused } from "@/lib/people/changes";
@@ -22,13 +23,8 @@ async function answer(f: FormData, work: (candidateId: string, id: string, versi
   return { ok: true, message: "Saved." };
 }
 
-const PNG = "data:image/png;base64,";
 export async function acceptOffer(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return answer(f, (me, id, version, today) => {
-    const drawn = text(f, "drawn", 100_000); // a picture of a signature; what is in it is checked before it is used
-    const password = String(f.get("password") ?? "").slice(0, 200); // as typed, spaces and all
-    return accept(me, id, version, { typedName: text(f, "typedName", 200), password, drawn: drawn.startsWith(PNG) ? new Uint8Array(Buffer.from(drawn.slice(PNG.length), "base64")) : undefined }, today);
-  });
+  return answer(f, (me, id, version, today) => accept(me, id, version, signatureFrom(f), today));
 }
 export async function declineOffer(_: ActionResult, f: FormData): Promise<ActionResult> {
   return answer(f, (me, id, version, today) => decline(me, id, version, { reason: text(f, "reason", 40), note: text(f, "note", 1000) }, today));

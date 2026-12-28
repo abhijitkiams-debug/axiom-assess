@@ -6,6 +6,8 @@ import { requirePeople } from "@/lib/people/guard";
 import { historyOf } from "@/lib/people/record";
 import { COLUMN, FIELD_LABEL, FIELDS, isDay, showDay, STATUS_LABEL, toDay, TYPE_LABEL, type Field } from "@/lib/people/fields";
 import { ActionButton } from "@/components/forms";
+import { filesOf } from "@/lib/offers/joining";
+import Papers from "@/components/Papers";
 import PrivateDetails from "@/components/PrivateDetails";
 import { Badge, Card, cx, PageHeader, peopleTone } from "@/components/ui";
 import { undoEntry } from "../../employee-actions";
@@ -16,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 const show = (d: Date | null) => showDay(d && toDay(d));
 
-export default async function Employee({ params, searchParams: s }: { params: { id: string }; searchParams: { on?: string; do?: string; entry?: string; saved?: string } }) {
+export default async function Employee({ params, searchParams: s }: { params: { id: string }; searchParams: { on?: string; do?: string; entry?: string; saved?: string; joined?: string } }) {
   const { viewer } = await requirePeople();
   const now = await findPerson(viewer, params.id);
   if (!now) notFound();
@@ -62,7 +64,8 @@ export default async function Employee({ params, searchParams: s }: { params: { 
         }
       />
       {s.saved && !panel && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
-      {viewer.selves.includes(now.id) && <p className="mb-6 text-sm text-ink-500">This is your own record. Someone else has to change it.</p>}
+      {s.joined && !panel && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{now.name} has joined. Next, give them a sign-in below. Their appointment letter is on the offer.</p>}
+      {viewer.selves.includes(now.id) &&<p className="mb-6 text-sm text-ink-500">This is your own record. Someone else has to change it.</p>}
       {panel && <Panel key={`${panel} ${s.entry ?? ""}`} panel={panel} person={now} period={latest} version={version} viewer={viewer} entry={s.entry} base={base} />}
 
       {planned.length > 0 && (
@@ -127,6 +130,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
           <SignInCard person={now} base={base} />
           <HiringCard person={now} candidateId={candidateId} version={version} />
+          <Papers papers={await filesOf(now.id)} hr />
         </div>
       )}
       {full && <Card title="Private details" className="mt-6"><PrivateDetails key={version} id={now.id} version={version} canEdit={manage} /></Card>}

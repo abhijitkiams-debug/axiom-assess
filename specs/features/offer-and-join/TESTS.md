@@ -51,3 +51,38 @@ By accident, also a failed migration: on a server without the `axiom_app` login 
 - PDFs from Word or a scanner.
 - A real letter from the owner's lawyer.
 - The recheck during a long import or bulk reset is read, not run: hitting that moment in a test is luck.
+
+## Release 9: joining (built 2026-12-27, not live)
+
+| Criterion | Tested by |
+|---|---|
+| AC-B1 nothing retyped | `joining.test.ts` "Joined makes the whole employee"; browser: only number and work email are typed |
+| AC-B2 all or none | `joining.test.ts` "all or none", "pressed by two people at once" |
+| AC-B3 did not join | `joining.test.ts` "someone who did not come leaves nothing behind" |
+| AC-B4 five facts | `joining.test.ts` "tasks: owners see five facts"; browser: a manager can't open the offer |
+| AC-B5 rehire | `joining.test.ts` "someone who worked here before"; browser |
+| AC-B6 hold | `joining.test.ts` "a hold blocks Joined"; browser |
+| AC-B7 documents cleared | `joining.test.ts` "30 days after they did not join" |
+| AC-B8 every opening logged | `joining.test.ts` "who may open a document" |
+| AC-1 two companies | `isolation.test.ts`, over every page, route and action in the build; `lock.test.ts` |
+| AC-2 speed, phone width, keyboard | Below; browser at 375 and 1280 px |
+
+| Check | Result |
+|---|---|
+| Type check, lint, build | Clean |
+| All test files, one run after the last code change | 83 files, 618 of 618 pass, none skipped |
+| Speed with 1,000 joiners, eight opens a page | Joining list, page 10 and search: 60 ms at the slowest (limit 2 s). My tasks with every one of those tasks given to one manager: 0.26 s |
+| Browser, 375 and 1280 px | The whole path: details, documents, checks, hold, move, tasks, Joined, sign-in, appointment letter, drawn signature, signed copy; rehire; did not join; setup. No page errors, no sideways scroll |
+
+**Rehearsal** with the real images, on the live backup of 2026-12-27 13:58, with no internet access: 42 tables, 53,301 rows. After each step every table's checksum was identical and the sign-in page answered 200:
+1. Release 8, then release 9: two empty tables added, both locked per company, started in 3 s.
+2. Release 8 again on the new database.
+3. Undo, then release 8.
+4. Release 9 again.
+
+The backup holds no offers, so moving accepted offers into joining was tested on made-up ones only (`joining-tables.test.ts`), as was the refusal to undo once a joiner has data.
+
+## Not covered in release 9
+- Nothing has run on live yet.
+- A finger on a real phone; Safari and Firefox; documents photographed with a real phone.
+- The 1,000-user test load was not repeated: this release doesn't touch tests.

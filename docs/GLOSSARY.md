@@ -34,3 +34,7 @@ specs, code names and UI text.
 | Letter template | Wording used for many offers. Terms fill themselves in; HR types the rest, such as salary. | `LetterTemplate` |
 | Signed copy | The approved letter, unchanged, plus a page with the name, time and fingerprint. | `OfferFile`, kind `SIGNED` |
 | Fingerprint | A SHA-256 of the letter. If one byte changes, it no longer matches. | `OfferVersion.letterSha` |
+| Joining | Everything between an accepted offer and the signed appointment letter. | `Joining` |
+| Hold | HR's stop on a joining. Nobody can record the person as joined until it is lifted. | `Joining.hold` |
+| Joined | HR says the person came. Only this makes the employee record. | `joined`, offer state `JOINED` |
+| Appointment letter | The letter a new employee signs after joining. | `OfferFile`, kind `APPOINTMENT` |

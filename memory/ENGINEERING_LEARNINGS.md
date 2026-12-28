@@ -18,3 +18,5 @@ Lessons learned the hard way, so they aren't learned twice.
 | 2026-12-25 | Next.js streamed pages | A part that fails after the page has started still answers 200. Page tests must look for the error marker (`"digest"`), not only the status | Page tests |
 | 2026-12-25 | Speed tests in a busy suite | Other work only ever adds time. Assert on the fastest of several runs and print the slowest | Any timed test |
 | 2026-12-26 | Untrusted PDFs and images | A worker's heap limit doesn't count unpacked buffers, so a small file can still take gigabytes. Watch the process's total memory too, and pass on only the parts of an image you need | Any upload that is parsed |
+| 2026-12-27 | Releases with a migration | The old release still serves for a minute after the new tables exist, and writes rows without what the new one expects. A one-time backfill is not enough: repair in the hourly job too | Any table that must have a row per existing record |
+| 2026-12-27 | Prisma `mode: "insensitive"` | `equals` becomes ILIKE, so `%` and `_` in what someone typed are wildcards. Escape them | Every case-insensitive lookup |

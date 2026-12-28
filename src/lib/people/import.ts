@@ -307,6 +307,7 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
     const leaning = await tx.employmentChange.findMany({ where: { managerId: { in: u.created }, employeeId: { notIn: u.created }, id: { notIn: u.rows } }, distinct: ["employeeId"], select: { employeeId: true } });
     if (leaning.length) throw new Refused("This import can no longer be undone: people have been changed since to report to someone it added.", leaning.map((r) => r.employeeId));
     if (await tx.offerVersion.count({ where: { managerId: { in: u.created } } })) throw new Refused("This import can no longer be undone: an offer names someone it added as the manager.");
+    if (await tx.joiningTask.count({ where: { ownerId: { in: u.created } } })) throw new Refused("This import can no longer be undone: a joining task belongs to someone it added.");
 
     // A corrected row cannot be switched on again, so it is written back as it was, after the ones it corrected itself.
     await tx.employmentChange.deleteMany({ where: { OR: [{ id: { in: u.rows } }, { employeeId: { in: u.created } }] } });

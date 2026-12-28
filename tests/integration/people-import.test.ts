@@ -357,6 +357,18 @@ test("undo stops when putting things back would break the rules", opts, async ()
   assert.equal((await asOf("Q3")).boss, "Q2", "and nothing has moved");
 });
 
+test("an import isn't undone while a joining task belongs to someone it added", opts, async () => {
+  const { id } = await moveIn(["J1,Jaya Rao,,2021-01-01,Acme India,Pune,Risk,Permanent,"]);
+  await d.query(`INSERT INTO "User"(id, name, role, "passwordHash", email) VALUES ('joiner', 'Joiner', 'CANDIDATE', 'x', 'joiner@example.test')`);
+  await d.query(`INSERT INTO "Offer"(id, "candidateId") VALUES ('joiner-offer', 'joiner')`);
+  await d.query(`INSERT INTO "Joining"(id, "offerId", "joinOn", documents) VALUES ('joiner-joining', 'joiner-offer', '2027-01-01', '[]')`);
+  await d.query(`INSERT INTO "JoiningTask"(id, "joiningId", name, owner, "ownerId", days) VALUES ('joiner-task', 'joiner-joining', 'Laptop', 'PERSON', '${(await employee("J1")).id}', 0)`);
+  await refused(asHome(() => undoImport(v, ACTOR, id)), /a joining task belongs to someone it added/);
+  await d.query(`DELETE FROM "JoiningTask"`);
+  await asHome(() => undoImport(v, ACTOR, id));
+  assert.equal(await count(`"Employee" WHERE number = 'J1'`), 0);
+});
+
 test("two imports can be undone one after the other", opts, async () => {
   const row = (place: string) => `V1,Vani Rao,,2021-01-01,Acme India,${place},Risk,Permanent,`;
   const was = await everything();

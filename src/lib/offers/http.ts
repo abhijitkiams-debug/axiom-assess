@@ -15,12 +15,16 @@ export const notFound = () => said("Not found", 404);
 export async function offerUpload(req: Request, work: (v: Viewer, actor: Actor, f: FormData) => Promise<string>): Promise<NextResponse> {
   const u = await apiUser(...HIRING_ROLES);
   const v = u && (await viewerFor(u));
-  if (!v?.scope) return notFound();
-  if (!(await rateLimit(`offer-upload:${v.userId}`, 30, 10 * 60_000))) return said("Too many uploads. Try again in a few minutes.", 429);
+  return v?.scope ? upload(req, v, (f) => work(v, { id: v.userId, today: v.today }, f)) : notFound();
+}
+
+/** Reads the form and answers in JSON. Whether this person may upload at all is decided before. */
+export async function upload(req: Request, v: Viewer, work: (f: FormData) => Promise<string>): Promise<NextResponse> {
+  if (!(await rateLimit(`offer-upload:${v.userId}`, 40, 10 * 60_000))) return said("Too many uploads. Try again in a few minutes.", 429);
   const f = await readForm(req);
   if (!(f instanceof FormData)) return said(f.error, f.status);
   try {
-    return NextResponse.json({ id: await work(v, { id: v.userId, today: v.today }, f) }, { headers: HEADERS });
+    return NextResponse.json({ id: await work(f) }, { headers: HEADERS });
   } catch (e) {
     if (e instanceof Refused) return said(e.message, e instanceof Stale ? 409 : 400);
     throw e;

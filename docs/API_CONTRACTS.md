@@ -139,7 +139,7 @@ In `src/app/my/actions.ts`, for anyone with an employee record. The record comes
 - Giving an `EMPLOYEE` account a staff role (Users page) sets a new one-time password.
 - A person whose last day has passed is refused at sign-in and on their next click, whatever their role.
 
-## Offers (offer-and-join release 8, built 2026-12-26, not live)
+## Offers (offer-and-join release 8, live 2026-12-27)
 For Company Admin, and HR within the legal entities and locations they look after. Anyone else gets 404. Each save names the `revision` it started from; an older one is refused.
 
 In `src/app/console/offer-actions.ts`:
@@ -156,6 +156,23 @@ In `src/app/me/offer/actions.ts`, for the signed-in candidate: `acceptOffer` (of
 - `POST /api/offers`: saves a draft, with a template or an uploaded PDF up to 5 MB. Returns `{ id }` or `{ error }`.
 - `POST /api/offers/[id]/paper`: records an acceptance on paper, with the signed copy (PDF, JPG or PNG up to 5 MB) and a reason.
 - `GET /api/offer-files/[id]`: a letter or signed copy, always as a download, never cached, logged before it is sent.
+
+## Joining (offer-and-join release 9, built 2026-12-27, not live)
+HR's actions follow the same rules as offers, in `src/app/console/offer-actions.ts`:
+
+| Action | Does |
+|---|---|
+| `moveJoining`, `saveCheck`, `holdJoining`, `liftHold` | Joining date with a reason, background check, hold |
+| `acceptDocument`, `askAgain` | Reviews a document. The reason is shown to the person |
+| `saveJoiningTask`, `removeJoiningTask` | Tasks of one joiner |
+| `recordJoined`, `recordNoShow` | Makes or reopens the employee record; or closes the offer |
+| `saveJoiningDocument`, `saveSetupTask`, `removeFromSetup` | The lists everyone starts from: Company Admin, or HR who see all employees |
+
+In `src/app/my/joining-actions.ts`: `saveMyDetails`, `removeMyDocument` and `signMyAppointment` for the joiner; `tickJoiningTask` for whoever the task belongs to, and HR.
+
+- `POST /api/me/documents`: the joiner sends a document: `ask` (what it is for), `file` (PDF, JPG or PNG up to 5 MB) and `replaces` for one HR sent back. At most 15 files.
+- `POST /api/offers/[id]/appointment`: gives an appointment letter, from a template or a PDF; with `signed`, records one signed on paper.
+- `GET /api/offer-files/[id]` serves these files too: to HR who manage the person, and to the person. Never to managers.
 
 ## Events / Webhooks / Jobs
 None. Email is sent in process from the action (no queue); see TECH_DEBT.

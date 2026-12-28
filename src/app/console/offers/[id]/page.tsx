@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { filesKept, findOffer, offerHistory, otherApprovers, type Offer } from "@/lib/offers/access";
+import { joiningOf } from "@/lib/offers/joining";
 import { typedFor } from "@/lib/offers/offers";
 import { listTemplates } from "@/lib/offers/templates";
 import { can, OFFER_LABEL, OFFER_TONE, type Action } from "@/lib/offers/terms";
@@ -11,10 +12,12 @@ import { getBaseUrl } from "@/lib/settings";
 import CopyLink from "@/components/CopyLink";
 import { ActionForm, Submit } from "@/components/forms";
 import OfferForm, { OfferUpload } from "@/components/OfferForm";
+import Opened from "@/components/Opened";
 import ResetPasswordButton from "@/components/ResetPasswordButton";
 import { Badge, Card, Facts, Field, fmtDate, PageHeader } from "@/components/ui";
 import { resetPassword } from "../../actions";
 import { approveOffer, extendOffer, sendOfferBack, submitOffer, withdrawOffer } from "../../offer-actions";
+import { JoiningCards, JoiningPanel } from "./Joining";
 
 export const dynamic = "force-dynamic";
 
@@ -25,15 +28,19 @@ const FileLink = ({ id, label }: { id: string; label: string }) => <a href={`/ap
 
 /** What may be opened above the offer, one at a time. */
 const PANELS: Record<string, Action[]> = { edit: ["edit", "revise"], back: ["sendBack"], extend: ["extend"], paper: ["answer"], withdraw: ["withdraw"] };
+const JOINING_PANELS: Record<string, Action> = { move: "prepare", check: "prepare", hold: "prepare", joined: "join", noshow: "join", again: "follow", task: "follow", letter: "appoint", signed: "appoint" };
 
-export default async function OfferPage({ params, searchParams: s }: { params: { id: string }; searchParams: { do?: string; saved?: string } }) {
+export default async function OfferPage({ params, searchParams: s }: { params: { id: string }; searchParams: { do?: string; saved?: string; file?: string; task?: string } }) {
   const { viewer } = await requirePeople();
   const o = await findOffer(viewer, params.id);
   if (!o) notFound();
   const v = o.now;
-  const [history, others, origin, kept] = await Promise.all([offerHistory(o), otherApprovers(viewer, v), getBaseUrl(), filesKept(o)]);
   const base = `/console/offers/${o.id}`;
   const may = (a: Action) => can(a, o.state, !!o.endedAt);
+  const [history, others, origin, kept, j] = await Promise.all([offerHistory(o), otherApprovers(viewer, v), getBaseUrl(), filesKept(o), may("follow") ? joiningOf(o) : null]);
+  const joinOn = j ? showDay(j.joinOn) : day(v.joinOn);
+  const joining = j && s.do && Object.hasOwn(JOINING_PANELS, s.do) && may(JOINING_PANELS[s.do]) ? s.do : null;
+  const arrived = may("join") && !!j && j.joinOn <= viewer.today;
   const letter = v.letter && kept.has(v.letter.id) ? v.letter : null;
   const signed = v.signed && kept.has(v.signed.id) ? v.signed : null;
   const panel = s.do && Object.hasOwn(PANELS, s.do) && PANELS[s.do].some(may) ? s.do : null;
@@ -47,7 +54,7 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
     <>
       <PageHeader
         title={<span className="flex flex-wrap items-center gap-3 break-words">{v.name}<Badge tone={OFFER_TONE[o.state]} className="font-sans leading-4 tracking-normal">{OFFER_LABEL[o.state]}</Badge></span>}
-        subtitle={[v.title, v.location.name, v.joinOn && `joins ${day(v.joinOn)}`, `version ${o.live}`].filter(Boolean).join(" · ")}
+        subtitle={[v.title, v.location.name, joinOn && `${o.state === "JOINED" ? "joined" : "joins"} ${joinOn}`,`version ${o.live}`].filter(Boolean).join(" · ")}
         actions={
           <>
             <Link href="/console/offers" className="btn-ghost">Offers</Link>
@@ -55,6 +62,9 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
             {may("answer") && open("paper", "Signed on paper")}
             {may("extend") && open("extend", "Change last day")}
             {may("revise") && open("edit", "New version")}
+            {arrived && open("noshow", "Did not join")}
+            {arrived && !j.hold && open("joined", "Joined", "btn-primary")}
+            {o.state === "JOINED" && <Link href={`/console/employees/${o.employeeId}`} className="btn-outline">Employee record</Link>}
             {may("edit") && open("edit", "Edit")}
             {may("sendBack") && open("back", "Send back")}
             {may("submit") && <ActionForm action={submitOffer} className={inline}>{who}<Submit pending="Submitting…">Submit for approval</Submit></ActionForm>}
@@ -62,12 +72,14 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
           </>
         }
       />
-      {s.saved && !panel && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
+      {s.saved && !panel && !joining &&<p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {o.state === "DRAFT" && v.returnReason && <p className={NOTE}>Sent back: {v.returnReason}</p>}
       {o.state === "DRAFT" && v.letterInput && !v.letterId && <p className={NOTE}>The letter isn’t made yet, because something it asks for is empty. <Link href={`${base}?do=edit`} className="font-semibold underline">Edit the offer</Link> to fill it in.</p>}
       {o.state === "WAITING" && prepared && <p className={NOTE}>You prepared or changed this offer, so someone else has to approve it.{others === 0 && " Nobody else can yet: a second Company Admin can, or an HR user given access to this place."}</p>}
       {o.state === "EXPIRED" && o.endedAt && <p className={NOTE}>This offer expired over 30 days ago, so its letter is cleared. To offer again, withdraw it and make a new one.</p>}
       {panel && <Panel key={panel}panel={panel} o={o} base={base} who={who} viewer={viewer} />}
+      {joining && <Opened key={`${joining} ${s.file ?? ""} ${s.task ?? ""}`}><JoiningPanel panel={joining} o={o} j={j!} base={base} viewer={viewer} file={s.file} task={s.task} /></Opened>}
+      {j && <JoiningCards o={o} j={j} base={base} viewer={viewer} />}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">

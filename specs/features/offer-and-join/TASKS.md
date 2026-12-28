@@ -23,11 +23,11 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 12 | Migration `8_joining`; Before you join: details and documents, saved as they go | Half-finished work is there next time; the 16th file is refused | [ ] |
-| 13 | Templates for documents and tasks | A change affects new joiners only; another company's people can't be named | [ ] |
-| 14 | HR checks documents; background check; hold | AC-B6 | [ ] |
-| 15 | Tasks: owners, due dates, My tasks | AC-B4; moving the date moves every task | [ ] |
-| 16 | Joined, rehire, did not join | AC-B1, AC-B2, AC-B3, AC-B5, BR-3 | [ ] |
-| 17 | Appointment letter, acknowledgement; files on the record and My record | FR-B12, FR-B13; managers see none | [ ] |
-| 18 | Joining page; clean-up of details and documents | AC-B7, BR-8; late people are listed, never assumed joined | [ ] |
+| 12 | Migration `8_joining`; Before you join: details and documents, saved as they go | Half-finished work is there next time; the 16th file is refused | [x] |
+| 13 | Templates for documents and tasks | A change affects new joiners only; another company's people can't be named | [x] |
+| 14 | HR checks documents; background check; hold | AC-B6 | [x] |
+| 15 | Tasks: owners, due dates, My tasks | AC-B4; moving the date moves every task | [x] |
+| 16 | Joined, rehire, did not join | AC-B1, AC-B2, AC-B3, AC-B5, BR-3 | [x] |
+| 17 | Appointment letter, acknowledgement; files on the record and My record | FR-B12, FR-B13; managers see none | [x] |
+| 18 | Joining page; clean-up of details and documents | AC-B7, BR-8; late people are listed, never assumed joined | [x] |
 | 19 | Browser check, reviews, rehearse, documents, then release 9 (with your OK) | Every AC-B in TESTS.md | [ ] |

@@ -13,7 +13,7 @@ const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
 const SHARED = ["RateLimit", "PilotRequest", "Company", "_prisma_migrations"];
 /** In an order they can be emptied in. */
 const EMPLOYEE_TABLES = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "ImportBatch"];
-const OFFER_TABLES = ["Offer", "OfferVersion", "OfferFile", "LetterTemplate"];
+const OFFER_TABLES = ["Offer", "OfferVersion", "OfferFile", "LetterTemplate", "Joining", "JoiningTask"];
 
 let d: TestDb, tables: string[];
 const clients = new Map<string, PrismaClient>(); // one per company, shared by the tests
@@ -41,7 +41,7 @@ before(async () => {
 after(async () => { for (const c of clients.values()) await c.$disconnect(); await d?.drop(); });
 
 test("the fixture covers every company table", opts, async () => {
-  assert.equal(tables.length, 41, "27 tables, SupportAccess, 9 for employees and 4 for offers");
+  assert.equal(tables.length, 43, "27 tables, SupportAccess, 9 for employees and 6 for offers");
   for (const t of tables) for (const c of ["home", "other"]) assert.ok(await ownerCount(`SELECT count(*) AS n FROM "${t}" WHERE "companyId" = '${c}'`) > 0, `${t} has a ${c} row`);
 });
 
@@ -85,7 +85,7 @@ test("every link to another company's record is refused, and the same link insid
     JOIN pg_class ch ON ch.oid = c.conrelid JOIN pg_class p ON p.oid = c.confrelid
     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_attribute k ON k.attrelid = c.confrelid AND k.attnum = c.confkey[1]
     WHERE c.contype = 'f' AND ch.relname <> 'SupportAccess'`);
-  assert.equal(links.length, 62, "37, 11 for employees and 14 for offers");
+  assert.equal(links.length, 67, "37, 11 for employees and 19 for offers");
   const c = await connect("home");
   for (const l of links) {
     const [theirs] = await d.query<{ k: string }>(`SELECT "${l.key}" AS k FROM "${l.parent}" WHERE "companyId" = 'other' LIMIT 1`);
@@ -168,8 +168,11 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
   const undo = (name = "3_lock") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/undo.sql`, "--url", x.url], x.url);
   try {
     assert.match(undo("7_offers").out, /offers or letter templates exist/, "refused while there are offers");
+    assert.match(undo("8_joining").out, /joining details, documents or tasks exist/, "and while someone is joining");
     await x.query(`UPDATE "Offer" SET state = 'WITHDRAWN', "endedAt" = now()`);
     for (const t of ["Offer", "LetterTemplate"]) await x.query(`DELETE FROM "${t}"`);
+    assert.notEqual(undo("7_offers").code, 0, "joining (8) has to be undone first");
+    assert.equal(undo("8_joining").code, 0);
     assert.equal(undo("7_offers").code, 0);
     const people = undo("4_people");
     assert.notEqual(people.code, 0, "refused while there are employees");

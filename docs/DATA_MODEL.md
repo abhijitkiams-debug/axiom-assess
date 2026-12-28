@@ -184,7 +184,7 @@ Release 7 (migration `6_everyone`, live 2026-12-25) adds the role `EMPLOYEE`: so
 
 `employees_as_of(date)` returns everyone with their values on that date, under the caller's rights.
 
-### Offers (offer-and-join release 8, built 2026-12-26, not live)
+### Offers (offer-and-join release 8, live 2026-12-27)
 Migration `7_offers`. Every table has `companyId` and the lock.
 
 | Table | Holds |
@@ -197,6 +197,20 @@ Migration `7_offers`. Every table has `companyId` and the lock.
 Salary is not a column. What HR types for a letter is kept encrypted in `OfferVersion.letterInput` and printed in the letter, nowhere else.
 
 An offer past its last day stays `SENT` in the table and reads as expired. Letters, signed copies and typed values are cleared 30 days after an offer ends, and the offer itself is deleted after 12 months. Accepted offers stay.
+
+### Joining (offer-and-join release 9, built 2026-12-27, not live)
+Migration `8_joining`. Both tables have `companyId` and the lock. Whoever accepted earlier gets a joining from the migration; the hourly job makes any that are missing.
+
+| Table | Holds |
+|---|---|
+| `Joining` | One per accepted offer: the joining date (HR may move it; the signed offer stays as it was), the documents asked for, the person's own details until they join, background check, hold, and the appointment letter with its signature. Once signed, the letter and signature cannot change |
+| `JoiningTask` | A task for one joiner: who does it, days from the joining date, and when it was done |
+
+`OfferFile` also holds documents (`DOCUMENT`, with what it was sent for and HR's review), and the appointment letter and its signed copy (`APPOINTMENT`, `APPOINTMENT_SIGNED`).
+
+The lists every joiner starts from are in the company's settings (`joining.documents`, `joining.tasks`). Each joining keeps its own copy.
+
+On Joined, in one step: the employee record is made or reopened, the details move to `EmployeePrivate` and are cleared here, and the offer becomes `JOINED` with its `employeeId`. The database refuses one without the other. If they did not come, details and documents are deleted 30 days later.
 
 ## 3. Relationships Overview
 Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.

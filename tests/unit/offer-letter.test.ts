@@ -55,7 +55,7 @@ function png(w: number, h: number, extra: (part: (type: string, d: Buffer) => Bu
 
 test("the signed copy is the letter plus one page: name, time, version and fingerprint; drawn or typed", async () => {
   const letter = await makeLetter("Acme India", "Dear Priya, welcome.");
-  const x = { name: "Priya Nair", at: "26 Dec 2026, 14:05 IST", version: 2, sha256: sha(letter), company: "Acme" };
+  const x = { name: "Priya Nair", at: "26 Dec 2026, 14:05 IST", letter: "Version 2", sha256: sha(letter), company: "Acme" };
   for (const drawn of [undefined, png(600, 200)]) {
     const signed = await signPdf(letter, { ...x, drawn });
     const [a, b] = [await PDFDocument.load(letter), await PDFDocument.load(signed)];
@@ -72,7 +72,7 @@ test("the signed copy is the letter plus one page: name, time, version and finge
 test("both run in a worker, whose refusal reaches the person and whose crash does not", async () => {
   const letter = await makeLetter("Acme India", "Hello");
   await inPdfWorker({ do: "check", bytes: letter });
-  const signed = await inPdfWorker({ do: "sign", bytes: letter, sign: { name: "A B", at: "now", version: 1, sha256: "x", company: "Acme" } });
+  const signed = await inPdfWorker({ do: "sign", bytes: letter, sign: { name: "A B", at: "now", letter: "Version 1", sha256: "x", company: "Acme" } });
   assert.ok(signed && signed.length > letter.length);
   await assert.rejects(inPdfWorker({ do: "check", bytes: await pdf((d) => d.addJavaScript("a", "1")) }), /script/i);
   await assert.rejects(inPdfWorker({ do: "check", bytes: letter }, 1), /too long/i);
@@ -80,7 +80,7 @@ test("both run in a worker, whose refusal reaches the person and whose crash doe
 
 test("a drawn signature that would unpack into far more than it is, is refused or stripped", async () => {
   const letter = await makeLetter("Acme India", "Hello");
-  const x = { name: "A B", at: "now", version: 1, sha256: "x", company: "Acme" };
+  const x = { name: "A B", at: "now", letter: "Version 1", sha256: "x", company: "Acme" };
   const twice = png(600, 200, (part, head) => { const big = Buffer.from(head); big.writeUInt32BE(30_000, 0); big.writeUInt32BE(30_000, 4); return [part("IHDR", big)]; });
   await assert.rejects(signPdf(letter, { ...x, drawn: twice }), /signature/i);
   const bomb = deflateSync(Buffer.alloc(150_000_000));
@@ -95,7 +95,7 @@ test("the signed copy begins with the letter, byte for byte (AC-A11)", async () 
   const d = await PDFDocument.create(); d.addPage().drawText("Plain");
   const old = new Uint8Array(await d.save({ useObjectStreams: false }));
   for (const letter of [await makeLetter("Acme India", "Hello"), old]) {
-    const signed = await signPdf(letter, { name: "A B", at: "now", version: 1, sha256: "x", company: "Acme", drawn: png(600, 200) });
+    const signed = await signPdf(letter, { name: "A B", at: "now", letter: "Version 1", sha256: "x", company: "Acme", drawn: png(600, 200) });
     assert.ok(Buffer.from(signed.subarray(0, letter.length)).equals(Buffer.from(letter)));
     assert.match(await text(signed), /Signature/);
   }

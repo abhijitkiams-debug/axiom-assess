@@ -21,6 +21,7 @@ import { checked, type Checked, type FileType } from "./files";
 import { fill, type TermBlank } from "./letter";
 import { makeLetter, PdfError } from "./pdf";
 import { inPdfWorker } from "./pdf-run";
+import { startJoining } from "./setup";
 import { can, DECLINE_REASONS, LIVE, OFFER_LABEL, sameName, stateOn, unready, wrongLastDay, type Action, type OfferState } from "./terms";
 
 /** What HR typed for a letter's own blanks, salary included. */
@@ -33,33 +34,41 @@ export type OfferInput = {
 };
 
 const date = (d: Day | null) => (d ? new Date(d) : null);
-const log = (tx: Tx, actorId: string, action: string, offerId: string, meta: Prisma.InputJsonObject = {}) =>
+export const log = (tx: Tx, actorId: string, action: string, offerId: string, meta: Prisma.InputJsonObject = {}) =>
   tx.auditLog.create({ data: { actorId, action: `offer.${action}`, entity: "offer", entityId: offerId, meta } });
 const refusePdf = (e: unknown): never => { throw e instanceof PdfError ? new Refused(e.message) : e; };
 
 /* ------------------------------ Files ------------------------------ */
 
 const filePurpose = (id: string) => `offer-file:${id}`;
-async function putFile(tx: Tx, offerId: string, kind: "LETTER" | "SIGNED", f: Checked, by: string): Promise<string> {
+/** Without its own key a letter would be locked with the sign-in secret, and lost the day that is changed. */
+const needKey = () => { if (process.env.NODE_ENV === "production" && !process.env.SETTINGS_KEY) throw new Refused("Letters and documents can’t be saved yet: the server needs its SETTINGS_KEY first."); };
+export async function putFile(tx: Tx, offerId: string, kind: "LETTER" | "SIGNED" | "DOCUMENT" | "APPOINTMENT" | "APPOINTMENT_SIGNED", f: Checked, by: string, documentId?: string): Promise<string> {
+  needKey();
   const id = randomUUID();
-  await tx.offerFile.create({ data: { id, offerId, kind, name: f.name, type: f.type, size: f.size, sha256: f.sha256, data: new Uint8Array(sealBytes(f.bytes, filePurpose(id))), createdById: by }, select: { id: true } });
+  const sealed = new Uint8Array(sealBytes(f.bytes, filePurpose(id)));
+  await tx.offerFile.create({ data: { id, offerId, kind, name: f.name, type: f.type, size: f.size, sha256: f.sha256, data: sealed, createdById: by, ...(documentId && { documentId, review: "WAITING" }) }, select: { id: true } });
   return id;
 }
 
+/** Is this offer the viewer's own, by the account it was sent to or by the record it became? */
+export const isTheirs = (v: Viewer, o: { candidateId: string; employeeId: string | null }) => o.candidateId === v.userId || (v.employeeId !== null && o.employeeId === v.employeeId);
+
 /** A file, for someone who may see it; null otherwise, and once it has been cleared away. Logged first: no entry, no file (BR-7). */
-export async function openFile(who: { viewer: Viewer } | { candidateId: string }, fileId: string): Promise<{ bytes: Uint8Array; type: FileType; name: string } | null> {
+export async function openFile(v: Viewer, fileId: string): Promise<{ bytes: Uint8Array; type: FileType; name: string } | null> {
   if (!isId(fileId)) return null;
+  const one = { select: { id: true }, take: 1 } as const;
   const f = await prisma.offerFile.findUnique({
     where: { id: fileId },
-    select: { offerId: true, kind: true, name: true, type: true, offer: { select: { candidateId: true } }, letterOf: { where: { approvedAt: { not: null } }, select: { id: true }, take: 1 }, signedOf: { select: { id: true }, take: 1 } },
+    select: { offerId: true, kind: true, name: true, type: true, offer: { select: { candidateId: true, employeeId: true } }, letterOf: { ...one, where: { approvedAt: { not: null } } }, signedOf: one, appointment: one, appointed: one },
   });
   if (!f) return null;
-  const mayOpen = "viewer" in who ? !!(await findOffer(who.viewer, f.offerId)) : f.offer.candidateId === who.candidateId && f.letterOf.length + f.signedOf.length > 0;
-  if (!mayOpen) return null;
+  const forThem = f.kind === "DOCUMENT" || f.letterOf.length + f.signedOf.length + f.appointment.length + f.appointed.length > 0;
+  if (!(forThem && isTheirs(v, f.offer)) && !(await findOffer(v, f.offerId))) return null;
   const row = await prisma.offerFile.findUnique({ where: { id: fileId }, select: { data: true } });
   if (!row?.data) return null;
   const bytes = openBytes(row.data, filePurpose(fileId));
-  await prisma.auditLog.create({ data: { actorId: "viewer" in who ? who.viewer.userId : who.candidateId, action: "offer.open", entity: "offer", entityId: f.offerId, meta: { of: f.offer.candidateId, file: fileId, kind: f.kind } } });
+  await prisma.auditLog.create({ data: { actorId: v.userId, action: "offer.open", entity: "offer", entityId: f.offerId, meta: { of: f.offer.candidateId, file: fileId, kind: f.kind } } });
   return { bytes, type: f.type as FileType, name: f.name };
 }
 
@@ -71,7 +80,16 @@ const readInput = (v: { id: string; letterInput: string | null }) => (v.letterIn
 /** What HR typed for this version's letter, to fill the form with. */
 export const typedFor = (o: Offer): FromTemplate | null => readInput(o.now);
 
-const ITEMS = [["entityId", "LEGAL_ENTITY", "a legal entity"], ["locationId", "LOCATION", "a location"], ["departmentId", "DEPARTMENT", "a department"], ["gradeId", "GRADE", "a grade"], ["designationId", "DESIGNATION", "a designation"], ["costCentreId", "COST_CENTRE", "a cost centre"]] as const;
+export const ITEMS = [["entityId", "LEGAL_ENTITY", "a legal entity"], ["locationId", "LOCATION", "a location"], ["departmentId", "DEPARTMENT", "a department"], ["gradeId", "GRADE", "a grade"], ["designationId", "DESIGNATION", "a designation"], ["costCentreId", "COST_CENTRE", "a cost centre"]] as const;
+
+/** A letter from a template. One with gaps is never made, so it can't be sent by mistake. `keep`: a retired template it may still use. */
+export async function templateLetter(from: FromTemplate, terms: Partial<Record<TermBlank, string | undefined>>, company: string, file: string, keep?: string): Promise<{ input: FromTemplate; file: Checked | null; empty: string[] }> {
+  const typed = Object.fromEntries(Object.entries(from.typed).slice(0, 100).map(([k, s]) => [k.slice(0, 100), String(s).trim().slice(0, 2000)]));
+  const t = await prisma.letterTemplate.findUnique({ where: { id: from.templateId } });
+  if (!t || (t.retired && t.id !== keep)) throw new Refused("Choose a letter template from the list.");
+  const { text, empty } = fill(t.body, terms as Partial<Record<TermBlank, string>>, typed);
+  return { input: { templateId: from.templateId, typed }, empty, file: empty.length ? null : checked(await makeLetter(company, text).catch(refusePdf), "pdf", file) };
+}
 
 /** Checks everything typed or chosen, and makes the letter. Nothing is saved yet. `was` is the version being changed. */
 async function prepare(v: Viewer, actor: Actor, x: OfferInput, was?: Offer["now"]) {
@@ -90,28 +108,21 @@ async function prepare(v: Viewer, actor: Actor, x: OfferInput, was?: Offer["now"
   const terms = { ...rest, name, title, joinOn: date(joinOn) };
   const before = was ? readInput(was) : null;
   const from = letter === "keep" ? before : letter && "templateId" in letter ? letter : null;
-  if (!from) return { terms, answerBy, input: null, file: letter && letter !== "keep" && "file" in letter ? letter.file : null, keepId: letter === "keep" ? (was?.letterId ?? null) : null };
+  if (!from) return { terms, answerBy, input: null, file: letter && letter !== "keep" && "file" in letter ? letter.file : null, keepId: letter === "keep" ? (was?.letterId ?? null) : null, empty: [] };
 
-  const typed = Object.fromEntries(Object.entries(from.typed).slice(0, 100).map(([k, s]) => [k.slice(0, 100), String(s).trim().slice(0, 2000)]));
-  const input: FromTemplate = { templateId: from.templateId, typed };
-  const t = await prisma.letterTemplate.findUnique({ where: { id: from.templateId } });
-  if (!t || (t.retired && t.id !== before?.templateId)) throw new Refused("Choose a letter template from the list.");
   const named = (id: string | null) => (id ? items.get(id)?.name : undefined);
-  const { text, empty } = fill(t.body, {
-    name, "job title": title, "legal entity": named(x.entityId), location: named(x.locationId), department: named(x.departmentId), grade: named(x.gradeId), designation: named(x.designationId),
+  const made = await templateLetter(from, {
+    name,"job title": title, "legal entity": named(x.entityId), location: named(x.locationId), department: named(x.departmentId), grade: named(x.gradeId), designation: named(x.designationId),
     manager: manager?.name, "employment type": x.employmentType ? TYPE_LABEL[x.employmentType] : undefined, "joining date": joinOn ? showDay(joinOn) : undefined,
     "last day to answer": answerBy ? showDay(answerBy) : undefined, today: showDay(actor.today),
-  } satisfies Partial<Record<TermBlank, string | undefined>> as Partial<Record<TermBlank, string>>, typed);
-  // A letter with gaps is never made, so it can't be sent by mistake.
-  const file = empty.length ? null : checked(await makeLetter(named(x.entityId)!, text).catch(refusePdf), "pdf", `Offer letter ${name}`);
-  return { terms, answerBy, input, file, keepId: null, empty };
+  }, named(x.entityId)!, `Offer letter ${name}`, before?.templateId);
+  return { terms, answerBy, keepId: null, ...made };
 }
 type Prepared = Awaited<ReturnType<typeof prepare>>;
 
 /** The columns of a version, once its letter is stored. */
 async function versionData(tx: Tx, actor: Actor, offerId: string, versionId: string, p: Prepared) {
-  // Without its own key a letter would be locked with the sign-in secret, and lost the day that is changed.
-  if (process.env.NODE_ENV === "production" && !process.env.SETTINGS_KEY) throw new Refused("Offers can’t be saved yet: the server needs its SETTINGS_KEY first.");
+  needKey();
   return { ...p.terms, letterId: p.file ? await putFile(tx, offerId, "LETTER", p.file, actor.id) : p.keepId, letterInput: p.input && seal(p.input, inputPurpose(versionId)) };
 }
 
@@ -119,9 +130,10 @@ async function versionData(tx: Tx, actor: Actor, offerId: string, versionId: str
 
 const NOT_ALLOWED: Record<Action, string> = {
   edit: "be changed. Start a new version instead", submit: "be submitted", approve: "be approved", sendBack: "be sent back", extend: "be extended", answer: "be answered on paper", revise: "get a new version", withdraw: "be withdrawn",
+  prepare: "have its joining changed", join: "be recorded as joined or not", follow: "have documents or tasks", appoint: "have an appointment letter",
 };
 /** The offer as it is now, if this may happen to it. */
-async function start(v: Viewer, actor: Actor, id: string, revision: number, action: Action): Promise<Offer> {
+export async function start(v: Viewer, actor: Actor, id: string, revision: number, action: Action): Promise<Offer> {
   const o = await findOffer(v, id, actor.today);
   if (!o) throw new Refused("Offer not found. Reload the page.");
   if (o.revision !== revision) throw new Stale("Someone changed this offer while you had it open. Reload the page.");
@@ -130,7 +142,7 @@ async function start(v: Viewer, actor: Actor, id: string, revision: number, acti
   return o;
 }
 /** Saves in one step, or not at all when someone else saved since `start`. */
-const save = (actor: Actor, o: Offer, action: string, data: Prisma.OfferUncheckedUpdateManyInput, more: (tx: Tx) => Promise<unknown> = async () => {}, meta: Prisma.InputJsonObject = {}) =>
+export const save = (actor: Actor, o: Offer, action: string, data: Prisma.OfferUncheckedUpdateManyInput, more: (tx: Tx) => Promise<unknown> = async () => {}, meta: Prisma.InputJsonObject = {}) =>
   prisma.$transaction(async (tx) => {
     const { count } = await tx.offer.updateMany({ where: { id: o.id, revision: o.revision }, data: { ...data, revision: { increment: 1 } } });
     if (!count) throw new Stale("Someone changed this offer while you had it open. Reload the page.");
@@ -145,10 +157,10 @@ async function selectedIn(candidateId: string, driveId: string): Promise<boolean
 }
 
 export async function createOffer(v: Viewer, actor: Actor, to: { candidateId: string; driveId: string | null }, x: OfferInput): Promise<string> {
-  const c = await prisma.user.findUnique({ where: { id: to.candidateId }, select: { role: true, active: true, employee: { select: { periods: true } }, hiredAs: { select: { periods: true } } } });
+  const c = await prisma.user.findUnique({ where: { id: to.candidateId }, select: { role: true, active: true, employee: { select: { periods: true } }, hiredAs: { select: { periods: true } }, offers: { where: { state: "JOINED" }, select: { employee: { select: { periods: true } } } } } });
   if (c?.role !== "CANDIDATE") throw new Refused("Candidate not found. Reload the page.");
   if (!c.active) throw new Refused("This person’s account is switched off, so they couldn’t read an offer. Switch it on under Candidates first.");
-  if ([c.employee, ...c.hiredAs].some((e) => e && !hasLeft(e.periods, actor.today))) throw new Refused("This person already works here.");
+  if ([c.employee, ...c.hiredAs, ...c.offers.map((o) => o.employee)].some((e) => e && !hasLeft(e.periods, actor.today))) throw new Refused("This person already works here.");
   if (to.driveId && !(await selectedIn(to.candidateId, to.driveId))) throw new Refused("This person isn't selected in that drive.");
   const p = await prepare(v, actor, x);
   const [id, versionId] = [randomUUID(), randomUUID()];
@@ -212,7 +224,7 @@ export async function approve(v: Viewer, actor: Actor, id: string, revision: num
   });
 }
 
-const reasonFrom = (s: string, ask: string) => {
+export const reasonFrom = (s: string, ask: string) => {
   const reason = s.trim();
   if (!reason) throw new Refused(ask);
   if (reason.length > 500) throw new Refused("Use up to 500 characters for the reason.");
@@ -254,13 +266,14 @@ export async function recordPaper(v: Viewer, actor: Actor, id: string, revision:
   await save(actor, o, "paper", { state: "ACCEPTED" }, async (tx) => {
     const signedId = await putFile(tx, o.id, "SIGNED", x.file, actor.id);
     await tx.offerVersion.update({ where: { id: o.now.id }, data: { answer: "PAPER", answeredAt: new Date(), signedId, letterSha: o.now.letter!.sha256, recordedById: actor.id, answerNote }, select: { id: true } });
+    await startJoining(tx, o.id, actor.today);
   });
 }
 
 /* ------------------------------ The candidate ------------------------------ */
 
 const theirs = {
-  id: true, state: true, live: true, answerBy: true, driveId: true,
+  id: true, state: true, live: true, answerBy: true, driveId: true, joining: { select: { joinOn: true } },
   versions: {
     where: { approvedAt: { not: null } }, orderBy: { number: "desc" }, take: 1,
     select: {
@@ -279,10 +292,11 @@ export async function candidateOffer(candidateId: string, today: Day) {
   const answerBy = o.answerBy && toDay(o.answerBy);
   const state = stateOn({ state: o.state as OfferState, answerBy }, today);
   const signed = o.versions[0].signed && (await prisma.offerFile.findFirst({ where: { id: o.versions[0].signed.id, data: { not: null } }, select: { id: true } })); // null once cleared
-  return { id: o.id, state, updating: state === "DRAFT" || state === "WAITING", answerBy, version: o.versions[0], signedId: signed?.id ?? null };
+  const joinOn = (state === "ACCEPTED" || state === "JOINED" ? o.joining?.joinOn : null) ?? o.versions[0].joinOn; // HR may have moved it since
+  return { id: o.id, state, updating: state === "DRAFT" || state === "WAITING", answerBy, version: { ...o.versions[0], joinOn }, signedId: signed?.id ?? null };
 }
 
-const RELOAD = "This offer has changed. Reload the page.";
+export const RELOAD = "This offer has changed. Reload the page.";
 type Held = { state: string; live: number; answerBy: Date | null };
 /** Why this version can't be answered now, or null. */
 function closed(o: Held, seen: boolean, number: number, today: Day): string | null {
@@ -306,12 +320,40 @@ async function answer(candidateId: string, id: string, number: number, today: Da
     if (why) throw new Refused(why);
     await tx.offerVersion.update({ where: { id: v!.id }, data: { answer: as, answeredAt: new Date(), ...(await more(tx)) }, select: { id: true } });
     await tx.offer.update({ where: { id }, data: { state: as, revision: { increment: 1 }, ...(as === "DECLINED" && { endedAt: new Date() }) }, select: { id: true } });
+    if (as === "ACCEPTED") await startJoining(tx, id, today);
     await log(tx, candidateId, as === "ACCEPTED" ? "accept" : "decline", id, { version: number });
   }, { timeout: 20_000 });
 }
 
-/** Signs and accepts: their own password, their name, and the exact letter they were shown (DESIGN section 4). */
-export async function accept(candidateId: string, id: string, number: number, x: { typedName: string; password: string; drawn?: Uint8Array }, today: Day): Promise<void> {
+export type Signature = { typedName: string; password: string; drawn?: Uint8Array };
+/**
+ * A letter signed by this person: their own password, their name, and the exact file they were shown (DESIGN section 4).
+ * `same` goes in the write that stores it: the password must still be the one they typed.
+ */
+export async function signLetter(userId: string, letter: { id: string; data: Uint8Array | null; sha256: string }, x: Signature, as: { name: string; company: string; letter: string; file: string }) {
+  if (!letter.data) throw new Refused(RELOAD);
+  if (!sameName(x.typedName, as.name)) throw new Refused(`Type your name as it is on the letter: ${as.name}.`);
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true, passwordChangedAt: true, mustChangePassword: true } });
+  if (user.mustChangePassword) throw new Refused("Set your own password first, then come back to sign.");
+  if (!(await rateLimit(`pw:${userId}`, 8, 60_000))) throw new Refused("Too many tries. Wait a minute, then try again.");
+  if (!(await bcrypt.compare(x.password, user.passwordHash))) throw new Refused("That password is incorrect.");
+
+  const bytes = openBytes(letter.data, filePurpose(letter.id));
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  if (sha256 !== letter.sha256) throw new Error("The stored letter does not match its fingerprint");
+  const [at, typedName] = [new Date(), x.typedName.trim().slice(0, 120)];
+  const signed = await inPdfWorker({
+    do: "sign", bytes: new Uint8Array(bytes),
+    sign: { name: typedName, at: `${at.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "medium", timeZone: "UTC" })} UTC`, letter: as.letter, sha256, company: as.company, drawn: x.drawn },
+  }).catch(refusePdf);
+  const same = async (tx: Tx) => {
+    if (!(await tx.user.count({ where: { id: userId, passwordHash: user.passwordHash, mustChangePassword: false } }))) throw new Refused("Your password was just changed. Sign in again, then sign the letter.");
+  };
+  return { copy: checked(signed!, "pdf", as.file), typedName, sha256, passwordSetAt: user.passwordChangedAt, same };
+}
+
+/** Signs and accepts the version they were shown. */
+export async function accept(candidateId: string, id: string, number: number, x: Signature, today: Day): Promise<void> {
   const o = isId(id) && Number.isInteger(number)
     ? await prisma.offer.findFirst({
         where: { id, candidateId },
@@ -323,25 +365,10 @@ export async function accept(candidateId: string, id: string, number: number, x:
   const why = o ? closed(o, !!v, number, today) : RELOAD;
   if (why) throw new Refused(why);
   if (!v?.letter?.data) throw new Refused(RELOAD);
-  if (!sameName(x.typedName, v.name)) throw new Refused(`Type your name as it is on the offer: ${v.name}.`);
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: candidateId }, select: { passwordHash: true, passwordChangedAt: true, mustChangePassword: true } });
-  if (user.mustChangePassword) throw new Refused("Set your own password first, then come back to accept.");
-  if (!(await rateLimit(`pw:${candidateId}`, 8, 60_000))) throw new Refused("Too many tries. Wait a minute, then try again.");
-  if (!(await bcrypt.compare(x.password, user.passwordHash))) throw new Refused("That password is incorrect.");
-
-  const bytes = openBytes(v.letter.data, filePurpose(v.letter.id));
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  if (sha256 !== v.letter.sha256) throw new Error("The stored offer letter does not match its fingerprint");
-  const at = new Date();
-  const signed = await inPdfWorker({
-    do: "sign", bytes: new Uint8Array(bytes),
-    sign: { name: x.typedName.trim().slice(0, 120), at: `${at.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "medium", timeZone: "UTC" })} UTC`, version: number, sha256, company: v.entity.name, drawn: x.drawn },
-  }).catch(refusePdf);
-  const copy = checked(signed!, "pdf", `Signed offer letter ${v.name}`);
+  const s = await signLetter(candidateId, v.letter, x, { name: v.name, company: v.entity.name, letter: `Version ${number}`, file: `Signed offer letter ${v.name}` });
   await answer(candidateId, id, number, today, "ACCEPTED", async (tx) => {
-    const same = await tx.user.count({ where: { id: candidateId, passwordHash: user.passwordHash, mustChangePassword: false } });
-    if (!same) throw new Refused("Your password was just changed. Sign in again, then accept.");
-    return { typedName: x.typedName.trim().slice(0, 120), letterSha: sha256, passwordSetAt: user.passwordChangedAt, signedId: await putFile(tx, id, "SIGNED", copy, candidateId) };
+    await s.same(tx);
+    return { typedName: s.typedName, letterSha: s.sha256, passwordSetAt: s.passwordSetAt, signedId: await putFile(tx, id, "SIGNED", s.copy, candidateId) };
   });
 }
 
@@ -388,8 +415,13 @@ export async function purgeOffers(today: Day): Promise<void> {
   await prisma.$executeRaw`UPDATE "Offer" SET "state" = 'EXPIRED', "endedAt" = "answerBy" + 1, "revision" = "revision" + 1 WHERE "state" = 'SENT' AND "answerBy" + 1 <= ${ago}::date`;
   const ended = Prisma.sql`o."state" IN ('DECLINED', 'EXPIRED', 'WITHDRAWN', 'NO_SHOW')`;
   await prisma.$transaction([
+    // Someone may have accepted, sent their documents and then withdrawn or not come: all they gave goes.
+    prisma.$executeRaw`DELETE FROM "Joining" j USING "Offer" o WHERE o."id" = j."offerId" AND ${ended} AND o."endedAt" < ${ago}::date + 1`,
+    prisma.$executeRaw`DELETE FROM "OfferFile" f USING "Offer" o WHERE o."id" = f."offerId" AND f."kind" = 'DOCUMENT' AND ${ended} AND o."endedAt" < ${ago}::date + 1`,
     prisma.$executeRaw`UPDATE "OfferFile" f SET "data" = NULL FROM "Offer" o WHERE o."id" = f."offerId" AND f."data" IS NOT NULL AND ${ended} AND o."endedAt" < ${ago}::date + 1`,
     prisma.$executeRaw`UPDATE "OfferVersion" v SET "letterInput" = NULL FROM "Offer" o WHERE o."id" = v."offerId" AND v."letterInput" IS NOT NULL AND ${ended} AND o."endedAt" < ${ago}::date + 1`,
     prisma.$executeRaw`DELETE FROM "Offer" o WHERE ${ended} AND o."endedAt" < ${today}::date - interval '12 months' + interval '1 day'`,
   ]);
+  // While a release goes live, the one before it can still take an acceptance, and it knows nothing of joining.
+  for (const { id } of await prisma.offer.findMany({ where: { state: "ACCEPTED", joining: null }, select: { id: true } })) await prisma.$transaction((tx) => startJoining(tx, id, today));
 }

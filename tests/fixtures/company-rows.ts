@@ -83,6 +83,9 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "OfferVersion"(id, "offerId", number, name, title, "entityId", "locationId", "departmentId", "gradeId", "designationId", "costCentreId", "managerId", "employmentType", "joinOn", "letterId", "editorIds", "submittedAt", "approvedById", "approvedAt", answer, "answeredAt", "typedName", "letterSha", "signedId", "companyId") VALUES
       (${id("version")}, ${id("offer")}, 1, '${m} student2', '${m} title', ${id("entity")}, ${id("location")}, ${id("department")}, ${id("grade")}, ${id("designation")}, ${id("cost")}, ${id("boss")}, 'PERMANENT', current_date + 30, ${id("letter")}, ARRAY[${id("admin")}], now(), NULL, NULL, NULL, NULL, NULL, NULL, NULL, '${c}'),
       (${id("version2")}, ${id("offer2")}, 1, '${m} hired', '${m} title2', ${id("entity")}, ${id("location")}, NULL, NULL, NULL, NULL, NULL, 'PERMANENT', current_date + 30, ${id("letter2")}, ARRAY[${id("admin")}], now(), ${id("hr")}, now(), 'ACCEPTED', now(), '${m} hired', 'x', ${id("signed")}, '${c}')`,
+    `INSERT INTO "OfferFile"(id, "offerId", kind, name, type, size, sha256, data, "createdById", "documentId", review, "companyId") VALUES (${id("document")}, ${id("offer2")}, 'DOCUMENT', '${m} photo.jpg', 'jpg', 1, 'x', 'x', ${id("hired")}, 'photo-id', 'WAITING', '${c}')`,
+    `INSERT INTO "Joining"(id, "offerId", "joinOn", documents, "personalEmail", address, "checkNote", "companyId") VALUES (${id("joining")}, ${id("offer2")}, current_date + 30, '[{"id":"photo-id","name":"${m} Photo ID","why":"","required":true}]', '${m}@personal.test', '${m} address', '${m} note', '${c}')`,
+    `INSERT INTO "JoiningTask"(id, "joiningId", name, owner, "ownerId", days, "companyId") VALUES (${id("task")}, ${id("joining")}, '${m} laptop', 'PERSON', ${id("boss")}, -3, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

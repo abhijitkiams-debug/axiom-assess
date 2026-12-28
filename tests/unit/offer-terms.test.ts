@@ -16,6 +16,7 @@ test("each change is possible from these states and no others", () => {
   const from: Record<Action, string[]> = {
     edit: ["DRAFT"], submit: ["DRAFT"], approve: ["WAITING"], sendBack: ["WAITING"], extend: ["SENT", "EXPIRED"], answer: ["SENT"],
     revise: ["SENT", "ACCEPTED", "EXPIRED"], withdraw: ["DRAFT", "WAITING", "SENT", "ACCEPTED", "EXPIRED"],
+    prepare: ["ACCEPTED"], join: ["ACCEPTED"], follow: ["ACCEPTED", "JOINED"], appoint: ["JOINED"],
   };
   for (const [action, states] of Object.entries(from)) for (const s of OFFER_STATES) assert.equal(can(action as Action, s), states.includes(s), `${action} from ${s}`);
 });

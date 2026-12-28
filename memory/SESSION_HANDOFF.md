@@ -4,7 +4,7 @@ Where the last session stopped. Overwritten at the end of every session.
 Last updated: 2026-12-27
 
 ## Was working on
-- Offer and join, release 8 (offers). Live since 2026-12-27.
+- Offer and join, release 9 (joining). Built, reviewed and rehearsed 2026-12-27. Not committed, not live: both wait for the owner.
 
 ## State
 - Release 8 (offers) is live: 1f0d1a0, Railway deploy 386c20c3, 2026-12-27.
@@ -17,7 +17,7 @@ Last updated: 2026-12-27
 2. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
 3. Release 4 waits for a customer; the owner names the Platform Owner before it.
 4. The owner makes a first offer on live: it needs one legal entity, one location and two people who can approve. The lawyer still has to say whether signing in Axiom is enough.
-5. Then release 9, joining (tasks 12 to 19). Include `JOINED` in `behindOffer` before anything sets that state.
+5. Release 9: commit and push, wait for CI, take a fresh live backup, check no test is running, deploy, compare `scripts/numbers.sql` before and after. Then tick task 19, set the SPEC to Done and correct "not live" in DATA_MODEL, API_CONTRACTS and SECURITY_REVIEW.
 
 ## Watch out for
 - Restoring a backup onto a new Postgres server: create the login `axiom_app` first (DEPLOYMENT section 6).

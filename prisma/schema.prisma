@@ -733,6 +733,7 @@ model Employee {
   private     EmployeePrivate?
   offers      Offer[]            @relation("OfferLedTo")
   offersUnder OfferVersion[]     @relation("OfferManager")
+  tasks       JoiningTask[]      @relation("TaskOwner")
   companyId   String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -872,7 +873,8 @@ model Offer {
   createdAt   DateTime       @default(now())
   versions    OfferVersion[]
   files       OfferFile[]
-  companyId   String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+  joining     Joining?
+  companyId  String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([candidateId])
   @@index([driveId])
@@ -931,7 +933,7 @@ model OfferFile {
   id          String         @id @default(cuid())
   offerId     String
   offer       Offer          @relation(fields: [offerId], references: [id], onDelete: Cascade)
-  kind        String // LETTER | SIGNED
+  kind        String // LETTER | SIGNED | DOCUMENT | APPOINTMENT | APPOINTMENT_SIGNED
   name        String
   type        String // pdf | jpg | png
   size        Int
@@ -943,7 +945,64 @@ model OfferFile {
   signedOf    OfferVersion[] @relation("OfferSigned")
   companyId   String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
+  documentId   String? // for a document: which one of Joining.documents it answers
+  review       String? // WAITING | ACCEPTED | AGAIN
+  reviewReason String?
+  appointment  Joining[] @relation("AppointmentLetter")
+  appointed    Joining[] @relation("AppointmentSigned")
+
   @@index([offerId])
+}
+
+/// From accepting an offer to the first day. The details move to EmployeePrivate when they join; a trigger keeps a signed letter as signed.
+model Joining {
+  id             String        @id @default(cuid())
+  offerId        String        @unique
+  offer          Offer         @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  joinOn         DateTime      @db.Date // starts as the offer's; HR may move it
+  moveReason     String?
+  documents      Json          @default("[]") // what they were asked for: DocumentAsk[] in src/lib/offers/setup.ts
+  personalEmail  String?
+  phone          String?
+  birthDate      DateTime?     @db.Date
+  address        String?
+  emergencyName  String?
+  emergencyPhone String?
+  check          String        @default("NOT_NEEDED") // background check: NOT_NEEDED | IN_PROGRESS | CLEAR | CONCERN
+  checkNote      String?
+  hold           String? // why it is on hold; empty: it isn't
+  letterId       String?
+  letter         OfferFile?    @relation("AppointmentLetter", fields: [letterId], references: [id], onDelete: NoAction)
+  signedId       String?
+  signed         OfferFile?    @relation("AppointmentSigned", fields: [signedId], references: [id], onDelete: NoAction)
+  signedAt       DateTime?
+  signedName     String?
+  letterSha      String?
+  passwordSetAt  DateTime?
+  recordedById   String? // HR, when it was signed on paper
+  createdAt      DateTime      @default(now())
+  tasks          JoiningTask[]
+  companyId      String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([letterId])
+  @@index([signedId])
+}
+
+model JoiningTask {
+  id        String    @id @default(cuid())
+  joiningId String
+  joining   Joining   @relation(fields: [joiningId], references: [id], onDelete: Cascade)
+  name      String
+  owner     String // HR | MANAGER | PERSON
+  ownerId   String?
+  person    Employee? @relation("TaskOwner", fields: [ownerId], references: [id], onDelete: NoAction)
+  days      Int // from the joining date; negative: before it
+  doneById  String?
+  doneAt    DateTime?
+  companyId String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([joiningId])
+  @@index([ownerId])
 }
 
 model Retest {

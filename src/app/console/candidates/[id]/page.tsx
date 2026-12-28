@@ -115,7 +115,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
           {offers && (viewer?.scope || offers.length > 0) && (
             <Card title="Offers">
               {offers.length > 0 && <ul className="mb-3 space-y-2 text-sm">{offers.map((o) => <li key={o.id}>{o.mayOpen && <Link href={`/console/offers/${o.id}`} className="mr-2 font-semibold text-brand-700 hover:underline">Open offer</Link>}<Badge tone={OFFER_TONE[o.state]}>{OFFER_LABEL[o.state]}</Badge></li>)}</ul>}
-              {viewer?.scope && !offers.some((o) => LIVE.includes(o.state) || o.state === "EXPIRED" || o.state === "JOINED") && <Link href={`/console/offers/new?${new URLSearchParams({ candidate: params.id, ...(selectedIn && { drive: selectedIn.drive.id }) })}`} className="btn-outline btn-sm">Make offer</Link>}
+              {viewer?.scope && !offers.some((o) => LIVE.includes(o.state) || o.state === "EXPIRED" || (o.state === "JOINED" && !o.left)) && <Link href={`/console/offers/new?${new URLSearchParams({ candidate: params.id, ...(selectedIn && { drive: selectedIn.drive.id }) })}`} className="btn-outline btn-sm">Make offer</Link>}
             </Card>
           )}
           <Card title="Roles">

@@ -3,10 +3,13 @@ import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { candidateOffer } from "@/lib/offers/offers";
 import { DECLINE_REASONS } from "@/lib/offers/terms";
-import { companyToday } from "@/lib/people/access";
+import { prisma } from "@/lib/db";
+import { myJoining } from "@/lib/offers/joining";
+import { companyToday, viewerFor } from "@/lib/people/access";
 import { showDay, toDay, TYPE_LABEL, type EmploymentType } from "@/lib/people/fields";
 import { ActionForm, Submit } from "@/components/forms";
-import SignaturePad from "@/components/SignaturePad";
+import MyJoining from "@/components/MyJoining";
+import SignFields from "@/components/SignFields";
 import { Card, Facts, Field, fmtDate } from "@/components/ui";
 import { acceptOffer, declineOffer } from "./actions";
 
@@ -17,6 +20,8 @@ export default async function MyOffer() {
   const u = await requireRole("CANDIDATE");
   const o = await candidateOffer(u.id, await companyToday());
   if (!o) notFound();
+  const [joining, me] = o.state === "ACCEPTED" || o.state === "JOINED"
+    ? await Promise.all([viewerFor(u).then(myJoining), prisma.user.findUnique({ where: { id: u.id }, select: { email: true, profile: { select: { phone: true } } } })]) : [];
   const v = o.version;
   const joins = v.joinOn && showDay(toDay(v.joinOn));
   const answerable = o.state === "SENT";
@@ -25,7 +30,7 @@ export default async function MyOffer() {
     : o.state === "WITHDRAWN" ? "This offer was withdrawn. If you have questions, ask the person who hired you."
     : o.state === "EXPIRED" ? `The last day to answer was ${showDay(o.answerBy)}. If you still want to join, ask the person who hired you.`
     : o.state === "DECLINED" ? "You declined this offer."
-    : o.state === "ACCEPTED" || o.state === "JOINED" ? `${v.answer === "PAPER" ? "Your signed copy was recorded" : "You signed and accepted"} on ${fmtDate(v.answeredAt, false)}. You’ll join on ${joins}.`
+    : o.state === "ACCEPTED" || o.state === "JOINED" ? `${v.answer === "PAPER" ? "Your signed copy was recorded" : "You signed and accepted"} on ${fmtDate(v.answeredAt, false)}. ${o.state === "JOINED" ? "You joined" : "You’ll join"} on ${joins}.`
     : o.state === "NO_SHOW" ? "This offer is closed."
     : `Please read the letter, then answer by ${showDay(o.answerBy)}.`;
   const showTerms = answerable || o.state === "ACCEPTED" || o.state === "JOINED";
@@ -44,9 +49,11 @@ export default async function MyOffer() {
           <div className="mt-5 flex flex-wrap gap-2">
             {v.letter && <a href={`/api/offer-files/${v.letter.id}`} className={answerable ? "btn-primary" : "btn-outline"}>Download offer letter</a>}
             {o.signedId && <a href={`/api/offer-files/${o.signedId}`} className="btn-primary">Download signed copy</a>}
+            {joining?.signedId && <a href={`/api/offer-files/${joining.signedId}`} className="btn-primary">Download signed appointment letter</a>}
           </div>
         </Card>
       )}
+      {joining && <div className="mt-6 space-y-6"><MyJoining joining={joining} account={{ personalEmail: me!.email, phone: me!.profile?.phone }} /></div>}
       {(!showTerms || o.updating) && o.signedId && <a href={`/api/offer-files/${o.signedId}`} className="btn-outline mt-6">Download the copy you signed</a>}
 
       {answerable && (
@@ -55,13 +62,7 @@ export default async function MyOffer() {
             <p className="mb-5 text-sm text-ink-700">You accept version {v.number} of this offer. You’ll join on {joins}.</p>
             <ActionForm action={acceptOffer} className="space-y-5">
               {who}
-              <Field label={`Your full name: ${v.name}`}><input name="typedName" className="input max-w-md" maxLength={200} autoComplete="name" required /></Field>
-              <div>
-                <p className="label">Signature (optional)</p>
-                <SignaturePad name="drawn" />
-                <p className="mt-1 text-sm text-ink-500">Draw it here if you like. Your typed name signs the offer either way.</p>
-              </div>
-              <Field label="Your Axiom password"><input name="password" type="password" className="input max-w-md" maxLength={200} autoComplete="current-password" required /></Field>
+              <SignFields name={v.name} />
               <Submit pending="Signing…">Sign and accept</Submit>
             </ActionForm>
           </Card>

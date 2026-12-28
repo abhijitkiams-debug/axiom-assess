@@ -45,6 +45,7 @@ const at = async (id: string) => (await row(id)).revision;
 const logs = async (id: string) => (await d.query<{ action: string }>(`SELECT action FROM "AuditLog" WHERE entity = 'offer' AND "entityId" = '${id}' ORDER BY "createdAt", id`)).map((r) => r.action.replace("offer.", ""));
 const make = async (over: Partial<OfferInput> = {}, v = omar, c?: { id: string }) => { const to = c ?? (await candidate()); const id = await asHome(() => createOffer(v, actor(v), { candidateId: to.id, driveId: null }, input(over))); return { id, to: to.id }; };
 const sent = async (over: Partial<OfferInput> = {}) => { const o = await make(over); await asHome(async () => { await submit(omar, actor(omar), o.id, 1); await approve(asha, actor(asha), o.id, 2); }); return o; };
+const self = (id: string): Viewer => ({ ...none, userId: id });
 const yes = (typedName = "priya  NAIR", password = PASSWORD) => ({ typedName, password, drawn: undefined });
 
 test("from draft to sent: the preparer cannot approve, a returned one says why, and a second editor is told (AC-A3)", opts, async () => {
@@ -93,7 +94,7 @@ test("a letter from a template follows the terms, asks for its blanks, and keeps
   const v = await version(id);
   assert.notEqual(v.letterId, first, "made again, because the title changed");
   assert.equal((await d.query(`SELECT 1 FROM "OfferFile" WHERE id = '${first}'`)).length, 0, "the unused one is gone");
-  const file = await asHome(() => openFile({ viewer: omar }, v.letterId));
+  const file = await asHome(() => openFile(omar, v.letterId));
   const { extractText, getDocumentProxy } = await import("unpdf");
   const text = (await extractText(await getDocumentProxy(new Uint8Array(file!.bytes)), { mergePages: true })).text;
   assert.match(text, /Dear Priya Nair,[\s\S]*Senior Analyst from 12 Jan 2027\. Pay: SECRETPAY 12,00,000/);
@@ -118,10 +119,10 @@ test("accepting stores the version, time, name and fingerprint, and a signed cop
   const v = await version(id);
   assert.equal((await row(id)).state, "ACCEPTED");
   assert.deepEqual([v.answer, v.typedName, v.passwordSetAt.toISOString().slice(0, 10), v.letterSha], ["ACCEPTED", "priya  NAIR", "2026-12-24", createHash("sha256").update(letter).digest("hex")]);
-  const stored = await asHome(() => openFile({ candidateId: to }, v.letterId));
+  const stored = await asHome(() => openFile(self(to), v.letterId));
   assert.equal(createHash("sha256").update(stored!.bytes).digest("hex"), v.letterSha, "the stored letter still matches");
   assert.equal((await d.query(`SELECT 1 FROM "OfferFile" WHERE "offerId" = '${id}' AND kind = 'SIGNED'`)).length, 1);
-  assert.ok((await asHome(() => openFile({ candidateId: to }, v.signedId)))!.bytes.length > letter.length);
+  assert.ok((await asHome(() => openFile(self(to), v.signedId)))!.bytes.length > letter.length);
   assert.equal((await logs(id)).filter((a) => a === "accept").length, 1);
 });
 
@@ -135,7 +136,7 @@ test("an expired, withdrawn or replaced version cannot be accepted, also from a 
   assert.equal((await asHome(() => candidateOffer(a.to, TODAY)))?.updating, true, "they are told it is being updated");
   assert.equal((await asHome(() => candidateOffer(a.to, TODAY)))?.version.title, "Analyst", "and nothing of the new terms");
   const draftLetter = (await version(a.id)).letterId;
-  assert.equal(await asHome(() => openFile({ candidateId: a.to }, draftLetter)), null);
+  assert.equal(await asHome(() => openFile(self(a.to), draftLetter)), null);
   await refused(asHome(() => accept(a.to, a.id, 1, yes(), TODAY)), /being updated|reload/i);
   await asHome(async () => { await submit(omar, actor(omar), a.id, 5); await approve(asha, actor(asha), a.id, 6); });
   await refused(asHome(() => accept(a.to, a.id, 1, yes(), TODAY)), /reload/i);
@@ -186,7 +187,7 @@ test("each viewer sees and changes offers where they look after people, in pages
       const name = `${v.userId} ${ok ? "sees" : "doesn't see"} ${o.id}`;
       assert.equal(!!(await asHome(() => findOffer(v, o.id))), ok, name);
       const file = (await version(o.id)).letterId;
-      assert.equal(!!(await asHome(() => openFile({ viewer: v }, file))), ok, name);
+      assert.equal(!!(await asHome(() => openFile(v, file))), ok, name);
       if (!ok) await assert.rejects(asHome(() => withdraw(v, actor(v), o.id, 3, "no")), /not found/i, name);
     }
     const list = await asHome(() => listOffers(v, { q: "", state: "all", page: 1 }));
@@ -197,7 +198,7 @@ test("each viewer sees and changes offers where they look after people, in pages
   }
   await refused(make({ locationId: "blr" }, pune), /look after/);
   await refused(asHome(() => revise(pune, actor(pune), there.id, 3, input({ locationId: "blr" }))), /look after/);
-  assert.equal(await asHome(() => openFile({ candidateId: "cand0" }, "nope")), null);
+  assert.equal(await asHome(() => openFile(self("cand0"), "nope")), null);
 });
 
 test("the list finds by name and title, filters by state, and an expired one counts as expired", opts, async () => {
@@ -221,11 +222,11 @@ test("every opened letter is logged with who and whose; a file already cleared i
   const { id, to } = await sent();
   const file = (await version(id)).letterId;
   const count = async () => (await d.query<{ actorId: string; meta: { of: string } }>(`SELECT "actorId", meta FROM "AuditLog" WHERE action = 'offer.open' AND "entityId" = '${id}'`));
-  await asHome(() => openFile({ viewer: omar }, file));
-  await asHome(() => openFile({ candidateId: to }, file));
+  await asHome(() => openFile(omar, file));
+  await asHome(() => openFile(self(to), file));
   assert.deepEqual((await count()).map((l) => [l.actorId, l.meta.of]), [["omar", to], [to, to]]);
   await d.query(`ALTER TABLE "AuditLog" ADD CONSTRAINT nolog CHECK (action <> 'offer.open') NOT VALID`);
-  await assert.rejects(asHome(() => openFile({ viewer: omar }, file)), "no log entry, no file");
+  await assert.rejects(asHome(() => openFile(omar, file)), "no log entry, no file");
   await d.query(`ALTER TABLE "AuditLog" DROP CONSTRAINT nolog`);
 });
 
@@ -261,7 +262,7 @@ test("files and typed pay go 30 days after an offer ends, the offer after a year
   const files = async (id: string) => (await d.query<{ n: number }>(`SELECT count(data)::int AS n FROM "OfferFile" WHERE "offerId" = '${id}'`))[0].n;
   await asHome(() => purgeOffers(TODAY));
   assert.deepEqual([await files(gone.id), (await version(gone.id)).letterInput, await files(fresh.id), await files(kept.id)], [0, null, 1, 2]);
-  assert.equal(await asHome(async () => openFile({ viewer: asha }, (await version(gone.id)).letterId)), null, "cleared, so not found");
+  assert.equal(await asHome(async () => openFile(asha, (await version(gone.id)).letterId)), null, "cleared, so not found");
   await asHome(() => purgeOffers("2027-02-04"));
   assert.equal((await row(open.id)).state, "SENT", "expired for 29 days: it can still be extended");
   await asHome(() => purgeOffers("2027-02-05"));

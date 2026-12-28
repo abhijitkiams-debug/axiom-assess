@@ -323,4 +323,28 @@ Residual:
 - 2026-12-27, before release: the memory watch alone stopped a hostile file late, after up to 1.5 GB (live has 8 GB). With the 64 MB limit the same file peaks at 128 MB.
 - The memory watch measures the whole process, so a very large job elsewhere at the same second could stop a good PDF. The person is asked to try again.
 - Losing `SETTINGS_KEY` loses every letter. It must also be kept outside Railway.
-- Part B: include `JOINED` in `behindOffer` before anything sets that state.
+- Part B: include `JOINED` in `behindOffer` before anything sets that state. Done, see the next entry.
+
+## 2026-12-27: joining (specs/features/offer-and-join, release 9; not live)
+
+Change: ID documents and private details from people who are not employees yet, a second signed letter, and one button that makes an employee. Two tables, two routes, no new dependency.
+
+What each sees: HR what they saw of the offer, now with documents, check, hold and tasks; once someone has joined, only HR who manage that employee, and never their own record. The joiner their own details, documents and letters, and why a document was sent back; not the hold, the check or why a date moved. A task's owner the name, job, place, date and task, nothing else. Managers no letters and no documents.
+
+| Threat | Mitigation |
+|---|---|
+| Reading ID documents in the database or a backup | Sealed like letters, each bound to its own row; one download route, logged first. |
+| Opening them by resetting the person's password | The rule for offers now covers joined people too: only HR who manage them can. |
+| A half-made employee, or two | Record, private details and offer change in one transaction that holds the offer's row; the database refuses `JOINED` without a record. |
+| Reopening someone else's old record | Only a person who has left, in the viewer's places; the old number is matched exactly. |
+| Changing a signed appointment letter | Refused in code and by the database. |
+| Keeping ID documents of people who never came | Deleted 30 days after the offer ends. |
+
+Found in two independent reviews and fixed the same day, each with a test that failed first: `%` or `_` in an old employee number picked another person's record; a refusal named an old record outside HR's places; a password HR gave a new employee did not show beside the letter they signed.
+
+Residual:
+- HR can sign in with a password they just gave and sign as that person, as with offers. The history now shows every password given.
+- An accepted offer that HR changes and then leaves as a draft keeps the person's documents, unseen, until HR sends or withdraws it.
+- An HR user who is being hired through a separate candidate account is not recognised as the same person until they have joined.
+- Pictures are checked by their first bytes only. They are always sent as a download, never shown in the page.
+- Going back to release 8 while someone has joined: that release would let HR outside their places reset their old candidate password. Fix forward instead.

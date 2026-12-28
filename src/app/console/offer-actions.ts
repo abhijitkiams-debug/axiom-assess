@@ -2,10 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { didNotJoin, joined, leaver, moveDate, removeTask, review, saveTask, setCheck, setHold } from "@/lib/offers/joining";
 import { approve, extend, hireOutside, sendBack, submit, withdraw } from "@/lib/offers/offers";
+import { removeAsk, saveDocumentAsk, saveTaskAsk, type Owner, type TaskInput } from "@/lib/offers/setup";
 import { retireTemplate, saveTemplate } from "@/lib/offers/templates";
-import { Refused } from "@/lib/people/changes";
-import { day, text } from "@/lib/people/form";
+import { managerFrom, type Viewer } from "@/lib/people/access";
+import { Refused, type Values } from "@/lib/people/changes";
+import { FIELDS, type EmploymentType } from "@/lib/people/fields";
+import { day, email, need, text } from "@/lib/people/form";
 import { requireMover, requirePeople } from "@/lib/people/guard";
 import type { ActionResult } from "./actions";
 
@@ -38,6 +42,77 @@ export async function extendOffer(_: ActionResult, f: FormData): Promise<ActionR
 }
 export async function withdrawOffer(_: ActionResult, f: FormData): Promise<ActionResult> {
   return change(await requirePeople(), "Withdrawn.", ({ viewer, actor }) => withdraw(viewer, actor, ...at(f), text(f, "reason", 500)));
+}
+
+/* Joining. A panel that saved closes: back to the offer, which shows the result. */
+
+async function onOffer(f: FormData, work: (v: Viewer, id: string, revision: number) => Promise<unknown>): Promise<ActionResult> {
+  const r = await change(await requirePeople(), "", ({ viewer }) => work(viewer, ...at(f)));
+  return r?.error ? r : redirect(`/console/offers/${encodeURIComponent(text(f, "id", 200))}?saved=1`);
+}
+export async function moveJoining(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return onOffer(f, async (v, ...o) => moveDate(v, ...o, { joinOn: day(f, "joinOn", "the joining date"), reason: text(f, "reason", 500) }));
+}
+export async function saveCheck(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return onOffer(f, async (v, ...o) => setCheck(v, ...o, { check: text(f, "check", 40), note: text(f, "note", 1000) }));
+}
+export async function holdJoining(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return onOffer(f, async (v, ...o) => setHold(v, ...o, text(f, "reason", 500)));
+}
+export async function liftHold(id: string, revision: number): Promise<ActionResult> {
+  return change(await requirePeople(), "Saved.", ({ viewer }) => setHold(viewer, String(id), Number(revision), null));
+}
+export async function acceptDocument(id: string, revision: number, fileId: string): Promise<ActionResult> {
+  return change(await requirePeople(), "Saved.", ({ viewer }) => review(viewer, String(id), Number(revision), String(fileId), null));
+}
+export async function askAgain(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return onOffer(f, async (v, ...o) => review(v, ...o, text(f, "file", 200), text(f, "reason", 500)));
+}
+export async function recordNoShow(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return onOffer(f, async (v, ...o) => didNotJoin(v, ...o, text(f, "reason", 500)));
+}
+
+/** A task as typed: who, and how many days before or after the joining date. */
+async function taskInput(v: Viewer, f: FormData): Promise<TaskInput> {
+  const [owner, days] = [text(f, "owner", 20) as Owner, text(f, "days", 4)];
+  return {
+    name: text(f, "name", 200), owner, ownerId: owner === "PERSON" ? await managerFrom(v, need(f, "person", 200, "Choose the person from the list.")) : null,
+    days: days === "" ? NaN : f.get("when") === "before" ? 0 - Number(days) : Number(days),
+  };
+}
+export async function saveJoiningTask(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return onOffer(f, async (v, ...o) => saveTask(v, ...o, text(f, "task", 200) || null, await taskInput(v, f)));
+}
+export async function removeJoiningTask(id: string, revision: number, taskId: string): Promise<ActionResult> {
+  return change(await requirePeople(), "Removed.", ({ viewer }) => removeTask(viewer, String(id), Number(revision), String(taskId)));
+}
+
+/** They came. On to their new record, where a sign-in is the next step (FR-B14). */
+export async function recordJoined(_: ActionResult, f: FormData): Promise<ActionResult> {
+  let to = "";
+  const r = await change(await requirePeople(), "", async ({ viewer }) => {
+    const values: Values = {};
+    for (const field of FIELDS) {
+      const s = text(f, field, 200);
+      if (s) values[field] = s.toLowerCase() === "none" ? null : field === "MANAGER" ? await managerFrom(viewer, s) : s;
+    }
+    const before = text(f, "rehire", 200);
+    to = await joined(viewer, ...at(f), { number: text(f, "number", 32), workEmail: email(f, "workEmail"), rehireId: before === "other" ? await leaver(need(f, "oldNumber", 32, "Enter their old employee number.")) : before || null, values });
+  });
+  return to ? redirect(`/console/employees/${to}?joined=1`) : r;
+}
+
+export async function saveJoiningDocument(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const types = f.getAll("types").map(String) as EmploymentType[];
+  const r = await change(await requireMover(), "", async ({ actor }) => saveDocumentAsk(actor, text(f, "id", 200) || null, { name: text(f, "name", 100), why: text(f, "why", 200), required: f.get("required") === "1", types }));
+  return r?.error ? r : redirect("/console/joining/setup?saved=1");
+}
+export async function saveSetupTask(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const r = await change(await requireMover(), "", async ({ viewer, actor }) => saveTaskAsk(actor, text(f, "id", 200) || null, await taskInput(viewer, f)));
+  return r?.error ? r : redirect("/console/joining/setup?saved=1");
+}
+export async function removeFromSetup(list: "documents" | "tasks", id: string): Promise<ActionResult> {
+  return change(await requireMover(), "Removed.", ({ actor }) => removeAsk(actor, list === "tasks" ? "tasks" : "documents", String(id)));
 }
 
 /** Finds or adds the person, then goes on to their offer. */

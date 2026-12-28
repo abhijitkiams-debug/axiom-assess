@@ -94,7 +94,7 @@ export async function checkPdf(bytes: Uint8Array): Promise<void> {
   }
 }
 
-export type Sign = { name: string; at: string; version: number; sha256: string; company: string; drawn?: Uint8Array };
+export type Sign = { name: string; at: string; letter: string; sha256: string; company: string; drawn?: Uint8Array };
 const PNG = [137, 80, 78, 71, 13, 10, 26, 10];
 
 /** Only the size and the picture of a PNG, or null. A second size, or text and colour profiles, can make a small file unpack into gigabytes. */
@@ -132,7 +132,7 @@ export async function signPdf(letter: Uint8Array, x: Sign): Promise<Uint8Array> 
     page.drawImage(image, { x: MARGIN, y: 590, ...image.scaleToFit(300, 100) });
   } else put(x.name, 620, Math.min(34, (34 * (A4[0] - 2 * MARGIN)) / script.widthOfTextAtSize(safe(x.name), 34)), script);
   page.drawLine({ start: { x: MARGIN, y: 578 }, end: { x: MARGIN + 300, y: 578 }, thickness: 0.75, color: GREY });
-  const rows = [["Name", x.name], ["Signed", x.at], ["Letter", `Version ${x.version}`], ["Fingerprint", x.sha256.slice(0, 32)], ["", x.sha256.slice(32)]];
+  const rows = [["Name", x.name], ["Signed", x.at], ["Letter", x.letter], ["Fingerprint", x.sha256.slice(0, 32)], ["", x.sha256.slice(32)]];
   rows.forEach(([k, v], i) => { put(k, 548 - i * 20, 10, body, GREY); page.drawText(safe(v), { x: MARGIN + 90, y: 548 - i * 20, size: 10, font: body, color: INK }); });
   put("Signed in Axiom, after signing in and entering a password. The fingerprint (SHA-256) is of the letter without this page.", 430, 8, body, GREY);
   return d.commit();

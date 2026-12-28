@@ -47,7 +47,7 @@ async function secrets(n: number) {
   return out;
 }
 
-/** A candidate's account got a new password: their offer, now or later, shows it (offer-and-join, DESIGN section 3). */
+/** An account got a new password: its person's offer, now or later, shows it beside what they signed (offer-and-join, DESIGN section 3). */
 const renewed = (tx: Tx, actor: Actor, userId: string) => tx.auditLog.create({ data: { actorId: actor.id, action: "reset-password", entity: "user", entityId: userId } });
 
 const log = (tx: Tx, actor: Actor, entityId: string, did: "given" | "password" | "linked" | "stopped", role: Role) =>
@@ -69,13 +69,12 @@ export async function giveSignIns(actor: Actor, people: Person[], again = false)
       const given: Given[] = [];
       for (const [i, { id }] of chosen.entries()) {
         const [p, s] = [fresh.get(id), states.get(id)];
-        if (!p || !s || p.status === "left" || !fits(s) || (s.holderId && behind.has(s.holderId))) continue; // it has changed since: they stay on the list
+        if (!p || !s || p.status === "left" || !fits(s) || (s.holderId && behind.get(s.holderId)?.some((b) => b.employeeId !== id))) continue; // it has changed since: they stay on the list
         const { password, data } = keys[i];
-        if (s.state === "none") {
-          const u = await tx.user.create({ data: { ...data, role: "EMPLOYEE", email: s.email, name: p.name }, select: { id: true } });
-          await tx.employee.update({ where: { id }, data: { userId: u.id, version: { increment: 1 } }, select: { id: true } });
-        } else await tx.user.update({ where: { id: s.holderId }, data, select: { id: true } });
-        if (s.state === "own") await renewed(tx, actor, s.holderId!);
+        const u = s.state === "none" ? await tx.user.create({ data: { ...data, role: "EMPLOYEE", email: s.email, name: p.name }, select: { id: true } })
+          : await tx.user.update({ where: { id: s.holderId }, data, select: { id: true } });
+        if (s.state === "none") await tx.employee.update({ where: { id }, data: { userId: u.id, version: { increment: 1 } }, select: { id: true } });
+        await renewed(tx, actor, u.id);
         await log(tx, actor, id, s.state === "on" || s.state === "own" ? "password" : "given", s.role ?? "EMPLOYEE");
         given.push({ number: p.number, name: p.name, email: s.email!, password });
       }
@@ -102,7 +101,8 @@ export async function linkSignIn(actor: Actor, id: string, userId: string): Prom
     // A last day ends the sign-in, so whoever links an admin's account could also shut it.
     if (s.role === "SUPER_ADMIN" && !(await isAdmin(tx, actor))) throw new Refused("Only a Company Admin can link a Company Admin’s account.");
     const candidate = s.role === "CANDIDATE";
-    if (candidate && (await behindOffer([userId], tx)).size) throw new Refused("That account has an open offer. It can be linked once the offer has ended.");
+    // The offer they joined on is theirs to read here too, so only another one is in the way.
+    if (candidate && (await behindOffer([userId], tx)).get(userId)?.some((b) => b.employeeId !== id)) throw new Refused("That account has an open offer. It can be linked once the offer has ended.");
     const { active } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { active: true } });
     if (!active && !candidate) throw new Refused("That account is switched off. A Company Admin can switch it on under Users.");
     await tx.employee.update({ where: { id }, data: { userId, version: { increment: 1 }, ...(candidate && { candidateId: userId }) }, select: { id: true } });

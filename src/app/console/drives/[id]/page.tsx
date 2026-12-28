@@ -195,7 +195,7 @@ function LeaderboardTab({ b, college, dept, batch, offers, makes }: { b: Board; 
 }
 
 function OfferCell({ offer, start, name }: { offer?: OfferBrief; start: string | null; name: string }) {
-  const over = offer && !LIVE.includes(offer.state) && offer.state !== "EXPIRED" && offer.state !== "JOINED";
+  const over = offer && !LIVE.includes(offer.state) && offer.state !== "EXPIRED" && (offer.state !== "JOINED" || offer.left);
   const badge = offer && <Badge tone={OFFER_TONE[offer.state]}>{OFFER_LABEL[offer.state]}</Badge>;
   return (
     <span className="inline-flex items-center gap-2">

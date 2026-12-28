@@ -1,26 +1,28 @@
 /**
  * Who may see which offer (offer-and-join, DESIGN section 3). The one place that decides: Company Admin, and HR whom Company Admin lets
- * look after people in the offer's legal entity and location. `inScope` answers for one offer and `offerWhere` says the same in SQL.
+ * look after people in the offer's legal entity and location. Once someone has joined, their offer goes with their record: whoever may
+ * manage that today, so never their own. `findOffer` answers for one offer and `offerWhere` says the same in SQL.
  */
 import { Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { prisma } from "../db";
-import { inScope, PAGE, viewerFor, type Viewer } from "../people/access";
+import { findPerson, inScope, mayManage, PAGE, peopleWhere, viewerFor, type Viewer } from "../people/access";
 import { showDay, toDay, type Day } from "../people/fields";
 import type { SessionUser } from "../session";
 import { DECLINE_REASONS, LIVE, OFFER_STATES, stateOn, type DeclineReason, type OfferState } from "./terms";
 
 export type Place = { entityId: string; locationId: string };
 
-/** For a query over `"OfferVersion" v`, the version that counts. */
-function offerWhere(v: Viewer): Prisma.Sql {
+/** For a query over `"Offer" o` and `"OfferVersion" v`, the version that counts. */
+export function offerWhere(v: Viewer): Prisma.Sql {
   const s = v.scope;
-  if (s === "all") return Prisma.sql`true`;
-  if (!s || s.entityIds.length + s.locationIds.length === 0) return Prisma.sql`false`;
-  return Prisma.join([
+  if (!s || (s !== "all" && s.entityIds.length + s.locationIds.length === 0)) return Prisma.sql`false`;
+  const place = s === "all" ? Prisma.sql`true` : Prisma.join([
     ...(s.entityIds.length ? [Prisma.sql`v."entityId" = ANY(${s.entityIds})`] : []),
     ...(s.locationIds.length ? [Prisma.sql`v."locationId" = ANY(${s.locationIds})`] : []),
   ], " AND ");
+  return Prisma.sql`CASE WHEN o."employeeId" IS NULL THEN ${place}
+    ELSE o."employeeId" IN (SELECT t."id" FROM employees_as_of(${v.today}::date) t WHERE ${peopleWhere(v, "full")} AND NOT t."id" = ANY(${v.selves})) END`;
 }
 
 const item = { select: { id: true, name: true, retiredOn: true } } as const;
@@ -28,6 +30,7 @@ const file = { select: { id: true, name: true, size: true, sha256: true } } as c
 const include = {
   candidate: { select: { id: true, name: true, email: true, loginId: true, mustChangePassword: true, lastLoginAt: true, profile: { select: { phone: true } } } },
   drive: { select: { id: true, title: true } },
+  joining: { select: { id: true, joinOn: true } },
   versions: {
     orderBy: { number: "desc" },
     include: { entity: item, location: item, department: item, grade: item, designation: item, costCentre: item, manager: { select: { id: true, number: true, name: true } }, letter: file, signed: file },
@@ -42,7 +45,9 @@ export async function findOffer(v: Viewer, id: string, today: Day = v.today): Pr
   if (!v.scope || !isId(id)) return null;
   const o = await prisma.offer.findUnique({ where: { id }, include });
   const now = o?.versions.find((x) => x.number === o.live);
-  if (!o || !now || !inScope(v.scope, now)) return null;
+  if (!o || !now) return null;
+  const record = o.employeeId ? await findPerson(v, o.employeeId, "full") : null;
+  if (o.employeeId ? !record || !mayManage(v, record) : !inScope(v.scope, now)) return null;
   const answerBy = o.answerBy && toDay(o.answerBy);
   return { ...o, answerBy, state: stateOn({ state: o.state as OfferState, answerBy }, today), now };
 }
@@ -57,9 +62,10 @@ export type OfferRow = { id: string; name: string; title: string; state: OfferSt
 export async function listOffers(v: Viewer, x: OfferQuery): Promise<{ rows: OfferRow[]; total: number; counts: Record<OfferState, number> }> {
   const like = `%${x.q.trim().replace(/[\\%_]/g, "\\$&")}%`;
   const from = Prisma.sql`FROM (
-      SELECT o."id", v."name", v."title", v."number" AS version, e."name" AS entity, l."name" AS location, v."joinOn", o."answerBy", o."createdAt", ${v.userId} = ANY(v."editorIds") AS mine,
+      SELECT o."id", v."name", v."title", v."number" AS version, e."name" AS entity, l."name" AS location, CASE WHEN o."state" IN ('ACCEPTED', 'JOINED') THEN j."joinOn" ELSE v."joinOn" END AS "joinOn", o."answerBy", o."createdAt", ${v.userId} = ANY(v."editorIds") AS mine,
         CASE WHEN o."state" = 'SENT' AND o."answerBy" < ${v.today}::date THEN 'EXPIRED' ELSE o."state" END AS state
       FROM "Offer" o JOIN "OfferVersion" v ON v."offerId" = o."id" AND v."number" = o."live" JOIN "OrgItem" e ON e."id" = v."entityId" JOIN "OrgItem" l ON l."id" = v."locationId"
+        LEFT JOIN "Joining" j ON j."offerId" = o."id"
       WHERE ${offerWhere(v)} AND (v."name" ILIKE ${like} OR v."title" ILIKE ${like})) t`;
   const [rows, sums] = await Promise.all([
     prisma.$queryRaw<OfferRow[]>`SELECT * ${from} WHERE ${x.state === "all" ? Prisma.sql`true` : Prisma.sql`t.state = ${x.state}`}
@@ -78,25 +84,28 @@ export async function waitingFor(v: Viewer): Promise<number> {
   return r.n;
 }
 
-export type OfferBrief = { id: string; candidateId: string; state: OfferState; mayOpen: boolean };
+export type OfferBrief = { id: string; candidateId: string; state: OfferState; mayOpen: boolean; /** They joined on it and have left since, so they may get another. */ left: boolean };
 /** For Company Admin and HR only: a candidate's offers, or a drive's, latest first. All HR may know the state; `mayOpen` says whose is more (D6). */
 export function offersFor(v: Viewer, of: { candidateId: string } | { driveId: string }): Promise<OfferBrief[]> {
-  return prisma.$queryRaw<OfferBrief[]>`SELECT o."id", o."candidateId", ${offerWhere(v)} AS "mayOpen", CASE WHEN o."state" = 'SENT' AND o."answerBy" < ${v.today}::date THEN 'EXPIRED' ELSE o."state" END AS state
+  return prisma.$queryRaw<OfferBrief[]>`SELECT o."id", o."candidateId", ${offerWhere(v)} AS "mayOpen", CASE WHEN o."state" = 'SENT' AND o."answerBy" < ${v.today}::date THEN 'EXPIRED' ELSE o."state" END AS state,
+      o."employeeId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "EmploymentPeriod" p WHERE p."employeeId" = o."employeeId" AND (p."lastDay" IS NULL OR p."lastDay" >= ${v.today}::date)) AS "left"
     FROM "Offer" o JOIN "OfferVersion" v ON v."offerId" = o."id" AND v."number" = o."live"
     WHERE ${"driveId" in of ? Prisma.sql`o."driveId" = ${of.driveId}` : Prisma.sql`o."candidateId" = ${of.candidateId}`} ORDER BY o."createdAt" DESC, o."id"`;
 }
 
+const OPENED: Record<string, string> = { SIGNED: "the signed copy", DOCUMENT: "a document", APPOINTMENT: "the appointment letter", APPOINTMENT_SIGNED: "the signed appointment letter" };
 export type HistoryLine = { id: string; at: Date; who: string; text: string; note?: string | null };
-/** What happened to an offer findOffer gave, latest first, with every new password its person was ever given. The log holds no reasons; the offer does. */
+/** What happened to an offer findOffer gave, latest first, with every new password its person was ever given: whoever gave one could have signed. The log holds no reasons; the offer does. */
 export async function offerHistory(o: Offer): Promise<HistoryLine[]> {
+  const employee = o.employeeId ? await prisma.employee.findUnique({ where: { id: o.employeeId }, select: { userId: true } }) : null;
   // Apart, so that opening the letter many times can't push an approval or a new password off the list.
-  const kinds = [{ entity: "offer", entityId: o.id, action: { not: "offer.open" } }, { entity: "user", entityId: o.candidateId, action: "reset-password" }, { entity: "offer", entityId: o.id, action: "offer.open" }];
+  const kinds = [{ entity: "offer", entityId: o.id, action: { not: "offer.open" } }, { entity: "user", entityId: { in: [o.candidateId, employee?.userId ?? o.candidateId] }, action: "reset-password" }, { entity: "offer", entityId: o.id, action: "offer.open" }];
   const log = (await Promise.all(kinds.map((where) => prisma.auditLog.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 })))).flat()
     .sort((a, b) => +b.createdAt - +a.createdAt || (a.id < b.id ? 1 : -1));
   const names = new Map((await prisma.user.findMany({ where: { id: { in: log.flatMap((l) => l.actorId ?? []) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
   const returned = new Set<number>();
   return log.map((l) => {
-    const meta = (l.meta ?? {}) as { version?: number; to?: Day; kind?: string };
+    const meta = (l.meta ?? {}) as { version?: number; to?: Day; kind?: string; what?: string };
     const v = o.versions.find((x) => x.number === meta.version);
     const line = (text: string, note?: string | null) => ({ id: l.id, at: l.createdAt, who: names.get(l.actorId ?? "") ?? "Someone who has left", text, note });
     switch (l.action) {
@@ -114,8 +123,18 @@ export async function offerHistory(o: Offer): Promise<HistoryLine[]> {
       case "offer.accept": return line("Signed and accepted");
       case "offer.decline": return line("Declined", [DECLINE_REASONS[v?.declineReason as DeclineReason], v?.answerNote].filter(Boolean).join(": "));
       case "offer.paper": return line("Recorded as signed on paper", v?.answerNote);
-      case "offer.open": return line(meta.kind === "SIGNED" ? "Opened the signed copy" : "Opened the letter");
-      default: return line("Gave them a new password");
+      case "offer.open": return line(`Opened ${OPENED[meta.kind ?? ""] ?? "the letter"}`);
+      case "offer.details": return line("Saved their details");
+      case "offer.document": return line(`Document ${meta.what}`);
+      case "offer.date": return line(`Joining date moved to ${showDay(meta.to ?? null)}`);
+      case "offer.check": return line("Background check updated");
+      case "offer.hold": return line(meta.what === "lifted" ? "Hold lifted" : "Put on hold");
+      case "offer.task": return line(`Task ${meta.what}`);
+      case "offer.join": return line("Joined");
+      case "offer.no-show": return line("Did not join", o.endReason);
+      case "offer.appointment": return line(`Appointment letter ${meta.what}`);
+      case "reset-password": return line("Gave them a new password");
+      default: return line("Changed");
     }
   });
 }
@@ -130,22 +149,26 @@ export async function otherApprovers(v: Viewer, place?: Place): Promise<number> 
 }
 
 /**
- * Of these people, those with a letter behind their sign-in: an offer that was approved and has not ended. Whoever could give them a new
- * password could read it, so that takes someone who may see the offer. An offer never approved is left out: refusing would give it away.
+ * Of these people, those with a letter behind their sign-in: offers that were approved and have not ended, and those they joined on, whose
+ * documents stay. Whoever could give them a new password could read it all, so that takes someone who may see every one of these offers.
+ * An offer never approved is left out: refusing would give it away. The place of someone who joined is where they are today.
  */
-export async function behindOffer(userIds: string[], db: Pick<typeof prisma, "offer"> = prisma): Promise<Map<string, Place>> {
-  const rows = await db.offer.findMany({
-    where: { candidateId: { in: userIds }, state: { in: LIVE }, versions: { some: { approvedAt: { not: null } } } },
-    select: { candidateId: true, live: true, versions: { select: { number: true, entityId: true, locationId: true } } },
-  });
-  return new Map(rows.map((o) => [o.candidateId, o.versions.find((x) => x.number === o.live)!]));
+export type Behind = { userId: string; employeeId: string | null; entityId: string | null; locationId: string | null };
+export async function behindOffer(userIds: string[], db: Pick<typeof prisma, "$queryRaw"> = prisma): Promise<Map<string, Behind[]>> {
+  if (!userIds.length) return new Map();
+  const rows = await db.$queryRaw<Behind[]>`SELECT o."candidateId" AS "userId", o."employeeId",
+      CASE WHEN o."employeeId" IS NULL THEN v."entityId" ELSE t."entityId" END AS "entityId", CASE WHEN o."employeeId" IS NULL THEN v."locationId" ELSE t."locationId" END AS "locationId"
+    FROM "Offer" o JOIN "OfferVersion" v ON v."offerId" = o."id" AND v."number" = o."live"
+    LEFT JOIN employees_as_of((SELECT (now() AT TIME ZONE c."timeZone")::date FROM "Company" c WHERE c."id" = app_company())) t ON t."id" = o."employeeId"
+    WHERE o."candidateId" = ANY(${userIds}) AND o."state" = ANY(${[...LIVE, "JOINED"]}) AND EXISTS (SELECT 1 FROM "OfferVersion" a WHERE a."offerId" = o."id" AND a."approvedAt" IS NOT NULL)`;
+  return Map.groupBy(rows, (r) => r.userId);
 }
-export const mayChangeSignIn = (v: Pick<Viewer, "scope">, behind: Place | undefined) => !behind || inScope(v.scope, behind);
+export const mayChangeSignIn = (v: Pick<Viewer, "scope">, behind: Behind[] = []) => behind.every((b) => inScope(v.scope, b));
 
 /** Of these people, those whose password, email and account this user has to leave alone. */
 export async function signInsKept(u: Pick<SessionUser, "id" | "role" | "email">, userIds: string[]): Promise<Set<string>> {
   const behind = await behindOffer(userIds);
   if (!behind.size) return new Set();
   const v = await viewerFor(u);
-  return new Set([...behind].filter(([, place]) => !mayChangeSignIn(v, place)).map(([id]) => id));
+  return new Set([...behind].filter(([, offers]) => !mayChangeSignIn(v, offers)).map(([id]) => id));
 }
