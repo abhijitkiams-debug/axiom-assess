@@ -13,6 +13,7 @@ import { finished, loadBoard } from "@/lib/drives-server";
 import { LIVE } from "@/lib/offers/terms";
 import { decideInOpening } from "@/lib/openings/deciding";
 import { holdOpening } from "@/lib/openings/openings";
+import { whyNotYours } from "@/lib/openings/referrals";
 import { companyToday } from "@/lib/people/access";
 import { Refused } from "@/lib/people/changes";
 import type { ActionResult } from "./actions";
@@ -192,6 +193,8 @@ export async function decideRound(input: unknown): Promise<ActionResult> {
     ok.push(id);
   }
   let updated = ok.length;
+  const no = await whyNotYours(u.id, { users: ok });
+  if (no) return { error: no };
   if (round.drive.opening) {
     const openingId = round.drive.opening.id;
     try {

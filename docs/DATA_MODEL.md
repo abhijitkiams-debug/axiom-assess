@@ -218,6 +218,7 @@ Migration `9_openings`. The three tables have `companyId` and the lock.
 | `Opening` | One job, on a drive of its own (ADR-009): description, legal entity, location, department, type, places, last day, state (`DRAFT`, `OPEN`, `PAUSED`, `CLOSED`). The title and role are the drive's |
 | `Application` | One application: contact details, source, the consent text as it was shown, who moved it into round 1 and its account, who turned it down and why, withdrawn, and the day it is deleted. Only the fingerprint of the status link is kept |
 | `ApplicationFile` | The resume, sealed with `SETTINGS_KEY` and bound to its application |
+| `Referral` | Release 11, migration `9a_referrals`: one employee's link to one job. The code is random and says nothing by itself. `Application.referredById` holds who referred them; the first one of a person stands, and a leaver's link names nobody |
 
 The company's own `name` and `slug` (the short address of its jobs page) can now be changed in Settings. `Comment` may be about an application instead of a candidate.
 

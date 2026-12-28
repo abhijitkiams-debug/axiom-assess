@@ -11,12 +11,12 @@ const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database 
 const migrate = (url: string) => run("node", ["scripts/migrate.mjs"], url);
 const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
 /** Tables later releases add. Left out while empty, so a before and after comparison still lines up. */
-const LATER = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "Offer", "OfferVersion", "OfferFile", "LetterTemplate", "Joining", "JoiningTask", "ImportBatch", "Opening", "Application", "ApplicationFile"];
+const LATER = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "Offer", "OfferVersion", "OfferFile", "LetterTemplate", "Joining", "JoiningTask", "ImportBatch", "Opening", "Application", "ApplicationFile", "Referral"];
 const numbers = async (d: TestDb) => (await d.query<{ table: string; rows: number; elsewhere: number; hash: string }>(NUMBERS)).filter((t) => !LATER.includes(t.table) || t.rows > 0);
 
 /** Release 1's files: its schema, and only its migrations. */
 const release1 = mkdtempSync(join(tmpdir(), "axiom-release1-"));
-cpSync("prisma/migrations", join(release1, "migrations"), { recursive: true, filter: (p) => !/migrations\/(?![01]_)\d+_/.test(p) });
+cpSync("prisma/migrations", join(release1, "migrations"), { recursive: true, filter: (p) => !/migrations\/(?![01]_)\d+[a-z]?_/.test(p) });
 cpSync("prisma/migrations/0_init/schema.prisma", join(release1, "schema.prisma"));
 const startRelease1 = (url: string) => prismaCli(["migrate", "deploy", "--schema", join(release1, "schema.prisma")], url);
 
@@ -101,6 +101,7 @@ test("undo restores release 1 exactly, and it can be applied again", opts, async
   assert.equal(migrate(d.url).code, 0);
   assert.notEqual(undo(d).code, 0, "the lock (3) has to be undone first");
   assert.notEqual(undo(d, "3_lock").code, 0, "and the employee tables (4) before it");
+  assert.equal(undo(d, "9a_referrals").code, 0);
   assert.equal(undo(d, "9_openings").code, 0);
   assert.equal(undo(d, "8_joining").code, 0);
   assert.equal(undo(d, "7_offers").code, 0);
@@ -150,7 +151,7 @@ test("killed after the change was saved: it counts as done, so no start applies 
 });
 
 test("every migration from 2 on records itself inside its own transaction", () => {
-  for (const name of readdirSync("prisma/migrations").filter((n) => /^\d+_/.test(n) && Number(n.split("_")[0]) >= 2)) {
+  for (const name of readdirSync("prisma/migrations").filter((n) => /^\d+[a-z]?_/.test(n) && parseInt(n) >= 2)) {
     const sql = readFileSync(`prisma/migrations/${name}/migration.sql`, "utf8").replace(/--.*$/gm, "");
     assert.match(sql, new RegExp(`UPDATE "_prisma_migrations" SET "finished_at" = now\\(\\)[^;]*'${name}'`), `${name} must mark itself finished`);
     assert.doesNotMatch(sql, /\b(COMMIT|ROLLBACK)\b|CONCURRENTLY/i, `${name} must stay one transaction`);
@@ -161,9 +162,11 @@ test("busy tables stop the release within seconds in total, change nothing, and 
   const d = await atRelease1();
   const [before, shape] = [await numbers(d), await structure(d)];
   // Two tables, freed one after the other, so a limit per table would add up. The server holds the locks: migrate() blocks this process.
+  // The time counts from when the release starts to wait, however long the tool takes to start.
+  const waits = `EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND relation IN ('"Assessment"'::regclass, '"Retest"'::regclass))`;
   const hold = (table: string, seconds: number) => {
     const c = new PrismaClient({ datasourceUrl: d.url });
-    return c.$transaction([c.$executeRawUnsafe(`LOCK TABLE "${table}" IN ACCESS SHARE MODE`), c.$executeRawUnsafe(`SELECT pg_sleep(${seconds})`)]).finally(() => c.$disconnect());
+    return c.$transaction([c.$executeRawUnsafe(`LOCK TABLE "${table}" IN ACCESS SHARE MODE`), c.$executeRawUnsafe(`DO $$ BEGIN FOR i IN 1..600 LOOP EXIT WHEN ${waits}; PERFORM pg_sleep(0.05); END LOOP; PERFORM pg_sleep(${seconds}); END $$`)]).finally(() => c.$disconnect());
   };
   const held = [hold("Assessment", 4), hold("Retest", 8)];
   while ((await d.query(`SELECT 1 FROM pg_locks WHERE relation IN ('"Assessment"'::regclass, '"Retest"'::regclass) AND mode = 'AccessShareLock' AND granted`)).length < 2) await new Promise((r) => setTimeout(r, 50));

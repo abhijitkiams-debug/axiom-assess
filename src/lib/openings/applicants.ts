@@ -7,10 +7,14 @@ import { Refused, type Actor, type Tx } from "../people/changes";
 import { todayIn, type Day } from "../people/fields";
 import { writeSheet } from "../sheets";
 import { holdOpening } from "./openings";
-import { REASONS, STAGE_LABEL, STAGES, type Reason, type Stage } from "./state";
+import { creditFor, notYours } from "./referrals";
+import { isReason, REASONS, STAGE_LABEL, STAGES, type Reason, type Stage } from "./state";
 
 /** Of a status link's code. Only this is kept. */
 export const fingerprint = (code: string) => createHash("sha256").update(code).digest("hex");
+
+/** The main application of `a`'s person. Not COALESCE: under the company lock Postgres then reads the whole table for each row instead of using the index. */
+export const MAIN_OF_A = Prisma.sql`CASE WHEN a."sameAsId" IS NULL THEN a."id" ELSE a."sameAsId" END`;
 
 /**
  * Where application `a` stands: the one rule for the status page, HR's list and its numbers. For HR, an application marked as the same person's
@@ -24,7 +28,7 @@ export const stageSql = Prisma.sql`(SELECT CASE
       FROM "Offer" f JOIN "Opening" p ON p."driveId" = f."driveId"
       WHERE p."id" = m."openingId" AND f."candidateId" = m."userId" AND EXISTS (SELECT 1 FROM "OfferVersion" v WHERE v."offerId" = f."id" AND v."approvedAt" IS NOT NULL)
       ORDER BY f."createdAt" DESC, f."id" LIMIT 1), 'IN_PROGRESS') END
-  FROM "Application" m WHERE m."id" = COALESCE(a."sameAsId", a."id"))`;
+  FROM "Application" m WHERE m."id" = ${MAIN_OF_A})`;
 
 export async function stagesOf(ids: string[], db: Pick<typeof prisma, "$queryRaw"> = prisma): Promise<Map<string, Stage>> {
   const rows = await db.$queryRaw<{ id: string; stage: Stage }[]>`SELECT a."id", ${stageSql} AS stage FROM "Application" a WHERE a."id" = ANY(${ids})`;
@@ -35,11 +39,13 @@ export async function stagesOf(ids: string[], db: Pick<typeof prisma, "$queryRaw
 
 /** On one page, and moved in one press. */
 export const AT_ONCE = 100;
-export type Filter = { openingId: string; q: string; stage: Stage | "all"; source: string };
+/** `step` and `reason` come from a number on the job's page (numbers.ts). */
+export type Filter = { openingId: string; q: string; stage: Stage | "all"; source: string; step?: string; reason?: Reason | "" };
 export type Row = { id: string; name: string; email: string | null; phone: string | null; source: string; createdAt: Date; stage: Stage; reason: Reason | null; userId: string | null; link: string | null; note: string | null; applied: number; twin: { id: string; name: string } | null };
 
 /** From a page's address, whatever was typed there. */
-export const filterFrom = (openingId: string, s: { q?: unknown; stage?: unknown; source?: unknown }): Filter => ({
+export const filterFrom = (openingId: string, s: { q?: unknown; stage?: unknown; source?: unknown; step?: unknown; reason?: unknown }): Filter => ({
+  step: typeof s.step === "string" && /^(moved|offered|accepted|joined|round:[\w-]{1,64})$/.test(s.step) ? s.step : "", reason: isReason(s.reason) ? s.reason : "",
   openingId, q: typeof s.q === "string" ? s.q.slice(0, 120) : "", stage: STAGES.find((x) => x === s.stage) ?? "all", source: typeof s.source === "string" && s.source ? s.source.slice(0, 60) : "all",
 });
 
@@ -49,13 +55,26 @@ const [A, B] = [Prisma.sql`a`, Prisma.sql`b`];
 /** `b` may be the same person as `a`. Only pointed out: a family may share a phone, so HR decides. */
 const alike = Prisma.sql`(lower(b."email") = lower(a."email") OR ${phoneOf(B)} = ${phoneOf(A)})`;
 
+const offerWhere = (rule: Prisma.Sql) => Prisma.sql`EXISTS (SELECT 1 FROM "Offer" f JOIN "Opening" p ON p."driveId" = f."driveId" WHERE p."id" = a."openingId" AND f."candidateId" = a."userId" AND ${rule})`;
+/** Whether application `a` got this far, whatever came of it later: the one rule for a number and the list it opens (AC-B3). */
+export function stepSql(step = ""): Prisma.Sql {
+  if (step === "moved") return Prisma.sql`a."movedAt" IS NOT NULL`;
+  // Turning down a Selected person writes over the last round's decision, so what it was counts too (deciding.ts, `stopAt`).
+  if (step.startsWith("round:")) return Prisma.sql`((a."decisionWas"->>'roundId' = ${step.slice(6)} AND a."decisionWas"->>'passed' = 'true') IS TRUE OR EXISTS (SELECT 1 FROM "RoundDecision" d WHERE d."roundId" = ${step.slice(6)} AND d."userId" = a."userId" AND d."decision" IN ('SHORTLISTED', 'PASS')))`;
+  if (step === "offered") return offerWhere(Prisma.sql`EXISTS (SELECT 1 FROM "OfferVersion" v WHERE v."offerId" = f."id" AND v."approvedAt" IS NOT NULL)`);
+  if (step === "accepted") return offerWhere(Prisma.sql`EXISTS (SELECT 1 FROM "OfferVersion" v WHERE v."offerId" = f."id" AND v."answer" IN ('ACCEPTED', 'PAPER'))`);
+  if (step === "joined") return offerWhere(Prisma.sql`f."state" = 'JOINED'`);
+  return Prisma.sql`true`;
+}
+
 /** One line per person: an application HR marked as the same as another is counted with that one. */
-function matching({ openingId, q, source }: Filter) {
+export function matching({ openingId, q, source, step, reason }: Filter) {
   const words = q.trim().toLowerCase();
   const digits = q.replace(/\D/g, "");
   const found = !words ? Prisma.empty : Prisma.sql`AND (strpos(lower(a."name"), ${words}) > 0 OR strpos(lower(a."email"), ${words}) > 0
     OR ${digits.length >= 4 && /^[+\d\s().-]+$/.test(words)} AND strpos(regexp_replace(a."phone", '[^0-9]', '', 'g'), ${digits}) > 0)`;
-  return Prisma.sql`SELECT a.*, ${stageSql} AS stage FROM "Application" a WHERE a."openingId" = ${openingId} AND a."sameAsId" IS NULL ${source === "all" ? Prisma.empty : Prisma.sql`AND a."source" = ${source}`} ${found}`;
+  return Prisma.sql`SELECT a.*, ${stageSql} AS stage FROM "Application" a WHERE a."openingId" = ${openingId} AND a."sameAsId" IS NULL ${source === "all" ? Prisma.empty : Prisma.sql`AND a."source" = ${source}`} ${found}
+    AND ${stepSql(step)} ${reason ? Prisma.sql`AND a."reason" = ${reason}` : Prisma.empty}`;
 }
 const rowsOf = (x: Filter, limit: Prisma.Sql) => prisma.$queryRaw<Omit<Row, "twin">[]>`
   SELECT a."id", a."name", a."email", a."phone", a."source", a."createdAt", a.stage, a."reason", a."userId", a."link", a."note",
@@ -100,7 +119,8 @@ export async function applicantFor(id: string, today: Day) {
     include: { opening: { select: { state: true, driveId: true, drive: { select: { title: true } } } }, file: { select: { name: true, size: true } }, sameAs: { select: { id: true, name: true } }, user: { select: { name: true, loginId: true, email: true } } },
   }) : null;
   if (!a) return null;
-  const [stages, others, works, staff] = await Promise.all([
+  const [referrer, stages, others, works, staff] = await Promise.all([
+    creditFor(a.sameAsId ?? a.id),
     stagesOf([a.id]),
     prisma.$queryRaw<{ id: string; name: string; openingId: string; title: string; createdAt: Date; sameAsId: string | null; stage: Stage; movedAt: Date | null }[]>`
       SELECT b."id", b."name", b."openingId", d."title", b."createdAt", b."sameAsId", b."movedAt", (SELECT s.stage FROM (SELECT ${stageSql} AS stage FROM "Application" a WHERE a."id" = b."id") s) AS stage
@@ -110,7 +130,7 @@ export async function applicantFor(id: string, today: Day) {
       WHERE e."status" <> 'left' AND (lower(e."workEmail") = lower(${a.email}) OR lower(p."personalEmail") = lower(${a.email})) LIMIT 1` : [],
     prisma.user.findMany({ where: { id: { in: [a.addedById, a.movedById, a.stoppedById].flatMap((x) => x ?? []) } }, select: { id: true, name: true } }),
   ]);
-  return { ...a, reason: a.reason as Reason | null, stage: stages.get(a.id)!, alike: others, worksHere: works.length > 0, by: (who: string | null) => staff.find((u) => u.id === who)?.name ?? "someone who has left" };
+  return { ...a, referrer, reason: a.reason as Reason | null, stage: stages.get(a.id)!, alike: others, worksHere: works.length > 0, by: (who: string | null) => staff.find((u) => u.id === who)?.name ?? "someone who has left" };
 }
 export type Applicant = NonNullable<Awaited<ReturnType<typeof applicantFor>>>;
 
@@ -120,8 +140,11 @@ const logged = (tx: Tx, actor: Actor, action: string, id: string, meta: Prisma.I
 /** HR adds the email of someone they entered by phone. One the person gave themselves stays as they gave it. */
 export async function setEmail(actor: Actor, id: string, email: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await notYours(actor.id, { applications: [id] }, tx); // it settles whose account they enter with
+    const before = await creditFor(id, tx);
     const { count } = await tx.application.updateMany({ where: { id, email: null, movedAt: null }, data: { email } });
     if (!count) throw new Refused("This application already has an email. Reload the page.");
+    if (before && !(await creditFor(id, tx))) throw new Refused(`That is the email of ${before.name}, who referred them. Check it, or correct the referral first.`);
     await logged(tx, actor, "email", id);
   });
 }
@@ -133,6 +156,7 @@ export async function samePerson(actor: Actor, keepId: string, otherId: string):
     const found = await tx.application.findUnique({ where: { id: keepId }, select: { openingId: true } });
     if (!found) throw new Refused("Application not found. Reload the page.");
     await holdOpening(tx, found.openingId);
+    await notYours(actor.id, { applications: [keepId, otherId] }, tx);
     const [keep, other] = await Promise.all([keepId, otherId].map((id) => tx.application.findFirst({ where: { id, openingId: found.openingId }, select: { sameAsId: true, movedAt: true, withdrawnAt: true } })));
     if (!keep || !other) throw new Refused("Both applications need to be for this job.");
     if (other.movedAt) throw new Refused("That one is already in the rounds, so keep it and mark the other.");
@@ -144,6 +168,7 @@ export async function samePerson(actor: Actor, keepId: string, otherId: string):
 
 export async function notSamePerson(actor: Actor, id: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await notYours(actor.id, { applications: [id] }, tx);
     const { count } = await tx.application.updateMany({ where: { id, sameAsId: { not: null } }, data: { sameAsId: null } });
     if (!count) throw new Refused("This has changed since. Reload the page.");
     await logged(tx, actor, "same", id, { as: null });
@@ -154,6 +179,7 @@ export async function notSamePerson(actor: Actor, id: string): Promise<void> {
 export async function deleteApplicants(actor: Actor, openingId: string, ids: string[]): Promise<number> {
   return prisma.$transaction(async (tx) => {
     await holdOpening(tx, openingId);
+    await notYours(actor.id, { applications: ids }, tx);
     const gone = await tx.application.findMany({ where: { id: { in: ids }, openingId, movedAt: null, sameAsId: null }, select: { id: true } });
     const which = gone.map((a) => a.id);
     await tx.application.deleteMany({ where: { OR: [{ id: { in: which } }, { sameAsId: { in: which } }] } });
@@ -166,6 +192,7 @@ export async function deleteApplicants(actor: Actor, openingId: string, ids: str
 export async function newStatusLink(actor: Actor, id: string): Promise<string> {
   const code = randomBytes(32).toString("base64url");
   await prisma.$transaction(async (tx) => {
+    await notYours(actor.id, { applications: [id] }, tx); // whoever holds it can withdraw for them
     const { count } = await tx.application.updateMany({ where: { id }, data: { statusHash: fingerprint(code) } });
     if (!count) throw new Refused("Application not found. Reload the page.");
     await tx.auditLog.create({ data: { actorId: actor.id, action: "application.link", entity: "application", entityId: id } });

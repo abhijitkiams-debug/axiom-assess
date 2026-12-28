@@ -184,6 +184,7 @@ Actions in `src/app/console/opening-actions.ts`, for Company Admin and HR:
 | Action | Does |
 |---|---|
 | `keepOpening`, `moveOpening` | Create or edit; open, pause, close, reopen |
+| `saveReferrer` | Adds, changes or removes who referred an applicant, with a reason; logged (release 11) |
 | `addApplicant`, `addApplicantEmail`, `giveStatusLink` | Someone who applied elsewhere; their email; a new status link, which ends the old one |
 | `decideApplicants`, `answerEveryone` | Turn down, undo, delete; after closing, turn down everyone still waiting |
 | `markSame` | Two applications are one person's, or not |

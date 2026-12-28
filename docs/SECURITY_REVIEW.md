@@ -375,3 +375,17 @@ Residual:
 - A company's old web address can be taken by another company once it changes. Matters from release 4.
 - Whether Railway's own logs keep status addresses was not checked.
 - Not checked on live: that `x-real-ip` can't be set by the sender on this route. It is the rule every other limit already relies on.
+
+## 2026-12-28 — Openings, release 11: referrals
+
+Change: an employee's link per job (`Referral.code`, 16 random bytes), `Application.referredById`, and BR-5: nobody in HR decides on themselves or on someone they referred.
+
+| Threat | Mitigation |
+|---|---|
+| Deciding on your own referral by direct request | `yours` in `src/lib/openings/referrals.ts` is the one rule, by account and by email. Decisions, offers, interviews, scorecards, tests, re-tests and deletes call it |
+| Taking over their account with a new password | `signInsKept` and `linkSignIn` refuse whoever referred them |
+| Learning about someone by applying with their email | The referrer sees "Received" for a merged application until HR names them |
+| Guessing a link, or using a leaver's | 22 random characters; a wrong or leaver's code names nobody and loses no applicant |
+| Another company | `Referral` is locked per company like every table; its links are checked by the database |
+
+Accepted: an application under an unknown email counts as another person, and HR staff without a linked record or matching work email aren't recognised. Status: findings of two independent reviews fixed; the fixes themselves weren't reviewed by anyone else. What is tested and what was only read: specs/features/openings/REVIEW.md.

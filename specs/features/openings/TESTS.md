@@ -17,6 +17,9 @@
 | AC-A11 roles | `isolation.test.ts`, `college-view.test.ts`; browser: an interviewer and a College Admin don't get the job's page |
 | AC-A12 nothing else changes | Every existing test; rehearsal on live data |
 | AC-A13 interviews without Google | `interviews.test.ts`; browser: booked by hand, resume opened, scorecard sent, shown on the employee record |
+| AC-B1 own link; name and stage only | `referrals.test.ts` "each employee has one link", "an employee sees the name and stage", "applying again with someone else's email"; browser |
+| AC-B2 not on yourself or someone you referred | `referrals.test.ts` "HR can't decide on", three ways; "not moved in yet"; `isolation.test.ts` "whoever referred someone", eleven actions by direct request; browser. Gaps: REVIEW.md, release 11, "Proof" |
+| AC-B3 every number is the length of its list | `opening-numbers.test.ts` |
 | AC-1 two companies | `isolation.test.ts`, over every page, route and action in the build |
 | AC-2 phone and keyboard | Browser at 375 px: no sideways scroll on any page of a job, public or HR's; applying by keyboard alone |
 
@@ -51,3 +54,19 @@ An earlier load run on the same day missed the speed targets on release 9 and re
 - Signed out: HR pages go to login, exports and resumes 401, unknown company or job 404.
 - Not checked on live: the signed-in pages.
 - gstack's test lane guesses the `bun` runner and fails on uploads, server-only imports and its 5-second limit. `npm test` (Node) is the authority.
+
+## Release 11 (2026-12-28)
+
+| Check | Result |
+|---|---|
+| Type check, lint, build | Clean |
+| All tests | 735 of 735 pass, twice. Earlier runs the same day failed up to three timing tests while this Mac was busy |
+| Browser, 375 px and desktop | The employee's link, the job page naming them, Remove by keyboard, HR's own referral without Decide (desktop), correcting it, the numbers and one list they open. No page error, no sideways scroll |
+| Speed with 5,000 applicants in one job | List 0.2 s, numbers 0.1 s, one person 0.2 s (limit 2 s) |
+
+**Rehearsal** on the live backup of 2026-12-28 17:21, 53,301 rows: release 10, release 11, release 10 on the new database, undo and release 10, release 11 again. No existing row changed, the sign-in page answered 200 from the right release each time, and `Referral` arrived empty with its company lock on.
+It ran the real builds with the real start script in a sandbox without internet, **not in Docker images**: this Mac ran out of disk space while building them. The Dockerfile hasn't changed since release 10.
+
+Two timing tests were changed. "Busy tables" (older) now counts from when the release starts to wait, not from when the tool starts. The new 5,000-applicant test allows 3 s, so a busy computer doesn't fail it; the old code took 4.7 to 6.5 s.
+
+Not checked: a load test for this release; HR's pages by keyboard alone; real phones, Safari and Firefox; anything on live.

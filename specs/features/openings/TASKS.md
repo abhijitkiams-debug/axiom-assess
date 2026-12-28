@@ -24,8 +24,8 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 14 | Migration `9a_referrals`; the employee's link, the job page that names them, Remove | FR-B2, BR-4; it runs after `9_openings`; the first referral stands; a leaver isn't named | [ ] |
-| 15 | Refer someone: open jobs, my referrals, name and stage only | FR-B1, FR-B3, AC-B1 | [ ] |
-| 16 | Nobody decides on themselves or someone they referred; HR corrects a referral | FR-B4, BR-5, AC-B2, by page and by direct request, for every action that decides | [ ] |
-| 17 | Numbers: steps, source, days to acceptance, reasons | FR-B5, FR-B6, AC-B3, for every number | [ ] |
-| 18 | Browser check, reviews, rehearse, documents, then release 11 (with your OK) | Every AC-B in TESTS.md | [ ] |
+| 14 | Migration `9a_referrals`; the employee's link, the job page that names them, Remove | FR-B2, BR-4; it runs after `9_openings`; the first referral stands; a leaver isn't named | [x] |
+| 15 | Refer someone: open jobs, my referrals, name and stage only | FR-B1, FR-B3, AC-B1 | [x] |
+| 16 | Nobody decides on themselves or someone they referred; HR corrects a referral | FR-B4, BR-5, AC-B2, by page and by direct request, for every action that decides | [x] |
+| 17 | Numbers: steps, source, days to acceptance, reasons | FR-B5, FR-B6, AC-B3, for every number | [x] |
+| 18 | Browser check, reviews, rehearse, documents, then release 11 (with your OK) | Every AC-B in TESTS.md | [x] |

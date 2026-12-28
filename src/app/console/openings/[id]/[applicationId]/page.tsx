@@ -4,9 +4,10 @@ import { HIRING_ROLES } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { loadComments } from "@/lib/comments-server";
 import { applicantFor } from "@/lib/openings/applicants";
+import { yours } from "@/lib/openings/referrals";
 import { REASONS, STAGE_LABEL, STAGE_TONE } from "@/lib/openings/state";
 import { companyToday } from "@/lib/people/access";
-import { addApplicantEmail, markSame } from "../../../opening-actions";
+import { addApplicantEmail, markSame, saveReferrer } from "../../../opening-actions";
 import { Decide, StatusLink } from "@/components/Applicants";
 import { CommentThread } from "@/components/CommentThread";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
@@ -19,7 +20,7 @@ export default async function ApplicantPage({ params }: { params: { id: string; 
   const u = await requireRole(...HIRING_ROLES);
   const a = await applicantFor(params.applicationId, await companyToday());
   if (!a || a.openingId !== params.id) notFound();
-  const thread = await loadComments(u, a.userId ? { candidateId: a.userId } : { applicationId: a.id });
+  const [thread, [mine]] = await Promise.all([loadComments(u, a.userId ? { candidateId: a.userId } : { applicationId: a.id }), yours(u.id, { applications: [a.id] })]);
   const closed = a.opening.state === "CLOSED";
   const lead = !a.sameAsId && !a.withdrawnAt;
   const row = { id: a.id, name: a.name, contact: "", on: "", source: a.source, stage: a.stage, reason: null, stopped: !!a.stoppedAt && lead, moved: !!a.movedAt, applied: 1, twin: null };
@@ -49,7 +50,7 @@ export default async function ApplicantPage({ params }: { params: { id: string; 
               ...(a.stopNote ? [["Why", <span key="why" className="whitespace-pre-wrap font-normal">{a.stopNote}</span>] as [string, React.ReactNode]] : []),
               ...(a.withdrawnAt ? [["Withdrew", fmtDate(a.withdrawnAt)] as [string, string]] : []),
             ]} />
-            {!a.email && !a.movedAt && lead && (
+            {!a.email && !a.movedAt && lead && !mine && (
               <ActionForm action={addApplicantEmail} className="mt-5 border-t border-ink-100 pt-5">
                 <input type="hidden" name="id" value={a.id} />
                 <Field label="Add their email" hint="They need one before round 1."><input name="email" type="email" className="input" required maxLength={200} autoComplete="off" /></Field>
@@ -63,9 +64,24 @@ export default async function ApplicantPage({ params }: { params: { id: string; 
           {a.sameAs ? (
             <Card title="Same person">
               <p className="text-sm text-ink-700">HR marked this as the same person as <Link href={`/console/openings/${a.openingId}/${a.sameAs.id}`} className="font-semibold hover:underline">{a.sameAs.name}</Link>, and decides there.</p>
-              <div className="mt-3"><ActionButton action={markSame.bind(null, a.id, null)}>Not the same person</ActionButton></div>
+              {!mine && <div className="mt-3"><ActionButton action={markSame.bind(null, a.id, null)}>Not the same person</ActionButton></div>}
             </Card>
-          ) : lead && <Card title="Decide"><Decide openingId={a.openingId} closed={closed} chosen={[row]} /></Card>}
+          ) : lead && !mine && <Card title="Decide"><Decide openingId={a.openingId} closed={closed} chosen={[row]} /></Card>}
+          {mine && <Card title="Someone else decides"><p className="text-sm text-ink-700">{mine.own ? "This is your own application" : "You referred this person"}, so someone else in HR has to decide.</p></Card>}
+          <Card title="Referred by">
+            <p className="break-words text-sm font-semibold text-ink-900">{a.referrer?.name ?? "Nobody"}</p>
+            {!mine && (
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm font-medium text-brand-700 hover:underline">{a.referrer ? "Correct this" : "Add who referred them"}</summary>
+                <ActionForm action={saveReferrer} className="mt-3 space-y-3">
+                  <input type="hidden" name="id" value={a.id} />
+                  <Field label="Their work email or employee number" hint={a.referrer ? "Leave empty if nobody referred them." : undefined}><input name="who" className="input" maxLength={200} autoComplete="off" autoCapitalize="none" required={!a.referrer} /></Field>
+                  <Field label="Why"><input name="reason" className="input" required maxLength={500} autoComplete="off" /></Field>
+                  <Submit className="btn-outline btn-sm">Save</Submit>
+                </ActionForm>
+              </details>
+            )}
+          </Card>
           {a.alike.length > 0 && (
             <Card title="Other applications">
               <p className="text-sm text-ink-500">The same email, phone or account.</p>
@@ -74,16 +90,18 @@ export default async function ApplicantPage({ params }: { params: { id: string; 
                   <li key={b.id} className="py-3">
                     <Link href={`/console/openings/${b.openingId}/${b.id}`} className="break-words font-semibold hover:underline">{b.name}</Link>
                     <p className="text-ink-500">{b.title} · {fmtDate(b.createdAt, false)} · {STAGE_LABEL[b.stage]}</p>
-                    {b.openingId === a.openingId && lead && !b.sameAsId && !b.movedAt && <div className="mt-2"><ActionButton action={markSame.bind(null, a.id, b.id)} confirm={`Keep ${a.name}’s application on this page and count the other with it?`}>Same person: keep this one</ActionButton></div>}
+                    {b.openingId === a.openingId && lead && !mine && !b.sameAsId && !b.movedAt && <div className="mt-2"><ActionButton action={markSame.bind(null, a.id, b.id)} confirm={`Keep ${a.name}’s application on this page and count the other with it?`}>Same person: keep this one</ActionButton></div>}
                   </li>
                 ))}
               </ul>
             </Card>
           )}
-          <Card title="Their status page">
-            <p className="mb-3 text-sm text-ink-500">They see where they stand there, and can withdraw.</p>
-            <StatusLink id={a.id} had={!!a.statusHash} />
-          </Card>
+          {!mine && (
+            <Card title="Their status page">
+              <p className="mb-3 text-sm text-ink-500">They see where they stand there, and can withdraw.</p>
+              <StatusLink id={a.id} had={!!a.statusHash} />
+            </Card>
+          )}
         </div>
       </div>
     </>

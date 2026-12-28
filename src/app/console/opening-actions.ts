@@ -10,6 +10,7 @@ import { AT_ONCE, deleteApplicants, newStatusLink, notSamePerson, samePerson, se
 import { addByHand } from "@/lib/openings/apply";
 import { moveIn, turnDown, unanswered, undoTurnDown } from "@/lib/openings/deciding";
 import { saveOpening, setOpeningState } from "@/lib/openings/openings";
+import { correctReferrer, yours } from "@/lib/openings/referrals";
 import { OPENING_STATES } from "@/lib/openings/state";
 import { companyToday } from "@/lib/people/access";
 import { Refused, type Actor } from "@/lib/people/changes";
@@ -86,8 +87,10 @@ export async function decideApplicants(input: unknown): Promise<ActionResult> {
 export async function answerEveryone(_: ActionResult, f: FormData): Promise<ActionResult> {
   return stay(async (actor) => {
     const id = text(f, "id", 64);
-    const { done } = await turnDown(actor, id, await unanswered(id), "FILLED", "", true);
-    return { ok: true, message: `${people(done)} turned down.` };
+    const waiting = await unanswered(id);
+    const mine = new Set((await yours(actor.id, { applications: waiting })).map((a) => a.id)); // left out, since nobody can untick them here
+    const { done } = await turnDown(actor, id, waiting.filter((a) => !mine.has(a)), "FILLED", "", true);
+    return { ok: true, message: `${people(done)} turned down.${mine.size ? ` ${people(mine.size)} left for someone else in HR, because you referred them or it’s your own application.` : ""}` };
   });
 }
 
@@ -109,6 +112,10 @@ export async function moveApplicants(_: ActionResult, f: FormData): Promise<Acti
 
 export async function addApplicantEmail(_: ActionResult, f: FormData): Promise<ActionResult> {
   return stay(async (actor) => { await setEmail(actor, text(f, "id", 64), email(f, "email") ?? refuse("Enter their email.")); return { ok: true, message: "Email added." }; });
+}
+
+export async function saveReferrer(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return stay(async (actor) => { await correctReferrer(actor, text(f, "id", 64), text(f, "who", 200), text(f, "reason", 500)); return { ok: true, message: "Saved." }; });
 }
 
 /** `otherId` null: this application is someone else's after all. */

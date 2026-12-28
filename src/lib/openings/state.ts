@@ -18,3 +18,4 @@ export const isReason = (x: unknown): x is Reason => typeof x === "string" && Ob
 /** Where a job is posted, by the ?from= in the address HR copies for that place. */
 export const SOURCES = { linkedin: "LinkedIn", naukri: "Naukri", indeed: "Indeed", whatsapp: "WhatsApp" } as const;
 export const OWN_SITE = "Our site";
+export const REFERRED = "Referral"; // by an employee's link

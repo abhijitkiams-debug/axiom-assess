@@ -14,7 +14,7 @@ const SHARED = ["RateLimit", "PilotRequest", "Company", "_prisma_migrations"];
 /** In an order they can be emptied in. */
 const EMPLOYEE_TABLES = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "ImportBatch"];
 const OFFER_TABLES = ["Offer", "OfferVersion", "OfferFile", "LetterTemplate", "Joining", "JoiningTask"];
-const OPENING_TABLES = ["ApplicationFile", "Application", "Opening"];
+const OPENING_TABLES = ["Referral", "ApplicationFile", "Application", "Opening"];
 
 let d: TestDb, tables: string[];
 const clients = new Map<string, PrismaClient>(); // one per company, shared by the tests
@@ -42,7 +42,7 @@ before(async () => {
 after(async () => { for (const c of clients.values()) await c.$disconnect(); await d?.drop(); });
 
 test("the fixture covers every company table", opts, async () => {
-  assert.equal(tables.length, 46, "27 tables, SupportAccess, 9 for employees, 6 for offers and 3 for openings");
+  assert.equal(tables.length, 47, "27 tables, SupportAccess, 9 for employees, 6 for offers and 4 for openings");
   for (const t of tables) for (const c of ["home", "other"]) assert.ok(await ownerCount(`SELECT count(*) AS n FROM "${t}" WHERE "companyId" = '${c}'`) > 0, `${t} has a ${c} row`);
 });
 
@@ -86,7 +86,7 @@ test("every link to another company's record is refused, and the same link insid
     JOIN pg_class ch ON ch.oid = c.conrelid JOIN pg_class p ON p.oid = c.confrelid
     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_attribute k ON k.attrelid = c.confrelid AND k.attnum = c.confkey[1]
     WHERE c.contype = 'f' AND ch.relname <> 'SupportAccess'`);
-  assert.equal(links.length, 76, "37, 11 for employees, 19 for offers and 9 for openings");
+  assert.equal(links.length, 79, "37, 11 for employees, 19 for offers and 12 for openings");
   const c = await connect("home");
   for (const l of links) {
     const [theirs] = await d.query<{ k: string }>(`SELECT "${l.key}" AS k FROM "${l.parent}" WHERE "companyId" = 'other' LIMIT 1`);
@@ -152,7 +152,7 @@ test("release 2 keeps working on the locked database with its old login, and row
   try {
     assert.equal(run("node", ["scripts/migrate.mjs"], x.url).code, 0);
     const dir = mkdtempSync(join(tmpdir(), "axiom-release2-"));
-    cpSync("prisma/migrations", join(dir, "migrations"), { recursive: true, filter: (p) => !/migrations\/(?![0-2]_)\d+_/.test(p) });
+    cpSync("prisma/migrations", join(dir, "migrations"), { recursive: true, filter: (p) => !/migrations\/(?![0-2]_)\d+[a-z]?_/.test(p) });
     cpSync("prisma/migrations/0_init/schema.prisma", join(dir, "schema.prisma"));
     const back = prismaCli(["migrate", "deploy", "--schema", join(dir, "schema.prisma")], x.url);
     rmSync(dir, { recursive: true });
@@ -181,7 +181,10 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
     assert.match(undo("5_moving_in").out, /imports exist/, "the same for imports");
     assert.match(undo("6_everyone").out, /employee sign-ins exist/, "and for employees who sign in");
     assert.match(undo("9_openings").out, /openings exist/, "and for openings");
+    assert.match(undo("9a_referrals").out, /people were referred/, "and for referrals");
     for (const t of OPENING_TABLES) await x.query(`DELETE FROM "${t}"`);
+    assert.notEqual(undo("9_openings").code, 0, "referrals (9a) have to be undone first");
+    assert.equal(undo("9a_referrals").code, 0);
     assert.equal(undo("9_openings").code, 0);
     for (const t of EMPLOYEE_TABLES) await x.query(`DELETE FROM "${t}"`);
     await x.query(`DELETE FROM "User" WHERE role = 'EMPLOYEE'`);

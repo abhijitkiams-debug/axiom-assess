@@ -96,6 +96,8 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "Application"(id, "openingId", name, email, phone, source, "consentText", "consentAt", "companyId") VALUES
       (${id("application2")}, ${id("opening")}, '${m} caller', NULL, '+91 90000 0001${c === "home" ? 1 : 2}', '${m} source', 'x', now(), '${c}'),
       (${id("application3")}, ${id("opening")}, '${m} twice', '${c}-twice@example.test', NULL, '${m} source', 'x', now(), '${c}'), (${id("application4")}, ${id("opening")}, '${m} twice again', '${c}-twice@example.test', NULL, '${m} source', 'x', now(), '${c}')`,
+    `INSERT INTO "Referral"(id, "openingId", "employeeId", code, "companyId") VALUES (${id("referral")}, ${id("opening")}, ${id("boss")}, '${`${c}-referral-code`.padEnd(22, "0")}', '${c}')`,
+    `UPDATE "Application" SET "referredById" = ${id("boss")} WHERE id = ${id("application")}`,
     `INSERT INTO "DriveRound"(id, "driveId", "order", title, kind, "companyId") VALUES (${id("job-round")}, ${id("job-drive")}, 1, '${m} talk', 'INTERVIEW', '${c}')`,
     `INSERT INTO "Comment"(id, "applicationId", "authorId", text, "companyId") VALUES (${id("comment-applied")}, ${id("application")}, ${id("hr")}, '${m} remark', '${c}')`,
     `INSERT INTO "ApplicationFile"("applicationId", name, type, size, sha256, data, "companyId") VALUES (${id("application")}, '${m} cv.pdf', 'pdf', 1, 'x', 'x', '${c}')`,

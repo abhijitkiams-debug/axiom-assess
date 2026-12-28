@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
 import { audit, requireRole } from "@/lib/auth";
 import { interviewRound, setInterview } from "@/lib/interviews-server";
+import { notYours, whyNotYours, yours } from "@/lib/openings/referrals";
 import { Refused } from "@/lib/people/changes";
 import { open } from "@/lib/secrets";
 import { CalendarDisconnected, createEvent, deleteEvent, googleConfigured, isFree, isFreeExcept, moveEvent, revoke } from "@/lib/google-calendar";
@@ -77,6 +78,8 @@ export async function bookInterview(input: unknown): Promise<ActionResult> {
   if ("error" in win) return win;
   const round = await interviewRound(roundId, studentId);
   if ("error" in round) return round;
+  const no = await whyNotYours(u.id, { users: [studentId] }); // who interviews them, and whether, is part of the decision (openings BR-5)
+  if (no) return { error: no };
   const student = await prisma.user.findUnique({ where: { id: studentId }, select: { name: true, email: true } });
   if (!student) return { error: "This candidate isn’t in this round. Reload the page." };
 
@@ -117,6 +120,7 @@ export async function setInterviewByHand(input: unknown): Promise<ActionResult> 
   const p = bookSchema.extend({ link: z.string().max(1000) }).safeParse(input);
   if (!p.success) return { error: "That didn’t work. Reload the page and try again." };
   try {
+    await notYours(u.id, { users: [p.data.studentId] });
     const { who, driveId } = await setInterview(u.id, p.data);
     refresh(driveId, p.data.roundId);
     return { ok: true, message: `Set with ${who}. Send the candidate the message.` };
@@ -141,6 +145,8 @@ export async function rescheduleInterview(input: unknown): Promise<ActionResult>
     include: { scorecard: { select: { bookingId: true } }, student: { select: { name: true, email: true } }, round: { select: { driveId: true, order: true, drive: { select: { title: true } } } } },
   });
   if (!bk || bk.status !== "BOOKED") return { error: "Only booked interviews can be rescheduled." };
+  const no = await whyNotYours(u.id, { users: [bk.studentId] });
+  if (no) return { error: no };
   if (!bk.eventId) return { error: "This interview was set without Google Calendar. Reload the page and move it there." };
   if (bk.scorecard) return { error: "The interviewer has already sent a scorecard, so this interview can't be moved." };
   const same = interviewerId === bk.interviewerId;
@@ -181,6 +187,8 @@ export async function cancelInterview(bookingId: string, notify = true): Promise
   if (!isId(bookingId)) return { error: "That didn’t work. Reload the page and try again." };
   const bk = await prisma.interviewBooking.findUnique({ where: { id: bookingId }, include: { round: { select: { driveId: true } } } });
   if (!bk || bk.status !== "BOOKED") return { error: "Only booked interviews can be cancelled." };
+  const no = await whyNotYours(u.id, { users: [bk.studentId] });
+  if (no) return { error: no };
   if (bk.eventId) {
     try {
       await deleteEvent(await accessFor(bk.interviewerId), bk.eventId);
@@ -210,6 +218,8 @@ export async function submitScorecard(input: unknown): Promise<ActionResult> {
     if (bk.status !== "CANCELLED" && bk.startsAt > new Date()) return { error: `The scorecard opens when the interview starts, ${fmtIST(bk.startsAt)}.` };
     return { error: "Interview not found." };
   }
+  const [mine] = await yours(u.id, { users: [bk.studentId] });
+  if (mine?.own || (mine && u.role !== "INTERVIEWER")) return { error: "You referred this person, or it’s your own interview. Someone else has to send the scorecard." };
   const sc = parseScorecard(p.data, bk.round.criteria);
   if ("error" in sc) return sc;
   const data = { ...sc, authorId: u.id };

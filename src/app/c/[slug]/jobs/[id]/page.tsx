@@ -10,11 +10,12 @@ import { showDay } from "@/lib/people/fields";
 import { rateLimit } from "@/lib/ratelimit";
 
 export const dynamic = "force-dynamic";
-type Props = { params: { slug: string; id: string }; searchParams: { from?: string | string[] } };
+type Props = { params: { slug: string; id: string }; searchParams: { from?: string | string[]; ref?: string | string[] } };
+const refOf = (s: Props["searchParams"]) => (typeof s.ref === "string" ? s.ref : "");
 const find = cache(jobFor); // the page and its title ask for the same one
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const r = await find(params.slug, params.id);
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const r = await find(params.slug, params.id, refOf(searchParams));
   if (!r) return {};
   const title = `${r.job.title} at ${r.company.name}`;
   if (!r.open) return { title: { absolute: title }, robots: { index: false } };
@@ -25,9 +26,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** Public: one job, and the form to apply for it (openings FR-A4, FR-A5). */
 export default async function Job({ params, searchParams: s }: Props) {
   if (!(await rateLimit(`jobs:${clientIp(headers()) || "unknown"}`, 300, 60_000))) notFound();
-  const r = await find(params.slug, params.id);
+  const r = await find(params.slug, params.id, refOf(s));
   if (!r) notFound();
-  const { company, job, open } = r;
+  const { company, job, open, referrer } = r;
   const from = typeof s.from === "string" ? s.from.slice(0, 40) : "";
   const others = open ? [] : (await openJobs(params.slug))?.jobs ?? [];
   return (
@@ -38,7 +39,7 @@ export default async function Job({ params, searchParams: s }: Props) {
         <>
           {job.lastDay && <p className="mt-1 text-sm text-ink-500">Apply by {showDay(job.lastDay)}</p>}
           <div className="mb-10 mt-8 whitespace-pre-line break-words leading-relaxed text-ink-800">{job.description}</div>
-          <ApplyForm slug={company.slug} id={job.id} from={from} consent={consentFor(company.name)} />
+          <ApplyForm slug={company.slug} id={job.id} from={from} referral={referrer ? { name: referrer, code: refOf(s) } : null} consent={consentFor(company.name)} />
         </>
       ) : (
         <>

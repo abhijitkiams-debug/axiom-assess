@@ -8,8 +8,10 @@ const MAX_BYTES = 5 * 1024 * 1024; // the server checks again
 const newKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 
 /** What was typed stays if sending fails. The key stays too, so sending again after a lost connection is one application, not two. */
-export default function ApplyForm({ slug, id, from, consent }: { slug: string; id: string; from: string; consent: string }) {
+export default function ApplyForm({ slug, id, from, referral, consent }: { slug: string; id: string; from: string; referral: { name: string; code: string } | null; consent: string }) {
   const key = useRef("");
+  const title = useRef<HTMLHeadingElement>(null);
+  const [referred, setReferred] = useState(referral);
   const done = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -23,6 +25,7 @@ export default function ApplyForm({ slug, id, from, consent }: { slug: string; i
     if (file instanceof File && file.size > MAX_BYTES) return setError("The file is too large. The limit is 5 MB.");
     body.set("key", (key.current ||= newKey()));
     body.set("from", from);
+    if (referred) body.set("ref", referred.code);
     setBusy(true);
     setError("");
     try {
@@ -51,7 +54,13 @@ export default function ApplyForm({ slug, id, from, consent }: { slug: string; i
   }
   return (
     <form onSubmit={send} className="card space-y-4 p-6 md:p-8">
-      <h2 className="font-display text-2xl font-semibold text-ink-900">Apply</h2>
+      <h2 ref={title} tabIndex={-1} className="font-display text-2xl font-semibold text-ink-900 focus:outline-none">Apply</h2>
+      {referred && (
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-ink-50 px-4 py-3 text-sm">
+          <p className="min-w-0 flex-1 basis-56 break-words text-ink-700"><span className="font-semibold text-ink-900">{referred.name} referred you.</span> If you apply, they’ll see your name and how far you get, and nothing else.</p>
+          <button type="button" className="btn-outline btn-sm" aria-label={`Remove ${referred.name}`} onClick={() => { setReferred(null); title.current?.focus(); }}>Remove</button>
+        </div>
+      )}
       <Field label="Your name"><input name="name" className="input" autoComplete="name" required maxLength={120} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Email"><input name="email" type="email" className="input" autoComplete="email" required maxLength={200} /></Field>

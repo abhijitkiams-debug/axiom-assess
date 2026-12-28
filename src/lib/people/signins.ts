@@ -8,6 +8,7 @@ import type { Role } from "../session";
 import { prisma } from "../db";
 import { generatePassword, isUniqueViolation } from "../students";
 import { behindOffer } from "../offers/access";
+import { notYours } from "../openings/referrals";
 import type { Person } from "./access";
 import { checkAdmins, isAdmin, log as logged, peopleWrite, Refused, type Actor, type Tx } from "./changes";
 import { hasLeft } from "./fields";
@@ -103,6 +104,8 @@ export async function linkSignIn(actor: Actor, id: string, userId: string): Prom
     const candidate = s.role === "CANDIDATE";
     // The offer they joined on is theirs to read here too, so only another one is in the way.
     if (candidate && (await behindOffer([userId], tx)).get(userId)?.some((b) => b.employeeId !== id)) throw new Refused("That account has an open offer. It can be linked once the offer has ended.");
+    // Until they have joined, a new password in the hands of whoever referred them would decide for them (openings BR-5).
+    if (candidate && !(await tx.employee.count({ where: { id, candidateId: userId } }))) await notYours(actor.id, { users: [userId] }, tx);
     const { active } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { active: true } });
     if (!active && !candidate) throw new Refused("That account is switched off. A Company Admin can switch it on under Users.");
     await tx.employee.update({ where: { id }, data: { userId, version: { increment: 1 }, ...(candidate && { candidateId: userId }) }, select: { id: true } });

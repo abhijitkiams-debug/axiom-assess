@@ -18,6 +18,7 @@ import { readSheet, SheetError } from "@/lib/sheets";
 import { candidateWhere, collegeCodeOk, collegeRollKey, generatePassword, ID_IN_USE, isRolesOnlySheet, isUniqueViolation, looksLikeUrl, makeLoginId, splitResetEligible, tokenCounterKey, validateRoleRows, validateStudentRows } from "@/lib/students";
 import { saveCompany } from "@/lib/company";
 import { signInsKept } from "@/lib/offers/access";
+import { whyNotYours, yours } from "@/lib/openings/referrals";
 import { Refused } from "@/lib/people/changes";
 import { LIVE } from "@/lib/offers/terms";
 import { rateLimit } from "@/lib/ratelimit";
@@ -126,7 +127,7 @@ export async function toggleCollege(id: string) {
 /* ============================ Users ============================ */
 
 /** Said for employees and for people with an offer alike, so it doesn't tell which (offer-and-join BR-10). */
-const KEPT = "The company looks after this account. Nothing was changed.";
+const KEPT = "The company looks after this account, or you referred this person. Nothing was changed.";
 /** One entry per person who was given a new password: an offer shows them (offer-and-join, DESIGN section 3). */
 const passwordEntries = (u: SessionUser, ids: string[]) => prisma.auditLog.createMany({ data: ids.map((entityId) => ({ actorId: u.id, action: "reset-password", entity: "user", entityId })) });
 
@@ -964,7 +965,9 @@ async function loadAttemptScoped(u: SessionUser, attemptId: string) {
 export async function reviewEvent(eventId: string, status: "CONFIRMED" | "DISMISSED") {
   const u = await anyAdmin();
   const ev = await prisma.proctorEvent.findUniqueOrThrow({ where: { id: eventId } });
-  await loadAttemptScoped(u, ev.attemptId);
+  const { candidateId } = await loadAttemptScoped(u, ev.attemptId);
+  const no = await whyNotYours(u.id, { users: [candidateId] });
+  if (no) return { error: no };
   await prisma.proctorEvent.update({ where: { id: eventId }, data: { reviewStatus: status, reviewedById: u.id } });
   revalidatePath(`/console/attempts/${ev.attemptId}`);
   revalidatePath("/console/violations");
@@ -973,6 +976,8 @@ export async function reviewEvent(eventId: string, status: "CONFIRMED" | "DISMIS
 export async function invalidateAttempt(attemptId: string, invalid: boolean) {
   const u = await anyAdmin();
   const at = await loadAttemptScoped(u, attemptId);
+  const no = await whyNotYours(u.id, { users: [at.candidateId] });
+  if (no) return { error: no };
   if (at.status === "IN_PROGRESS") throw new Error("This attempt is still live. Terminate it first.");
   await prisma.attempt.update({
     where: { id: attemptId },
@@ -984,7 +989,9 @@ export async function invalidateAttempt(attemptId: string, invalid: boolean) {
 
 export async function terminateAttempt(attemptId: string) {
   const u = await anyAdmin();
-  await loadAttemptScoped(u, attemptId);
+  const { candidateId } = await loadAttemptScoped(u, attemptId);
+  const no = await whyNotYours(u.id, { users: [candidateId] });
+  if (no) return { error: no };
   await finalizeAttempt(attemptId, "TERMINATED", `Terminated by invigilator ${u.name}`);
   await audit(u.id, "terminate", "attempt", attemptId);
   revalidatePath("/console/monitor");
@@ -994,6 +1001,8 @@ export async function terminateAttempt(attemptId: string) {
 export async function extendAttempt(attemptId: string, minutes: number) {
   const u = await anyAdmin();
   const at = await loadAttemptScoped(u, attemptId);
+  const no = await whyNotYours(u.id, { users: [at.candidateId] });
+  if (no) return { error: no };
   if (at.status !== "IN_PROGRESS") throw new Error("This attempt has already ended.");
   const m = Math.max(1, Math.min(60, Math.round(minutes)));
   await prisma.attempt.update({ where: { id: attemptId }, data: { deadlineAt: new Date(at.deadlineAt.getTime() + m * 60_000) } });
@@ -1146,6 +1155,8 @@ export async function deleteCandidate(_: ActionResult, f: FormData): Promise<Act
   if (!c || c.role !== "CANDIDATE") return { error: "Candidate not found." };
   if (c.employee) return { error: "They sign in as an employee with this account. Stop their sign-in on their employee record first." };
   if (!confirmMatches(str(f, "confirm"), c.loginId ?? c.email ?? "")) return { error: "Type the login ID exactly to confirm." };
+  const no = await whyNotYours(u.id, { users: [id] }); // their application goes with the account (openings BR-5)
+  if (no) return { error: no };
   if (await prisma.attempt.count({ where: { candidateId: id, status: "IN_PROGRESS" } })) return { error: IN_PROGRESS_REFUSAL };
   if (await prisma.offer.count({ where: { candidateId: id, ...KEEPS_CANDIDATE } })) return { error: "They have an offer. Withdraw it first, then delete." };
   // cascades: attempts (with flags, photos, certificates), profile, resume, comments about them
@@ -1164,8 +1175,9 @@ export async function deleteCandidates(input: unknown): Promise<ActionResult> {
   if (!p.success) return { error: p.error.issues[0]?.message ?? "That didn’t work. Reload the page and try again." };
   const word = bulkDeleteWord(p.data.userIds.length);
   if (!confirmMatches(p.data.confirm, word)) return { error: `Type ${word} exactly to confirm.` };
+  const mine = new Set((await yours(u.id, { users: p.data.userIds })).map((x) => x.id));
   const found = await prisma.user.findMany({ where: { id: { in: p.data.userIds }, role: "CANDIDATE" }, select: { id: true, employee: { select: { id: true } }, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true }, take: 1 }, offers: { where: KEEPS_CANDIDATE, select: { id: true }, take: 1 } } });
-  const ids = found.filter((c) => !c.attempts.length && !c.employee && !c.offers.length).map((c) => c.id);
+  const ids = found.filter((c) => !mine.has(c.id) && !c.attempts.length && !c.employee && !c.offers.length).map((c) => c.id);
   const skipped = found.length - ids.length;
   // cascades: attempts (with flags, photos, certificates), profile, resume, comments about them; re-checks mid-test at delete time
   const them = { id: { in: ids }, role: "CANDIDATE", employee: null, attempts: { none: { status: "IN_PROGRESS" } }, offers: { none: KEEPS_CANDIDATE } } satisfies Prisma.UserWhereInput;

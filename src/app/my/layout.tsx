@@ -15,7 +15,7 @@ export default async function MyLayout({ children }: { children: React.ReactNode
     { href: "/my", label: "My record" },
     ...(tasks.length ? [{ href: "/my/tasks", label: open ? `My tasks (${open})` : "My tasks" }] : []),
     ...(viewer.reports.length ?[{ href: "/my/team", label: "My team" }] : []),
-    ...(viewer.employed ? [{ href: "/my/directory", label: "Directory" }] : []),
+    ...(viewer.employed ? [{ href: "/my/directory", label: "Directory" }, { href: "/my/refer", label: "Refer someone" }] : []),
   ];
   return (
     <div className="min-h-screen">

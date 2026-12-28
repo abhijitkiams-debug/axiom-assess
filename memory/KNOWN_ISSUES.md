@@ -44,4 +44,5 @@ regressions. Remove an entry when it is fixed.
 - Two people booking the same interviewer in the same second, one by hand and one through Google, could overlap.
 - Comments on an account that is kept, and a retest given by HR, stay after the applications are deleted.
 - Someone who withdrew and is moved in again keeps their earlier results and decisions.
-- With 2,000 applicants the list opens in 1 to 1.7 s, because every stage is worked out on the spot. Past about 3,000 in one job it will pass 2 s.
+- Release 10 only: the applicant list takes 5 to 6 s with 5,000 applicants. Fixed in release 11 (0.2 s).
+- HR who referred someone is recognised by their employee record or a matching work email, and the person by account or email. A different email gets round it (release 11, REVIEW.md rulings).

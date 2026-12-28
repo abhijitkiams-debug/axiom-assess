@@ -580,6 +580,7 @@ model Opening {
   createdById    String
   createdAt      DateTime      @default(now())
   applications   Application[]
+  referrals      Referral[]
   companyId      String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([entityId])
@@ -619,6 +620,8 @@ model Application {
   decisionWas Json? // what turning down replaced in the rounds, for undoing it: DecisionWas in applicants.ts
   withdrawnAt DateTime?
   deleteOn    DateTime?        @db.Date // fixed when the job first closes after they applied
+  referredById String? // whose link they came by, or whom HR named; which one stands is worked out in src/lib/openings/referrals.ts
+  referredBy  Employee?        @relation(fields: [referredById], references: [id], onDelete: SetNull)
   file        ApplicationFile?
   comments    Comment[] // until they are moved in
   companyId  String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
@@ -629,6 +632,22 @@ model Application {
   @@index([userId])
   @@index([sameAsId])
   @@index([deleteOn])
+  @@index([referredById])
+}
+
+/// An employee's own link to a job (openings FR-B1). One each.
+model Referral {
+  id         String   @id @default(cuid())
+  openingId  String
+  opening    Opening  @relation(fields: [openingId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  code       String   @unique // what the link carries
+  createdAt  DateTime @default(now())
+  companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([openingId, employeeId])
+  @@index([employeeId])
 }
 
 /// Their resume, sealed (ADR-008).
@@ -827,6 +846,8 @@ model Employee {
   offers      Offer[]            @relation("OfferLedTo")
   offersUnder OfferVersion[]     @relation("OfferManager")
   tasks       JoiningTask[]      @relation("TaskOwner")
+  links       Referral[]
+  referred    Application[]
   companyId   String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])

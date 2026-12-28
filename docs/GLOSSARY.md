@@ -42,4 +42,5 @@ specs, code names and UI text.
 | Applicant | Someone who applied and has no account yet. A candidate once HR moves them into round 1. | `Application` |
 | Status link | The private address where an applicant sees job, date and stage, and can withdraw. | `Application.statusHash` |
 | Turn down | HR stops an applicant, with a reason only HR sees. Can be undone. | `Application.stoppedAt`, `reason` |
+| Referral | An applicant who came through an employee's own link, or whom HR marked as referred. The first one stands. | `Referral`, `Application.referredById` |
 | Places | How many people a job is for. One is filled when someone joins. | `Opening.places` |

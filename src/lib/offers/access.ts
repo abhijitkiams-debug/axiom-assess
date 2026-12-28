@@ -6,6 +6,7 @@
 import { Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { prisma } from "../db";
+import { yours } from "../openings/referrals";
 import { findPerson, inScope, mayManage, PAGE, peopleWhere, viewerFor, type Viewer } from "../people/access";
 import { showDay, toDay, type Day } from "../people/fields";
 import type { SessionUser } from "../session";
@@ -167,8 +168,11 @@ export const mayChangeSignIn = (v: Pick<Viewer, "scope">, behind: Behind[] = [])
 
 /** Of these people, those whose password, email and account this user has to leave alone. */
 export async function signInsKept(u: Pick<SessionUser, "id" | "role" | "email">, userIds: string[]): Promise<Set<string>> {
-  const behind = await behindOffer(userIds);
-  if (!behind.size) return new Set();
+  // With a new password whoever referred them could sit their test or answer their offer (openings BR-5).
+  const [behind, mine] = await Promise.all([behindOffer(userIds), yours(u.id, { users: userIds })]);
+  const kept = new Set(mine.map((x) => x.id));
+  if (!behind.size) return kept;
   const v = await viewerFor(u);
-  return new Set([...behind].filter(([, offers]) => !mayChangeSignIn(v, offers)).map(([id]) => id));
+  for (const [id, offers] of behind) if (!mayChangeSignIn(v, offers)) kept.add(id);
+  return kept;
 }

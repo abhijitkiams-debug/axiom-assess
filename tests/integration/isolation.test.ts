@@ -192,7 +192,7 @@ const PAGES: Record<string, Page[]> = {
   "/login": [{ url: () => "/login", by: null, see: "Sign in" }],
   "/verify/[code]": [{ url: (b) => `/verify/${b("x") === "home-x" ? "AAAA1111" : "NOPE0000"}`, by: null, see: `${H} student` }],
   "/c/[slug]/jobs": [{ url: (b) => `/c/${b("x") === "home-x" ? "home-co" : "nobody"}/jobs`, by: null, see: `${H} job` }],
-  "/c/[slug]/jobs/[id]": [{ url: (b) => `/c/home-co/jobs/${b("opening")}`, by: null, see: `${H} description` }],
+  "/c/[slug]/jobs/[id]": [{ url: (b) => `/c/home-co/jobs/${b("opening")}`, by: null, see: `${H} description` }, { url: (b) => `/c/home-co/jobs/home-opening?ref=${b("referral-code").padEnd(22, "0")}`, by: null, see: /HOMEMARK boss(<!-- -->)? referred you/ }],
   "/c/[slug]/application/[code]": [{ url: (b) => `/c/home-co/application/${b("x").replace("-x", "")}-status-link`, by: null, see: `${H} job` }],
   "/s/[token]": [{ url: (b) => `/s/${b("x") === "home-x" ? "home" : "nope"}-share-token-000000000000`, by: null, see: `${H} student` }],
   "/account/password": [{ url: () => "/account/password", by: "admin", see: /password/i }],
@@ -268,6 +268,7 @@ const PAGES: Record<string, Page[]> = {
   ],
   "/console/groups": [{ url: () => "/console/groups", by: "hr", see: `${H} group` }, { url: (b) => `/console/groups?edit=${b("group")}`, by: "admin", see: `Edit ${H} group` }],
   "/my": [{ url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }],
+  "/my/refer": [{ url: () => "/my/refer", by: "employee", see: `${H} job` }, { url: () => "/my/refer", by: "interviewer", see: `${H} applicant` }],
   "/my/tasks": [{ url: () => "/my/tasks", by: "interviewer", see: `${H} task6b` }],
   "/my/team": [{ url: () => "/my/team", by: "interviewer", see: `${H} person` }, { url: (b) => `/my/team?q=${b("002")}`, by: "interviewer", see: `${H} person` }],
   "/my/directory": [{ url: () => "/my/directory", by: "employee", see: `${H} person` }, { url: (b) => `/my/directory?q=${b("person")}`, by: "employee", see: `${H} person` }],
@@ -487,6 +488,8 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "moveApplicants", by: "hr", args: ({ a, b }) => form({ id: a("opening"), person: [b("application2")] }) },
     { name: "markSame", args: ({ a, b }) => [a("application3"), b("application4")] },
     { name: "markSame", args: ({ b }) => [b("application4"), null] },
+    { name: "saveReferrer", args: ({ b, t }) => form({ id: b("application4"), who: "home-001", reason: t }) },
+    { name: "saveReferrer", args: ({ a, b, t }) => form({ id: a("application4"), who: b("002"), reason: t }) },
     { name: "giveStatusLink", args: ({ b }) => form({ id: b("application4") }) },
     { name: "decideApplicants", args: ({ a, b }) => [{ openingId: a("opening"), ids: [b("application4")], to: "delete" }] },
     { name: "moveOpening", args: ({ b }) => form({ id: b("opening"), to: "CLOSED" }) },
@@ -725,7 +728,7 @@ test("employees and managers see only what is theirs to see (AC-B7, FR-B9 to B12
   assert.doesNotMatch(directory.text, /home-00[123]|Reports to|2021/, "five things about each person, and no more");
   assert.doesNotMatch(mine.text, /href="\/my\/team"/, "nobody reports to them");
   assert.match(team.text, /href="\/my\/team"/);
-  for (const w of ["viewer", "college-admin", "student"] as const) for (const url of ["/my", "/my/team", "/my/directory"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|next|boss)/, `${w} ${url}`);
+  for (const w of ["viewer", "college-admin", "student"] as const) for (const url of ["/my", "/my/team", "/my/directory", "/my/refer"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|next|boss|job)/, `${w} ${url}`);
   // Nobody opens another's private details but HR, and nobody at all without a record of their own.
   for (const w of ["employee", "interviewer", "viewer", "student"] as const) assert.doesNotMatch((await act("employee-actions.ts", "showPrivate", ["home-person"], w, w === "employee" ? "/my" : undefined)).text, /home address/, w);
   const landed = await ask("/console", { as: cookie.home.employee });
@@ -759,6 +762,47 @@ test("deleting a candidate takes their applications and resumes along", opts, as
   }
 });
 
+test("whoever referred someone can't decide on them by any action that does, also outside a job; another HR can (openings AC-B2)", opts, async () => {
+  await d.query(`INSERT INTO "Employee"(id, number, name, "workEmail", "updatedAt", "companyId") VALUES ('home-hrs', 'home-009', 'Hr Themself', (SELECT email FROM "User" WHERE id = 'home-hr'), now(), 'home')`);
+  await d.query(`INSERT INTO "EmploymentPeriod"(id, "employeeId", "joinedOn", "companyId") VALUES ('home-hrs-period', 'home-hrs', '2020-01-01', 'home')`);
+  await d.query(`INSERT INTO "Application"(id, "openingId", name, email, source, "consentText", "consentAt", "referredById", "companyId") VALUES ('home-ref', 'home-opening', 'Friend', (SELECT email FROM "User" WHERE id = 'home-student'), 'Referral', 'yes', now(), 'home-hrs', 'home')`);
+  await d.query(`INSERT INTO "InterviewBooking"(id, "roundId", "studentId", "interviewerId", "startsAt", minutes, "createdById", "companyId") VALUES ('home-ref-talk', 'home-round2', 'home-student', 'home-hr', now() - interval '1 hour', 30, 'home-admin', 'home') ON CONFLICT DO NOTHING`);
+  const [{ id: talk }] = await d.query<{ id: string }>(`SELECT id FROM "InterviewBooking" WHERE "roundId" = 'home-round2' AND "studentId" = 'home-student'`);
+  await d.query(`UPDATE "InterviewBooking" SET status = 'BOOKED', "startsAt" = now() - interval '1 hour' WHERE id = '${talk}'`);
+  await d.query(`DELETE FROM "RoundDecision" WHERE "roundId" = 'home-round2' AND "userId" = 'home-student'`);
+  await d.query(`UPDATE "Attempt" SET status = 'SUBMITTED' WHERE id = 'home-attempt'`);
+  await d.query(`UPDATE "Attempt" SET status = 'IN_PROGRESS', "deadlineAt" = now() + interval '1 hour' WHERE id = 'home-live'`);
+  const state = () => d.query(`SELECT u."passwordHash", u.active, (SELECT array_agg(concat(a.status, a."deadlineAt", a."replacedAt") ORDER BY a.id) FROM "Attempt" a WHERE a."candidateId" = u.id) AS attempts, (SELECT "reviewStatus" FROM "ProctorEvent" WHERE id = 'home-event') AS flag,
+    (SELECT count(*)::int FROM "RoundDecision" r WHERE r."userId" = u.id) AS decisions, (SELECT concat(b.status, b."startsAt", b."interviewerId") FROM "InterviewBooking" b WHERE b.id = '${talk}') AS talk, (SELECT array_agg(concat(s."authorId", s.recommendation, s.notes)) FROM "Scorecard" s WHERE s."bookingId" = '${talk}') AS scores, (SELECT max("openUntil") FROM "Retest" t WHERE t."userId" = u.id) AS retest FROM "User" u WHERE id = 'home-student'`);
+  const [was] = await state();
+  const tries: [string, string, unknown[]][] = [
+    ["drive-actions.ts", "decideRound", [{ roundId: "home-round2", userIds: ["home-student"], decision: "FAIL" }]],
+    ["interview-actions.ts", "setInterviewByHand", [{ roundId: "home-round2", studentId: "home-student", interviewerId: "home-interviewer", date: inDays(2).slice(0, 10), time: "10:00", minutes: 30, link: "" }]],
+    ["interview-actions.ts", "cancelInterview", [talk]],
+    ["interview-actions.ts", "submitScorecard", [{ bookingId: talk, ratings: { Clarity: 1 }, recommendation: "NO", notes: "mine" }]],
+    ["actions.ts", "reviewEvent", ["home-event", was.flag === "DISMISSED" ? "CONFIRMED" : "DISMISSED"]],
+    ["actions.ts", "invalidateAttempt", ["home-attempt", true]], ["actions.ts", "extendAttempt", ["home-live", 5]], ["actions.ts", "terminateAttempt", ["home-live"]],
+    ["retest-actions.ts", "allowRetest", [{ assessmentId: "home-test", userIds: ["home-student"], openUntil: inDays(9) }]],
+    ["actions.ts", "resetPassword", ["home-student"]], ["actions.ts", "toggleUser", ["home-student"]],
+    ["actions.ts", "deleteCandidates", [{ userIds: ["home-student"], confirm: "DELETE 1" }]],
+  ];
+  const through: string[] = []; // every action that got past the rule, not only the first
+  for (const [file, name, args] of tries) {
+    const [before] = await state(), r = await act(file, name, args, "hr");
+    if (JSON.stringify((await state())[0]) !== JSON.stringify(before) || !/referred|skipped/i.test(r.text)) through.push(name);
+  }
+  assert.deepEqual(through, []);
+  assert.deepEqual((await state())[0], was);
+  await d.query(`UPDATE "Application" SET "referredById" = 'home-boss' WHERE id = 'home-ref'`); // someone else's referral: the same calls work
+  for (const [file, name, args] of tries.filter(([, name]) => !/resetPassword|toggleUser|deleteCandidates|submitScorecard|cancelInterview|setInterviewByHand/.test(name))) {
+    const [before] = await state(), r = await act(file, name, args, "hr");
+    assert.notDeepEqual((await state())[0], before, `${name} ${r.text.slice(-300)}`);
+  }
+  await d.query(`DELETE FROM "RoundDecision" WHERE "roundId" = 'home-round2' AND "userId" = 'home-student'`); await d.query(`DELETE FROM "Retest" WHERE "userId" = 'home-student'`);
+  await d.query(`UPDATE "Attempt" SET status = CASE WHEN id = 'home-live' THEN 'IN_PROGRESS' ELSE 'SUBMITTED' END::"AttemptStatus", "replacedAt" = NULL WHERE "candidateId" = 'home-student'`);
+  await d.query(`DELETE FROM "Application" WHERE id = 'home-ref'`); await d.query(`DELETE FROM "Employee" WHERE id = 'home-hrs'`);
+});
+
 test("the sign-in ends on the last day, for the next click and the next login (AC-B7)", opts, async () => {
   const login = () => ask("/api/auth/login", { method: "POST", body: json({ identifier: "home-employee@example.test", password: PASSWORD }) });
   await d.query(`DELETE FROM "RateLimit"`);
@@ -766,7 +810,7 @@ test("the sign-in ends on the last day, for the next click and the next login (A
   assert.match((await login()).text, /"\/my"/);
   await d.query(`UPDATE "EmploymentPeriod" SET "lastDay" = current_date - 2 WHERE id = 'home-next-period'`);
   assert.equal((await login()).status, 401);
-  for (const url of ["/my", "/my/directory", "/account/password"]) assert.doesNotMatch((await ask(url, { as: cookie.home.employee })).text, /HOMEMARK|new password/i, url);
+  for (const url of ["/my", "/my/directory", "/my/refer", "/account/password"]) assert.doesNotMatch((await ask(url, { as: cookie.home.employee })).text, /HOMEMARK|new password/i, url);
   await d.query(`UPDATE "EmploymentPeriod" SET "lastDay" = NULL WHERE id = 'home-next-period'`);
   assert.match((await ask("/my", { as: cookie.home.employee })).text, /HOMEMARK next/);
 });

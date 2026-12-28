@@ -62,10 +62,33 @@ test("a company changes its own name and address, and nothing else about itself 
   await assert.rejects(app.$executeRawUnsafe(`UPDATE "Company" SET status = 'SUSPENDED' WHERE id = 'home'`), /permission denied/);
 });
 
+test("a referral is an employee's of this company, one link each for a job", opts, async () => {
+  await no(`INSERT INTO "Referral"(id, "openingId", "employeeId", code) VALUES ('r2', 'home-opening', 'home-boss', 'another')`, /openingId/);
+  await no(`INSERT INTO "Referral"(id, "openingId", "employeeId", code) SELECT 'r3', 'home-opening', 'home-person', code FROM "Referral" WHERE id = 'home-referral'`, /code/);
+  await assert.rejects(app.$executeRawUnsafe(set(`"referredById" = 'other-boss'`)), /not found in this company/);
+  await assert.rejects(app.$executeRawUnsafe(`UPDATE "Referral" SET "employeeId" = 'other-person'`), /not found in this company/);
+  assert.equal(await app.referral.count(), 1);
+});
+
+test("undoing referrals is refused while someone was referred, then leaves the openings as they were", opts, async () => {
+  const sql = (file: string) => prismaCli(["db", "execute", "--file", `prisma/migrations/9a_referrals/${file}.sql`, "--url", d.url], d.url);
+  assert.match(sql("undo").out, /people were referred/);
+  await d.query(`UPDATE "Application" SET "referredById" = NULL`);
+  const n = await d.query(`SELECT count(*)::int AS n FROM "Application"`);
+  const un = sql("undo");
+  assert.equal(un.code, 0, un.out);
+  await no(`SELECT 1 FROM "Referral"`, /does not exist/);
+  assert.deepEqual(await d.query(`SELECT count(*)::int AS n FROM "Application"`), n);
+  const again = sql("migration");
+  assert.equal(again.code, 0, again.out);
+});
+
 test("undo is refused while an opening exists, then takes only what this release added, and it can be run again", opts, async () => {
-  const sql = (file: string) => prismaCli(["db", "execute", "--file", `prisma/migrations/9_openings/${file}.sql`, "--url", d.url], d.url);
+  const sql = (file: string, of = "9_openings") => prismaCli(["db", "execute", "--file", `prisma/migrations/${of}/${file}.sql`, "--url", d.url], d.url);
   assert.match(sql("undo").out, /openings exist/);
   await d.query(`DELETE FROM "Opening"`);
+  assert.notEqual(sql("undo").code, 0, "referrals (9a) go first");
+  assert.equal(sql("undo", "9a_referrals").code, 0);
   const un = sql("undo");
   assert.equal(un.code, 0, un.out);
   await no(`SELECT 1 FROM "Application"`, /does not exist/);

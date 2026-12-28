@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
 import { audit, requireRole } from "@/lib/auth";
+import { yours } from "@/lib/openings/referrals";
 import { nextVariant, parseRetestUntil, REPLACEABLE } from "@/lib/retest";
 import type { ActionResult } from "./actions";
 
@@ -35,7 +36,9 @@ export async function allowRetest(input: unknown): Promise<ActionResult> {
   const now = new Date();
   const granted: string[] = [];
   let midTest = 0;
+  const mine = new Set((await yours(u.id, { users: students.map((s) => s.id) })).map((x) => x.id)); // a second chance is a decision too (openings BR-5)
   for (const s of students) {
+    if (mine.has(s.id)) continue;
     const cur = s.attempts[0];
     if (cur?.status === "IN_PROGRESS") { midTest++; continue; }
     await prisma.$transaction(async (tx) => {
@@ -59,6 +62,7 @@ export async function allowRetest(input: unknown): Promise<ActionResult> {
   revalidatePath(`/console/assessments/${assessmentId}`);
   const parts = [`Re-test allowed for ${granted.length} student${granted.length === 1 ? "" : "s"}.`];
   if (midTest) parts.push(`${midTest} skipped: mid-test right now.`);
+  if (mine.size) parts.push(`${mine.size} skipped: you referred them, so someone else in HR has to do it.`);
   if (notStudents > 0) parts.push(`${notStudents} not found.`);
-  return { ok: true, message: parts.join(" "), data: { granted: granted.length, skipped: midTest + Math.max(0, notStudents) } };
+  return { ok: true, message: parts.join(" "), data: { granted: granted.length, skipped: midTest + mine.size + Math.max(0, notStudents) } };
 }

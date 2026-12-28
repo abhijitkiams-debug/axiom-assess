@@ -16,7 +16,8 @@ import { safeFileName, sniffResume, withExtension, type ResumeKind } from "../re
 import { sealBytes } from "../secrets";
 import { fingerprint, stagesOf } from "./applicants";
 import { databaseFull, holdOpening, takesApplications } from "./openings";
-import { OWN_SITE, SOURCES, type Stage } from "./state";
+import { creditFor, referrerOf } from "./referrals";
+import { OWN_SITE, REFERRED, SOURCES, type Stage } from "./state";
 
 const HOUR = 60 * 60_000;
 export const APPLY_LIMIT = { address: 20, company: 300 }; // an hour
@@ -37,25 +38,28 @@ const shown = (o: Row): PublicJob => ({
 export async function openJobs(slug: string, q = ""): Promise<{ company: PublicCompany; jobs: PublicJob[] } | null> {
   const company = await companyOfSlug(slug);
   if (!company) return null;
-  return runAs(company.id, async () => {
-    const today = await companyToday();
-    const rows = await prisma.opening.findMany({ where: { state: "OPEN" }, select: JOB, orderBy: [{ openedAt: "desc" }, { id: "asc" }] });
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const jobs = rows.filter((o) => takesApplications(o, today)).map(shown).filter((j) => {
-      const all = [j.title, j.location, j.department, j.type].join(" ").toLowerCase();
-      return words.every((w) => all.includes(w));
-    });
-    return { company, jobs };
+  return runAs(company.id, async () => ({ company, jobs: await jobsToday(q) }));
+}
+/** The same for the company at hand, also for its employees to refer someone to. */
+export async function jobsToday(q = ""): Promise<PublicJob[]> {
+  const today = await companyToday();
+  const rows = await prisma.opening.findMany({ where: { state: "OPEN" }, select: JOB, orderBy: [{ openedAt: "desc" }, { id: "asc" }] });
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter((o) => takesApplications(o, today)).map(shown).filter((j) => {
+    const all = [j.title, j.location, j.department, j.type].join(" ").toLowerCase();
+    return words.every((w) => all.includes(w));
   });
 }
 
-/** One job, open or closed. A draft or a paused one is not there. */
-export async function jobFor(slug: string, id: string): Promise<{ company: PublicCompany; job: PublicJob; open: boolean } | null> {
+/** One job, open or closed. A draft or a paused one is not there. `ref`: the code of an employee's link, to name them. */
+export async function jobFor(slug: string, id: string, ref?: string): Promise<{ company: PublicCompany; job: PublicJob; open: boolean; referrer: string | null } | null> {
   const company = isId(id) ? await companyOfSlug(slug) : null;
   if (!company) return null;
   return runAs(company.id, async () => {
     const o = await prisma.opening.findFirst({ where: { id, state: { in: ["OPEN", "CLOSED"] } }, select: JOB });
-    return o && { company, job: shown(o), open: takesApplications(o, await companyToday()) };
+    if (!o) return null;
+    const today = await companyToday();
+    return { company, job: shown(o), open: takesApplications(o, today), referrer: (await referrerOf(id, ref, today))?.name ?? null };
   });
 }
 
@@ -146,11 +150,15 @@ async function take(company: PublicCompany, openingId: string, f: FormData): Pro
   if (!takesApplications(await prisma.opening.findUniqueOrThrow({ where: { id: openingId }, select: { state: true, lastDay: true } }), await companyToday())) return refuse(SHUT);
   if (!text(f, "consent", 10)) return refuse("Tick the box to agree, then apply.");
   const id = randomUUID();
-  const data = {
-    id, openingId, formKey, statusHash: fingerprint(code),
+  const typed = {
     name: nameFrom(f, "Enter your name."), email: email(f, "email") ?? refuse("Enter your email address."), phone: phoneFrom(f) ?? refuse("Enter your phone number."),
     link: linkFrom(f), note: text(f, "note", 2000) || null,
-    source: Object.entries(SOURCES).find(([k]) => k === f.get("from"))?.[1] ?? OWN_SITE, consentText: consentFor(company.name), consentAt: new Date(),
+  };
+  // An employee's own link, or one of someone who has left, counts for nothing, and nobody is told (BR-2).
+  const referredBy = await referrerOf(openingId, f.get("ref"), await companyToday(), typed.email);
+  const data = {
+    id, openingId, formKey, statusHash: fingerprint(code), ...typed, referredById: referredBy?.id ?? null,
+    source: referredBy ? REFERRED : Object.entries(SOURCES).find(([k]) => k === f.get("from"))?.[1] ?? OWN_SITE, consentText: consentFor(company.name), consentAt: new Date(),
   };
   if (checking >= CHECKS_AT_ONCE) return refuse(BUSY);
   checking++;
@@ -230,7 +238,8 @@ export async function withdraw(slug: string, code: string): Promise<boolean> {
       if (movedAt) {
         if (a.userId && a.accountMade) await tx.candidateProfile.updateMany({ where: { userId: a.userId }, data: { phone: null } }); // copied there from here
         await tx.applicationFile.deleteMany({ where: { applicationId: id } });
-        await tx.application.update({ where: { id }, data: { withdrawnAt: new Date(), phone: null, link: null, note: null }, select: { id: true } });
+        // Their other applications go below, and a referral may be on one of those.
+        await tx.application.update({ where: { id }, data: { withdrawnAt: new Date(), phone: null, link: null, note: null, referredById: (await creditFor(id, tx))?.id ?? null }, select: { id: true } });
       }
       await tx.application.deleteMany({ where: movedAt ? { sameAsId: id } : { OR: [{ id }, { sameAsId: id }] } });
       await tx.auditLog.create({ data: { action: "application.withdraw", entity: "application", entityId: id, meta: { openingId: a.openingId, inRounds: !!movedAt } } });

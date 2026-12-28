@@ -6,6 +6,7 @@ import { companyId, prisma } from "@/lib/db";
 import { AT_ONCE, filterFrom, listApplicants, type Filter } from "@/lib/openings/applicants";
 import { closesOn } from "@/lib/openings/cleanup";
 import { unanswered } from "@/lib/openings/deciding";
+import { numbersFor, stepsOf } from "@/lib/openings/numbers";
 import { allFilled, openingFor, placesFilled, takesApplications } from "@/lib/openings/openings";
 import { OPENING_LABEL, OPENING_TONE, REASONS, SOURCES, STAGE_LABEL, STAGES, type OpeningState } from "@/lib/openings/state";
 import { companyToday } from "@/lib/people/access";
@@ -22,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 const NOTE = "mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900";
 
-export default async function Opening({ params, searchParams: s }: { params: { id: string }; searchParams: { saved?: string; tab?: string; q?: string; stage?: string; source?: string; page?: string } }) {
+export default async function Opening({ params, searchParams: s }: { params: { id: string }; searchParams: { saved?: string; tab?: string; q?: string; stage?: string; source?: string; step?: string; reason?: string; page?: string } }) {
   await requireRole(...HIRING_ROLES);
   const o = await openingFor(params.id);
   if (!o) notFound();
@@ -75,24 +76,66 @@ export default async function Opening({ params, searchParams: s }: { params: { i
           </div>
         </Card>
       )}
-      <Tabs items={[{ href: `${here}?tab=applicants`, label: tab }, { href: `/console/drives/${o.driveId}`, label: "Rounds and results" }, { href: `${here}?tab=details`, label: "Details" }]} active={details ? "Details" : tab} />
-      {details ? <Card title="Details"><OpeningForm o={o} /></Card> : <List x={filterFrom(o.id, s)} page={pageOf(s.page)} state={state} />}
+      <Tabs items={[{ href: `${here}?tab=applicants`, label: tab }, { href: `/console/drives/${o.driveId}`, label: "Rounds and results" }, { href: `${here}?tab=numbers`, label: "Numbers" }, { href: `${here}?tab=details`, label: "Details" }]} active={details ? "Details" : s.tab === "numbers" ? "Numbers" : tab} />
+      {details ? <Card title="Details"><OpeningForm o={o} /></Card> : s.tab === "numbers" ? <Numbers id={o.id} /> : <List x={filterFrom(o.id, s)} page={pageOf(s.page)} state={state} />}
     </>
   );
 }
 
+/** Every number opens the list it counts. */
+async function Numbers({ id }: { id: string }) {
+  const { steps, sources, reasons, days } = await numbersFor(id);
+  if (!steps[0].total) return <Empty title="No numbers yet" body="They start with the first person who applies." />;
+  const list = (n: number, what: string, q: Record<string, string>) => (
+    <Link href={`/console/openings/${id}?${new URLSearchParams({ tab: "applicants", ...q })}`} aria-label={`${what}: ${n}`} className="font-semibold tabular-nums text-brand-700 hover:underline">{n}</Link>
+  );
+  const at = (step: string): Record<string, string> => (step ? { step } : {});
+  return (
+    <div className="space-y-6">
+      <Card title="How far people got" pad={false}>
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead><tr><th scope="col">Step</th><th scope="col">Everyone</th>{sources.map((x) => <th key={x} scope="col">{x}</th>)}</tr></thead>
+            <tbody>
+              {steps.map((x) => (
+                <tr key={x.step}>
+                  <th scope="row" className="text-left font-medium">{x.label}</th>
+                  <td>{list(x.total, x.label, at(x.step))}</td>
+                  {sources.map((source) => <td key={source}>{list(x.by[source] ?? 0, `${x.label}, ${source}`, { ...at(x.step), source })}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card title="From opening to a yes">
+          {days ? <p className="text-sm text-ink-700"><span className="block font-display text-3xl font-semibold text-ink-900">{days.median} {days.median === 1 ? "day" : "days"}</span>{days.people === 1 ? "For the one person who accepted." : `The middle one of the ${days.people} people who accepted.`}</p> : <p className="text-sm text-ink-500">Nobody has accepted an offer yet.</p>}
+        </Card>
+        <Card title="Why people were turned down">
+          {reasons.length ? <ul className="space-y-2 text-sm">{reasons.map((r) => <li key={r.reason} className="flex justify-between gap-4"><span>{REASONS[r.reason]}</span>{list(r.n, REASONS[r.reason], { reason: r.reason })}</li>)}</ul> : <p className="text-sm text-ink-500">Nobody has been turned down.</p>}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
 async function List({ x, page, state }: { x: Filter; page: number; state: OpeningState }) {
-  const { rows, total, stages, sources } = await listApplicants({ ...x, page });
+  const [{ rows, total, stages, sources }, steps] = await Promise.all([listApplicants({ ...x, page }), x.step ? stepsOf(x.openingId) : []]);
   const here = `/console/openings/${x.openingId}`;
-  const filter = { ...(x.q && { q: x.q }), ...(x.stage !== "all" && { stage: x.stage }), ...(x.source !== "all" && { source: x.source }) };
+  const from = { ...(x.step && { step: x.step }), ...(x.reason && { reason: x.reason }) }; // a number on the Numbers tab
+  const only = [x.step && (steps.find((v) => v.step === x.step)?.label ?? "A round that was removed"), x.reason && `Turned down: ${REASONS[x.reason]}`].filter(Boolean).join(" · ");
+  const filter = { ...from, ...(x.q && { q: x.q }), ...(x.stage !== "all" && { stage: x.stage }), ...(x.source !== "all" && { source: x.source }) };
   const filtered = Object.keys(filter).length > 0;
   const add = (state === "OPEN" || state === "PAUSED") && <Link href={`${here}/add`} className="btn-outline">Add someone</Link>;
   if (!filtered && !total) return <Empty title="Nobody has applied yet" body={state === "OPEN" ? "Share the job’s address, or add someone yourself." : "Open the job to take applications."} action={add || undefined} />;
   return (
     <>
+      {only && <p className="mb-4 text-sm text-ink-700">Showing only <strong className="font-semibold text-ink-900">{only}</strong>. <Link href={`${here}?tab=applicants`} className="font-medium text-brand-700 hover:underline">Show everyone</Link></p>}
       <div className="mb-4 flex flex-wrap items-end gap-2">
         <form role="search" className="flex min-w-0 flex-1 basis-full flex-wrap items-end gap-2 lg:basis-auto">
           <input type="hidden" name="tab" value="applicants" />
+          {Object.entries(from).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="block min-w-0 flex-1 basis-56"><span className="label">Search</span><input key={x.q} name="q" type="search" defaultValue={x.q} className="input" placeholder="Name, email or phone" maxLength={120} /></label>
           <label className="block"><span className="label">Stage</span>
             <select key={x.stage} name="stage" defaultValue={x.stage} className="input"><option value="all">All</option>{STAGES.map((v) => <option key={v} value={v}>{STAGE_LABEL[v]} ({stages[v] ?? 0})</option>)}</select>

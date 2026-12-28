@@ -6,7 +6,7 @@ import { Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { KIND_OF } from "../accounts";
 import { prisma } from "../db";
-import { progress, stops, unready, type Decision } from "../drives";
+import { advances, progress, stops, unready, type Decision } from "../drives";
 import { sameText } from "../groups";
 import { LIVE } from "../offers/terms";
 import { Refused, type Actor, type Tx } from "../people/changes";
@@ -14,6 +14,7 @@ import { secrets } from "../people/signins";
 import { isUniqueViolation } from "../students";
 import { AT_ONCE, stageSql } from "./applicants";
 import { holdOpening } from "./openings";
+import { notYours } from "./referrals";
 import { isReason } from "./state";
 
 const NO_SUCH = "Application not found. Reload the page.";
@@ -88,6 +89,7 @@ async function moveOne(tx: Tx, actor: Actor, openingId: string, { id, confirmedA
   if (o.state === "CLOSED") throw new Refused("This job is closed. Open it again first.");
   const a = isId(id) ? await tx.application.findFirst({ where: { id, openingId } }) : null;
   if (!a) throw new Refused(NO_SUCH);
+  await notYours(actor.id, { applications: [id] }, tx);
   if (a.movedAt) throw new Refused("They are already in the rounds.");
   const [m] = await matchAccounts([id], tx);
   if (!m) throw new Refused(a.withdrawnAt ? "They withdrew." : a.stoppedAt ? "They were turned down. Bring them back first." : "This is marked as the same person as another application. Move that one.");
@@ -116,8 +118,8 @@ const log = (tx: Tx, actor: Actor, action: string, id: string, meta: Prisma.Inpu
 
 /* Turned down, and brought back */
 
-/** The round decision that turning someone down replaced; `was` is null when there was none. */
-type DecisionWas = { roundId: string; was: { decision: Decision; note: string; decidedById: string; decidedAt: string } | null };
+/** The round decision that turning someone down replaced; `was` is null when there was none. `passed`: they had passed it, and the job's numbers still say so. */
+type DecisionWas = { roundId: string; passed?: true; was: { decision: Decision; note: string; decidedById: string; decidedAt: string } | null };
 type Why = { reason?: string; note?: string };
 type Held = Awaited<ReturnType<typeof holdOpening>>;
 
@@ -129,10 +131,10 @@ const checked = ({ reason, note = "" }: Why) => {
 const RUNNING = { select: { id: true, userId: true, stoppedAt: true } } as const;
 
 /** Someone in the rounds stops at this round: the decision and their application say so together. Changing the reason keeps what undoing restores. */
-async function stopAt(tx: Tx, actor: Actor, a: { id: string; userId: string; stoppedAt: Date | null }, roundId: string, decision: Decision, note: string | undefined, why: ReturnType<typeof checked>) {
+async function stopAt(tx: Tx, actor: Actor, a: { id: string; userId: string; stoppedAt: Date | null }, roundId: string, decision: Decision, note: string | undefined, why: ReturnType<typeof checked>, passed = false) {
   const key = { roundId_userId: { roundId, userId: a.userId } };
   const had = await tx.roundDecision.findUnique({ where: key });
-  const decisionWas: DecisionWas = { roundId, was: had && { decision: had.decision, note: had.note, decidedById: had.decidedById, decidedAt: had.decidedAt.toISOString() } };
+  const decisionWas: DecisionWas = { roundId, ...(passed && { passed }), was: had && { decision: had.decision, note: had.note, decidedById: had.decidedById, decidedAt: had.decidedAt.toISOString() } };
   await tx.roundDecision.upsert({
     where: key, create: { roundId, userId: a.userId, decision, note: note ?? "", decidedById: actor.id },
     update: { decision, ...(note !== undefined && { note }), decidedById: actor.id, decidedAt: new Date() },
@@ -148,6 +150,7 @@ const BACK = { stoppedAt: null, stoppedById: null, reason: null, stopNote: null,
 export async function decideInOpening(tx: Tx, actor: Actor, o: Held, x: { roundId: string; userIds: string[]; decision: Decision | "PENDING"; note?: string; reason?: string }): Promise<string[]> {
   const stop = x.decision !== "PENDING" && stops(x.decision);
   const why = stop ? checked({ reason: x.reason, note: x.note }) : null;
+  await notYours(actor.id, { users: x.userIds }, tx);
   const apps = await tx.application.findMany({ where: { openingId: o.id, userId: { in: x.userIds }, withdrawnAt: null, ...(o.state === "CLOSED" && !stop && { stoppedAt: null }) }, ...RUNNING });
   for (const { userId, ...a } of apps) {
     if (!userId) continue;
@@ -173,6 +176,7 @@ export async function turnDown(actor: Actor, openingId: string, ids: string[], r
   return prisma.$transaction(async (tx) => {
     const o = await holdOpening(tx, openingId);
     if (onlyClosed && o.state !== "CLOSED") throw new Refused("This job is open again, so nobody was turned down. Reload the page.");
+    await notYours(actor.id, { applications: ids }, tx);
     const apps = await tx.application.findMany({ where: { id: { in: ids }, openingId, stoppedAt: null, withdrawnAt: null, sameAsId: null }, ...RUNNING });
     const inRounds = apps.flatMap((a) => (a.userId ? [{ ...a, userId: a.userId }] : []));
     const users = inRounds.map((a) => a.userId);
@@ -187,7 +191,7 @@ export async function turnDown(actor: Actor, openingId: string, ids: string[], r
       if (offered.has(a.userId)) continue;
       const mine = new Map(decisions.filter((d) => d.userId === a.userId).map((d) => [d.roundId, d.decision as Decision]));
       const at = rounds[progress(rounds, true, mine).reached]; // the furthest they are in
-      if (at) await stopAt(tx, actor, a, at.id, at.kind === "TEST" ? "NOT_SHORTLISTED" : "FAIL", undefined, why);
+      if (at) await stopAt(tx, actor, a, at.id, at.kind === "TEST" ? "NOT_SHORTLISTED" : "FAIL", undefined, why, advances(mine.get(at.id)));
     }
     // Everyone else is waiting for an answer (or their rounds were removed), so there is only the application to mark.
     await tx.application.updateMany({ where: { id: { in: chosen.map((a) => a.id) }, stoppedAt: null }, data: { ...why, stoppedAt: new Date(), stoppedById: actor.id } });
@@ -224,6 +228,7 @@ export async function undoTurnDown(actor: Actor, openingId: string, ids: string[
   return prisma.$transaction(async (tx) => {
     const o = await holdOpening(tx, openingId);
     if (o.state === "CLOSED") throw new Refused("This job is closed. Open it again to bring people back.");
+    await notYours(actor.id, { applications: ids }, tx);
     const apps = await tx.application.findMany({ where: { id: { in: ids }, openingId, stoppedAt: { not: null }, withdrawnAt: null }, select: { id: true } });
     for (const { id } of apps) {
       await bringBack(tx, id);

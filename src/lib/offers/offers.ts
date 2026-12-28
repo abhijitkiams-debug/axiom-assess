@@ -13,6 +13,7 @@ import { notWithdrawn } from "../drive-access";
 import { progress, type Decision } from "../drives";
 import { sameText } from "../groups";
 import { parseIdentifier } from "../identifier";
+import { notYours } from "../openings/referrals";
 import { inScope, type Viewer } from "../people/access";
 import { Refused, Stale, type Actor, type Tx } from "../people/changes";
 import { addDays, hasLeft, isDay, showDay, toDay, TYPE_LABEL, type Day, type EmploymentType } from "../people/fields";
@@ -139,6 +140,7 @@ const NOT_ALLOWED: Record<Action, string> = {
 export async function start(v: Viewer, actor: Actor, id: string, revision: number, action: Action): Promise<Offer> {
   const o = await findOffer(v, id, actor.today);
   if (!o) throw new Refused("Offer not found. Reload the page.");
+  await notYours(actor.id, { users: [o.candidateId] });
   if (o.revision !== revision) throw new Stale("Someone changed this offer while you had it open. Reload the page.");
   if (can(action, o.state) && !can(action, o.state, !!o.endedAt)) throw new Refused("This offer expired over 30 days ago and its letter is cleared. Withdraw it, then make a new one.");
   if (!can(action, o.state)) throw new Refused(`This offer is ${OFFER_LABEL[o.state].toLowerCase()}, so it can't ${NOT_ALLOWED[action]}.`);
@@ -164,6 +166,7 @@ async function selectedIn(candidateId: string, driveId: string): Promise<boolean
 export async function createOffer(v: Viewer, actor: Actor, to: { candidateId: string; driveId: string | null }, x: OfferInput): Promise<string> {
   const c = await prisma.user.findUnique({ where: { id: to.candidateId }, select: { role: true, active: true, employee: { select: { periods: true } }, hiredAs: { select: { periods: true } }, offers: { where: { state: "JOINED" }, select: { employee: { select: { periods: true } } } } } });
   if (c?.role !== "CANDIDATE") throw new Refused("Candidate not found. Reload the page.");
+  await notYours(actor.id, { users: [to.candidateId] });
   if (!c.active) throw new Refused("This person’s account is switched off, so they couldn’t read an offer. Switch it on under Candidates first.");
   if ([c.employee, ...c.hiredAs, ...c.offers.map((o) => o.employee)].some((e) => e && !hasLeft(e.periods, actor.today))) throw new Refused("This person already works here.");
   if (to.driveId && !(await selectedIn(to.candidateId, to.driveId))) throw new Refused("This person isn't selected in that drive.");
