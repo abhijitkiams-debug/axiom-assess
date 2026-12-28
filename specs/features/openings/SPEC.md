@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION (two shippable parts)
 
-Status: Approved
+Status: Done
 <!-- Approved by the owner on 2026-12-28, with the defaults in section 15. -->
 
 Parent: [docs/HRMS_PRD.md](../../../docs/HRMS_PRD.md), Release 1, Plan, source and assess (FR-011, FR-012, FR-020, FR-021, part of FR-014). Named as the next spec in [offer-and-join](../offer-and-join/SPEC.md), section 4. Builds on [hiring-drives](../hiring-drives/SPEC.md) and offer-and-join.

@@ -19,7 +19,7 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 | Production deploy (SEED_DEMO=0 bootstrap admin, prod compose + Caddy HTTPS; plan in docs/DEPLOYMENT.md) | Built, committed dc1ca7f; Done (signed off 2026-12-04); all ACs pass incl. throwaway DB seed run and browser sign-in | specs/features/production-deploy/ |
 | Proctoring gates (noise escalation, warning banner, face-detection rule, tab-switch limit) | Built, committed dc1ca7f; Done (signed off 2026-12-04); all ACs pass (LOOK_AWAY unit-only); F-1 fixed (FACE_DETECTION_UNAVAILABLE once per attempt) | specs/features/proctoring-gates/ |
 | Group results (assign, filter, rank and export by college, branch and batch) | Built and reviewed; Done 2026-12-04; 236 tests, typecheck, lint, build pass; 14 ACs walked on a throwaway stack; staged, not committed | specs/features/group-results/ |
-| Phase 3 (openings, pipeline, interviews, decisions) | Not started | — |
+| Phase 3 (openings, pipeline, interviews, decisions) | Done, live 2026-12-28 (releases 10 and 11) | specs/features/openings |
 
 ## Recent decisions
 - 2026-12-03: Role and team access model (ADR-003) - HR takes day-to-day hiring off the Super Admin; team roles see only their assessments.
@@ -40,4 +40,4 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 1. Go-live on Railway per docs/DEPLOYMENT.md section 8 (Oracle VM is the fallback); rebuild the local stack (`docker compose up -d --build`) to run the new code.
 2. Decide on the known limits in REVIEW.md (redirect loop for deactivated sessions, demo-accounts list hidden in Docker, `collegeScope` sentinel, resume worker memory cap).
 3. Hand-check AI suggestions once an AI key is configured.
-4. Phase 3: openings, pipeline, interviews, decisions.
+4. Phase 3 (openings, pipeline, interviews, decisions) is done; the next HRMS part needs a spec.

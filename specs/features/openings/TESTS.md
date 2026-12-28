@@ -55,7 +55,15 @@ An earlier load run on the same day missed the speed targets on release 9 and re
 - Not checked on live: the signed-in pages.
 - gstack's test lane guesses the `bun` runner and fails on uploads, server-only imports and its 5-second limit. `npm test` (Node) is the authority.
 
-## Release 11 (2026-12-28)
+## Release 11 (live 2026-12-28)
+
+### Release to live (2026-12-28)
+- Commit 6ececce, Railway deploy 9aae582a. GitHub's checks passed before the deploy started.
+- Backup taken before the change: `axiom-live-20261228-1902.dump`; it reads through to the end.
+- `/login` answered 200 on all 36 requests during the switch. Migration `9a_referrals` applied. All 53,301 rows unchanged; one new empty table, `Referral`, with its company lock on.
+- Signed out: the refer page and HR's openings go to login, the employee export 401, an unknown job with a made-up referral code 404.
+- Not checked on live: the signed-in pages.
+- gstack's verify before the commit: types, lint and build passed; its test lane failed (34 of 207), as in release 10, because it uses the `bun` runner. `npm test` (Node) is the authority: 735 of 735.
 
 | Check | Result |
 |---|---|
