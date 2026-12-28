@@ -16,7 +16,7 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 8 | Recount after a holiday, pattern or place changes | FR-A17; past leave stays; a recount that needs more days takes none | [x] |
 | 9 | Team calendar; HR's lists and downloads; year end | FR-A13, FR-A14, FR-A16, AC-A5; the calendar never says which kind; every number equals its list | [x] |
 | 10 | Opening balances from a file; the owner's own policy entered as settings | FR-A15, AC-A7, AC-A8; undo refuses once days are used | [x] |
-| 11 | Two-company test; roles; speed with 1,000 people and three years; browser check; security and code review; rehearse on a live copy; documents; then release 12 (with your OK) | AC-1 to AC-4, BR-12 (every action that decides leaves one log entry; the same check in tasks 19, 27 and 30); every AC-A in TESTS.md; no open serious findings | Built, checked and rehearsed 2026-12-28; waits for your OK |
+| 11 | Two-company test; roles; speed with 1,000 people and three years; browser check; security and code review; rehearse on a live copy; documents; then release 12 (with your OK) | AC-1 to AC-4, BR-12 (every action that decides leaves one log entry; the same check in tasks 19, 27 and 30); every AC-A in TESTS.md; no open serious findings | [x] Live 2026-12-28 |
 
 ## Release 13: probation and exit
 

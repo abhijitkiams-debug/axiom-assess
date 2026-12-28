@@ -4,9 +4,10 @@ Where the last session stopped. Overwritten at the end of every session.
 Last updated: 2026-12-28
 
 ## Was working on
-- Time and exit, release 12 (leave). Built, reviewed and rehearsed 2026-12-28, not committed and not live: it waits for the owner's OK.
+- Time and exit, release 12 (leave). Live since 2026-12-28.
 
 ## State
+- Release 12 (leave) is live: b74ee64, Railway deploy 1fb98ecc, 2026-12-28. No policy is switched on yet.
 - Release 11 (referrals and numbers) is live: 6ececce, Railway deploy 9aae582a, 2026-12-28.
 - Release 10 (openings) is live: 58b6ac0, Railway deploy 04e88a6b, 2026-12-28. The wrong-person fix is live too: 1198c7a, deploy 63a2a308.
 - Release 9 (joining) is live: be1f075, Railway deploy 7f6b3577, 2026-12-28. Offer and join is complete.
@@ -20,7 +21,7 @@ Last updated: 2026-12-28
 2. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
 3. Release 4 waits for a customer; the owner names the Platform Owner before it.
 4. The owner makes a first offer on live: it needs one legal entity, one location and two people who can approve. The lawyer still has to say whether signing in Axiom is enough.
-5. The next HRMS part is leave, exit and attendance (owner, 2026-12-28: all three, in that order). `specs/features/time-and-exit/SPEC.md` is approved (2026-12-28). DESIGN, PLAN, TASKS and ADR-010 are approved (2026-12-28). Release 12 is built and waits for the owner's OK. Before a policy is switched on, the owner's written policy and a labour lawyer's read of SPEC section 9 are needed. Four releases: 12 leave, 13 probation and exit, 14 attendance, 15 rosters. Before HR shares a first job address, the owner sets the public name and web address in Settings, adds a location and a job role, and has a lawyer read the consent wording.
+5. The next HRMS part is leave, exit and attendance (owner, 2026-12-28: all three, in that order). `specs/features/time-and-exit/SPEC.md` is approved (2026-12-28). DESIGN, PLAN, TASKS and ADR-010 are approved (2026-12-28). Release 12 is live; next is release 13, probation and exit. Before a policy is switched on, the owner's written policy and a labour lawyer's read of SPEC section 9 are needed. Four releases: 12 leave, 13 probation and exit, 14 attendance, 15 rosters. Before HR shares a first job address, the owner sets the public name and web address in Settings, adds a location and a job role, and has a lawyer read the consent wording.
 
 ## Watch out for
 - Restoring a backup onto a new Postgres server: create the login `axiom_app` first (DEPLOYMENT section 6).

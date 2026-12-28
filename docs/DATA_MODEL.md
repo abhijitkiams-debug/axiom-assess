@@ -226,7 +226,7 @@ An application has no account until HR moves it into round 1. `accountMade` says
 
 On Joined, in one step: the employee record is made or reopened, the details move to `EmployeePrivate` and are cleared here, and the offer becomes `JOINED` with its `employeeId`. The database refuses one without the other. If they did not come, details and documents are deleted 30 days later.
 
-### Leave (time-and-exit release 12, not live yet)
+### Leave (time-and-exit release 12, live 2026-12-28)
 Migration `9b_leave`. All eleven tables have `companyId` and the lock.
 
 | Table | Holds |

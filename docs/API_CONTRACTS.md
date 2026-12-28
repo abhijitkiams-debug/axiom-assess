@@ -192,7 +192,7 @@ Actions in `src/app/console/opening-actions.ts`, for Company Admin and HR:
 
 In `src/app/console/interview-actions.ts`, an interview can be set by hand, with no Google and no email.
 
-## Leave (time-and-exit release 12, not live yet)
+## Leave (time-and-exit release 12, live 2026-12-28)
 - `POST /api/leave-files`: `ask` (the request) and `file` (PDF, JPG or PNG up to 5 MB). The person themselves, or HR who manage them.
 - `GET /api/leave-files/[id]`: one document, always as a download, logged first. The person and HR in scope; anyone else, the manager too, gets 404.
 - `GET /api/export/leave?what=leave|waiting|balances|entries&from=&to=`: a spreadsheet of the people HR may see, logged. Balances go at most two years ahead (400 beyond). Entries has a State column: carried days not confirmed yet read "To be confirmed".

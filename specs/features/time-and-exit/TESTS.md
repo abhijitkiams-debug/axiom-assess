@@ -1,6 +1,6 @@
 # TESTS: Time and exit
 
-## Release 12: leave (built 2026-12-28, not live yet)
+## Release 12: leave (live 2026-12-28)
 
 Files in `tests/integration` unless said: `balance` = `tests/unit/leave-balance.test.ts`, `calendar` = `tests/unit/leave-calendar.test.ts`, `tables`, `setup`, `entries`, `requests`, `lists` = `leave-*.test.ts`.
 
@@ -42,3 +42,5 @@ Files in `tests/integration` unless said: `balance` = `tests/unit/leave-balance.
 | Rehearsal on a copy of live (backup of 2026-12-28 19:02) | 11 → 12 → 11 on the new database → undo → 11 → 12. Same rows in all 48 existing tables at each step (53,301 rows). Eleven new tables, empty and locked |
 
 Not tested: a file of 5,000 people for opening balances against its time limit; a screen reader; the refresh of the list after a partly refused answer (read only).
+
+Live, 2026-12-28 (b74ee64, Railway deploy 1fb98ecc): GitHub's run passed; same rows in all 48 existing tables before and after; eleven new tables, empty and locked; sign-in answered all 51 checks during the switch and 30 after; leave pages and downloads refuse anyone not signed in. Nobody has used leave on live signed in yet.
