@@ -5,7 +5,7 @@ import { prisma } from "../db";
 import { driveTestsFor } from "../drive-access";
 import { retestEndsAt } from "../retest";
 import { rateLimit } from "../ratelimit";
-import { candidateWhere, type GroupFilter } from "../groups";
+import { candidateWhere, sameText, type GroupFilter } from "../groups";
 import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
 import { cohortPercentile, combinedScore, overallSubjectPct, rankRows, scorePaper, subjectRulesFor, type SubjectRule, type SubjectScores } from "./subjects";
 import { assembleDsaPaper, ensureVariant } from "./dsa-server";
@@ -33,8 +33,8 @@ export async function assessmentsForCandidate(userId: string) {
             collegeId: u.collegeId,
             // "" means all; otherwise branch/batch match without case, like the option lists.
             AND: [
-              { OR: [{ department: "" }, { department: { equals: u.department?.trim() ?? "", mode: "insensitive" } }] },
-              { OR: [{ batch: "" }, { batch: { equals: u.batch?.trim() ?? "", mode: "insensitive" } }] },
+              { OR: [{ department: "" }, { department: sameText(u.department?.trim() ?? "") }] },
+              { OR: [{ batch: "" }, { batch: sameText(u.batch?.trim() ?? "") }] },
             ],
           },
         },

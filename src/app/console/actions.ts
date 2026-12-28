@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { canManageUser, HIRING_ROLES, isId, matchesAssignment } from "@/lib/access";
-import { expandGroups, mergeValues, removedGroups, type GroupRow } from "@/lib/groups";
+import { expandGroups, mergeValues, removedGroups, sameText, type GroupRow } from "@/lib/groups";
 import { collegeGroups } from "@/lib/groups-server";
 import { audit, collegeScope, hashPassword, requireRole, type SessionUser } from "@/lib/auth";
 import { CATEGORIES, type Category, type QOption } from "@/lib/bank/types";
@@ -211,7 +211,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   const [inCollege, idHolders, mailOwners, groupsInUse] = await Promise.all([
     prisma.user.findMany({ where: { role: "CANDIDATE", collegeId: college.id }, select: pick, orderBy: { createdAt: "asc" } }),
     prisma.user.findMany({ where: { loginId: { in: [...wantedIds] } }, select: pick }),
-    prisma.user.findMany({ where: { OR: [...wantedEmails].map((e) => ({ email: { equals: e, mode: "insensitive" as const } })) }, select: { id: true, email: true } }),
+    prisma.user.findMany({ where: { OR: [...wantedEmails].map((e) => ({ email: sameText(e) })) }, select: { id: true, email: true } }),
     prisma.user.groupBy({ by: ["department", "batch"], where: { role: "CANDIDATE", collegeId: college.id } }),
   ]);
   const byCollegeRoll = new Map<string, (typeof inCollege)[number]>();
@@ -659,8 +659,7 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
       const removed = removedGroups(old, rows);
       if (removed.length) {
         // Same rule as assessmentsForCandidate: "" means any value, otherwise branch/batch match without case.
-        const ci = (v: string) => ({ equals: v, mode: "insensitive" as const });
-        const match = (r: GroupRow) => ({ collegeId: r.collegeId, ...(r.department ? { department: ci(r.department) } : {}), ...(r.batch ? { batch: ci(r.batch) } : {}) });
+        const match = (r: GroupRow) => ({ collegeId: r.collegeId, ...(r.department ? { department: sameText(r.department) } : {}), ...(r.batch ? { batch: sameText(r.batch) } : {}) });
         const lost = { role: "CANDIDATE" as const, active: true, attempts: { none: { assessmentId: id } }, OR: removed.map(match) };
         // Subtract the kept ones with positive filters: Prisma NOT skips null branch/batch values.
         const [all, kept] = await Promise.all([
@@ -1172,7 +1171,7 @@ export async function addAssessmentCandidate(_: ActionResult, f: FormData): Prom
   if (!isId(assessmentId) || !who) return { error: "Enter a login ID or email." };
   const a = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { kind: true } });
   if (!a) return { error: "Assessment not found." };
-  const c = await prisma.user.findFirst({ where: { role: "CANDIDATE", OR: [{ loginId: { equals: who, mode: "insensitive" } }, { email: { equals: who, mode: "insensitive" } }] }, select: { id: true, name: true } });
+  const c = await prisma.user.findFirst({ where: { role: "CANDIDATE", OR: [{ loginId: sameText(who) }, { email: sameText(who) }] }, select: { id: true, name: true } });
   if (!c) return { error: `No candidate with login ID or email "${who}".` };
   await prisma.assessmentCandidate.upsert({ where: { assessmentId_userId: { assessmentId, userId: c.id } }, update: {}, create: { assessmentId, userId: c.id, addedById: u.id } });
   let note = "";
@@ -1205,7 +1204,7 @@ export async function addJobRole(_: ActionResult, f: FormData): Promise<ActionRe
   const name = str(f, "name");
   const bad = roleNameError(name);
   if (bad) return { error: bad };
-  const clash = await prisma.jobRole.findFirst({ where: { name: { equals: name, mode: "insensitive" } }, select: { name: true } });
+  const clash = await prisma.jobRole.findFirst({ where: { name: sameText(name) }, select: { name: true } });
   if (clash) return { error: `A role named "${clash.name}" already exists.` };
   const r = await prisma.jobRole.create({ data: { name }, select: { id: true } });
   await audit(u.id, "jobrole.add", "jobrole", r.id, { name });

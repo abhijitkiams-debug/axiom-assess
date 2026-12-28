@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { driveStudentWhere } from "./drive-access";
+import { sameText } from "./groups";
 import { DAILY_COLLEGE_CAP, MailConfigError, mailErrorCategory, sendBatch, smtpTransport, type Message } from "./mail";
 import { buildInterviewEmail, type InterviewChange } from "./notify";
 
@@ -39,14 +40,13 @@ export async function notStartedWhere(assessmentId: string) {
     prisma.assessmentAssignment.findMany({ where: { assessmentId }, select: { collegeId: true, department: true, batch: true } }),
     driveStudentWhere(assessmentId),
   ]);
-  const ci = (v: string) => ({ equals: v, mode: "insensitive" as const });
   return {
     role: "CANDIDATE" as const,
     active: true,
     attempts: { none: { assessmentId, replacedAt: null } },
     OR: [
       { namedOn: { some: { assessmentId } } },
-      ...assignments.map((g) => ({ collegeId: g.collegeId, ...(g.department ? { department: ci(g.department) } : {}), ...(g.batch ? { batch: ci(g.batch) } : {}) })),
+      ...assignments.map((g) => ({ collegeId: g.collegeId, ...(g.department ? { department: sameText(g.department) } : {}), ...(g.batch ? { batch: sameText(g.batch) } : {}) })),
       ...viaDrive,
     ],
   };

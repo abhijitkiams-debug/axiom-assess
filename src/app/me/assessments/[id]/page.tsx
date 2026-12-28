@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { canTake, windowState } from "@/lib/engine/attempt";
 import { parseProctoring } from "@/lib/engine/config";
+import { sameText } from "@/lib/groups";
 import { linkMismatch } from "@/lib/test-link";
 import PreCheck from "@/components/PreCheck";
 import { totalQuestions } from "@/lib/subjects";
@@ -14,7 +15,7 @@ export default async function Prepare({ params, searchParams }: { params: { id: 
   const a = await canTake(u.id, params.id);
   // test-link: ?college=<CODE>; an unknown code is ignored and the normal rules apply.
   const code = typeof searchParams.college === "string" ? searchParams.college.trim().slice(0, 40) : "";
-  const linkCollege = code ? await prisma.college.findFirst({ where: { code: { equals: code, mode: "insensitive" } }, select: { id: true, name: true } }) : null;
+  const linkCollege = code ? await prisma.college.findFirst({ where: { code: sameText(code) }, select: { id: true, name: true } }) : null;
   if (linkMismatch(linkCollege, u.collegeId, !!a)) {
     return (
       <main className="mx-auto max-w-xl px-5 py-16">

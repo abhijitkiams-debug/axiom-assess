@@ -20,7 +20,6 @@ regressions. Remove an entry when it is fixed.
 - Daily-cap query on EmailLog has no `(collegeId, createdAt)` index; add one if volume grows. Retry re-counts already-sent rows against the cap.
 
 ## Group results (parked minors, 2026-12-04)
-- **ILIKE wildcards:** branch/batch matching uses Prisma `equals` with `mode: "insensitive"`, which runs as `ILIKE` without escaping, so `_` and `%` in a branch or batch value act as wildcards (`CSE_AI` also matches `CSE-AI`; `?dept=%` matches any non-empty branch). College stays exact, so nothing leaks across colleges. Fix if real names use them: escape before matching or compare on `lower()`.
 - **Hand-typed `?dept=cse`:** filters correctly but the select shows "All" (its default does not match the `CSE` option case-insensitively). Cosmetic.
 - **Trimming differs between matchers:** `assessmentsForCandidate` and `matchesAssignment` trim the student's value; `candidateWhere` and the removal count cannot. Only legacy untrimmed data is affected (uploads trim).
 - **"Unranked attempts" card** on Results ignores the group filters (scope is still forced).

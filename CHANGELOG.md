@@ -10,6 +10,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 - The site reads the database through a limited login that sees one company only, and refuses to start without that lock. Needs a new variable, `APP_DB_PASSWORD`. "Super Admin" now reads "Company Admin" (specs/features/hrms-foundation, release 3; ADR-007).
 - Checking certificate codes is limited to 60 a minute per address.
 ### Fixed
+- A login ID, email, branch or batch with `_` or `%` in it now matches only itself. Before, adding someone to a test could add a person with a similar address, and a test set for `CSE-AI` also reached `CSE_AI` (specs/bugs/ilike-wildcard-match).
 - A crafted spreadsheet could use up the server's memory in any upload; such files are now refused or read safely (specs/features/hrms-foundation, release 6).
 - College Admins no longer see HR's interview notes on a drive's round page or in its CSV (specs/features/hiring-drives).
 - A deactivated or deleted user with an old session now lands on the login page instead of a redirect loop (specs/bugs/stale-session-loop).

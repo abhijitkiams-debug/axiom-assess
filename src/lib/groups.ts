@@ -79,6 +79,9 @@ export function parseGroupFilter(
   };
 }
 
+/** Equal ignoring case. Prisma sends this as ILIKE, where an unescaped _ or % matches other people's values. */
+export const sameText = (v: string) => ({ equals: v.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const });
+
 /** Branch/batch match a candidate without case (option lists are de-duplicated that way); college is exact. */
 export function candidateWhere(f: GroupFilter): Record<string, unknown> {
   const where: Record<string, unknown> = {};
@@ -86,7 +89,7 @@ export function candidateWhere(f: GroupFilter): Record<string, unknown> {
   for (const k of ["collegeId", "batch", "department"] as const) {
     const v = f[k];
     if (v === null) and.push({ OR: [{ [k]: null }, { [k]: "" }] });
-    else if (v !== undefined) where[k] = k === "collegeId" ? v : { equals: v, mode: "insensitive" };
+    else if (v !== undefined) where[k] = k === "collegeId" ? v : sameText(v);
   }
   if (and.length) where.AND = and;
   if (f.jobRole) where.jobRoles = { some: { roleId: f.jobRole } };
