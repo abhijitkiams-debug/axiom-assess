@@ -51,6 +51,7 @@ export async function answerLeave(ids: string[], yes: boolean, reason: string): 
     const all = (Array.isArray(ids) ? ids : []).slice(0, 200).map(String);
     const r = await answer(v, all, yes === true, String(reason ?? "").slice(0, 501));
     if (r.refused.length) throw new Refused(`${r.done ? `${r.done} answered. ` : ""}${[...new Set(r.refused.map((x) => x.why))].join(" ")}`);
+    if (r.toHr) return `Agreed. ${r.toHr === 1 ? "One goes" : `${r.toHr} go`} on to HR, because they are leaving.${r.done > r.toHr ? ` ${r.done - r.toHr} approved.` : ""}`;
     return yes ? `${r.done === 1 ? "Approved." : `${r.done} approved.`}` : "Turned down.";
   });
 }

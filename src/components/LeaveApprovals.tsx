@@ -45,6 +45,7 @@ export default function LeaveApprovals({ rows }: { rows: Waiting[] }) {
                   {r.note && <p className="break-words text-ink-700">“{r.note}”</p>}
                   <p className="break-words text-ink-500">Asked {showDay(r.askedOn)}.{!r.cancelFrom && r.after !== null && ` Has ${showDays(r.after)} left after this.`}</p>
                   {!r.cancelFrom && <p className="break-words text-ink-500">{r.away.length ? `Also away: ${r.away.slice(0, 5).map((a) => `${a.name} (${a.from === a.to ? showDay(a.from) : `${showDay(a.from)} to ${showDay(a.to)}`})`).join(", ")}${r.away.length > 5 ? ` and ${r.away.length - 5} more` : ""}.` : "Nobody else in the team is away then."}</p>}
+                  {r.leaving && !r.cancelFrom && <p className="break-words text-ink-500">{r.agreedBy ? `They are leaving. ${r.agreedBy} agreed; HR’s answer is the last one.` : "They are leaving, so HR answers too."}</p>}
                   {r.needsDocument && <Badge tone="amber">Document needed</Badge>}
                   {r.files.map((f) => <a key={f.id} href={`/api/leave-files/${f.id}`} className="mr-3 break-words font-semibold text-brand-700 hover:underline">{f.name}</a>)}
                 </div>

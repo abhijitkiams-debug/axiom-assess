@@ -309,6 +309,10 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
     if (leaning.length) throw new Refused("This import can no longer be undone: people have been changed since to report to someone it added.", leaning.map((r) => r.employeeId));
     if (await tx.offerVersion.count({ where: { managerId: { in: u.created } } })) throw new Refused("This import can no longer be undone: an offer names someone it added as the manager.");
     if (await tx.joiningTask.count({ where: { ownerId: { in: u.created } } })) throw new Refused("This import can no longer be undone: a joining task belongs to someone it added.");
+    // A probation that started by itself goes with them; an exit, a letter, a view or a decision does not.
+    const theirs = { OR: [{ employeeId: { in: u.created } }, { id: { in: u.periods } }] };
+    if ((await tx.exit.count({ where: { period: theirs } })) || (await tx.employeeFile.count({ where: { employeeId: { in: u.created } } })) || (await tx.exitTask.count({ where: { ownerId: { in: u.created } } }))
+      || (await tx.probation.count({ where: { period: theirs, OR: [{ viewById: { not: null } }, { decidedById: { not: null } }, { reason: { not: null } }] } }))) throw new Refused("This import can no longer be undone: someone it added has a probation or an exit that was worked on.");
     // What Axiom gave them by policy goes with them; what a person did does not.
     if ((await tx.leaveRequest.count({ where: { employeeId: { in: u.created } } })) || (await tx.leaveEntry.count({ where: { employeeId: { in: u.created }, OR: [{ createdById: { not: null } }, { importId: { not: null } }] } }))) throw new Refused("This import can no longer be undone: someone it added has leave recorded.");
 

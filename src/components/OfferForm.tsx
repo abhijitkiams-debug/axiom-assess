@@ -9,8 +9,8 @@ import LetterChoice, { type Template } from "./LetterChoice";
 
 const MAX_BYTES = 5 * 1024 * 1024; // the server checks again
 
-/** A form with a file in it: sends it, then goes to the offer. */
-export function OfferUpload({ url, hidden, button, children }: { url: string; hidden: Record<string, string | number>; button: string; children: ReactNode }) {
+/** A form with a file in it: sends it, then goes to the offer, or to another page. */
+export function OfferUpload({ url, hidden, button, to, children }: { url: string; hidden: Record<string, string | number>; button: string; to?: string; children: ReactNode }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,7 +25,7 @@ export function OfferUpload({ url, hidden, button, children }: { url: string; hi
       const r = await fetch(url, { method: "POST", body });
       const said = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
       if (r.ok && said.id) {
-        router.push(`/console/offers/${said.id}?saved=1`);
+        router.push(to ?? `/console/offers/${said.id}?saved=1`);
         router.refresh();
         return; // still busy until the page changes, so it can't be sent twice
       }

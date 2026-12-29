@@ -7,13 +7,14 @@ import type { TaskInput } from "@/lib/offers/setup";
 import type { Field as FieldName } from "@/lib/people/fields";
 import { ManagerList, ValueInput, type Choices } from "./EmployeeFields";
 
-/** A task, for the list everyone starts with or for one joiner. taskInput reads it. */
-export function TaskFields({ people, value: t, person }: { people: string[]; value?: TaskInput; person?: string | null }) {
+/** A task, for the list everyone starts with or for one person. Its days count from the joining date or the last day. taskInput reads it. */
+export function TaskFields({ people, value: t, person, around = "joining date" }: { people: string[]; value?: TaskInput; person?: string | null; around?: "joining date" | "last day" }) {
+  const joining = around === "joining date";
   const [owner, setOwner] = useState<string>(t?.owner ?? "HR");
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <ManagerList people={people} />
-      <div className="sm:col-span-2"><Field label="Task"><input name="name" className="input" maxLength={200} defaultValue={t?.name} placeholder="Order a laptop" autoComplete="off" required /></Field></div>
+      <div className="sm:col-span-2"><Field label="Task"><input name="name" className="input" maxLength={200} defaultValue={t?.name} placeholder={joining ? "Order a laptop" : "Collect the laptop"} autoComplete="off" required /></Field></div>
       <Field label="Who does it">
         <select name="owner" className="input" value={owner} onChange={(e) => setOwner(e.target.value)}>
           <option value="HR">HR</option><option value="MANAGER">Their manager</option><option value="PERSON">One person</option>
@@ -21,8 +22,8 @@ export function TaskFields({ people, value: t, person }: { people: string[]; val
       </Field>
       {owner === "PERSON" && <Field label="Person"><input name="person" list="managers" className="input" defaultValue={person ?? ""} placeholder="Type a name or number" autoComplete="off" required /></Field>}
       <Field label="Days"><input name="days" type="number" min={0} max={365} className="input" defaultValue={Math.abs(t?.days ?? 0)} required /></Field>
-      <Field label="Before or after they join">
-        <select name="when" className="input" defaultValue={(t?.days ?? -1) < 0 ? "before" : "after"}><option value="before">Before the joining date</option><option value="after">After the joining date</option></select>
+      <Field label={joining ? "Before or after they join" : "Before or after they leave"}>
+        <select name="when" className="input" defaultValue={(t?.days ?? -1) < 0 ? "before" : "after"}><option value="before">Before the {around}</option><option value="after">After the {around}</option></select>
       </Field>
     </div>
   );

@@ -135,10 +135,23 @@ Exit:  asked --HR confirms the last day--> confirmed --last day passes--> left
 **Closing access.** Today's *Stop sign-in* only unlinks someone who has a staff account, and the account stays on. That is right for a mistake and wrong for a leaver. So exit gets its own step:
 - "Close now" switches off the linked account whatever its role, and ends running sessions at the next click.
 - At the end of the last day the existing check does the same on its own.
-- An account with the same email that isn't linked is shown as **still open**, with a button.
+- An account with the same email that isn't linked is shown as **still open**, with a button for a Company Admin. HR types the work email, so an address alone doesn't prove whose account it is.
 - Interviews booked with them, offers waiting for them and tasks they own are listed. Nothing is reassigned silently.
 
 **Letters** are made by the existing template and PDF code, sealed, and shown to HR before release. New blanks: employee number, last day. Release waits for the tasks marked "needed for letters", or a reason. The person can download them while their sign-in works; HR can always.
+
+**Settled while building (release 13)**
+- Probations and exits belong to one time someone works here. Rehired, they start with neither, and the old exit can no longer touch their record; its checklist and letters go on.
+- Which length counts: the entry that fits someone most closely. The list isn't put in order by hand, and "everyone else" always stays.
+- A probation ends the day before the same date some months later. Once its date passes undecided, notice is still that of probation.
+- Notice counts from the day after it is given, which is the day it was entered unless HR gives another. A later day someone asks for is kept.
+- Ending a probation, HR chooses Dismissed or Contract ended. Cancelling that exit opens the probation again.
+- Extending clears the manager's view and asks again. Correcting a joining date moves a probation nobody has touched.
+- A resignation HR writes down is a resignation: the person and their managers see it at once (BR-8), without HR's note. Every other kind is known to HR alone until the last day is confirmed.
+- Leave during notice: the manager's yes waits for HR. HR's own answer is enough, whether or not the manager has answered.
+- A letter made before the last day changed can't be released. Release covers all of an exit's letters.
+- Leavers count once their last day has passed. The share is against the average of the start and the end.
+- Whole-company export gains exits only; leave has its own downloads.
 
 **Death:** no notice, no letter to sign, the emergency contact shown to HR, and different words throughout.
 
@@ -221,7 +234,7 @@ My leave
 | `next.config.mjs` | Location allowed on one page |
 | Two-company test | Every new page, action, route and table joins, or it fails |
 
-**Way back.** Each migration only adds. The release before keeps running on it. Going back from 13 leaves exits invisible, but the dates on the record still stop a leaver. Marks made in 14 stay stored.
+**Way back.** Each migration only adds. The release before keeps running on it. Going back from 13 leaves exits invisible, but the dates on the record still stop a leaver. Release 12 knows nothing of exits, so once they are in use: retire the templates that aren't for offers before going back, and until coming forward again don't change a last day, answer leave of someone leaving, or undo an import. Marks made in 14 stay stored.
 
 ## 11. Speed
 - Balances for 1,000 people over three years are about 150,000 entries. Lists sum them in one query with an index on person and type.

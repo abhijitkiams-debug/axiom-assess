@@ -207,7 +207,8 @@ export async function readSheet(file: File | Buffer, name: string, opts: { maxRo
 export const writeSheet = (columns: string[], rows: string[][]): Promise<Buffer> => writeBook([{ name: "Sheet1", columns, rows }]);
 
 /** A number stays one, so it can be added up. */
-export async function writeBook(sheets: { name: string; columns: string[]; rows: (string | number)[][] }[]): Promise<Buffer> {
+export type Sheet = { name: string; columns: string[]; rows: (string | number)[][] };
+export async function writeBook(sheets: Sheet[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   for (const { name, columns, rows } of sheets) {
     const ws = wb.addWorksheet(name);

@@ -41,7 +41,7 @@ const change = <K extends keyof Lists>(actor: Actor, list: K, fn: (tx: Tx, now: 
     await tx.auditLog.create({ data: { actorId: actor.id, action: `joining.${list}`, entity: "settings", entityId: KEY[list] } });
   });
 /** The list with this one added, or changed in its place. */
-function put<T extends { id: string }>(now: T[], id: string | null, x: Omit<T, "id">): T[] {
+export function put<T extends { id: string }>(now: T[], id: string | null, x: Omit<T, "id">): T[] {
   if (id === null) return [...now, { ...x, id: randomUUID() } as T];
   if (!now.some((r) => r.id === id)) throw new Refused("That entry was not found. Reload the page.");
   return now.map((r) => (r.id === id ? ({ ...x, id } as T) : r));

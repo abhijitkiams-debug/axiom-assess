@@ -6,7 +6,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import { addDays, FIELD_LABEL, KINDS, showDay, toDay, TYPE_LABEL, type Day, type EmploymentType, type Field, type Kind } from "./fields";
+import { FIELD_LABEL, KINDS, showDay, toDay, TYPE_LABEL, type Day, type EmploymentType, type Field, type Kind } from "./fields";
 
 export type Tx = Prisma.TransactionClient;
 /** Who is saving, and the company's date today (companyToday in access.ts). */
@@ -288,6 +288,8 @@ export function editDetails(actor: Actor, id: string, version: number, x: { name
       if (end && x.joinedOn > toDay(end)) throw new Refused(`They cannot join after ${noticeFrom ? "their notice starts" : "their last day"}, ${showDay(toDay(end))}.`);
       if (periods[1] && x.joinedOn <= toDay(periods[1].lastDay!)) throw new Refused(`They worked here before, until ${showDay(toDay(periods[1].lastDay!))}. The joining date must be after that.`);
       await tx.employmentPeriod.update({ where: { id: periods[0].id }, data: { joinedOn: new Date(x.joinedOn) }, select: { id: true } });
+      // A probation nobody has touched starts again within the hour, from the right day.
+      await tx.probation.deleteMany({ where: { periodId: periods[0].id, view: null, decision: null, reason: null } });
       // What they joined with moves with the date, but never to before their work was known here.
       const known = was.knownFrom && toDay(was.knownFrom);
       await moveStart(tx, actor, id, later(joined, known), later(x.joinedOn, known), "Joining date corrected");
@@ -298,26 +300,26 @@ export function editDetails(actor: Actor, id: string, version: number, x: { name
 }
 
 /** Notice and last day. Both empty takes the leaving back. */
-export function setLeaving(actor: Actor, id: string, version: number, x: { noticeFrom: Day | null; lastDay: Day | null; reason: string | null }) {
-  return peopleWrite(async (tx) => {
-    await claim(tx, id, version);
-    const p = await latestPeriod(tx, id);
-    const joined = toDay(p.joinedOn);
-    for (const day of [x.noticeFrom, x.lastDay]) if (day && day < joined) throw new Refused(`They joined on ${showDay(joined)}. Notice and last day must be after that.`);
-    if (x.noticeFrom && x.lastDay && x.noticeFrom > x.lastDay) throw new Refused("Notice must start on or before the last day.");
-    await tx.employmentPeriod.update({ where: { id: p.id }, data: { noticeFrom: x.noticeFrom && new Date(x.noticeFrom), lastDay: x.lastDay && new Date(x.lastDay), reason: x.reason }, select: { id: true } });
-    // They left before they were imported: what the import said about them was then true on their last day.
-    const { knownFrom } = await tx.employee.findUniqueOrThrow({ where: { id }, select: { knownFrom: true } });
-    if (x.lastDay && knownFrom && x.lastDay < toDay(knownFrom)) {
-      await moveStart(tx, actor, id, toDay(knownFrom), x.lastDay, "Last day corrected");
-      await tx.employee.update({ where: { id }, data: { knownFrom: new Date(x.lastDay) }, select: { id: true } });
-    }
-    await check(tx, actor, id, x.lastDay ?? actor.today);
-    if (!x.lastDay || x.lastDay >= actor.today) await checkBack(tx, actor, id);
-    if (x.lastDay) await checkAdmins(tx, actor, [id]);
-    // These dates have no history of their own; the audit log keeps the old and the new.
-    await log(tx, actor, "leaving", id, { from: { noticeFrom: p.noticeFrom && toDay(p.noticeFrom), lastDay: p.lastDay && toDay(p.lastDay), reason: p.reason }, to: x });
-  });
+export type Leaving = { noticeFrom: Day | null; lastDay: Day | null; reason: string | null };
+export const setLeaving = (actor: Actor, id: string, version: number, x: Leaving) => peopleWrite((tx) => setLeavingIn(tx, actor, id, version, x));
+export async function setLeavingIn(tx: Tx, actor: Actor, id: string, version: number, x: Leaving) {
+  await claim(tx, id, version);
+  const p = await latestPeriod(tx, id);
+  const joined = toDay(p.joinedOn);
+  for (const day of [x.noticeFrom, x.lastDay]) if (day && day < joined) throw new Refused(`They joined on ${showDay(joined)}. Notice and last day must be after that.`);
+  if (x.noticeFrom && x.lastDay && x.noticeFrom > x.lastDay) throw new Refused("Notice must start on or before the last day.");
+  await tx.employmentPeriod.update({ where: { id: p.id }, data: { noticeFrom: x.noticeFrom && new Date(x.noticeFrom), lastDay: x.lastDay && new Date(x.lastDay), reason: x.reason }, select: { id: true } });
+  // They left before they were imported: what the import said about them was then true on their last day.
+  const { knownFrom } = await tx.employee.findUniqueOrThrow({ where: { id }, select: { knownFrom: true } });
+  if (x.lastDay && knownFrom && x.lastDay < toDay(knownFrom)) {
+    await moveStart(tx, actor, id, toDay(knownFrom), x.lastDay, "Last day corrected");
+    await tx.employee.update({ where: { id }, data: { knownFrom: new Date(x.lastDay) }, select: { id: true } });
+  }
+  await check(tx, actor, id, x.lastDay ?? actor.today);
+  if (!x.lastDay || x.lastDay >= actor.today) await checkBack(tx, actor, id);
+  if (x.lastDay) await checkAdmins(tx, actor, [id]);
+  // These dates have no history of their own; the audit log keeps the old and the new.
+  await log(tx, actor, "leaving", id, { from: { noticeFrom: p.noticeFrom && toDay(p.noticeFrom), lastDay: p.lastDay && toDay(p.lastDay), reason: p.reason }, to: x });
 }
 
 /** The same record, with a new period (BR-7). */

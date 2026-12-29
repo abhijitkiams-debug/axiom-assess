@@ -207,8 +207,28 @@ In `src/app/console/leave-actions.ts`:
 | `saveWorkPattern`, `dropPattern`, `saveHolidayDay`, `dropHoliday`, `copyHolidayYear`, `saveLeaveType`, `saveLeavePolicy`, `addStartingPolicy`, `copyLeavePolicy`, `dropPolicy`, `switchLeavePolicy`, `endLeavePolicy`, `saveLeaveRule`, `moveInOrder` | Setup: only those who see everyone |
 | `uploadBalances`, `matchBalances`, `confirmBalances`, `cancelBalances`, `undoBalances` | Opening balances from a file: only those who see everyone |
 
+## Probation and exit (time-and-exit release 13)
+- `POST /api/employee-files`: `employeeId`, `purpose` (`CONFIRMATION` or `LEAVING`) and a template or a PDF. HR in scope, never for themselves.
+- `GET /api/employee-files/[id]`: one letter, always as a download, logged first. HR in scope; the person once it is released and while the exit stands. Anyone else gets 404.
+- `GET /api/export/exits?from=&to=`: a spreadsheet of joiners, leavers and every exit among the people HR may see, logged.
+
+In `src/app/my/exit-actions.ts`, for anyone with an employee record: `sendResignation` (needs their password), `withdrawResignation` (until HR confirms); for whoever is above the person: `sendView` (what they suggest about a probation); for the owner of a task: `tickLeavingTask`.
+
+In `src/app/console/exit-actions.ts`:
+
+| Action | Does |
+|---|---|
+| `decideProbation`, `startProbation` | Confirm, extend or end; set a date for someone who has none. HR within the people they may see, never themselves |
+| `startExit`, `confirmLastDay`, `changeExitKind`, `cancelLeaving` | The exit itself. `confirmLastDay` also changes the dates later |
+| `keepExitTask`, `dropExitTask` | One exit's checklist |
+| `closeSignIn` | Closes the leaver's sign-in at once; an account that only shares their work email is closed by a button of its own, by a Company Admin |
+| `releaseLeaving`, `releaseLetter`, `removeLetter` | Letters: all of an exit's, one confirmation letter, take back a draft |
+| `saveProbationStart`, `saveExitTerm`, `dropExitTerm`, `saveExitAskTask`, `dropExitAskTask` | Lengths, notice and the checklist everyone starts with: only those who see everyone |
+
+`saveLeaving` in `employee-actions.ts` is gone: a last day is confirmed on the exit.
+
 ## Events / Webhooks / Jobs
-The hourly job in `src/lib/retention-server.ts` also writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.
+The hourly job in `src/lib/retention-server.ts` also starts probations for those who have joined, writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.
 
 ## Change Rules
 Breaking changes need a version bump or migration path and an ADR. The login body change is breaking for any external caller using `{ email }`.

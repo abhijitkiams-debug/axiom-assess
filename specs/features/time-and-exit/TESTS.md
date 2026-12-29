@@ -1,5 +1,47 @@
 # TESTS: Time and exit
 
+## Release 13: probation and exit
+
+Files in `tests/integration` unless said: `dates` = `tests/unit/exit-dates.test.ts`, `exits` = `exits.test.ts`, `probation`, `access`, `letters`, `leave`, `numbers`, `tables` = `exit-*.test.ts`.
+
+| Criterion | Tested by |
+|---|---|
+| AC-B1 a date never decides | `probation` "a date that passes decides nothing" |
+| AC-B2 nothing typed twice | `letters` "fills in from the record"; browser journey |
+| AC-B3 a leaver can't sign in | `access` "linked, closed at once", for each role; `isolation.test.ts`; browser: a running session ends at the next click |
+| AC-B4 the date wages are due | `dates` "the second working day"; `exits` "past a weekend and a holiday" |
+| AC-B5 a resignation is out of sight | `exits` "nobody else does, by page, list or count"; `leave` "or it would show"; `isolation.test.ts` by page, route and action |
+| AC-B6 cancelling puts the record back | `exits` "cancelling puts the record back" |
+| FR-B1 to FR-B3 | `probation`; `dates` "the entry that names the most"; `letters` "confirming probation"; `exits` "ending probation opens the exit" |
+| FR-B4, FR-B5 | `exits` "resigning needs the password", "changes the kind", "a death" |
+| FR-B6, FR-B7 | `dates` "notice counts from"; `exits` "Axiom works out the last day", "the dates can move" |
+| FR-B8, FR-B9 | `exits` "the checklist starts", "tasks chosen for a kind" |
+| FR-B10 | `access` |
+| FR-B11 | `exits` "leave left by type", "leave booked past the last day" |
+| FR-B12 | `letters` |
+| FR-B13, FR-B14 | `exits` "cancelling"; `leave` "on notice", "HR may answer first" |
+| FR-B15 | `numbers` "every number equals the list it opens" |
+| BR-1, BR-2, BR-8 | `probation` "nobody confirms themself"; `access` "HR for another place"; `isolation.test.ts` |
+| BR-6 | `exits` "someone with people under them" |
+| BR-10, BR-11, BR-12 | `exits`, `probation` (history and log in each) |
+| Someone rehired | `exits` "someone who comes back starts anew"; `probation` "a probation of their own" |
+| AC-1 two companies | `isolation.test.ts`, over every page, route and action in the build; `tables` "links stay inside the company" |
+| AC-2 roles | `isolation.test.ts`, `access`, `exits` |
+| AC-3 phone and keyboard | Browser, below |
+| AC-4 nothing else changes | Every existing test; rehearsal on a copy of live |
+
+| Check | Result |
+|---|---|
+| Type check, lint, build | Clean |
+| All tests, in one go, on the final build | 875 of 875 pass |
+| Speed: 1,006 people, 200 exits, 60 probations | Every page under 0.25 s. My tasks with 1,000 open tasks is 1.5 MB |
+| Browser, 21 screens at 1360 and 375 px | No sideways scroll, no field without a label, one main heading each |
+| Browser, a whole exit, resigning by keyboard alone | Wrong password refused and the fields kept; the manager gives a view and ticks a task; another last day refused without a reason; letter made, released early with a reason, downloaded; sign-in closed and the next click lands on login |
+| Browser, after the review fixes | A rehired person's old exit offers no way to change dates, cancel or close a sign-in; an unlinked account shows HR "ask a Company Admin" and a Company Admin the button; a form opened from further down gets the focus, with its title in view, at 1360 and 375 px |
+| Rehearsal on a copy of live (backup of 2026-12-28 22:17) | 12 → 13 → 12 on the new database → undo → 12 → 13. Same rows in all 59 existing tables at each step (53,302 rows). Four new tables, empty and locked. One change came after it: how a form scrolls into view |
+
+Not tested: a screen reader; two in HR changing one last day in two browsers (read only); a real phone.
+
 ## Release 12: leave (live 2026-12-28)
 
 Files in `tests/integration` unless said: `balance` = `tests/unit/leave-balance.test.ts`, `calendar` = `tests/unit/leave-calendar.test.ts`, `tables`, `setup`, `entries`, `requests`, `lists` = `leave-*.test.ts`.

@@ -22,13 +22,13 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 12 | Migration `9c_exit`; saving leaving inside another save | One open exit a person, by the database; every existing leaving, import and joining test passes unchanged | [ ] |
-| 13 | Probation: lengths, starting, the manager's view, HR's decision | FR-B1 to FR-B3, AC-B1; nobody already here is suddenly overdue | [ ] |
-| 14 | Resign, withdraw, open an exit, notice, confirm, cancel | FR-B4 to FR-B7, FR-B13, FR-B14, AC-B5, AC-B6, BR-6, BR-8, BR-10, BR-11; wrong password; the last Company Admin | [ ] |
-| 15 | Checklist, My tasks, leave left, the date wages are due | FR-B8, FR-B9, FR-B11, AC-B4, BR-7; a last day before a holiday weekend | [ ] |
-| 16 | Closing access | FR-B10, AC-B3, for employee, HR, admin, interviewer and candidate accounts, linked and not; a running session ends at the next click | [ ] |
-| 17 | Letters: purposes, blanks, review, release, download logged | FR-B3, FR-B12, AC-B2; offer templates and letters unchanged | [ ] |
-| 18 | Joiners, leavers and the share leaving | FR-B15; every number equals its list | [ ] |
+| 12 | Migration `9c_exit`; saving leaving inside another save | One open exit a person, by the database; every existing leaving, import and joining test passes unchanged | [x] |
+| 13 | Probation: lengths, starting, the manager's view, HR's decision | FR-B1 to FR-B3, AC-B1; nobody already here is suddenly overdue | [x] |
+| 14 | Resign, withdraw, open an exit, notice, confirm, cancel | FR-B4 to FR-B7, FR-B13, FR-B14, AC-B5, AC-B6, BR-6, BR-8, BR-10, BR-11; wrong password; the last Company Admin | [x] |
+| 15 | Checklist, My tasks, leave left, the date wages are due | FR-B8, FR-B9, FR-B11, AC-B4, BR-7; a last day before a holiday weekend | [x] |
+| 16 | Closing access | FR-B10, AC-B3, for employee, HR, admin, interviewer and candidate accounts, linked and not; a running session ends at the next click | [x] |
+| 17 | Letters: purposes, blanks, review, release, download logged | FR-B3, FR-B12, AC-B2; offer templates and letters unchanged | [x] |
+| 18 | Joiners, leavers and the share leaving | FR-B15; every number equals its list | [x] |
 | 19 | Two-company test; roles; browser check; reviews; rehearse; documents; then release 13 (with your OK) | AC-1 to AC-4; every AC-B in TESTS.md | [ ] |
 
 ## Release 14: attendance

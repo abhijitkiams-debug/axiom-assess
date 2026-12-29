@@ -8,11 +8,10 @@ import { isId } from "../access";
 import { prisma } from "../db";
 import { inScope, mayManage, PAGE, personOn, type Person, type Viewer } from "../people/access";
 import { addEmployeeIn, peopleWrite, Refused, rehireIn, savePrivateIn, Stale, type Private, type Tx, type Values } from "../people/changes";
-import { addDays, FIELD_LABEL, isDay, NUMBER_RULE, showDay, toDay, TYPE_LABEL, type Day, type Field } from "../people/fields";
+import { addDays, FIELD_LABEL, isDay, NUMBER_RULE, showDay, toDay, type Day, type Field } from "../people/fields";
 import { findOffer, offerWhere, type Offer } from "./access";
 import type { Checked } from "./files";
-import { TERM_BLANKS } from "./letter";
-import { isTheirs, ITEMS, log, putFile, reasonFrom, RELOAD, save, signLetter, start, templateLetter, type Signature, type Typed } from "./offers";
+import { isTheirs, ITEMS, log, putFile, reasonFrom, recordLetter, RELOAD, save, signLetter, start, type Signature, type Typed } from "./offers";
 import { taskFrom, type DocumentAsk, type Owner, type TaskInput } from "./setup";
 import { can, type Action, type OfferState } from "./terms";
 
@@ -346,17 +345,7 @@ export async function setAppointment(v: Viewer, id: string, revision: number, x:
   if ("file" in x) file = x.file;
   else {
     const p = await personOn(o.employeeId!, v.today);
-    const names = new Map((await prisma.orgItem.findMany({ where: { id: { in: ITEMS.flatMap(([k]) => p[k] ?? []) } }, select: { id: true, name: true } })).map((i) => [i.id, i.name]));
-    const named = (itemId: string | null) => names.get(itemId ?? "");
-    const manager = p.managerId ? await prisma.employee.findUnique({ where: { id: p.managerId }, select: { name: true } }) : null;
-    const made = await templateLetter(x, {
-      name: p.name, "job title": o.now.title, "legal entity": named(p.entityId), location: named(p.locationId), department: named(p.departmentId), grade: named(p.gradeId), designation: named(p.designationId),
-      manager: manager?.name, "employment type": p.employmentType ? TYPE_LABEL[p.employmentType] : undefined, "joining date": showDay(toDay(p.joinedOn)), today: showDay(v.today),
-    }, named(p.entityId)!, `Appointment letter ${p.name}`);
-    const lacks = made.empty.filter((k) => (TERM_BLANKS as readonly string[]).includes(k));
-    if (lacks.length) throw new Refused(`This template uses ${lacks.join(", ")}, and their employee record has none. Choose another template.`);
-    if (!made.file) throw new Refused(`The letter still needs: ${made.empty.join(", ")}.`);
-    file = made.file;
+    file = await recordLetter(x, p, v.today, `Appointment letter ${p.name}`, "OFFER", { "job title": o.now.title });
   }
   await save(actor(v), o, "appointment", {}, async (tx) => {
     const letterId = await putFile(tx, o.id, "APPOINTMENT", file, v.userId);

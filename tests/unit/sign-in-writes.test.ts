@@ -29,6 +29,7 @@ const OTHERWISE: Record<string, string> = {
   "app/console/people-actions.ts guardedUpdate": "staff, never a candidate",
   "lib/people/changes.ts followDetails": "accounts of role EMPLOYEE only",
   "lib/people/signins.ts secrets": "makes passwords, saves none",
+  "lib/exit/access.ts shut": "switches a leaver's account off and gives nobody a way in; HR who manage the leaver, a Company Admin's only by a Company Admin",
   "lib/people/signins.ts stopSignIn": "switches off accounts of role EMPLOYEE only",
 };
 

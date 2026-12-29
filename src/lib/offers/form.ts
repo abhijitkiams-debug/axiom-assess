@@ -1,9 +1,10 @@
 /** Reading the offer form. Anything wrong is Refused, whose message goes back to the person saving. */
 import { managerFrom, type Viewer } from "../people/access";
 import { TYPE_LABEL, type EmploymentType } from "../people/fields";
-import { optionalDay, refuse, text } from "../people/form";
+import { need, optionalDay, refuse, text } from "../people/form";
 import { readUpload } from "./files";
 import type { OfferInput, Signature, Typed } from "./offers";
+import type { Owner, TaskInput } from "./setup";
 
 /** A letter's own blanks travel as fields with this in front of their name. */
 export const BLANK_FIELD = "blank ";
@@ -23,7 +24,16 @@ export async function offerInput(v: Viewer, f: FormData, uploaded: boolean): Pro
   };
 }
 
-const PNG = "data:image/png;base64,";
+/** A task as typed: who, and how many days before or after the day it goes by. */
+export async function taskInput(v: Viewer, f: FormData): Promise<TaskInput> {
+  const [owner, days] = [text(f, "owner", 20) as Owner, text(f, "days", 4)];
+  return {
+    name: text(f, "name", 200), owner, ownerId: owner === "PERSON" ? await managerFrom(v, need(f, "person", 200, "Choose the person from the list.")) : null,
+    days: days === "" ? NaN : f.get("when") === "before" ? 0 - Number(days) : Number(days),
+  };
+}
+
+const PNG ="data:image/png;base64,";
 export function signatureFrom(f: FormData): Signature {
   const drawn = text(f, "drawn", 100_000); // a picture of a signature; what is in it is checked before it is used
   const password = String(f.get("password") ?? "").slice(0, 200); // as typed, spaces and all

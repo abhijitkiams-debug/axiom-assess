@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { didNotJoin, joined, leaver, moveDate, removeTask, review, saveTask, setCheck, setHold } from "@/lib/offers/joining";
 import { approve, extend, hireOutside, sendBack, submit, withdraw } from "@/lib/offers/offers";
-import { removeAsk, saveDocumentAsk, saveTaskAsk, type Owner, type TaskInput } from "@/lib/offers/setup";
+import { taskInput } from "@/lib/offers/form";
+import { removeAsk, saveDocumentAsk, saveTaskAsk } from "@/lib/offers/setup";
 import { retireTemplate, saveTemplate } from "@/lib/offers/templates";
 import { managerFrom, type Viewer } from "@/lib/people/access";
 import { Refused, type Values } from "@/lib/people/changes";
@@ -72,14 +73,6 @@ export async function recordNoShow(_: ActionResult, f: FormData): Promise<Action
   return onOffer(f, async (v, ...o) => didNotJoin(v, ...o, text(f, "reason", 500)));
 }
 
-/** A task as typed: who, and how many days before or after the joining date. */
-async function taskInput(v: Viewer, f: FormData): Promise<TaskInput> {
-  const [owner, days] = [text(f, "owner", 20) as Owner, text(f, "days", 4)];
-  return {
-    name: text(f, "name", 200), owner, ownerId: owner === "PERSON" ? await managerFrom(v, need(f, "person", 200, "Choose the person from the list.")) : null,
-    days: days === "" ? NaN : f.get("when") === "before" ? 0 - Number(days) : Number(days),
-  };
-}
 export async function saveJoiningTask(_: ActionResult, f: FormData): Promise<ActionResult> {
   return onOffer(f, async (v, ...o) => saveTask(v, ...o, text(f, "task", 200) || null, await taskInput(v, f)));
 }
@@ -126,7 +119,7 @@ export async function addOutside(_: ActionResult, f: FormData): Promise<ActionRe
 }
 
 export async function saveLetterTemplate(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const r = await change(await requireMover(), "", ({ actor }) => saveTemplate(actor, text(f, "id", 200) || null, { name: text(f, "name", 80), body: text(f, "body", 20_000).replace(/\r\n/g, "\n") }));
+  const r = await change(await requireMover(), "", ({ actor }) => saveTemplate(actor, text(f, "id", 200) || null, { name: text(f, "name", 80), body: text(f, "body", 20_000).replace(/\r\n/g, "\n"), purpose: text(f, "purpose", 20) || undefined }));
   return r?.error ? r : redirect("/console/offers/templates?saved=1");
 }
 export async function retireLetterTemplate(_: ActionResult, f: FormData): Promise<ActionResult> {

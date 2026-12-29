@@ -27,6 +27,13 @@ export const calendar = (patternOn: (day: Day) => Pattern, holidayOn: (day: Day)
     return holiday === undefined ? { day, work: workOn(patternOn(day), day) } : { day, work: 0, holiday };
   });
 
+/** Half a working day counts as one: somebody is there to pay. */
+export function nthWorkingDayAfter(days: DayKind[], after: Day, n: number): Day {
+  const found = days.filter((d) => d.day > after && d.work > 0)[n - 1];
+  if (!found) throw new Error("There are not enough days in this calendar");
+  return found.day;
+}
+
 /** The halves a request uses, and the days inside it that are free. `fromHalf`: it starts with the second half; `toHalf`: it ends with the first. */
 export function cost(days: DayKind[], x: { fromHalf: boolean; toHalf: boolean }, countsOff: boolean): { half: Half[]; free: DayKind[] } {
   const half = days.flatMap((d, i) => ([1, 2] as const)

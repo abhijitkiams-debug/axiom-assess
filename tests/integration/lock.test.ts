@@ -15,6 +15,7 @@ const SHARED = ["RateLimit", "PilotRequest", "Company", "_prisma_migrations"];
 const EMPLOYEE_TABLES = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "LeaveRule", "LeaveType", "LeavePolicy", "WorkPattern", "Holiday", "OrgItem", "PeopleGroup", "ImportMapping", "ImportBatch"];
 const OFFER_TABLES = ["Offer", "OfferVersion", "OfferFile", "LetterTemplate", "Joining", "JoiningTask"];
 const LEAVE_TABLES = ["PatternFor", "HolidayPick", "LeaveRequest", "LeaveDay", "LeaveEntry", "LeaveFile"]; // the rest are among the employee ones, for their order
+const EXIT_TABLES = ["Probation", "EmployeeFile", "ExitTask", "Exit"];
 const OPENING_TABLES = ["Referral", "ApplicationFile", "Application", "Opening"];
 
 let d: TestDb, tables: string[];
@@ -43,7 +44,7 @@ before(async () => {
 after(async () => { for (const c of clients.values()) await c.$disconnect(); await d?.drop(); });
 
 test("the fixture covers every company table", opts, async () => {
-  assert.equal(tables.length, 58, "27 tables, SupportAccess, 9 for employees, 6 for offers, 4 for openings and 11 for leave");
+  assert.equal(tables.length, 62, "27 tables, SupportAccess, 9 for employees, 6 for offers, 4 for openings, 11 for leave and 4 for probation and exit");
   for (const t of tables) for (const c of ["home", "other"]) assert.ok(await ownerCount(`SELECT count(*) AS n FROM "${t}" WHERE "companyId" = '${c}'`) > 0, `${t} has a ${c} row`);
 });
 
@@ -87,7 +88,7 @@ test("every link to another company's record is refused, and the same link insid
     JOIN pg_class ch ON ch.oid = c.conrelid JOIN pg_class p ON p.oid = c.confrelid
     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_attribute k ON k.attrelid = c.confrelid AND k.attnum = c.confkey[1]
     WHERE c.contype = 'f' AND ch.relname <> 'SupportAccess'`);
-  assert.equal(links.length, 99, "37, 11 for employees, 19 for offers, 12 for openings and 20 for leave");
+  assert.equal(links.length, 105, "37, 11 for employees, 19 for offers, 12 for openings, 20 for leave and 6 for exits");
   const c = await connect("home");
   for (const l of links) {
     const [theirs] = await d.query<{ k: string }>(`SELECT "${l.key}" AS k FROM "${l.parent}" WHERE "companyId" = 'other' LIMIT 1`);
@@ -169,6 +170,9 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
   const x = await twoCompanies();
   const undo = (name = "3_lock") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/undo.sql`, "--url", x.url], x.url);
   try {
+    assert.match(undo("9c_exit").out, /exits, probations or letters exist/, "refused while there are exits");
+    for (const t of EXIT_TABLES) await x.query(`DELETE FROM "${t}"`);
+    assert.equal(undo("9c_exit").code, 0);
     assert.match(undo("7_offers").out, /offers or letter templates exist/, "refused while there are offers");
     assert.match(undo("8_joining").out, /joining details, documents or tasks exist/, "and while someone is joining");
     await x.query(`UPDATE "Offer" SET state = 'WITHDRAWN', "endedAt" = now()`);
@@ -209,7 +213,7 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
     const r = run("node", ["scripts/migrate.mjs"], x.url);
     assert.equal(r.code, 0, r.out);
     const now = await x.query<{ table: string; rows: number }>(NUMBERS);
-    assert.deepEqual(now.filter((t) => ![...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES, ...LEAVE_TABLES].includes(t.table)), ours);
-    assert.ok(now.filter((t) => [...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES, ...LEAVE_TABLES].includes(t.table)).every((t) => t.rows === 0));
+    assert.deepEqual(now.filter((t) => ![...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES, ...LEAVE_TABLES, ...EXIT_TABLES].includes(t.table)), ours);
+    assert.ok(now.filter((t) => [...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES, ...LEAVE_TABLES, ...EXIT_TABLES].includes(t.table)).every((t) => t.rows === 0));
   } finally { await x.drop(); }
 });

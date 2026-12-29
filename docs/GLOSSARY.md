@@ -50,3 +50,9 @@ specs, code names and UI text.
 | Entry | One change to a balance: earned, given, taken, carried. A balance is the sum of its entries. | `LeaveEntry` |
 | Recount | Working out leave ahead again after a holiday, pattern or place changes. Days no longer needed go back. | `recount` |
 | Opening balance | What someone had left in the old system, on one date. Earlier grants are already in it. | `LeaveEntry`, kind `OPENING` |
+| Probation | The first months of a job, until HR confirms, extends or ends it. The date alone decides nothing. | `Probation` |
+| View | What a manager suggests about a probation. HR decides. | `Probation.view` |
+| Exit | One person leaving once: how, why, the last day, the checklist, the letters. | `Exit` |
+| Notice | Days between saying someone leaves and the last day. Counted from the day after. | `EmploymentPeriod.noticeFrom`, `lastDay` |
+| Release | HR lets the person see their letters. | `EmployeeFile.releasedAt` |
+| Share that left | Leavers against the average of the start and the end of the period. | `exit/numbers.ts` |

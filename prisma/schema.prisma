@@ -854,7 +854,9 @@ model Employee {
   leave       LeaveRequest[]
   leaveDays   LeaveDay[]
   leaveEntries LeaveEntry[]
-  companyId   String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+  exitTasks   ExitTask[]         @relation("ExitTaskOwner")
+  files       EmployeeFile[]
+  companyId  String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
   @@index([candidateId])
@@ -869,6 +871,8 @@ model EmploymentPeriod {
   noticeFrom DateTime? @db.Date
   lastDay    DateTime? @db.Date
   reason     String? // for leaving
+  probation  Probation?
+  exits      Exit[]
   companyId  String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([employeeId, joinedOn])
@@ -1191,11 +1195,103 @@ model LetterTemplate {
   name        String
   body        String
   retired     Boolean  @default(false)
+  purpose     String   @default("OFFER") // OFFER | CONFIRMATION | LEAVING
   updatedById String
   updatedAt   DateTime @updatedAt
   companyId   String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, name])
+}
+
+/// Probation of one time someone works here (time-and-exit FR-B1). Its date never decides anything by itself.
+model Probation {
+  id          String           @id @default(cuid())
+  periodId    String           @unique
+  period      EmploymentPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  endsOn      DateTime         @db.Date
+  view        String? // the manager's: CONFIRM | EXTEND | END
+  viewNote    String?
+  viewById    String?
+  viewAt      DateTime?
+  decision    String? // HR's: CONFIRMED | ENDED
+  reason      String? // for the last extension, or for ending it
+  decidedById String?
+  decidedAt   DateTime?
+  companyId   String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([endsOn])
+}
+
+/// Why and how someone leaves. The dates are on EmploymentPeriod and only there; "left" is worked out from them.
+/// Exit_one_open in 9c_exit: a period has one exit that is ASKED or CONFIRMED.
+model Exit {
+  id                  String           @id @default(cuid())
+  periodId            String
+  period              EmploymentPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  kind                String // RESIGNED | DISMISSED | RETRENCHED | CONTRACT_END | RETIRED | DIED | ABSENT
+  state               String           @default("ASKED") // ASKED | CONFIRMED | WITHDRAWN | CANCELLED
+  askedLastDay        DateTime?        @db.Date
+  reason              String? // from the list in exit/words.ts
+  note                String?
+  createdById         String
+  createdAt           DateTime         @default(now())
+  why                 String? // the dates are not what the notice gives
+  confirmedById       String?
+  confirmedAt         DateTime?
+  endReason           String?
+  endedById           String?
+  endedAt             DateTime?
+  accessClosedById    String?
+  accessClosedAt      DateTime?
+  releaseWhy          String?
+  lettersReleasedById String?
+  lettersReleasedAt   DateTime?
+  tasks               ExitTask[]
+  files               EmployeeFile[]
+  companyId           String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([periodId])
+  @@index([state])
+}
+
+model ExitTask {
+  id        String    @id @default(cuid())
+  exitId    String
+  exit      Exit      @relation(fields: [exitId], references: [id], onDelete: Cascade)
+  name      String
+  owner     String // HR | MANAGER | PERSON
+  ownerId   String?
+  person    Employee? @relation("ExitTaskOwner", fields: [ownerId], references: [id], onDelete: NoAction)
+  days      Int // from the last day; negative: before it
+  needed    Boolean   @default(false) // letters wait for it
+  doneById  String?
+  doneAt    DateTime?
+  companyId String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([exitId])
+  @@index([ownerId])
+}
+
+/// A letter that goes with a record, sealed (ADR-008). The person sees it once released; managers never do.
+model EmployeeFile {
+  id          String    @id @default(cuid())
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  exitId      String?
+  exit        Exit?     @relation(fields: [exitId], references: [id], onDelete: Cascade)
+  purpose     String // CONFIRMATION | LEAVING
+  name        String
+  type        String // pdf
+  size        Int
+  sha256      String
+  data        Bytes
+  releasedAt  DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  companyId   String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([employeeId])
+  @@index([exitId])
 }
 
 /// Triggers in 7_offers hold the rules the code must not break: one live offer per person, approved versions and answers never change.

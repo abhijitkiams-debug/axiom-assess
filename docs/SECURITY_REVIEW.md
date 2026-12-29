@@ -407,3 +407,21 @@ Change: eleven new tables under the company lock, leave requests and approvals, 
 | Another company | Every new table is locked, and its links are checked by the database |
 
 Accepted: a manager sees that someone is away on a private kind of leave, and for how long. Status: findings of two independent reviews fixed; the fixes themselves weren't reviewed by anyone else. Details: specs/features/time-and-exit/REVIEW.md.
+
+## 2026-12-29: Time and exit, release 13: probation and exit
+
+Change: four new tables under the company lock, resignations, exits, closing a leaver's sign-in, sealed letters for employees.
+
+| Threat | Mitigation |
+|---|---|
+| Deciding your own probation or exit | Every HR action finds the person through `mayManage`, which leaves out every record that is the viewer's own |
+| Learning that a colleague resigned | Until HR confirms: only the person, the managers above them and HR in scope, by page, count, search, download and leave approvals. The note and reason of HR's own entries never reach managers |
+| Learning that you are about to be dismissed | What HR prepares is on HR's pages only. Trying to resign gets the same words whatever HR prepares |
+| Someone else resigning for you | Asks for the password, limited to 8 tries a minute |
+| A leaver who keeps access | The session check refuses them from the day after the last day; "Close now" switches the account off, whatever its role, and ends a running session at the next click |
+| HR switching off someone else's account | Only the account linked to the record. One with only the same email needs a Company Admin. A Company Admin's account needs another Company Admin, and never the last one |
+| Reading someone's letter | Sealed and bound to its row; HR in scope, or the person once it is released and while the exit stands; logged before it is handed over |
+| An old exit reaching a rehired person | Refused on the server |
+| Another company | Every new table is locked, and its links are checked by the database |
+
+Accepted: a resignation HR writes down is seen by the person and their managers at once. Status: findings of three independent reviews fixed; the fixes themselves weren't reviewed by anyone else. Details: specs/features/time-and-exit/REVIEW.md.

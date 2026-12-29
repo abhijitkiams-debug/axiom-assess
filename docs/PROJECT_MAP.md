@@ -44,6 +44,9 @@ per module. Last updated: 2026-12-12
 | `src/app/console/leave` | HR: waiting, all leave, balances, year end; one person; policies, patterns and holidays; opening balances | `[id]`, `setup`, `opening`, `../leave-actions.ts` |
 | `src/lib/time` | `calendar.ts` (what kind of day it is, what a request costs; pure), `timeline.ts` (a person's pattern, holidays and policy on any date), `setup.ts` (every setup write) | `timelines`, `cost` |
 | `src/lib/leave` | `balance.ts` (grants, balances, taking days; pure), `entries.ts` (hourly grants, corrections, year end), `requests.ts` (ask, answer, cancel, recount, team calendar), `views.ts` (pages and downloads), `opening.ts` (balances from a file), `files.ts`, `show.ts` (words) | `project`, `take`, `ask`, `answer` |
+| `src/app/my/leaving` | Resign, withdraw; own last day, leave, wages date and letters (time-and-exit release 13) | `../exit-actions.ts` |
+| `src/app/console/exits` | HR: who is leaving, probations due, who left, the numbers; one exit; lengths, notice and checklist | `[id]`, `setup`, `Numbers.tsx`, `../exit-actions.ts` |
+| `src/lib/exit` | `dates.ts` (notice, probation end, wages due; pure), `probation.ts`, `exits.ts` (every write on an exit, the lists), `access.ts` (closing a sign-in), `letters.ts`, `numbers.ts` (counts from the same rows as the list), `setup.ts`, `words.ts` | `change`, `confirmExit`, `exitFor`, `moves` |
 | `src/app/console/candidates/[id]` | Candidate page: profile, resume, comments, attempts, by candidate view | `page.tsx` |
 | `src/app/me/` | Candidate portal: assessments, test room, results, certificate, profile | `layout.tsx` |
 | `src/app/api/` | Auth, attempt APIs, exports, templates, credentials download, resume upload (`me/resume`) and download (`resume/[userId]`) | route handlers |

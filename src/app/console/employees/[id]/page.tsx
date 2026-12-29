@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -7,11 +8,15 @@ import { historyOf } from "@/lib/people/record";
 import { COLUMN, FIELD_LABEL, FIELDS, isDay, showDay, STATUS_LABEL, toDay, TYPE_LABEL, type Field } from "@/lib/people/fields";
 import { ActionButton } from "@/components/forms";
 import { filesOf } from "@/lib/offers/joining";
+import Opened from "@/components/Opened";
 import Papers from "@/components/Papers";
 import PrivateDetails from "@/components/PrivateDetails";
 import { Badge, Card, cx, PageHeader, peopleTone } from "@/components/ui";
 import { undoEntry } from "../../employee-actions";
-import { HiringCard, SignInCard } from "./Cards";
+import { exitsOf } from "@/lib/exit/exits";
+import { lettersOf } from "@/lib/exit/letters";
+import { probationOf } from "@/lib/exit/probation";
+import { ExitsCard, HiringCard, ProbationCard, SignInCard } from "./Cards";
 import Panel, { isPanel } from "./Panel";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +47,10 @@ export default async function Employee({ params, searchParams: s }: { params: { 
   const latest = periods[0];
   const back = now.status === "left" && latest.joinedOn > now.joinedOn; // already rehired, from a later date
   const gone = now.status === "left" && !back;
+  const [exits, probation, letters] = manage ? await Promise.all([exitsOf(now.id), probationOf(now.id), lettersOf(now.id, false)]) : [[], null, []];
+  const exit = exits.find((x) => x.open && x.joinedOn.getTime() === latest.joinedOn.getTime());
   const panel = manage && isPanel(s.do) ? s.do : null;
+  const From = panel === "probation" || panel === "letter" ? Opened : Fragment; // opened from a card further down
   const base = `/console/employees/${now.id}`;
   const planned = history.filter((g) => g.state === "planned").reverse();
   // Moved in from another system: before the first thing we were told, we say so rather than guess.
@@ -59,7 +67,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
             <Link href="/console/employees" className="btn-ghost">Employees</Link>
             {full && <Link href={`/console/leave/${now.id}`} className="btn-outline">Leave</Link>}
             {manage && <Link href={`${base}?do=details`} className="btn-outline">Edit details</Link>}
-            {manage && <Link href={`${base}?do=leave`} className="btn-outline">{latest.lastDay || latest.noticeFrom ? "Change leaving" : "Leaving"}</Link>}
+            {manage && (exit ? <Link href={`/console/exits/${exit.id}`} className="btn-outline">Open exit</Link> : <Link href={`${base}?do=exit`} className="btn-outline">Start an exit</Link>)}
             {manage && (gone ? <Link href={`${base}?do=rehire`} className="btn-primary">Rehire</Link> : <Link href={`${base}?do=change`} className="btn-primary">Make a change</Link>)}
           </>
         }
@@ -67,7 +75,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
       {s.saved && !panel && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {s.joined && !panel && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{now.name} has joined. Next, give them a sign-in below. Their appointment letter is on the offer.</p>}
       {viewer.selves.includes(now.id) &&<p className="mb-6 text-sm text-ink-500">This is your own record. Someone else has to change it.</p>}
-      {panel && <Panel key={`${panel} ${s.entry ?? ""}`} panel={panel} person={now} period={latest} version={version} viewer={viewer} entry={s.entry} base={base} />}
+      {panel && <From key={`${panel} ${s.entry ?? ""}`}><Panel panel={panel} person={now} period={latest} version={version} viewer={viewer} entry={s.entry} base={base} /></From>}
 
       {planned.length > 0 && (
         <Card title="Planned" className="mb-6" pad={false}>
@@ -131,6 +139,8 @@ export default async function Employee({ params, searchParams: s }: { params: { 
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
           <SignInCard person={now} base={base} />
           <HiringCard person={now} candidateId={candidateId} version={version} />
+          <ProbationCard probation={probation} letters={letters.filter((l) => l.purpose === "CONFIRMATION")} leaving={!!latest.lastDay || !!exit} today={today} base={base} />
+          <ExitsCard exits={exits} />
           <Papers papers={await filesOf(now.id)} hr />
         </div>
       )}

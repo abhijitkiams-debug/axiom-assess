@@ -2,6 +2,7 @@ import Sidebar, { MobileNav, type NavItem } from "@/components/Sidebar";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { waitingFor as leaveWaiting } from "@/lib/leave/requests";
+import { resignationsWaiting } from "@/lib/exit/exits";
 import { waitingFor } from "@/lib/offers/access";
 import { viewerFor } from "@/lib/people/access";
 import { CONSOLE_ROLES, SUPER_ONLY_PAGES, isHiringAdmin, isSuperAdmin, isTeamRole } from "@/lib/access";
@@ -19,7 +20,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   // HR has employee pages only once Company Admin gives access.
   const employees = isSuperAdmin(user) || (user.role === "HR" && (await prisma.employeeAccess.count({ where: { userId: user.id } })) > 0);
   const viewer = employees ? await viewerFor(user) : null;
-  const [waiting, leave] = viewer ? await Promise.all([waitingFor(viewer), leaveWaiting(viewer)]) : [0, []];
+  const [waiting, leave, resigned] = viewer ? await Promise.all([waitingFor(viewer), leaveWaiting(viewer), resignationsWaiting(viewer)]) : [0, [], 0];
   const interviews = hiring || user.role === "INTERVIEWER";
   const linked = await prisma.employee.count({ where: { userId: user.id } });
   const myInterviews: NavItem[] = [
@@ -42,7 +43,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         { href: "/console/candidates", label: "Candidates", icon: "☰" },
         ...(hiring ? [{ href: "/console/openings", label: "Openings", icon: "⊕" }] : []),
         { href: "/console/drives", label: "Drives", icon: "⇶" },
-        ...(employees ? [{ href: "/console/offers", label: waiting ? `Offers (${waiting} to approve)` : "Offers", icon: "✎" }, { href: "/console/joining", label: "Joining", icon: "⇥" }] : []),
+        ...(employees ? [{ href: "/console/offers", label: waiting ? `Offers (${waiting} to approve)` : "Offers", icon: "✎" }, { href: "/console/joining", label: "Joining", icon: "⇥" }, { href: "/console/exits", label: resigned ? `Exits (${resigned} to answer)` : "Exits", icon: "⇤" }] : []),
         ...myInterviews,
         { href: "/console/monitor", label: "Live monitor", icon: "●" },
         { href: "/console/violations", label: "Proctoring review", icon: "⚑" },

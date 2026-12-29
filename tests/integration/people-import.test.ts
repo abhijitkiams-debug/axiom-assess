@@ -164,6 +164,20 @@ test("undo puts back every kind of change, and stops once a record is changed", 
   await refused(asHome(() => undoImport(v, ACTOR, next)), /changed since/);
 });
 
+test("undo stops once an exit was opened, or a probation worked on, for someone it added; a probation nobody touched goes with them (time-and-exit)", opts, async () => {
+  const { id } = await moveIn(["X1,Xavi Pal,xavi@example.test,2021-01-01,Acme India,Pune,Risk,Permanent,"]);
+  const [{ id: period }] = await d.query<{ id: string }>(`SELECT p.id FROM "EmploymentPeriod" p JOIN "Employee" e ON e.id = p."employeeId" WHERE e.number = 'X1'`);
+  const undo = () => asHome(() => undoImport(v, ACTOR, id));
+  await d.query(`INSERT INTO "Exit"(id, "periodId", kind, "createdById") VALUES ('x-exit', '${period}', 'RETIRED', 'admin')`);
+  await refused(undo(), /probation or an exit/);
+  await d.query(`DELETE FROM "Exit" WHERE id = 'x-exit'`);
+  await d.query(`INSERT INTO "Probation"(id, "periodId", "endsOn", view, "viewById", "viewAt") VALUES ('x-prob', '${period}', '2027-01-01', 'CONFIRM', 'admin', now())`);
+  await refused(undo(), /probation or an exit/);
+  await d.query(`UPDATE "Probation" SET view = NULL, "viewById" = NULL, "viewAt" = NULL WHERE id = 'x-prob'`);
+  await undo();
+  assert.equal(await count(`"Employee" WHERE number = 'X1'`) + await count(`"Probation" WHERE id = 'x-prob'`), 0);
+});
+
 test("someone who left and joined again gets a second period", opts, async () => {
   const head = `${HEAD},Last Working Day`;
   await moveIn(["B1,Bala Rao,,2020-01-01,Acme India,Pune,Risk,Permanent,,2022-05-31"], { head });

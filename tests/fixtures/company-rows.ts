@@ -115,6 +115,11 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
       (${id("leave-given")}, ${id("person")}, ${id("leave-type")}, '2026-01-01', 500, 'OPENING', '2026-01-01', '${m} given', NULL, ${id("import")}, ${id("hr")}, '${c}'),
       (${id("leave-taken")}, ${id("person")}, ${id("leave-type")}, '2026-01-01', -50, 'TAKEN', '2026-06-01', NULL, ${id("leave")}, NULL, NULL, '${c}')`,
     `INSERT INTO "LeaveFile"(id, "requestId", name, type, size, sha256, data, "deleteOn", "createdById", "companyId") VALUES (${id("leave-file")}, ${id("leave")}, '${m} note.pdf', 'pdf', 1, 'x', 'x', '2027-12-31', ${id("admin")}, '${c}')`,
+    // Probation and exit: the person asked to leave and HR hasn't answered, with a task of the boss's; a probation that ends soon; a letter they can see.
+    `INSERT INTO "Probation"(id, "periodId", "endsOn", view, "viewNote", "viewById", "viewAt", "companyId") VALUES (${id("probation")}, ${id("person-period")}, current_date + 10, 'EXTEND', '${m} view note', ${id("interviewer")}, now(), '${c}')`,
+    `INSERT INTO "Exit"(id, "periodId", kind, "askedLastDay", reason, note, "createdById", "companyId") VALUES (${id("exit")}, ${id("person-period")}, 'RESIGNED', current_date + 60, 'STUDY', '${m} exit note', ${id("admin")}, '${c}')`,
+    `INSERT INTO "ExitTask"(id, "exitId", name, owner, "ownerId", days, "companyId") VALUES (${id("exit-task")}, ${id("exit")}, '${m} give back', 'PERSON', ${id("boss")}, 0, '${c}')`,
+    `INSERT INTO "EmployeeFile"(id, "employeeId", purpose, name, type, size, sha256, data, "releasedAt", "createdById", "companyId") VALUES (${id("employee-file")}, ${id("person")}, 'CONFIRMATION', '${m} confirmed.pdf', 'pdf', 1, 'x', 'x', now(), ${id("hr")}, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

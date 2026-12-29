@@ -50,3 +50,8 @@ regressions. Remove an entry when it is fixed.
 ## Leave (release 12)
 - See specs/features/time-and-exit/REVIEW.md, "Left as they are".
 - Undoing release 12's database change deletes all leave; it refuses while there is any.
+
+## Probation and exit (release 13)
+- See specs/features/time-and-exit/REVIEW.md, "Left as they are".
+- Undoing release 13's database change is refused while there is an exit, a probation, an employee's letter or a template for one.
+- Changing how someone leaves, or their last day, doesn't tell them: Axiom sends no email yet.

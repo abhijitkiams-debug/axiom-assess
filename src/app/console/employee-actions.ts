@@ -6,7 +6,7 @@ import { isId } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { companyToday, findPeople, findPerson, managerFrom, mayManage, pickLabel, setEmployeeAccess, type Person, type Viewer } from "@/lib/people/access";
 import {
-  addEmployee, changeValues, correctChange, editDetails, moveReports, openPrivate, Refused, rehire, retireItem, saveItem, savePrivate, setLeaving, Stale, undoChange,
+  addEmployee, changeValues, correctChange, editDetails, moveReports, openPrivate, Refused, rehire, retireItem, saveItem, savePrivate, Stale, undoChange,
   type Private, type Values,
 } from "@/lib/people/changes";
 import { ALWAYS, FIELD_LABEL, FIELDS, isKind, NUMBER_RULE, type Field } from "@/lib/people/fields";
@@ -128,16 +128,6 @@ export async function saveEmployeeDetails(_: ActionResult, f: FormData): Promise
   return answer(v, async () => {
     const p = await mine(v, f.get("id"));
     await editDetails(actor, p.id, version(f), { name: need(f, "name", 120, "Enter their name."), workEmail: email(f, "workEmail"), joinedOn: day(f, "joinedOn", "the joining date") });
-    return done(v, p.id);
-  });
-}
-
-export async function saveLeaving(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
-  return answer(v, async () => {
-    const p = await mine(v, f.get("id"));
-    const [noticeFrom, lastDay] = [optionalDay(f, "noticeFrom", "the notice date"), optionalDay(f, "lastDay", "the last day")];
-    await setLeaving(actor, p.id, version(f), { noticeFrom, lastDay, reason: noticeFrom || lastDay ? reason(f) : null });
     return done(v, p.id);
   });
 }

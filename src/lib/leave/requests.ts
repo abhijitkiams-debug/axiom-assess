@@ -134,6 +134,15 @@ async function mayAnswer(v: Viewer, employeeId: string): Promise<boolean> {
   return !!p && inScope(v.scope, p);
 }
 
+/** Of these people, who is leaving: a last day or notice on the record, or a resignation HR hasn't confirmed. What HR prepares isn't told here. */
+async function leavingOf(db: Db, ids: string[], today: Day): Promise<Set<string>> {
+  const rows = await db.employmentPeriod.findMany({
+    where: { employeeId: { in: ids }, AND: [{ OR: [{ lastDay: null }, { lastDay: { gte: new Date(today) } }] }, { OR: [{ lastDay: { not: null } }, { noticeFrom: { not: null } }, { exits: { some: { state: "ASKED", kind: "RESIGNED" } } }] }] },
+    select: { employeeId: true },
+  });
+  return new Set(rows.map((r) => r.employeeId));
+}
+
 /** The request, held, for someone who may answer it. */
 async function held<T>(v: Viewer, id: string, may: (employeeId: string) => Promise<boolean>, fn: (tx: Tx, r: Request) => Promise<T>): Promise<T> {
   const r = isId(id) ? await prisma.leaveRequest.findUnique({ where: { id }, select: { employeeId: true } }) : null;
@@ -170,14 +179,23 @@ async function giveBack(tx: Tx, r: Request, days: Request["days"]) {
 
 const SAID: Record<string, string> = { APPROVED: "approved", DECLINED: "turned down", CANCELLED: "cancelled" };
 
-/** Each on its own: one that can't be answered doesn't stop the rest. */
-export async function answer(v: Viewer, ids: string[], yes: boolean, reason = ""): Promise<{ done: number; refused: { id: string; why: string }[] }> {
+/** Each on its own: one that can't be answered doesn't stop the rest. A manager's yes for someone who is leaving goes on to HR (FR-B14): `toHr` counts them. */
+export async function answer(v: Viewer, ids: string[], yes: boolean, reason = ""): Promise<{ done: number; toHr: number; refused: { id: string; why: string }[] }> {
   const said = yes ? null : why(reason, "Say why you turn it down. They read this.");
   const refused: { id: string; why: string }[] = [];
+  let toHr = 0;
   for (const id of new Set(ids)) {
+    let hr = false;
     try {
-      await held(v, id, (e) => mayAnswer(v, e), async (tx, r) => {
+      await held(v, id, async (e) => { hr = await mayAnswer({ ...v, reports: [] }, e); return hr || mayAnswer(v, e); }, async (tx, r) => {
         if (r.state !== "WAITING") throw new Refused(`This request is already ${SAID[r.state]}.`);
+        if (r.answeredById && !hr) throw new Refused("A manager has agreed. HR answers next, because they are leaving.");
+        if (yes && !hr && (await leavingOf(tx, [r.employeeId], v.today)).size) {
+          await tx.leaveRequest.update({ where: { id }, data: { answeredById: v.userId, answeredAt: new Date() }, select: { id: true } });
+          await log(tx, v.userId, "agree", id, { employeeId: r.employeeId });
+          toHr++;
+          return;
+        }
         await tx.leaveRequest.update({ where: { id }, data: { state: yes ? "APPROVED" : "DECLINED", answeredById: v.userId, answeredAt: new Date(), answer: said }, select: { id: true } });
         if (!yes) await giveBack(tx, r, r.days);
         await log(tx, v.userId, yes ? "approve" : "decline", id, { employeeId: r.employeeId, from: "WAITING", ...(said && { why: said }) });
@@ -187,7 +205,7 @@ export async function answer(v: Viewer, ids: string[], yes: boolean, reason = ""
       refused.push({ id, why: e.message });
     }
   }
-  return { done: new Set(ids).size - refused.length, refused };
+  return { done: new Set(ids).size - refused.length, toHr, refused };
 }
 
 /* ------------------------------ Cancelling ------------------------------ */
@@ -281,6 +299,7 @@ const everyoneHere = (day: Day) => prisma.$queryRaw<Here[]>`SELECT "id", "name",
 export type Waiting = {
   id: string; employeeId: string; name: string; number: string; type: string; note: string | null; fromDay: Day; toDay: Day; fromHalf: boolean; toHalf: boolean; days: number; unpaid: number; after: number | null;
   askedOn: Day; cancelFrom: Day | null; away: { name: string; from: Day; to: Day }[]; needsDocument: boolean; files: { id: string; name: string }[];
+  leaving: boolean; agreedBy: string | null; // their manager has said yes, and HR answers next (FR-B14)
 };
 
 /**
@@ -300,7 +319,7 @@ export async function waitingFor(v: Viewer, all = false): Promise<Waiting[]> {
   const mine = rows.filter((r) => {
     const p = at.get(r.employeeId)!, manager = p.managerId;
     const hr = inScope(v.scope, p);
-    if (all) return hr;
+    if (all || (r.state === "WAITING" && r.answeredById)) return hr;
     const waited = daysBetween(todayIn(zone, r.createdAt), v.today) >= 3;
     let up = manager;
     for (let i = 0; up && absent(up) && i < 50; i++) up = at.get(up)?.managerId ?? null;
@@ -308,7 +327,11 @@ export async function waitingFor(v: Viewer, all = false): Promise<Waiting[]> {
     return (v.reports.includes(p.id) && holders.includes(v.employeeId)) || (hr && (!manager || absent(manager) || waited));
   });
   if (!mine.length) return [];
-  const leave = await leaveOf(prisma, [...new Set(mine.map((r) => r.employeeId))], v.today);
+  const agreed = mine.flatMap((r) => (r.state === "WAITING" && r.answeredById) || []);
+  const [leave, leaving, users] = await Promise.all([
+    leaveOf(prisma, [...new Set(mine.map((r) => r.employeeId))], v.today), leavingOf(prisma, mine.map((r) => r.employeeId), v.today),
+    agreed.length ? prisma.user.findMany({ where: { id: { in: agreed } }, select: { id: true, name: true } }) : [],
+  ]);
   const teams = Map.groupBy(everyone, (p) => p.managerId);
   const [first, last] = [mine.reduce((a, r) => (r.fromDay < a ? r.fromDay : a), mine[0].fromDay), mine.reduce((a, r) => (r.toDay > a ? r.toDay : a), mine[0].toDay)];
   const others = await prisma.leaveRequest.findMany({ where: { state: "APPROVED", fromDay: { lte: last }, toDay: { gte: first } }, orderBy: { fromDay: "asc" }, select: { employeeId: true, fromDay: true, toDay: true } });
@@ -323,6 +346,7 @@ export async function waitingFor(v: Viewer, all = false): Promise<Waiting[]> {
       askedOn: todayIn(zone, r.createdAt), cancelFrom: r.cancelFrom && toDay(r.cancelFrom),
       away: others.filter((o) => team.has(o.employeeId) && o.fromDay <= r.toDay && o.toDay >= r.fromDay).map((o) => ({ name: at.get(o.employeeId)!.name, from: toDay(o.fromDay), to: toDay(o.toDay) })),
       needsDocument: (hr || !r.type.private) && r.rule?.documentAfter != null && days > r.rule.documentAfter && !r.files.length,
+      leaving: leaving.has(p.id), agreedBy: r.state === "WAITING" && r.answeredById ? users.find((u) => u.id === r.answeredById)?.name ?? "Their manager" : null,
       files: hr ? r.files : [], // documents are for HR, never the manager (BR-9)
     };
   });

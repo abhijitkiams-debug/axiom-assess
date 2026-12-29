@@ -14,15 +14,15 @@ import { progress, type Decision } from "../drives";
 import { sameText } from "../groups";
 import { parseIdentifier } from "../identifier";
 import { notYours } from "../openings/referrals";
-import { inScope, type Viewer } from "../people/access";
+import { samePerson } from "../password";
+import { inScope, type Person, type Viewer } from "../people/access";
 import { Refused, Stale, type Actor, type Tx } from "../people/changes";
 import { addDays, hasLeft, isDay, showDay, toDay, TYPE_LABEL, type Day, type EmploymentType } from "../people/fields";
-import { rateLimit } from "../ratelimit";
 import { open, openBytes, seal, sealBytes } from "../secrets";
 import { generatePassword, isUniqueViolation } from "../students";
 import { findOffer, type Offer } from "./access";
 import { checked, type Checked, type FileType } from "./files";
-import { fill, type TermBlank } from "./letter";
+import { fill, knownBlanks, type Purpose, type TermBlank } from "./letter";
 import { makeLetter, PdfError } from "./pdf";
 import { inPdfWorker } from "./pdf-run";
 import { startJoining } from "./setup";
@@ -46,7 +46,7 @@ const refusePdf = (e: unknown): never => { throw e instanceof PdfError ? new Ref
 
 const filePurpose = (id: string) => `offer-file:${id}`;
 /** Without its own key a letter would be locked with the sign-in secret, and lost the day that is changed. */
-const needKey = () => { if (process.env.NODE_ENV === "production" && !process.env.SETTINGS_KEY) throw new Refused("Letters and documents can’t be saved yet: the server needs its SETTINGS_KEY first."); };
+export const needKey = () => { if (process.env.NODE_ENV === "production" && !process.env.SETTINGS_KEY) throw new Refused("Letters and documents can’t be saved yet: the server needs its SETTINGS_KEY first."); };
 export async function putFile(tx: Tx, offerId: string, kind: "LETTER" | "SIGNED" | "DOCUMENT" | "APPOINTMENT" | "APPOINTMENT_SIGNED", f: Checked, by: string, documentId?: string): Promise<string> {
   needKey();
   const id = randomUUID();
@@ -78,7 +78,7 @@ export async function openFile(v: Viewer, fileId: string): Promise<{ bytes: Uint
 
 /* ------------------------------ Terms and letter ------------------------------ */
 
-type FromTemplate = { templateId: string; typed: Typed };
+export type FromTemplate = { templateId: string; typed: Typed };
 const inputPurpose = (versionId: string) => `offer-letter:${versionId}`;
 const readInput = (v: { id: string; letterInput: string | null }) => (v.letterInput ? open<FromTemplate>(v.letterInput, inputPurpose(v.id)) : null);
 /** What HR typed for this version's letter, to fill the form with. */
@@ -87,12 +87,27 @@ export const typedFor = (o: Offer): FromTemplate | null => readInput(o.now);
 export const ITEMS = [["entityId", "LEGAL_ENTITY", "a legal entity"], ["locationId", "LOCATION", "a location"], ["departmentId", "DEPARTMENT", "a department"], ["gradeId", "GRADE", "a grade"], ["designationId", "DESIGNATION", "a designation"], ["costCentreId", "COST_CENTRE", "a cost centre"]] as const;
 
 /** A letter from a template. One with gaps is never made, so it can't be sent by mistake. `keep`: a retired template it may still use. */
-export async function templateLetter(from: FromTemplate, terms: Partial<Record<TermBlank, string | undefined>>, company: string, file: string, keep?: string): Promise<{ input: FromTemplate; file: Checked | null; empty: string[] }> {
+export async function templateLetter(from: FromTemplate, terms: Partial<Record<TermBlank, string | undefined>>, company: string, file: string, keep?: string, purpose: Purpose = "OFFER"): Promise<{ input: FromTemplate; file: Checked | null; empty: string[] }> {
   const typed = Object.fromEntries(Object.entries(from.typed).slice(0, 100).map(([k, s]) => [k.slice(0, 100), String(s).trim().slice(0, 2000)]));
   const t = await prisma.letterTemplate.findUnique({ where: { id: from.templateId } });
-  if (!t || (t.retired && t.id !== keep)) throw new Refused("Choose a letter template from the list.");
-  const { text, empty } = fill(t.body, terms as Partial<Record<TermBlank, string>>, typed);
+  if (!t || t.purpose !== purpose || (t.retired && t.id !== keep)) throw new Refused("Choose a letter template from the list.");
+  const { text, empty } = fill(t.body, terms as Partial<Record<TermBlank, string>>, typed, knownBlanks(purpose));
   return { input: { templateId: from.templateId, typed }, empty, file: empty.length ? null : checked(await makeLetter(company, text).catch(refusePdf), "pdf", file) };
+}
+
+/** A letter to an employee, filled in from their record as it is on `today`. Refused when the record lacks something it uses. */
+export async function recordLetter(from: FromTemplate, p: Person, today: Day, file: string, purpose: Purpose, more: Partial<Record<TermBlank, string>> = {}): Promise<Checked> {
+  const names = new Map((await prisma.orgItem.findMany({ where: { id: { in: ITEMS.flatMap(([k]) => p[k] ?? []) } }, select: { id: true, name: true } })).map((i) => [i.id, i.name]));
+  const named = (itemId: string | null) => names.get(itemId ?? "");
+  const manager = p.managerId ? await prisma.employee.findUnique({ where: { id: p.managerId }, select: { name: true } }) : null;
+  const made = await templateLetter(from, {
+    name: p.name, "employee number": p.number, "job title": named(p.designationId), "legal entity": named(p.entityId), location: named(p.locationId), department: named(p.departmentId), grade: named(p.gradeId), designation: named(p.designationId),
+    manager: manager?.name, "employment type": p.employmentType ? TYPE_LABEL[p.employmentType] : undefined, "joining date": showDay(toDay(p.joinedOn)), today: showDay(today), ...more,
+  }, named(p.entityId)!, file, undefined, purpose);
+  const lacks = made.empty.filter((k) => knownBlanks(purpose).includes(k));
+  if (lacks.length) throw new Refused(`This template uses ${lacks.join(", ")}, and their employee record has none. Choose another template.`);
+  if (!made.file) throw new Refused(`The letter still needs: ${made.empty.join(", ")}.`);
+  return made.file;
 }
 
 /** Checks everything typed or chosen, and makes the letter. Nothing is saved yet. `was` is the version being changed. */
@@ -342,10 +357,7 @@ export type Signature = { typedName: string; password: string; drawn?: Uint8Arra
 export async function signLetter(userId: string, letter: { id: string; data: Uint8Array | null; sha256: string }, x: Signature, as: { name: string; company: string; letter: string; file: string }) {
   if (!letter.data) throw new Refused(RELOAD);
   if (!sameName(x.typedName, as.name)) throw new Refused(`Type your name as it is on the letter: ${as.name}.`);
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true, passwordChangedAt: true, mustChangePassword: true } });
-  if (user.mustChangePassword) throw new Refused("Set your own password first, then come back to sign.");
-  if (!(await rateLimit(`pw:${userId}`, 8, 60_000))) throw new Refused("Too many tries. Wait a minute, then try again.");
-  if (!(await bcrypt.compare(x.password, user.passwordHash))) throw new Refused("That password is incorrect.");
+  const user = await samePerson(userId, x.password, "sign");
 
   const bytes = openBytes(letter.data, filePurpose(letter.id));
   const sha256 = createHash("sha256").update(bytes).digest("hex");

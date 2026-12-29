@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { extractText, getDocumentProxy } from "unpdf";
 import { PDFDocument } from "@cantoo/pdf-lib";
-import { blanks, fill, STARTER } from "../../src/lib/offers/letter";
+import { blanks, fill, RECORD_BLANKS, STARTER } from "../../src/lib/offers/letter";
 import { checkPdf, makeLetter, signPdf } from "../../src/lib/offers/pdf";
 import { inPdfWorker } from "../../src/lib/offers/pdf-run";
 
@@ -118,4 +118,12 @@ test("long text without a space takes no time to lay out", async () => {
   const from = Date.now();
   await makeLetter("Acme", "x".repeat(60_000));
   assert.ok(Date.now() - from < 3000, `${Date.now() - from} ms`);
+});
+
+test("letters for employees know two more blanks; in an offer those are still asked for", () => {
+  const t = "{{name}} {{employee number}} {{last day}} {{last day to answer}}";
+  assert.deepEqual(blanks(t), ["employee number", "last day"]);
+  assert.deepEqual(blanks(t, RECORD_BLANKS), ["last day to answer"]);
+  assert.deepEqual(fill(t, { name: "A", "last day": "x" }, { "employee number": "1", "last day": "2", "last day to answer": "3" }).text, "A 1 2 ");
+  assert.deepEqual(fill(t, { name: "A", "employee number": "E1", "last day": "D" }, { "last day to answer": "3" }, RECORD_BLANKS).text, "A E1 D 3");
 });

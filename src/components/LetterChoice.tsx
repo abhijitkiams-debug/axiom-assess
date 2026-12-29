@@ -1,15 +1,15 @@
 "use client";
 import { useState } from "react";
 import { Field } from "@/components/ui";
-import { blanks } from "@/lib/offers/letter";
+import { blanks, knownBlanks, type Purpose } from "@/lib/offers/letter";
 
 export type Template = { id: string; name: string; body: string };
 
 /** A letter from a template, which asks for whatever the terms don't already say, or an uploaded one. letterFrom reads it. */
-export default function LetterChoice({ templates, typed = {}, templateId = "", uploaded, source }: { templates: Template[]; typed?: Record<string, string>; templateId?: string; uploaded?: string; source: string }) {
+export default function LetterChoice({ templates, typed = {}, templateId = "", uploaded, source, purpose = "OFFER" }: { templates: Template[]; typed?: Record<string, string>; templateId?: string; uploaded?: string; source: string; purpose?: Purpose }) {
   const [from, setFrom] = useState<"template" | "file">(uploaded || !templates.length ? "file" : "template");
   const [chosen, setChosen] = useState(templateId || (templates.length === 1 ? templates[0].id : ""));
-  const asks = blanks(templates.find((t) => t.id === chosen)?.body ?? "");
+  const asks = blanks(templates.find((t) => t.id === chosen)?.body ?? "", knownBlanks(purpose));
   return (
     <>
       <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">

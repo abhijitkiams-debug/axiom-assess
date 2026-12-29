@@ -240,6 +240,18 @@ Migration `9b_leave`. All eleven tables have `companyId` and the lock.
 
 `ImportBatch` also holds imports of opening balances (`state.kind = "LEAVE"`), which the employee import never lists.
 
+### Probation and exit (time-and-exit release 13)
+Migration `9c_exit`. All four tables have `companyId` and the lock. The dates of leaving stay on `EmploymentPeriod`; an exit never repeats them.
+
+| Table | Holds |
+|---|---|
+| `Probation` | One for each time someone works here: the date it ends on, the manager's view, HR's decision. A date never decides anything |
+| `Exit` | How and why someone leaves, and who confirmed, cancelled, closed the sign-in and released the letters. One open exit for each time someone works here, by the database. "Left" is worked out from the last day |
+| `ExitTask` | One exit's checklist. `days` count from the last day; letters wait for those marked `needed` |
+| `EmployeeFile` | Letters for a confirmed or leaving employee, sealed with `SETTINGS_KEY`. The person sees one from `releasedAt` |
+
+`LetterTemplate.purpose` says what a letter is for: `OFFER`, `CONFIRMATION` or `LEAVING`. Lengths of probation and notice, and the starting checklist, are company settings (`exit.terms`, `exit.tasks`).
+
 ## 3. Relationships Overview
 Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.
 

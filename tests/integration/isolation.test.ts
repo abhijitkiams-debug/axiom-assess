@@ -122,6 +122,39 @@ const leave = (c: CompanyKey) => {
   ];
 };
 
+/** Probation and exit: people at each step, so nobody else's record changes on the way. The boss, who signs in here, has asked to leave. */
+const exits = (c: CompanyKey) => {
+  const m = MARK[c];
+  const sha = createHash("sha256").update(letter).digest("hex");
+  const account = (id: string, email: string) => `INSERT INTO "User"(id, name, role, "passwordHash", email, "companyId") VALUES ('${c}-${id}', '${m} ${id}', 'EMPLOYEE', 'x', '${email}', '${c}')`;
+  const person = (id: string, last = "NULL", user = "NULL") => [
+    `INSERT INTO "Employee"(id, number, name, "workEmail", "userId", "updatedAt", "companyId") VALUES ('${c}-${id}', '${c}-${id}', '${m} ${id}', '${c}-${id}@example.test', ${user}, now(), '${c}')`,
+    `INSERT INTO "EmploymentPeriod"(id, "employeeId", "joinedOn", "lastDay", "companyId") VALUES ('${c}-${id}-period', '${c}-${id}', '2026-01-01', ${last}, '${c}')`,
+    ...([["LEGAL_ENTITY", "itemId", "entity"], ["LOCATION", "itemId", "location"], ["MANAGER", "managerId", "boss"]] as const).map(([field, column, to]) => `INSERT INTO "EmploymentChange"(id, "employeeId", field, "${column}", "startsOn", reason, "createdById", "companyId") VALUES ('${c}-${id}-${field}', '${c}-${id}', '${field}', '${c}-${to}', '2026-01-01', 'Joined', '${c}-hr', '${c}')`),
+    `INSERT INTO "EmploymentChange"(id, "employeeId", field, "employmentType", "startsOn", reason, "createdById", "companyId") VALUES ('${c}-${id}-type', '${c}-${id}', 'EMPLOYMENT_TYPE', 'PERMANENT', '2026-01-01', 'Joined', '${c}-hr', '${c}')`,
+  ];
+  const probation = (id: string, decided = false) => `INSERT INTO "Probation"(id, "periodId", "endsOn", decision, "decidedById", "decidedAt", "companyId") VALUES ('${c}-probation-${id}', '${c}-${id}-period', current_date + 5, ${decided ? `'CONFIRMED', '${c}-hr', now()` : "NULL, NULL, NULL"}, '${c}')`;
+  const exit = (id: string, period: string, confirmed = false) => `INSERT INTO "Exit"(id, "periodId", kind, state, "askedLastDay", reason, note, "createdById", "confirmedById", "confirmedAt", "companyId") VALUES
+    ('${c}-${id}', '${c}-${period}-period', 'RESIGNED', '${confirmed ? "CONFIRMED" : "ASKED"}', current_date + 20, 'MOVE', '${m} ${id} note', '${c}-hr', ${confirmed ? `'${c}-hr', now()` : "NULL, NULL"}, '${c}')`;
+  const file = (id: string, of: string, purpose: string, released = false) => `INSERT INTO "EmployeeFile"(id, "employeeId", "exitId", purpose, name, type, size, sha256, data, "releasedAt", "createdById", "companyId") VALUES
+    ('${c}-${id}', '${c}-${of}', ${purpose === "LEAVING" ? `'${c}-exit2'` : "NULL"}, '${purpose}', '${m} ${id}.pdf', 'pdf', ${letter.length}, '${sha}', decode('${sealBytes(letter, `employee-file:${c}-${id}`).toString("hex")}', 'hex'), ${released ? "now()" : "NULL"}, '${c}-hr', '${c}')`;
+  const task = (id: string, owner: string) => `INSERT INTO "ExitTask"(id, "exitId", name, owner, "ownerId", days, needed, "companyId") VALUES ('${c}-${id}', '${c}-exit2', '${m} ${id}', ${owner}, 0, true, '${c}')`;
+  return [
+    account("leaver-user", `${c}-leaver-own@example.test`), account("leaver-other", `${c}-leaver@example.test`),
+    ...person("trial"), ...person("trial2"), ...person("trial3"), ...person("settled"), ...person("asker"), ...person("leaver", "current_date + 20", `'${c}-leaver-user'`),
+    probation("trial"), probation("trial2"), probation("settled", true),
+    exit("exit-boss", "boss"), exit("exit3", "asker"), exit("exit2", "leaver", true),
+    task("exit-task2", `'PERSON', '${c}-boss'`), task("exit-task2b", "'HR', NULL"), task("exit-task2c", "'HR', NULL"),
+    file("own-letter", "next", "CONFIRMATION", true), file("draft-letter", "settled", "CONFIRMATION"), file("draft-letter2", "settled", "CONFIRMATION"), file("leaving-letter", "leaver", "LEAVING"),
+    `INSERT INTO "LetterTemplate"(id, name, body, purpose, "updatedById", "updatedAt", "companyId") VALUES ('${c}-leaving-template', '${m} relieving', 'To {{name}}, whose last day was {{last day}}.', 'LEAVING', '${c}-admin', now(), '${c}')`,
+    // As with joining.tasks: one company's settings only, until release 4.
+    ...(c === "home" ? [
+      `INSERT INTO "Setting"(key, value, "updatedAt", "companyId") VALUES ('exit.tasks', '[{"id":"home-exit-ask","name":"${m} collect","owner":"PERSON","ownerId":"home-boss","days":0,"needed":true,"kinds":[]}]', now(), 'home')`,
+      `INSERT INTO "Setting"(key, value, "updatedAt", "companyId") VALUES ('exit.terms', '[{"id":"home-term","entityId":"home-entity","employmentType":null,"months":3,"noticeDuring":15,"noticeAfter":45},{"id":"rest","entityId":null,"employmentType":null,"months":6,"noticeDuring":30,"noticeAfter":60}]', now(), 'home')`,
+    ] : []),
+  ];
+};
+
 /** More rows than the shared fixture has: things the working calls below use up. */
 const extras = (c: CompanyKey) => {
   const m = MARK[c];
@@ -155,7 +188,7 @@ before(async () => {
   const hash = await bcrypt.hash(PASSWORD, 10);
   letter = await makeLetter("Company", "An offer letter.");
   for (const c of ["home", "other"] as const) {
-    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c)]) await d.query(sql);
+    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c)]) await d.query(sql);
     cookie[c] = {} as Record<Who, string>;
     for (const w of EVERYONE) {
       cookie[c][w] = `iqp_session=${await signSession({ id: `${c}-${w}`, role: ROLES[w], name: `${MARK[c]} ${w}`, email: null, collegeId: null, companyId: c })}`;
@@ -290,11 +323,24 @@ const PAGES: Record<string, Page[]> = {
   "/console/employees/sign-ins": [{ url: () => "/console/employees/sign-ins", by: "admin", see: `${H} fresh` }],
   "/console/employees/[id]": [
     { url: (b) => `/console/employees/${b("person")}`, by: "hr", see: `${H} interview` },
-    ...["", "?on=2022-01-01", "?do=change", "?do=details", "?do=leave", "?do=rehire"].map((q) => ({ url: (b: Id) => `/console/employees/${b("person")}${q}`, by: "admin" as const, see: `${H} why moved` })),
+    ...["", "?on=2022-01-01", "?do=change", "?do=details", "?do=exit", "?do=probation", "?do=rehire"].map((q) => ({ url: (b: Id) => `/console/employees/${b("person")}${q}`, by: "admin" as const, see: `${H} why moved` })),
     { url: (b) => `/console/employees/${b("boss")}?do=team`, by: "admin", see: `${H} person` },
     { url: (b, a) => `/console/employees/${a("person")}?do=correct&entry=${b("person-location")}`, by: "admin", see: "Save correction" },
     { url: (b) => `/console/employees/${b("next")}`, by: "admin", see: "Letters and documents" },
+    { url: (b) => `/console/employees/${b("settled")}?do=letter`, by: "hr", see: `${H} draft-letter.pdf` },
   ],
+  "/console/exits": [
+    { url: () => "/console/exits", by: "hr", see: `${H} person` }, { url: (b) => `/console/exits?tab=open&q=${b("leaver")}`, by: "admin", see: `${H} leaver` }, { url: () => "/console/exits?tab=probation", by: "hr", see: `${H} trial2` },
+    { url: () => "/console/exits?tab=left", by: "admin", see: "Left" }, { url: () => "/console/exits?tab=none", by: "admin", see: "No exit started" },
+    { url: (b) => `/console/exits?tab=numbers&list=joined&entity=${b("entity")}`, by: "hr", see: `${H} trial` }, { url: (b) => `/console/exits?tab=numbers&list=end&department=${b("department")}`, by: "admin", see: "Here at the end" },
+  ],
+  "/console/exits/[id]": [
+    ...["", "?do=confirm", "?do=kind", "?do=cancel"].map((q) => ({ url: (b: Id) => `/console/exits/${b("exit")}${q}`, by: "hr" as const, see: `${H} exit note` })),
+    ...([["", "leaving-letter.pdf"], ["?do=letter", "relieving"], ["?do=release", "Why the letters go out before that"], ["?do=task", "Add a task"]] as const).map(([q, see]) => ({ url: (b: Id) => `/console/exits/${b("exit2")}${q}`, by: "admin" as const, see })),
+    { url: (b, a) => `/console/exits/${a("exit2")}?do=task&task=${b("exit-task2")}`, by: "admin", see: "Edit task" },
+  ],
+  "/console/exits/setup": [{ url: () => "/console/exits/setup", by: "hr", see: `${H} collect` }, { url: (b) => `/console/exits/setup?term=${b("term")}`, by: "admin", see: `Edit ${H} entity` }, { url: (b) => `/console/exits/setup?task=${b("exit-ask")}`, by: "admin", see: `Edit ${H} collect` }],
+  "/my/leaving": [{ url: () => "/my/leaving", by: "interviewer", see: `${H} exit-boss note` }, { url: () => "/my/leaving", by: "employee", see: "The last day you would like" }],
   "/console/groups": [{ url: () => "/console/groups", by: "hr", see: `${H} group` }, { url: (b) => `/console/groups?edit=${b("group")}`, by: "admin", see: `Edit ${H} group` }],
   "/console/leave": [
     { url: () => "/console/leave", by: "hr", see: `${H} leave note` }, { url: (b) => `/console/leave?tab=requests&from=2026-01-01&to=2099-12-31&q=${b("002")}`, by: "admin", see: `${H} leave type` },
@@ -311,11 +357,11 @@ const PAGES: Record<string, Page[]> = {
     { url: (b) => `/console/leave/opening?id=${b("opening-preview")}`, by: "admin", see: "Set these balances on" }, { url: (b) => `/console/leave/opening?id=${b("opening-done")}`, by: "admin", see: "Undo this import" },
   ],
   "/my/leave": [{ url: () => "/my/leave", by: "employee", see: `${H} chosen day` }],
-  "/my/approvals": [{ url: () => "/my/approvals", by: "interviewer", see: `${H} person` }],
+  "/my/approvals": [{ url: () => "/my/approvals", by: "interviewer", see: `${H} person` }, { url: () => "/my/approvals", by: "interviewer", see: `${H} exit note` }, { url: () => "/my/approvals", by: "interviewer", see: `${H} trial2` }],
   "/my/calendar": [{ url: () => "/my/calendar", by: "employee", see: `title="${H} next"` }, { url: () => "/my/calendar?who=reports", by: "interviewer", see: `title="${H} person"` }],
-  "/my": [{ url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }],
+  "/my": [{ url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }, { url: () => "/my", by: "employee", see: `${H} own-letter.pdf` }],
   "/my/refer": [{ url: () => "/my/refer", by: "employee", see: `${H} job` }, { url: () => "/my/refer", by: "interviewer", see: `${H} applicant` }],
-  "/my/tasks": [{ url: () => "/my/tasks", by: "interviewer", see: `${H} task6b` }],
+  "/my/tasks": [{ url: () => "/my/tasks", by: "interviewer", see: `${H} task6b` }, { url: () => "/my/tasks", by: "interviewer", see: `${H} exit-task2` }],
   "/my/team": [{ url: () => "/my/team", by: "interviewer", see: `${H} person` }, { url: (b) => `/my/team?q=${b("002")}`, by: "interviewer", see: `${H} person` }],
   "/my/directory": [{ url: () => "/my/directory", by: "employee", see: `${H} person` }, { url: (b) => `/my/directory?q=${b("person")}`, by: "employee", see: `${H} person` }],
   "/console/structure": [
@@ -363,6 +409,12 @@ const ROUTES: Record<string, Route[]> = {
   "/api/leave-files": [{ method: "POST", url: () => "/api/leave-files", body: (b) => parts({ ask: b("leave3"), file: signedPdf() }), by: "employee", status: 200, see: /"id":/ }],
   "/api/leave-files/[id]": [{ url: (b) => `/api/leave-files/${b("leave-file")}`, by: "hr", status: 200, see: "%PDF" }],
   "/api/export/leave": ["leave", "waiting", "balances", "entries"].map((what) => ({ url: () => `/api/export/leave?what=${what}&from=2025-01-01&to=${what === "balances" ? week(1).toDay : "2099-12-31"}`, by: "hr" as const, status: 200, see: `${H} person` })),
+  "/api/employee-files": [
+    { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ employeeId: b("leaver"), purpose: "LEAVING", letter: "template", templateId: b("leaving-template") }), by: "hr", status: 200, see: /"id":/ },
+    { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ employeeId: b("settled"), purpose: "CONFIRMATION", letter: "file", file: signedPdf() }), by: "admin", status: 200, see: /"id":/ },
+  ],
+  "/api/employee-files/[id]": [{ url: (b) => `/api/employee-files/${b("leaving-letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/employee-files/${b("own-letter")}`, by: "employee", status: 200, see: "%PDF" }],
+  "/api/export/exits": [{ url: () => "/api/export/exits?from=2026-01-01&to=2026-12-31", by: "hr", status: 200, see: `${H} leaver` }],
   "/api/ping": [{ url: () => "/api/ping", by: "student", status: 200 }],
   "/api/templates/[kind]": [{ url: () => "/api/templates/students.xlsx", by: "admin", status: 200, see: "Roll Number" }, { url: () => "/api/templates/employees.xlsx", by: "admin", status: 200, see: "Joining Date" }],
   "/api/auth/login": [{ method: "POST", url: () => "/api/auth/login", body: (b) => json({ identifier: b("hr") + "@example.test", password: PASSWORD }), by: null, status: 200 }],
@@ -498,6 +550,37 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "answerLeave", by: "interviewer", page: "/my/approvals", args: ({ b }) => [[b("leave")], true, ""] },
     { name: "answerLeaveCancel", by: "hr", page: "/console/leave", args: ({ b }) => [b("leave4"), true] },
   ],
+  "src/app/my/exit-actions.ts": [
+    { name: "sendResignation", by: "employee", page: "/my/leaving", args: ({ t }) => form({ lastDay: inDays(40).slice(0, 10), reason: "STUDY", note: t, password: t.startsWith("own") ? PASSWORD : "wrong" }) },
+    { name: "withdrawResignation", by: "interviewer", page: "/my/leaving", args: ({ b }) => [b("exit-boss")] },
+    { name: "sendView", by: "interviewer", page: "/my/approvals", args: ({ b, t }) => form({ id: b("probation-trial"), view: "EXTEND", note: t }) },
+    { name: "tickLeavingTask", by: "interviewer", page: "/my/tasks", args: ({ b }) => [b("exit-task2"), true] },
+  ],
+  [`${C}exit-actions.ts`]: [ // the leaver's exit is cancelled last
+    { name: "decideProbation", by: "hr", args: ({ b, t }) => form({ id: b("probation-trial"), employeeId: b("trial"), decision: "EXTEND", endsOn: inDays(90).slice(0, 10), reason: t }) },
+    { name: "decideProbation", args: ({ b }) => form({ id: b("probation-trial"), employeeId: b("trial"), decision: "CONFIRM" }) },
+    { name: "decideProbation", by: "hr", args: ({ b, t }) => form({ id: b("probation-trial2"), employeeId: b("trial2"), decision: "END", kind: "DISMISSED", reason: t }) },
+    { name: "startProbation", by: "hr", args: ({ b, t }) => form({ employeeId: b("trial3"), endsOn: inDays(50).slice(0, 10), reason: t }) },
+    { name: "startExit", by: "hr", args: ({ b, t }) => form({ employeeId: b("trial3"), kind: "CONTRACT_END", note: t }) },
+    { name: "changeExitKind", by: "hr", args: ({ b, t }) => form({ id: b("exit3"), kind: "RETIRED", reason: t }) },
+    { name: "confirmLastDay", args: ({ b }) => form({ id: b("exit3"), version: 1, lastDay: inDays(30).slice(0, 10) }) },
+    { name: "keepExitTask", by: "hr", args: ({ b, t }) => form({ id: b("exit2"), name: t, owner: "PERSON", person: b("001"), days: 1, when: "after" }) },
+    { name: "keepExitTask", args: ({ a, b, t }) => form({ id: a("exit2"), task: b("exit-task2b"), name: t, owner: "HR", days: 2, when: "before", needed: "1" }) },
+    { name: "dropExitTask", args: ({ a, b }) => [a("exit2"), b("exit-task2c")] },
+    { name: "releaseLetter", by: "hr", args: ({ b }) => [b("draft-letter")] },
+    { name: "removeLetter", args: ({ b }) => [b("draft-letter2")] },
+    { name: "releaseLeaving", by: "hr", args: ({ b, t }) => form({ id: b("exit2"), reason: t }) },
+    { name: "closeSignIn", by: "hr", args: ({ b }) => form({ id: b("exit2") }), want: /Closed\. They are signed out.*Still open/ },
+    { name: "closeSignIn", args: ({ a, b }) => form({ id: a("exit2"), userId: b("leaver-other") }) },
+    { name: "cancelLeaving", by: "hr", args: ({ b, t }) => form({ id: b("exit2"), reason: t }) },
+    { name: "saveProbationStart", args: ({ t }) => form({ on: t.startsWith("own") ? "2026-02-01" : "2026-01-01" }) },
+    { name: "saveExitTerm", args: ({ b }) => form({ entityId: b("entity"), employmentType: "INTERN", months: 0, noticeDuring: 0, noticeAfter: 7 }) },
+    { name: "saveExitTerm", args: ({ a, b }) => form({ id: a("term"), entityId: b("entity"), months: 4, noticeDuring: 10, noticeAfter: 40 }) },
+    { name: "dropExitTerm", args: ({ b }) => [b("term")] },
+    { name: "saveExitAskTask", args: ({ b, t }) => form({ name: t, owner: "PERSON", person: b("001"), days: 1, when: "before", kinds: ["RESIGNED"] }) },
+    { name: "saveExitAskTask", args: ({ b, t }) => form({ id: b("exit-ask"), name: t, owner: "HR", days: 0, when: "before" }) },
+    { name: "dropExitAskTask", args: ({ b }) => [b("exit-ask")] },
+  ],
   [`${C}leave-actions.ts`]: [
     { name: "planLeaveFor", by: "hr", args: ({ a, b }) => [form({ employeeId: b("person"), typeId: a("leave-type2"), ...week(50) })[1]], want: /"days":5/ },
     { name: "recordLeave", by: "hr", args: ({ a, b, t }) => form({ employeeId: b("person"), typeId: a("leave-type2"), ...week(50), formKey: t, note: t }) },
@@ -552,7 +635,6 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "correctEntry", args: ({ a, b }) => form({ id: a("person"), version: 6, entry: b("person-location"), field: "DEPARTMENT", value: "none", startsOn: "2021-01-01", reason: "x" }), want: /Everyone needs a location/ },
     { name: "undoEntry", args: ({ a, b }) => [a("person"), 6, b("person-location")], want: /already started/ },
     { name: "moveTeam", args: ({ a, b }) => form({ id: a("boss"), person: [`${b("person")} 6`], MANAGER: b("003"), startsOn: "2097-01-01", reason: "x" }) },
-    { name: "saveLeaving", args: ({ b }) => form({ id: b("boss"), version: 1, lastDay: "2020-02-01", reason: "x" }), want: /People still report to them/ },
     { name: "rehireEmployee", args: ({ b }) => form({ id: b("boss"), version: 1, joinedOn: "2030-01-01" }), want: /no last day/ },
     { name: "saveHiredFrom", args: ({ a, b }) => form({ id: a("next"), version: 2, who: `${b("student2")}@example.test` }) },
     { name: "clearHiredFrom", args: ({ b }) => [b("next"), 3] },
@@ -705,10 +787,10 @@ test("a manager sees the dates of private leave, not the kind, the note or the d
   for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) {
     assert.equal((await ask("/api/leave-files/home-leave-file", { as: cookie.home[w] })).status, 404, w);
     assert.equal((await ask("/api/export/leave?what=leave&from=2026-01-01&to=2026-12-31", { as: cookie.home[w] })).status, 404, w);
-    for (const url of ["/console/leave", "/console/leave/home-person", "/console/leave/setup", "/console/leave/opening"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|leave|policy|balances)/, `${w} ${url}`);
+    for (const url of ["/console/leave", "/console/leave/home-person", "/console/leave/setup", "/console/leave/opening"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|leave\b|policy|balances)/, `${w} ${url}`);
   }
   for (const w of ["viewer", "college-admin", "student"] as const) for (const url of ["/my/leave", "/my/approvals", "/my/calendar"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|next|boss|chosen)/, `${w} ${url}`);
-  assert.doesNotMatch((await ask("/my/calendar?who=reports", { as: cookie.home.interviewer })).text, /HOMEMARK (leave|free)/);
+  assert.doesNotMatch((await ask("/my/calendar?who=reports", { as: cookie.home.interviewer })).text, /HOMEMARK (leave\b|free)/);
 });
 
 test("the other company's people see their own pages and nothing of ours", opts, async () => {
@@ -788,7 +870,7 @@ test("a suspended company's people are signed out at once (AC-A6)", opts, async 
 });
 
 test("employee pages exist for Company Admin and allowed HR only, and access ends with the HR role", opts, async () => {
-  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5", "/console/joining", "/console/joining/setup"];
+  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/exits", "/console/exits/home-exit", "/console/exits/setup", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5", "/console/joining", "/console/joining/setup"];
   const reply = async (w: Who) => Promise.all(pages.map((u) => ask(u, { as: cookie.home[w] })));
   const closed = async (w: Who, status = false) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import|fresh|group|title|ask)/.test(r.text)) failures.push(`${w} saw an employee page`);
     // Nothing says that there is an offer, and its letter doesn't open (BR-10). HR who only run tests see its status, and no way in (D6).
@@ -850,6 +932,40 @@ test("employees and managers see only what is theirs to see (AC-B7, FR-B9 to B12
   for (const w of ["employee", "interviewer", "viewer", "student"] as const) assert.doesNotMatch((await act("employee-actions.ts", "showPrivate", ["home-person"], w, w === "employee" ? "/my" : undefined)).text, /home address/, w);
   const landed = await ask("/console", { as: cookie.home.employee });
   assert.doesNotMatch(landed.text, /HOMEMARK (test|student|flag|college)/);
+});
+
+test("a resignation, and what is said about someone's probation, reach their managers and HR and nobody else (time-and-exit AC-B5, BR-8)", opts, async () => {
+  const said = /HOMEMARK (exit|exit2|exit3|view|exit-boss) note|HOMEMARK (leaving|draft)-letter/;
+  const menus = ["/console/exits", "/console/exits/home-exit", "/console/exits/home-exit2", "/console/exits/setup", "/console/exits?tab=numbers&list=end", "/console/employees/home-person"];
+  const everyones = ["/console", "/console/employees?q=home-person", "/console/candidates/home-student", "/my", "/my/team", "/my/team?q=person", "/my/directory?q=home-person", "/my/calendar?who=reports", "/my/tasks", "/my/leaving", "/my/approvals", "/me"];
+  for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) {
+    for (const url of [...menus, ...everyones]) {
+      const { text } = await ask(url, { as: cookie.home[w] });
+      const own = w === "interviewer" && (url === "/my/approvals" || url === "/my/leaving"); // the boss: their team's, and their own
+      if (!own && said.test(text)) failures.push(`${w} ${url} ${text.match(said)?.[0]}`);
+      if (/href="\/console\/exits/.test(text)) failures.push(`${w} ${url} has a way to Exits`);
+    }
+    for (const f of ["employee-files/home-leaving-letter", "employee-files/home-draft-letter", "employee-files/home-employee-file", "export/exits?from=2026-01-01&to=2026-12-31", ...(w === "employee" ? [] : ["employee-files/home-own-letter"])])
+      if ((await ask(`/api/${f}`, { as: cookie.home[w] })).status !== 404) failures.push(`${w} opened ${f}`);
+  }
+  const team = await ask("/my/approvals", { as: cookie.home.interviewer });
+  assert.match(team.text, /HOMEMARK exit note/);
+  assert.doesNotMatch(team.text, /exit-boss note|view note/, "not their own, and what was already sent isn't asked again");
+  assert.doesNotMatch((await ask("/my/tasks", { as: cookie.home.interviewer })).text, /Moving away|Resigned/, "whoever helps isn't told why");
+  report("who sees a resignation");
+});
+
+test("closing a leaver's sign-in ends the session they have at its next click (time-and-exit FR-B10, AC-B3)", opts, async () => {
+  const theirs = `iqp_session=${await signSession({ id: "home-leaver-user", role: "EMPLOYEE", name: "x", email: null, collegeId: null, companyId: "home" })}`;
+  assert.match((await ask("/my/leaving", { as: theirs })).text, /Your last day is/);
+  assert.equal((await ask("/api/employee-files/home-leaving-letter", { as: theirs })).status, 404, "a letter HR hasn't released");
+  assert.match((await act("exit-actions.ts", "closeSignIn", form({ id: "home-exit2" }), "hr")).text, /Closed/);
+  assert.doesNotMatch((await ask("/my/leaving", { as: theirs })).text, /HOMEMARK|last day/i);
+  await d.query(`UPDATE "User" SET active = true WHERE id = 'home-leaver-user'`);
+  assert.match((await ask("/my", { as: theirs })).text, /HOMEMARK leaver/);
+  await d.query(`UPDATE "EmploymentPeriod" SET "lastDay" = current_date - 2 WHERE id = 'home-leaver-period'`);
+  assert.doesNotMatch((await ask("/my", { as: theirs })).text, /HOMEMARK leaver/, "nor after the last day");
+  await d.query(`UPDATE "EmploymentPeriod" SET "lastDay" = current_date + 20 WHERE id = 'home-leaver-period'`);
 });
 
 test("while an offer is live its candidate stays selected, can't be deleted, and HR without employee access can't reset them (BR-5, BR-6)", opts, async () => {

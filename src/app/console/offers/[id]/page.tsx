@@ -143,7 +143,7 @@ async function Panel({ panel, o, base, who, viewer }: { panel: string; o: Offer;
   const v = o.now;
   if (panel === "edit") {
     const from = typedFor(o);
-    const [items, people, all] = await Promise.all([structureChoices(), managerChoices(viewer), listTemplates(true)]);
+    const [items, people, all] = await Promise.all([structureChoices(), managerChoices(viewer), listTemplates("OFFER", true)]);
     const revising = can("revise", o.state);
     return (
       <Card title={revising ? "New version" : "Edit offer"} action={cancel} className="mb-6">

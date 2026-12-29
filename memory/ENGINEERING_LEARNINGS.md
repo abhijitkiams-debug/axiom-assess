@@ -25,3 +25,6 @@ Lessons learned the hard way, so they aren't learned twice.
 | 2026-12-28 | Rehearsing a release | Two folders with the real builds and `scripts/docker-entrypoint.sh` in `sandbox-exec` need no image and little disk. Check which folder answers on the port: a server that didn't stop looks like success | Rehearsals |
 | 2026-12-28 | Dates people type | A sum that goes year by year until a date is only as fast as the date is near. Limit how far ahead, on every way in: form, page and download | Forecasts, calendars, reports |
 | 2026-12-28 | Long runs on a laptop | On battery the Mac slept in the middle of a test run and stretched a minute to half an hour. `caffeinate -i <command>` keeps it awake for that command | Test suites, builds, rehearsals |
+| 2026-12-29 | `CHECK (x IN (...) AND ...)` | With `x` empty the test is unknown, and an unknown CHECK passes. Start with `x IS NOT NULL AND` | Every CHECK on a column that may be empty |
+| 2026-12-29 | Records tied to a job someone holds | They can be rehired. Ask of every write: is this still their newest period? | Exits, probations, leave, attendance |
+| 2026-12-29 | Matching a sign-in by email | HR types the work email, so a match proves nothing about whose account it is | Anything that finds an account by address |

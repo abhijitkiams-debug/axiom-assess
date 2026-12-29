@@ -1,5 +1,38 @@
 # REVIEW: Time and exit
 
+## Release 13: probation and exit (2026-12-29)
+Three independent reviews: code, security and database. They read the code before the fixes below; nobody but the author has reviewed the fixes. No way was found to read or change another company's data.
+
+Proof: **failed first** = its test was seen to fail before the fix. **Seen** = in the browser. **Read** = no test shows it.
+
+| # | Finding | Outcome | Proof |
+|---|---|---|---|
+| 1 | HR for one place could switch off almost anyone's sign-in: type their email on an employee's record, start an exit, press "Close that account" | Fixed: only a Company Admin closes an account that isn't linked to the record | Failed first |
+| 2 | After a rehire the old exit could still change the new job's last day, and close the sign-in | Fixed: refused; the page says they work here again | Failed first |
+| 3 | After a rehire the person saw their old last day and couldn't resign | Fixed | Failed first |
+| 4 | Two in HR change the dates at once: the second is refused, but pressing Save again undid the first | Fixed: the form then shows the saved dates | Read |
+| 5 | A letter with an old last day could be released. Only a small badge said so | Fixed: refused, naming the letter | Failed first |
+| 6 | "Decide" and "Make a letter" at the foot of a record opened a form at the top, out of sight and out of reach of the keyboard | Fixed | Seen |
+| 7 | Notice given on paper ten days earlier: the right last day asked for a reason | Fixed: the day is worked out from the date HR enters, and the message names it | Failed first |
+| 8 | A corrected joining date left the probation where it was | Fixed, unless someone has given a view, extended or set it | Failed first |
+| 9 | Resigning while HR prepared an exit said "already being arranged" | Fixed: "You can't resign here just now. Talk to HR." | Failed first |
+| 10 | A manager higher up could replace the manager's view, by direct request | Fixed | Failed first |
+| 11 | Confirming a last day asked a question on a second connection while holding the first; two people at once could stall | Fixed | Read |
+| 12 | The database let a probation carry a date and a name for a view or decision that wasn't there | Fixed | Failed first |
+| 13 | Undoing the release left the probation switch on, so it would start by itself when the release came back | Fixed | Failed first |
+
+Found by the author's own full test run, and fixed: an underscore in a work email stood for any character, so a colleague's account could show, and be closed, as the leaver's (failed first).
+
+**Rulings**
+- A resignation HR writes down shows to the person and their managers at once, as BR-8 says, and the person can withdraw it until HR confirms. Two reviewers asked. The form now says so.
+- HR in scope may close a leaver's own linked account whatever its role, before the last day is confirmed too. FR-B10 asks for it, and it is logged.
+- HR's answer to leave during notice is enough without the manager's.
+
+**Left as they are**
+- Going back to release 12 once exits are in use has limits, listed in DESIGN section 10.
+- An exit's history is found by reading the whole log: 12 ms at 200,000 rows (TECH_DEBT 16).
+- The sentence above the dates still speaks of the day the exit was entered while HR types another; the answer after saving uses the typed one.
+
 ## Release 12: leave (2026-12-28)
 Two independent reviews, code and security. They read the code before the fixes below; nobody but the author has reviewed the fixes. No way was found to read or change another person's or company's leave by swapping an id.
 

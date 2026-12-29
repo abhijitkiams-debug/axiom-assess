@@ -4,10 +4,61 @@ import { hiringOf } from "@/lib/people/hiring";
 import { REC_LABEL } from "@/lib/interviews";
 import { signInsOf } from "@/lib/people/signins";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
-import { Card, cx, Field, fmtDate } from "@/components/ui";
+import { Badge, Card, cx, Field, fmtDate } from "@/components/ui";
+import type { exitsOf } from "@/lib/exit/exits";
+import type { lettersOf } from "@/lib/exit/letters";
+import type { Probation } from "@/lib/exit/probation";
+import { EXIT_KINDS, EXIT_STATES, VIEWS } from "@/lib/exit/words";
+import { showDay, type Day } from "@/lib/people/fields";
+import { releaseLetter, removeLetter } from "../../exit-actions";
 import { clearHiredFrom, endSignIn, giveSignIn, saveHiredFrom } from "../../employee-actions";
 
-/* Two cards for whoever manages this record. Never shown on anyone's own record, nor to a manager. */
+/* Cards for whoever manages this record. Never shown on anyone's own record, nor to a manager. */
+
+type Letters = Awaited<ReturnType<typeof lettersOf>>;
+/** `leaving`: they have a last day or an open exit, so nothing is left to decide. */
+export function ProbationCard({ probation: b, letters, leaving, today, base }: { probation: Probation | null; letters: Letters; leaving: boolean; today: Day; base: string }) {
+  if (!b && !letters.length && leaving) return null;
+  const go = (to: string, label: string) => <Link href={`${base}?do=${to}`} scroll={false} className="btn-outline btn-sm">{label}</Link>;
+  const confirmed = b?.decision === "CONFIRMED";
+  return (
+    <Card title="Probation" action={!leaving && !b?.decision && go("probation", b ? "Decide" : "Set a date")}>
+      {!b ? <p className="text-sm text-ink-500">None is recorded.</p> : (
+        <div className="space-y-2 break-words text-sm text-ink-700">
+          <p>{b.decision ? `${confirmed ? "Confirmed" : "Ended by the company"}${b.decidedOn ? ` on ${fmtDate(b.decidedOn, false)}` : ""}.` : `${b.endsOn < today ? "Ended" : "Ends"} ${showDay(b.endsOn)}.${!leaving && b.endsOn < today ? " Nothing is decided yet." : ""}`}</p>
+          {b.reason && <p>“{b.reason}”</p>}
+          {!b.decision && b.view && <p>Their manager suggests: {VIEWS[b.view]}.{b.viewNote && ` “${b.viewNote}”`}</p>}
+        </div>
+      )}
+      {letters.length > 0 && (
+        <ul className="mt-4 space-y-3 border-t border-ink-100 pt-4">
+          {letters.map((l) => (
+            <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              <a href={`/api/employee-files/${l.id}`} className="min-w-0 font-semibold text-brand-700 [overflow-wrap:anywhere] hover:underline">{l.name}</a>
+              <Badge tone={l.releasedAt ? "green" : "gray"}>{l.releasedAt ? "Released" : "Only HR sees it"}</Badge>
+              {!l.releasedAt && <>
+                <ActionButton action={releaseLetter.bind(null, l.id)} confirm={`Release ${l.name}? They can download it from then on. This can’t be taken back.`}>Release<span className="sr-only"> {l.name}</span></ActionButton>
+                <ActionButton action={removeLetter.bind(null, l.id)} confirm={`Remove ${l.name}?`} className="btn-ghost btn-sm">Remove<span className="sr-only"> {l.name}</span></ActionButton>
+              </>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {confirmed && <div className="mt-4">{go("letter", "Make a letter")}</div>}
+    </Card>
+  );
+}
+
+export function ExitsCard({ exits }: { exits: Awaited<ReturnType<typeof exitsOf>> }) {
+  if (!exits.length) return null;
+  return (
+    <Card title="Exits" pad={false}>
+      <ul className="divide-y divide-ink-100">
+        {exits.map((x) => <li key={x.id} className="px-5 py-3 text-sm"><Link href={`/console/exits/${x.id}`} className="font-semibold text-brand-700 hover:underline">{EXIT_KINDS[x.kind]}</Link> <span className="text-ink-500">{EXIT_STATES[x.state]}, started {fmtDate(x.openedOn, false)}</span></li>)}
+      </ul>
+    </Card>
+  );
+}
 
 const ACCOUNT = { SUPER_ADMIN: "Company Admin", HR: "HR", INTERVIEWER: "Interviewer", VIEWER: "Viewer", COLLEGE_ADMIN: "College Admin", CANDIDATE: "candidate", EMPLOYEE: "employee" };
 

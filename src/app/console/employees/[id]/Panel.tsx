@@ -7,16 +7,22 @@ import ChangeForm from "@/components/ChangeForm";
 import { ManagerList, ValueInput } from "@/components/EmployeeFields";
 import { ActionForm, Submit } from "@/components/forms";
 import { Card, Field } from "@/components/ui";
-import { changeEmployee, correctEntry, moveTeam, rehireEmployee, saveEmployeeDetails, saveLeaving } from "../../employee-actions";
+import LetterChoice from "@/components/LetterChoice";
+import { OfferUpload } from "@/components/OfferForm";
+import { probationOf } from "@/lib/exit/probation";
+import { EXIT_KINDS, VIEWS } from "@/lib/exit/words";
+import { listTemplates } from "@/lib/offers/templates";
+import { changeEmployee, correctEntry, moveTeam, rehireEmployee, saveEmployeeDetails } from "../../employee-actions";
+import { decideProbation, startExit, startProbation } from "../../exit-actions";
 
-const PANELS = ["change", "details", "leave", "rehire", "team", "correct"] as const;
+const PANELS = ["change", "details", "exit", "probation", "letter", "rehire", "team", "correct"] as const;
 type PanelName = (typeof PANELS)[number];
 export const isPanel = (x: unknown): x is PanelName => (PANELS as readonly unknown[]).includes(x);
 
 const Why = ({ value }: { value?: string }) => <Field label="Why"><input name="reason" className="input" maxLength={300} defaultValue={value} required /></Field>;
 
-/** One thing at a time, opened above the record. `period` is the latest one, which is what details and leaving change. */
-export default async function Panel({ panel, person: p, period, version, viewer, entry, base }: { panel: PanelName; person: Person; period: { joinedOn: Date; noticeFrom: Date | null; lastDay: Date | null; reason: string | null }; version: number; viewer: Viewer; entry?: string; base: string }) {
+/** One thing at a time, opened above the record. `period` is the latest one, which is what details and probation belong to. */
+export default async function Panel({ panel, person: p, period, version, viewer, entry, base }: { panel: PanelName; person: Person; period: { joinedOn: Date }; version: number; viewer: Viewer; entry?: string; base: string }) {
   const { today } = viewer;
   const needsChoices = panel === "change" || panel === "rehire" || panel === "correct" || panel === "team";
   const [items, people] = needsChoices ? await Promise.all([structureChoices(), managerChoices(viewer)]) : [{}, []];
@@ -45,21 +51,66 @@ export default async function Panel({ panel, person: p, period, version, viewer,
     );
   }
 
-  if (panel === "leave") {
-    const team = (await reportsTo(p.id, today)).length > 0;
+  if (panel === "exit") {
     return (
-      <Card title="Leaving" action={cancel} className="mb-6">
-        {team && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">People report to {p.name}. <Link href={`${base}?do=team`} className="font-semibold underline">Give them a new manager</Link> first.</p>}
-        <ActionForm action={saveLeaving}>
-          {who}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Notice from (optional)"><input name="noticeFrom" type="date" className="input" defaultValue={period.noticeFrom ? toDay(period.noticeFrom) : ""} autoFocus /></Field>
-            <Field label="Last day"><input name="lastDay" type="date" className="input" defaultValue={period.lastDay ? toDay(period.lastDay) : ""} /></Field>
-            <Field label="Why"><input name="reason" className="input" maxLength={300} defaultValue={period.reason ?? ""} /></Field>
+      <Card title="Start an exit" action={cancel} className="mb-6">
+        <ActionForm action={startExit}>
+          <input type="hidden" name="employeeId" value={p.id} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="How they leave"><select name="kind" className="input" defaultValue="" autoFocus required><option value="">Choose</option>{Object.entries(EXIT_KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></Field>
+            <Field label="Note (optional)"><textarea name="note" className="input" rows={2} maxLength={1000} /></Field>
           </div>
-          <p className="mt-3 text-sm text-ink-500">They work here up to and including the last day. Clear both dates if they are staying.</p>
-          <div className="mt-4"><Submit>Save</Submit></div>
+          <p className="mt-3 text-sm text-ink-500">Only HR sees this until you confirm the last day, on the next page. A resignation is different: they and their managers see that at once, without your note.</p>
+          <div className="mt-4"><Submit>Start</Submit></div>
         </ActionForm>
+      </Card>
+    );
+  }
+
+  if (panel === "probation") {
+    const b = await probationOf(p.id);
+    if (!b) {
+      return (
+        <Card title="Set a probation" action={cancel} className="mb-6">
+          <ActionForm action={startProbation}>
+            <input type="hidden" name="employeeId" value={p.id} />
+            <div className="grid gap-4 sm:grid-cols-2"><Field label="Last day of probation"><input name="endsOn" type="date" className="input" min={addDays(toDay(period.joinedOn), 1)} autoFocus required /></Field><Why /></div>
+            <div className="mt-4"><Submit>Set</Submit></div>
+          </ActionForm>
+        </Card>
+      );
+    }
+    if (b.decision) return <Card title="Probation" action={cancel} className="mb-6"><p className="text-sm text-ink-700">This is already decided.</p></Card>;
+    const form = (decision: string, title: string, about: string, button: string, fields: React.ReactNode, style?: string) => (
+      <section className="min-w-0">
+        <h3 className="font-semibold text-ink-900">{title}</h3>
+        <p className="mb-4 mt-1 text-sm text-ink-500">{about}</p>
+        <ActionForm action={decideProbation} className="space-y-4">
+          <input type="hidden" name="id" value={b.id} /><input type="hidden" name="employeeId" value={p.id} /><input type="hidden" name="decision" value={decision} />
+          {fields}
+          <Submit className={style}>{button}</Submit>
+        </ActionForm>
+      </section>
+    );
+    return (
+      <Card title={`Probation, ${b.endsOn < today ? "ended" : "ends"} ${showDay(b.endsOn)}`} action={cancel} className="mb-6">
+        <p className="mb-6 break-words text-sm text-ink-700">{b.view ? `Their manager suggests: ${VIEWS[b.view]}.${b.viewNote ? ` “${b.viewNote}”` : ""}` : "Their manager has not given a view yet."}</p>
+        <div className="grid gap-8 lg:grid-cols-3">
+          {form("CONFIRM", "Confirm", "Probation is over and they stay. You can make their letter next.", "Confirm them", <Field label="Note (optional)"><input name="reason" className="input" maxLength={500} autoComplete="off" /></Field>)}
+          {form("EXTEND", "Extend", "Their manager is asked again before the new date.", "Extend", <><Field label="New last day of probation"><input name="endsOn" type="date" className="input" min={addDays(b.endsOn, 1)} required /></Field><Why /></>, "btn-outline")}
+          {form("END", "End their job", "This opens an exit. You set the last day there.", "End their job", <><Field label="How it is recorded"><select name="kind" className="input" defaultValue="" required><option value="">Choose</option><option value="DISMISSED">{EXIT_KINDS.DISMISSED}</option><option value="CONTRACT_END">{EXIT_KINDS.CONTRACT_END}</option></select></Field><Why /></>, "btn-danger")}
+        </div>
+      </Card>
+    );
+  }
+
+  if (panel === "letter") {
+    return (
+      <Card title="Make a confirmation letter" action={cancel} className="mb-6">
+        <OfferUpload url="/api/employee-files" hidden={{ employeeId: p.id, purpose: "CONFIRMATION" }} button="Make letter" to={`${base}?saved=1`}>
+          <LetterChoice templates={await listTemplates("CONFIRMATION")} purpose="CONFIRMATION" source="their record today" />
+          <p className="mt-3 text-sm text-ink-500">Only HR sees it until you release it. Read it first.</p>
+        </OfferUpload>
       </Card>
     );
   }

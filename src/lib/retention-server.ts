@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { activeCompanies, everyCompany } from "./company";
 import { prisma, runAs } from "./db";
+import { startProbations } from "./exit/probation";
 import { purgeLeaveFiles, runLeave } from "./leave/entries";
 import { recount } from "./leave/requests";
 import { purgeOffers } from "./offers/offers";
@@ -75,6 +76,7 @@ export async function runDailyPurge(now = new Date()) {
 export async function purgeEveryCompany() {
   for (const id of await activeCompanies()) {
     await runAs(id, () => runDailyPurge()).catch((e) => console.error(`[retention] daily purge failed for ${id}`, e));
+    await runAs(id, async () => startProbations(await companyToday())).catch((e) => console.error(`[probation] new probations were not started for ${id}`, e));
     // Leave that is due is given, and leave ahead is counted again. Both do nothing the second time.
     await runAs(id, async () => { const today = await companyToday(); await runLeave(today); await recount(today); }).catch((e) => console.error(`[leave] what is due was not given for ${id}`, e));
   }
