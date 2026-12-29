@@ -1,6 +1,6 @@
 # TESTS: Run the day
 
-## Release 16: company policies and letters
+## Release 16: company policies and letters (live 2026-12-29)
 
 `policies`, `acceptances`, `tables`, `letters` = `tests/integration/policies.test.ts`, `policy-acceptances.test.ts`, `policy-tables.test.ts`, `letter-requests.test.ts`; `due` = `tests/unit/policy-due.test.ts`.
 
@@ -35,3 +35,5 @@
 | Rehearsal on a copy of live (backup of 2026-12-29 14:25) | 15 → 16 → 15 on the new database → undo → 15 → 16. Same rows in all 74 existing tables at each step (53,303 rows). Five new tables, empty and locked |
 
 Not tested: a screen reader; a real phone; the limit on uploads (read only); a PDF accepted while a newer one comes out (read only).
+
+Live, 2026-12-29 (b17cb66, Railway deploy 901b690f): GitHub's run passed; same row counts in all 74 existing tables before and after; five new tables, empty and locked; sign-in answered all 36 checks during the switch; the new pages and downloads refuse strangers. Not signed in to on live.

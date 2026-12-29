@@ -12,7 +12,7 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 4 | Who has accepted, late, joined since; managers; paper copies; download | FR-A6, D3, D4, BR-5; every number equals its list | [x] |
 | 5 | Letter purposes, numbers, the footer; asking and answering | FR-A7, FR-A9, FR-A10, AC-A4, BR-1, BR-3; confirmation, leaving and offer letters unchanged | [x] |
 | 6 | Several letters at once | FR-A8, AC-A5; pressed twice makes none twice | [x] |
-| 7 | Two-company test; roles; `/my` timed; speed with 1,000 people and 50 policies; browser check; security and code review; rehearse on a live copy; documents; then release 16 (with your OK) | AC-1 to AC-4, BR-2, BR-6; every AC-A in TESTS.md | [ ] |
+| 7 | Two-company test; roles; `/my` timed; speed with 1,000 people and 50 policies; browser check; security and code review; rehearse on a live copy; documents; then release 16 (with your OK) | AC-1 to AC-4, BR-2, BR-6; every AC-A in TESTS.md | [x] Live 2026-12-29 |
 
 ## Release 17: assets
 

@@ -4,10 +4,11 @@ Where the last session stopped. Overwritten at the end of every session.
 Last updated: 2026-12-29
 
 ## Was working on
-- Planning what follows time and exit: `run-the-day` spec approved 2026-12-29; plan approved the same day. Release 16 (policies and letters) is built, reviewed three times and rehearsed on a copy of live; it waits for the owner's word to go live. Nothing of it is committed yet. Then 17 (assets), 18 (helpdesk), 19 (reports). `harassment-cases` is a draft.
+- Planning what follows time and exit: `run-the-day` spec approved 2026-12-29; plan approved the same day. Release 16 (policies and letters) is live since 2026-12-29. Then 17 (assets), 18 (helpdesk), 19 (reports). `harassment-cases` is a draft.
 - Time and exit, release 15 (rosters). Live since 2026-12-29.
 
 ## State
+- Release 16 (policies and letters) is live: b17cb66, Railway deploy 901b690f, 2026-12-29. No policy is published yet, and no letter can be asked for until HR opens a template for it.
 - Release 15 (rosters) is live: 1d49bed, Railway deploy ed0e7ca6, 2026-12-29. No roster is published yet.
 - Release 14 (attendance) is live: e88c6dc, Railway deploy 20795f78, 2026-12-29. Nobody marks until HR adds a rule.
 - Release 13 (probation and exit) is live: d21cfc7, Railway deploy 80a498c7, 2026-12-29. Probation isn't switched on and there are no exits yet.
