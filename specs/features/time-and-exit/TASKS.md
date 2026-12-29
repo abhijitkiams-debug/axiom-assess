@@ -29,7 +29,7 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 16 | Closing access | FR-B10, AC-B3, for employee, HR, admin, interviewer and candidate accounts, linked and not; a running session ends at the next click | [x] |
 | 17 | Letters: purposes, blanks, review, release, download logged | FR-B3, FR-B12, AC-B2; offer templates and letters unchanged | [x] |
 | 18 | Joiners, leavers and the share leaving | FR-B15; every number equals its list | [x] |
-| 19 | Two-company test; roles; browser check; reviews; rehearse; documents; then release 13 (with your OK) | AC-1 to AC-4; every AC-B in TESTS.md | [ ] |
+| 19 | Two-company test; roles; browser check; reviews; rehearse; documents; then release 13 (with your OK) | AC-1 to AC-4; every AC-B in TESTS.md | [x] |
 
 ## Release 14: attendance
 

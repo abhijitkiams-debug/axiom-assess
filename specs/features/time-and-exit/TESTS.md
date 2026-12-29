@@ -1,6 +1,6 @@
 # TESTS: Time and exit
 
-## Release 13: probation and exit
+## Release 13: probation and exit (live 2026-12-29)
 
 Files in `tests/integration` unless said: `dates` = `tests/unit/exit-dates.test.ts`, `exits` = `exits.test.ts`, `probation`, `access`, `letters`, `leave`, `numbers`, `tables` = `exit-*.test.ts`.
 
@@ -41,6 +41,8 @@ Files in `tests/integration` unless said: `dates` = `tests/unit/exit-dates.test.
 | Rehearsal on a copy of live (backup of 2026-12-28 22:17) | 12 → 13 → 12 on the new database → undo → 12 → 13. Same rows in all 59 existing tables at each step (53,302 rows). Four new tables, empty and locked. One change came after it: how a form scrolls into view |
 
 Not tested: a screen reader; two in HR changing one last day in two browsers (read only); a real phone.
+
+Live, 2026-12-29 (d21cfc7, Railway deploy 80a498c7): GitHub's run passed; same rows in all 59 existing tables before and after; four new tables, empty and locked; sign-in answered all 39 checks during the switch and 20 after; exit pages and downloads refuse strangers. Not signed in to on live.
 
 ## Release 12: leave (live 2026-12-28)
 
