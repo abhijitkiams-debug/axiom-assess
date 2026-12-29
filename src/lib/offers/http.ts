@@ -17,13 +17,13 @@ export async function offerUpload(req: Request, work: (v: Viewer, actor: Actor, 
   const v = u && (await viewerFor(u));
   return v?.scope ? upload(req, v, (f) => work(v, { id: v.userId, today: v.today }, f), limit) : notFound();
 }
-/** Uploads in ten minutes, counted by name. */
-type Limit = { name: string; most: number };
+/** Uploads in ten minutes, counted by name. `files`: how many one form may hold, one unless said. */
+type Limit = { name: string; most: number; files?: number };
 
 /** Reads the form and answers in JSON. Whether this person may upload at all is decided before. */
 export async function upload(req: Request, v: Viewer, work: (f: FormData) => Promise<string>, limit: Limit = { name: "offer-upload", most: 40 }): Promise<NextResponse> {
   if (!(await rateLimit(`${limit.name}:${v.userId}`, limit.most, 10 * 60_000))) return said("Too many uploads. Try again in a few minutes.", 429);
-  const f = await readForm(req);
+  const f = await readForm(req, limit.files);
   if (!(f instanceof FormData)) return said(f.error, f.status);
   try {
     return NextResponse.json({ id: await work(f) }, { headers: HEADERS });

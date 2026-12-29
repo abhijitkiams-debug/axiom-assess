@@ -20,12 +20,12 @@ export type Desk = Prisma.DeskGetPayload<{ select: typeof DESK }>;
 export const MAX_DETAILS = 8;
 
 const gone = () => new Refused("That desk was not found. Reload the page.");
-const log = (tx: Tx, v: Viewer, what: string, deskId: string, meta: Prisma.InputJsonObject = {}) =>
+export const log = (tx: Tx, v: Viewer, what: string, deskId: string, meta: Prisma.InputJsonObject = {}) =>
   tx.auditLog.create({ data: { actorId: v.userId, action: `desk.${what}`, entity: "desk", entityId: deskId, meta } });
 
 /** Company Admin and HR for everyone set desks up, and may do anything with any desk's items (BR-2). */
 export const maySetUp = (v: Viewer) => v.scope === "all";
-const change = async <T>(v: Viewer, fn: (tx: Tx) => Promise<T>): Promise<T> => { if (!maySetUp(v)) throw gone(); return peopleWrite(fn); };
+export const change = async <T>(v: Viewer, fn: (tx: Tx) => Promise<T>): Promise<T> => { if (!maySetUp(v)) throw gone(); return peopleWrite(fn); };
 
 /** What the viewer may do at a desk; null when it isn't there for them. `items`: give, take back and settle its items. */
 export async function deskFor(v: Viewer, deskId: string): Promise<{ desk: Desk; lead: boolean; member: boolean; items: boolean } | null> {
@@ -43,13 +43,17 @@ export const desksOf = async (v: Viewer): Promise<Desk[]> =>
 export async function listDesks(v: Viewer) {
   if (!maySetUp(v)) return [];
   const [desks, members] = await Promise.all([
-    prisma.desk.findMany({ orderBy: { name: "asc" }, select: { ...DESK, location: { select: { name: true } }, kinds: { orderBy: { name: "asc" }, select: { id: true, name: true, details: true, _count: { select: { assets: true } } } } } }),
+    prisma.desk.findMany({ orderBy: { name: "asc" }, select: { ...DESK, location: { select: { name: true } }, kinds: { orderBy: { name: "asc" }, select: { id: true, name: true, details: true, _count: { select: { assets: true } } } },
+      helpKinds: { orderBy: [{ offered: "desc" }, { name: "asc" }], select: { id: true, name: true, days: true, firstId: true, private: true, offered: true, first: { select: { name: true } }, _count: { select: { questions: true } } } } } }),
     prisma.$queryRaw<{ deskId: string; employeeId: string; number: string; name: string; lead: boolean; counts: boolean }[]>`
       SELECT m."deskId", m."employeeId", t."number", t."name", m."lead", t."status" IN ('active', 'notice') AND COALESCE(u."active", false) AS counts
       FROM "DeskMember" m JOIN employees_as_of(${v.today}::date) t ON t."id" = m."employeeId" LEFT JOIN "User" u ON u."id" = t."userId" ORDER BY m."lead" DESC, t."name", t."id"`,
   ]);
   const at = Map.groupBy(members, (m) => m.deskId);
-  return desks.map(({ location, kinds, ...d }) => ({ ...d, location: location?.name ?? null, members: at.get(d.id) ?? [], kinds: kinds.map((k) => ({ id: k.id, name: k.name, details: k.details as Detail[], items: k._count.assets })) }));
+  return desks.map(({ location, kinds, helpKinds, ...d }) => ({
+    ...d, location: location?.name ?? null, members: at.get(d.id) ?? [], kinds: kinds.map((k) => ({ id: k.id, name: k.name, details: k.details as Detail[], items: k._count.assets })),
+    helpKinds: helpKinds.map(({ first, _count, ...k }) => ({ ...k, first: first?.name ?? null, questions: _count.questions })),
+  }));
 }
 
 /** Desks and their kinds, by name, for the lists of tasks. */
@@ -62,7 +66,7 @@ export function deskSaid(desks: DeskChoice[], t: { deskId?: string | null; kindI
   return d ? [d.name, k?.name].filter(Boolean).join(": ") : "A desk that is gone";
 }
 
-const same = (name: string, id: string | null) => ({ name: { equals: name.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const }, ...(id && { id: { not: id } }) });
+export const same = (name: string, id: string | null) => ({ name: { equals: name.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const }, ...(id && { id: { not: id } }) });
 
 export const saveDesk = (v: Viewer, id: string | null, x: { name: string; locationId: string | null; lettersWait: boolean }): Promise<string> => change(v, async (tx) => {
   const name = named(x.name), was = id === null ? null : await tx.desk.findUnique({ where: { id }, select: DESK });
@@ -84,9 +88,11 @@ async function asked(tx: Tx, what: { deskId: string } | { kindId: string }): Pro
 const IN_USE = "A joining or exit task asks for it, so it stays. Give that task to someone else first; if the task is done, just leave this as it is.";
 
 export const removeDesk = (v: Viewer, id: string): Promise<void> => change(v, async (tx) => {
-  const d = await tx.desk.findUnique({ where: { id }, select: { name: true, _count: { select: { kinds: true } } } });
+  const d = await tx.desk.findUnique({ where: { id }, select: { name: true, _count: { select: { kinds: true, helpKinds: true, helpEntries: true } } } });
   if (!d) throw gone();
   if (d._count.kinds) throw new Refused("This desk looks after kinds of item. Give those to another desk first.");
+  if (d._count.helpKinds) throw new Refused("This desk has kinds of question. Remove those first. One that was asked before can go once its questions are deleted.");
+  if (d._count.helpEntries) throw new Refused("Questions this desk had a part in are still kept, so it stays.");
   if (await asked(tx, { deskId: id })) throw new Refused(IN_USE);
   await tx.desk.delete({ where: { id }, select: { id: true } });
   await log(tx, v, "remove", id, { name: d.name });
@@ -105,6 +111,7 @@ export const putMember = (v: Viewer, deskId: string, employeeId: string, lead: b
 });
 export const removeMember = (v: Viewer, deskId: string, employeeId: string): Promise<void> => change(v, async (tx) => {
   if (!(await tx.deskMember.deleteMany({ where: { deskId, employeeId } })).count) throw new Refused("They are not on this desk. Reload the page.");
+  await tx.helpKind.updateMany({ where: { deskId, firstId: employeeId }, data: { firstId: null } });
   await log(tx, v, "member.remove", deskId, { employeeId });
 });
 

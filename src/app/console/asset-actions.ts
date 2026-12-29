@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cancelAssets, confirmAssets, matchAssets, startAssets, undoAssets } from "@/lib/desks/asset-import";
 import { MAX_DETAILS, putMember, removeDesk, removeKind, removeMember, saveDesk, saveKind } from "@/lib/desks/desks";
+import { removeHelpKind, saveHelpKind } from "@/lib/desks/help-setup";
 import { managerFrom, type Viewer } from "@/lib/people/access";
 import { Refused } from "@/lib/people/changes";
 import { day, need, text } from "@/lib/people/form";
@@ -45,6 +46,11 @@ export async function keepKind(_: ActionResult, f: FormData): Promise<ActionResu
   });
 }
 export async function dropKind(id: string): Promise<ActionResult> { return then(async (v) => { await removeKind(v, String(id)); return DESKS; }); }
+
+export async function keepHelpKind(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return then(async (v) => { await saveHelpKind(v, text(f, "id", 64) || null, { deskId: text(f, "deskId", 64), name: text(f, "name", 200), days: Number(text(f, "days", 5)), firstId: text(f, "firstId", 64) || null, private: f.get("private") === "1" }); return DESKS; });
+}
+export async function dropHelpKind(id: string): Promise<ActionResult> { return then(async (v) => { await removeHelpKind(v, String(id)); return DESKS; }); }
 
 /* ------------------------------ Items from a file ------------------------------ */
 

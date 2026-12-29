@@ -276,8 +276,19 @@ Desks and assets (release 17):
 | `uploadAssets`, `matchAssetColumns`, `bringInAssets`, `cancelAssetImport`, `undoAssetImport` (`console/asset-actions.ts`) | Items from a file: upload, match, save what the preview showed, undo while nothing has moved. Only who looks after everyone |
 | `GET /api/export/assets` | Items now and every entry. A desk's own, or all for who looks after everyone. Logged |
 
+Helpdesk (release 18):
+
+| Action or route | Does |
+|---|---|
+| `POST /api/questions` | A form with up to five files (PDF, JPG, PNG, 5 MB each). Without `id`: a new question (`kindId`, `subject`, `text`, `private`, `formKey`; the same key twice is one question). With `id`: something said on it (`text`, `seq`, `note`, `then` = `WAIT` or `CLOSE`). `seq` is how many lines the page showed; 409 when there are more by now. Answers `{ id }`. 60 in ten minutes |
+| `GET /api/question-files/[id]` | One file, always as a download. Who may read its line. Logged |
+| `GET /api/export/questions` | Ordinary questions as facts, without words. Only who looks after everyone. Logged |
+| `handQuestion`, `policiesOn` (`my/help-actions.ts`) | Hand a question to someone on its desk or to another kind; the person's policies that match a subject |
+| `keepHelpKind`, `dropHelpKind` (`console/asset-actions.ts`) | Kinds of question. Only who looks after everyone |
+| `saveHelp` (`console/actions.ts`) | Who to contact about harassment, and how long closed questions are kept. Company Admin |
+
 ## Events / Webhooks / Jobs
-The hourly job in `src/lib/retention-server.ts` also starts probations for those who have joined, writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.
+The hourly job in `src/lib/retention-server.ts` also deletes questions closed longer ago than the company keeps them. It also starts probations for those who have joined, writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.
 
 ## Change Rules
 Breaking changes need a version bump or migration path and an ADR. The login body change is breaking for any external caller using `{ email }`.

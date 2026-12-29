@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { peopleWrite, setLeavingIn } from "../../src/lib/people/changes";
 import { companyRows } from "../fixtures/company-rows";
 import { asHome, peopleDb } from "../helpers/people";
-import { appUrl, EMPTY_ASSETS, EMPTY_ATTENDANCE, EMPTY_POLICIES, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_ASSETS, EMPTY_HELP, EMPTY_ATTENDANCE, EMPTY_POLICIES, hasTestDb, prismaCli } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -73,6 +73,8 @@ test("leaving saved inside another save goes with it, or not at all", opts, asyn
 
 test("undo is refused while there is an exit, then takes only what this release added, and it can be run again", opts, async () => {
   const sql = (file: string, name = "9c_exit") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/${file}.sql`, "--url", d.url], d.url);
+  await d.query(EMPTY_HELP);
+  assert.equal(sql("undo", "9h_helpdesk").code, 0, "the helpdesk (9h) comes after it");
   for (const q of EMPTY_ASSETS) await d.query(q);
   assert.equal(sql("undo", "9g_assets").code, 0, "desks and items (9g) come after it");
   for (const q of EMPTY_POLICIES) await d.query(q);

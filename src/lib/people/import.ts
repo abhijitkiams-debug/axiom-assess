@@ -320,6 +320,8 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
     if ((await tx.mark.count(marked)) || (await tx.dayFix.count(marked)) || (await tx.sheetDay.count(marked)) || (await tx.rosterDay.count(marked)) || (await tx.overtime.count(marked))) throw new Refused("This import can no longer be undone: someone it added has attendance recorded.");
     if ((await tx.policyAcceptance.count({ where: { period: theirs } })) || (await tx.letterRequest.count(marked))) throw new Refused("This import can no longer be undone: someone it added has accepted a policy or asked for a letter.");
     if (await tx.assetEntry.count({ where: { holderId: { in: u.created } } })) throw new Refused("This import can no longer be undone: someone it added has or had an item.");
+    const them = { in: u.created };
+    if ((await tx.helpQuestion.count({ where: { OR: [{ askerId: them }, { answererId: them }] } })) || (await tx.helpEntry.count({ where: { toId: them } }))) throw new Refused("This import can no longer be undone: someone it added has a part in a question for a desk.");
     if (await tx.deskMember.count(marked)) throw new Refused("This import can no longer be undone: someone it added is on a desk.");
 
     // A corrected row cannot be switched on again, so it is written back as it was, after the ones it corrected itself.

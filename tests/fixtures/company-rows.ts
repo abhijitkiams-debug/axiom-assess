@@ -1,3 +1,7 @@
+import { sealBytes } from "../../src/lib/secrets";
+
+/** As the app seals it where the test has a key, so that a page can open it; elsewhere any bytes do. */
+const sealed = (words: string, purpose: string) => (process.env.SETTINGS_KEY || process.env.AUTH_SECRET ? `decode('${sealBytes(Buffer.from(words), purpose).toString("hex")}', 'hex')` : "'x'");
 /** One linked record in every company table, for a company. Two companies get the same shape, so a leak shows up as the other's text. */
 export const MARK = { home: "HOMEMARK", other: "FOREIGNMARK" } as const;
 export type CompanyKey = keyof typeof MARK;
@@ -150,6 +154,12 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "Asset"(id, "kindId", tag, details, "locationId", "companyId") VALUES (${id("asset")}, ${id("asset-kind")}, '${m}-LAP-1', '{"serial":"${m}-SN1"}', ${id("location")}, '${c}')`,
     ...[["added", 1, "ADDED", "STOCK", "NULL"], ["given", 2, "GIVEN", "WITH", id("person")], ["confirmed", 3, "CONFIRMED", "WITH", id("person")]].map(([k, n, step, state, holder]) =>
       `INSERT INTO "AssetEntry"(id, "assetId", seq, step, state, "holderId", "on", note, "createdById", "companyId") VALUES (${id(`asset-${k}`)}, ${id("asset")}, ${n}, '${step}', '${state}', ${holder}, '2026-02-0${n}', '${m} ${k}', ${id("hr")}, '${c}')`),
+    // The helpdesk: a kind of question the boss gets first, and a private question of the person that waits for them.
+    `INSERT INTO "HelpKind"(id, "deskId", name, days, "firstId", "companyId") VALUES (${id("help-kind")}, ${id("desk")}, '${m} pay question', 2, ${id("boss")}, '${c}')`,
+    `INSERT INTO "HelpQuestion"(id, "askerId", "kindId", "answererId", private, state, subject, "askedOn", days, "formKey", "companyId") VALUES (${id("help")}, ${id("person")}, ${id("help-kind")}, ${id("boss")}, true, 'WAITING', ${sealed(`${m} secret subject`, `help-subject:${c}-help`)}, '2026-03-02', 2, '${c}-key', '${c}')`,
+    ...[["asked", 1, "ASKED", "NULL"], ["note", 2, "NOTE", id("desk")], ["wait", 3, "WAIT", "NULL"]].map(([k, n, step, desk]) =>
+      `INSERT INTO "HelpEntry"(id, "questionId", seq, step, text, "deskId", "on", "createdById", "companyId") VALUES (${id(`help-${k}`)}, ${id("help")}, ${n}, '${step}', ${sealed(`${m} secret ${k}`, `help-entry:${c}-help-${k}`)}, ${desk}, '2026-03-02', ${id("hr")}, '${c}')`),
+    `INSERT INTO "HelpFile"(id, "entryId", n, name, type, size, data, "companyId") VALUES (${id("help-file")}, ${id("help-asked")}, 1, ${sealed(`${m} secret.pdf`, `help-file-name:${c}-help-file`)}, 'pdf', 10, ${sealed(`${m} secret file`, `help-file:${c}-help-file`)}, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

@@ -871,6 +871,10 @@ model Employee {
   letterAsks  LetterRequest[]
   desks       DeskMember[]
   held        AssetEntry[]
+  helpFirst   HelpKind[]         @relation("HelpFirst")
+  asked       HelpQuestion[]     @relation("HelpAsked")
+  answers     HelpQuestion[]     @relation("HelpAnswers")
+  handedTo    HelpEntry[]        @relation("HelpTo")
   companyId  String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -1783,6 +1787,8 @@ model Desk {
   lettersWait  Boolean       @default(false) // letters of someone who leaves wait for this desk's items
   members      DeskMember[]
   kinds        AssetKind[]
+  helpKinds    HelpKind[]
+  helpEntries  HelpEntry[]
   joiningTasks JoiningTask[]
   exitTasks    ExitTask[]
   companyId    String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
@@ -1857,6 +1863,90 @@ model AssetEntry {
 
   @@unique([assetId, seq])
   @@index([holderId])
+}
+
+/// A kind of question a desk answers. Its name is unique at its desk in any case (an index in 9h_helpdesk).
+model HelpKind {
+  id        String         @id @default(cuid())
+  deskId    String
+  desk      Desk           @relation(fields: [deskId], references: [id], onDelete: NoAction)
+  name      String
+  days      Int // working days to answer, 1 to 30
+  firstId   String?
+  first     Employee?      @relation("HelpFirst", fields: [firstId], references: [id], onDelete: SetNull)
+  private   Boolean        @default(false) // always
+  offered   Boolean        @default(true) // one with questions is taken off, not deleted
+  questions HelpQuestion[]
+  companyId String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([firstId])
+}
+
+/// Who may read one is decided in src/lib/desks/questions.ts. Subject sealed for "help-subject:<id>".
+model HelpQuestion {
+  id         String      @id @default(cuid())
+  askerId    String
+  asker      Employee    @relation("HelpAsked", fields: [askerId], references: [id], onDelete: NoAction)
+  kindId     String
+  kind       HelpKind    @relation(fields: [kindId], references: [id], onDelete: NoAction)
+  answererId String? // empty when the desk has nobody
+  answerer   Employee?   @relation("HelpAnswers", fields: [answererId], references: [id], onDelete: NoAction)
+  private    Boolean     @default(false)
+  state      String      @default("OPEN") // OPEN | WAITING (for the person) | CLOSED
+  subject    Bytes
+  askedOn    DateTime    @db.Date // the clock starts the day after; again when it is opened again
+  days       Int // as promised then
+  seen       Int         @default(1) // the last entry the person has read
+  closedOn   DateTime?   @db.Date
+  took       Int? // working days, without those spent waiting for the person
+  late       Boolean?
+  formKey    String
+  createdAt  DateTime    @default(now())
+  entries    HelpEntry[]
+  companyId  String      @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([askerId, formKey])
+  @@index([kindId, state])
+  @@index([answererId])
+  @@index([state, closedOn])
+}
+
+/// Never edited, and gone only with its question (triggers in 9h_helpdesk). Steps: src/lib/desks/questions.ts. Text sealed for "help-entry:<id>".
+model HelpEntry {
+  id          String       @id @default(cuid())
+  questionId  String
+  question    HelpQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  seq         Int
+  step        String
+  text        Bytes?
+  deskId      String? // whose note, or the desk it was handed to
+  desk        Desk?        @relation(fields: [deskId], references: [id], onDelete: NoAction)
+  toId        String?
+  to          Employee?    @relation("HelpTo", fields: [toId], references: [id], onDelete: NoAction)
+  on          DateTime     @db.Date
+  createdById String
+  createdAt   DateTime     @default(now())
+  files       HelpFile[]
+  companyId   String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([questionId, seq])
+  @@index([deskId])
+  @@index([toId])
+}
+
+/// Sealed for "help-file:<id>", its name for "help-file-name:<id>" (ADR-008).
+model HelpFile {
+  id        String    @id @default(cuid())
+  entryId   String
+  entry     HelpEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  n         Int
+  name      Bytes
+  type      String // pdf | jpg | png
+  size      Int
+  data      Bytes
+  companyId String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([entryId, n])
 }
 
 model Retest {

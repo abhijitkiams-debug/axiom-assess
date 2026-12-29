@@ -8,7 +8,9 @@ import { Badge, Card, Field, PageHeader, fmtDate } from "@/components/ui";
 import { unnamed } from "@/lib/company";
 import { getAiSettings, getBaseUrl, getEmailSettings } from "@/lib/settings";
 import { redact } from "@/lib/secrets";
-import { saveCompanyName, saveSettings, saveEmailSettings,saveAiSettings, saveRetention, purgeNow } from "../actions";
+import { saveCompanyName, saveSettings, saveEmailSettings,saveAiSettings, saveHelp, saveRetention, purgeNow } from "../actions";
+import { getHelp, KEEP_MONTHS } from "@/lib/desks/help-setup";
+import { hidesAsker } from "@/lib/desks/questions";
 import { RETENTION_DAYS } from "@/lib/retention";
 import { getRetention, previewPurge } from "@/lib/retention-server";
 
@@ -17,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function Settings() {
   await requireRole("SUPER_ADMIN");
   const s = (await prisma.setting.findFirst({ where: { key: "platform" } }))?.value as { name?: string; supportEmail?: string; certificateSignatory?: string; baseUrl?: string } | undefined;
-  const [smtp, ai, retention, base, company] = await Promise.all([getEmailSettings(), getAiSettings(), getRetention(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } })]);
+  const [help, smtp, ai, retention, base, company] = await Promise.all([getHelp(),getEmailSettings(), getAiSettings(), getRetention(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } })]);
   const named = !unnamed(company);
   const due = retention.days ? await previewPurge(retention.days) : null;
   const logs = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
@@ -93,25 +95,34 @@ export default async function Settings() {
               </div>
             )}
           </Card>
+          <Card title="Help">
+            <ActionForm action={saveHelp} className="space-y-3">
+              <Field label="Who to contact about harassment" hint="Shown on everyone’s Help page, such as the name, phone and email of your committee. No desk ever gets these."><textarea name="contact" className="input min-h-24" maxLength={500} defaultValue={help.contact} /></Field>
+              <Field label="Delete closed questions, with their files"><select name="months" className="input" defaultValue={help.months}>{KEEP_MONTHS.map((m) => <option key={m} value={m}>{m} months after they were closed</option>)}</select></Field>
+              <Submit>Save help</Submit>
+            </ActionForm>
+          </Card>
           <Card title="Integrations">
             <div className="flex items-center justify-between text-sm"><span>AI features (profiles, summaries, drafting)</span>{(await aiEnabled()) ? <Badge tone="green">connected</Badge> : <Badge tone="amber">not configured</Badge>}</div>
             <p className="mt-2 text-xs text-ink-500">Choose a provider and key in the AI provider card above. If nothing is saved there, the server&apos;s <code className="font-mono">ANTHROPIC_API_KEY</code> environment variable is used instead. With no provider at all, the app uses simple built-in rules.</p>
           </Card>
         </div>
-        <Card title="Audit log (latest 40)" pad={false}>
+        <Card title="Audit log (latest 40)" pad={false} className="min-w-0">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Audit log">
           <table className="table">
             <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Entity</th></tr></thead>
             <tbody>
               {logs.map((l) => (
                 <tr key={l.id}>
                   <td className="whitespace-nowrap text-xs text-ink-500">{fmtDate(l.createdAt)}</td>
-                  <td className="text-xs">{(l.actorId && actors.get(l.actorId)) ?? "system"}</td>
+                  <td className="text-xs">{hidesAsker(l) ? "Someone, privately" : (l.actorId && actors.get(l.actorId)) ?? "system"}</td>
                   <td><Badge>{l.action}</Badge></td>
                   <td className="text-xs text-ink-500">{l.entity} <span className="font-mono text-ink-400">{l.entityId?.slice(-8)}</span></td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </Card>
       </div>
     </>

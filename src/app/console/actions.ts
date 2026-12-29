@@ -17,6 +17,7 @@ import { DEFAULT_PROCTORING, type ProctoringConfig } from "@/lib/engine/config";
 import { readSheet, SheetError } from "@/lib/sheets";
 import { candidateWhere, collegeCodeOk, collegeRollKey, generatePassword, ID_IN_USE, isRolesOnlySheet, isUniqueViolation, looksLikeUrl, makeLoginId, splitResetEligible, tokenCounterKey, validateRoleRows, validateStudentRows } from "@/lib/students";
 import { saveCompany } from "@/lib/company";
+import { setHelp } from "@/lib/desks/help-setup";
 import { signInsKept } from "@/lib/offers/access";
 import { whyNotYours, yours } from "@/lib/openings/referrals";
 import { Refused } from "@/lib/people/changes";
@@ -1114,6 +1115,20 @@ export async function saveRetention(_: ActionResult, f: FormData): Promise<Actio
   await audit(u.id, "update", "settings", "retention", { days });
   revalidatePath("/console/settings");
   return { ok: true, message: days ? `Saved. Proctoring data is deleted ${days} days after each test ends.` : "Saved. Proctoring data is kept." };
+}
+
+/** Who to contact about harassment, and how long closed questions for a desk are kept (run-the-day D9, FR-C9). */
+export async function saveHelp(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  try {
+    await setHelp(u, { contact: str(f, "contact"), months: Number(str(f, "months")) });
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    return { error: e.message };
+  }
+  revalidatePath("/console/settings");
+  revalidatePath("/my", "layout");
+  return { ok: true, message: "Help saved." };
 }
 
 export async function purgeNow(): Promise<ActionResult> {

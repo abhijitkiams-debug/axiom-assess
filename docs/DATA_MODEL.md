@@ -295,6 +295,18 @@ An item's state is its last entry; nothing else stores it. Steps and where they 
 
 New columns: `JoiningTask.deskId`, `kindId`; `ExitTask.deskId`; both can have the owner `DESK`. What a leaver has to give back is read live, not stored as a task. `ImportBatch` also holds files of items (`state.kind = "ASSETS"`).
 
+### Helpdesk (run-the-day release 18)
+Migration `9h_helpdesk`. All four tables have `companyId` and the lock.
+
+| Table | Holds |
+|---|---|
+| `HelpKind` | Desk, name (unique at the desk), working days to answer, who gets it first, always private or not, still offered or not |
+| `HelpQuestion` | Who asked, kind, answerer, private or not, state, sealed subject, the day the clock started and its days, the last line the person has seen; once closed: the day, working days it took, late or not. The key of the form it came from, unique for each person |
+| `HelpEntry` | One line: its number (unique in the question), step, sealed text, day, by whom; the desk a note belongs to, or where it was handed. Never edited, by the database; goes only with its question |
+| `HelpFile` | A sealed file of a line, its name sealed too |
+
+When an answer is due is stored nowhere: `src/lib/desks/clock.ts` works it out. The database refuses to delete a question that isn't closed. Who asked or answered one can't be deleted. The setting `helpdesk` holds who to contact about harassment and the months closed questions are kept.
+
 ### Rosters (time-and-exit release 15)
 Migration `9e_rosters`. All three tables have `companyId` and the lock.
 

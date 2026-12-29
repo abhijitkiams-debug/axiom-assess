@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
 import { peopleDb } from "../helpers/people";
-import { appUrl, EMPTY_ASSETS, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_ASSETS, EMPTY_HELP, hasTestDb, prismaCli } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -87,6 +87,8 @@ test("links stay inside the company, and the other company's desks are not there
 
 test("the way back is refused while there is something to lose, takes only what this release added, and it can be run again", opts, async () => {
   const undo = () => prismaCli(["db", "execute", "--file", "prisma/migrations/9g_assets/undo.sql", "--url", d.url], d.url);
+  await d.query(EMPTY_HELP);
+  assert.equal(prismaCli(["db", "execute", "--file", "prisma/migrations/9h_helpdesk/undo.sql", "--url", d.url], d.url).code, 0, "the helpdesk (9h) goes first");
   assert.match(undo().out, /items, or tasks for a desk, exist/);
   for (const sql of EMPTY_ASSETS) await d.query(sql);
   await d.query(`INSERT INTO "Setting"(key, value, "updatedAt", "companyId") VALUES ('exit.tasks', '[{"id":"x","owner":"DESK","deskId":"home-desk"}]', now(), 'home')`);

@@ -79,3 +79,40 @@ Live, 2026-12-29 (b17cb66, Railway deploy 901b690f): GitHub's run passed; same r
 Not tested: a screen reader; a real phone; a real asset sheet.
 
 Live, 2026-12-29 (fa657c6, Railway deploy 28922499): GitHub's run passed; the same rows in all existing tables before and after (53,305); five new tables, empty and locked; sign-in answered all 9 checks during the switch; the new pages and the download refuse strangers. Not signed in to on live.
+
+## Release 18: helpdesk (built 2026-12-29, not live)
+
+`clock` = `tests/unit/help-clock.test.ts`; `tables`, `setup`, `questions` = `tests/integration/help-tables.test.ts`, `help-setup.test.ts`, `help-questions.test.ts`.
+
+| Criterion | Tested by |
+|---|---|
+| FR-C1 kinds of question | `setup` "a kind has a time to answer", "one nobody has used goes"; `tables` "a kind of question belongs to a desk" |
+| FR-C2 asking | `questions` "asking: it goes to who is named", "Ask pressed twice", "what can't be asked"; policies: `policies.test.ts`, browser |
+| FR-C3 who has it, when, every reply | `questions` "answering: a reply is new to them", "handing on"; browser |
+| FR-C4 reply, note, hand on, close | `questions` "answering", "two answers at once", "handing on", "a note stays with the desk" |
+| FR-C5 open again | `questions` "closed by the person"; browser |
+| FR-C6, FR-C7 late, away or gone | `questions` "late shows to who answers", "the desk may go on without the person's answer" |
+| FR-C8 the lead's figures | `questions` "the lead sees how many came" |
+| FR-C9 clearing | `questions` "closed questions and their files go", "the hourly clean-up"; `tables` "only a closed question goes" |
+| D9 harassment | `setup` "no kind carries the name of harassment", "who to contact"; browser |
+| AC-C1 private | `questions` "a private question is for who answers it"; `isolation.test.ts` "a private question is nowhere but with who answers it": every page and download in the build, opened by every role, searched for its words |
+| AC-C2 due day | `clock`, all |
+| AC-C3 only their desk's | `questions` "an ordinary question is for the desk" |
+| AC-C4 notes | `questions` "a note stays with the desk"; the same `isolation.test.ts` search |
+| BR-6 logged, no words | `questions` "no log holds a word", "the log shows no name"; `isolation.test.ts` |
+| AC-1, AC-2 companies and roles | `isolation.test.ts`, over every page, route and action in the build |
+| AC-3 phone and keyboard | Browser, below |
+| AC-4 nothing else changes | Every existing test; rehearsal on a copy of live |
+
+| Check | Result |
+|---|---|
+| Type check, lint, build | Clean |
+| All tests, on the final build | 1,123 of 1,123 pass, run in five parts side by side |
+| Speed: 1,006 people, 20,000 questions, 600 of them open | Every help and desk page 40 to 60 ms, 0.3 s for the first request after a start |
+| Load: 1,000 people open two pages each within 30 s, twice for each release in turn | No failures. Middle 25 ms for both; 95% within 355 and 334 ms, release 17 within 391 and 301 ms |
+| Browser, 1360 and 375 px | Ask with a file and a policy that may answer it, ask privately, note, ask back, answer, hand on, close, open again, figures, the contact, a kind of question. No sideways scroll on any new page. Settings scrolled sideways at 375 px because of its log table; fixed, see specs/bugs/settings-log-scroll |
+| Browser, somebody else writes first | What was typed stays, the new line shows, and it can be sent |
+| Browser, keyboard | Opening a question again. Everything else was done with the mouse |
+| Rehearsal on a copy of live (backup of 2026-12-29 18:25) | 17 → 18 → 17 on the new database → undo → 17 → 18. Same rows in all 84 existing tables at each step (53,305 rows). Four new tables, empty and locked |
+
+Not tested: a screen reader; a real phone; several thousand open questions (TECH_DEBT 19).

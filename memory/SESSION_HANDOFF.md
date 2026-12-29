@@ -8,6 +8,7 @@ Last updated: 2026-12-29
 - Time and exit, release 15 (rosters). Live since 2026-12-29.
 
 ## State
+- Release 18 (helpdesk) is built, reviewed and rehearsed 2026-12-29, pushed but not deployed. Going live waits for the go-ahead. Take care: saving a Railway variable deploys `main`. Once live, Company Admin fills in who to contact about harassment (Settings, Help) and HR adds kinds of question to desks; until a desk has one, Help says there is no helpdesk yet.
 - Release 17 (assets) is live: fa657c6, Railway deploy 28922499, 2026-12-29. No desk is set up yet. Next: HR sets up desks and kinds, then brings in the asset sheet. The exit checklist's own task "Collect the laptop, ID card and keys" then says the same as the desks' lines; HR can remove it. Way back: give desk tasks to HR first, then deploy b17cb66.
 - Release 16 (policies and letters) is live: b17cb66, Railway deploy 901b690f, 2026-12-29. No policy is published yet, and no letter can be asked for until HR opens a template for it.
 - Release 15 (rosters) is live: 1d49bed, Railway deploy ed0e7ca6, 2026-12-29. No roster is published yet.

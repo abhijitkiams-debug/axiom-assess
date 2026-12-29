@@ -230,6 +230,24 @@ const assets = (c: CompanyKey) => {
   ];
 };
 
+/** Questions for a desk: one of the employee's that the desk has, one to hand on, one closed today, and a kind to take off. The shared fixture has a private one. */
+const help = (c: CompanyKey) => {
+  const m = MARK[c];
+  const sealed = (words: string | Uint8Array, purpose: string) => `decode('${sealBytes(Buffer.from(words), purpose).toString("hex")}', 'hex')`;
+  const question = (n: number, more: string) => [
+    `INSERT INTO "HelpQuestion"(id, "askerId", "kindId", "answererId", subject, "askedOn", days, "formKey", state, "closedOn", took, late, "companyId") VALUES
+      ('${c}-help${n}', '${c}-next', '${c}-help-kind', '${c}-boss', ${sealed(`${m} payslip${n}`, `help-subject:${c}-help${n}`)}, current_date - 1, 2, 'key${n}', ${more}, '${c}')`,
+    ...([["asked", 1, "ASKED", "NULL", "employee"], ["note", 2, "NOTE", `'${c}-desk'`, "interviewer"]] as const).map(([k, seq, step, desk, by]) =>
+      `INSERT INTO "HelpEntry"(id, "questionId", seq, step, text, "deskId", "on", "createdById", "companyId") VALUES ('${c}-help${n}-${k}', '${c}-help${n}', ${seq}, '${step}', ${sealed(`${m} ${k === "note" ? "desk only" : "words"}${n}`, `help-entry:${c}-help${n}-${k}`)}, ${desk}, current_date - 1, '${c}-${by}', '${c}')`),
+  ];
+  const file = (id: string, entry: string) => `INSERT INTO "HelpFile"(id, "entryId", n, name, type, size, data, "companyId") VALUES ('${c}-${id}', '${c}-${entry}', 1, ${sealed(`${m} ${id}.pdf`, `help-file-name:${c}-${id}`)}, 'pdf', ${letter.length}, ${sealed(letter, `help-file:${c}-${id}`)}, '${c}')`;
+  return [
+    `INSERT INTO "HelpKind"(id, "deskId", name, days, "companyId") VALUES ('${c}-help-kind2', '${c}-desk', '${m} other question', 3, '${c}'), ('${c}-help-kind3', '${c}-desk', '${m} unused question', 3, '${c}')`,
+    ...question(2, "'OPEN', NULL, NULL, NULL"), ...question(3, "'OPEN', NULL, NULL, NULL"), ...question(4, "'CLOSED', current_date, 1, false"),
+    file("help-file2", "help2-asked"), file("help-file3", "help2-note"),
+  ];
+};
+
 /** More rows than the shared fixture has: things the working calls below use up. */
 const extras = (c: CompanyKey) => {
   const m = MARK[c];
@@ -263,7 +281,7 @@ before(async () => {
   const hash = await bcrypt.hash(PASSWORD, 10);
   letter = await makeLetter("Company", "An offer letter.");
   for (const c of ["home", "other"] as const) {
-    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c), ...attendance(c), ...policies(c), ...assets(c)]) await d.query(sql);
+    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c), ...attendance(c), ...policies(c), ...assets(c), ...help(c)]) await d.query(sql);
     cookie[c] = {} as Record<Who, string>;
     for (const w of EVERYONE) {
       cookie[c][w] = `iqp_session=${await signSession({ id: `${c}-${w}`, role: ROLES[w], name: `${MARK[c]} ${w}`, email: null, collegeId: null, companyId: c })}`;
@@ -482,9 +500,16 @@ const PAGES: Record<string, Page[]> = {
   "/console/desks": [
     { url: () => "/console/desks", by: "hr", see: `${H} laptop` }, { url: (b) => `/console/desks?do=desk&desk=${b("desk")}`, by: "admin", see: `Edit ${H} desk` },
     { url: (b) => `/console/desks?do=kind&kind=${b("asset-kind")}`, by: "admin", see: `Edit ${H} laptop` }, { url: (b) => `/console/desks?do=person&desk=${b("desk")}`, by: "admin", see: `Add a person to ${H} desk` },
+    { url: (b) => `/console/desks?do=question&kind=${b("help-kind")}`, by: "admin", see: `Edit: ${H} pay question` },
   ],
   "/my/desk": [{ url: () => "/my/desk", by: "interviewer", see: `${H}-LAP-1` }, { url: (b) => `/my/desk?desk=${b("desk")}&do=add`, by: "interviewer", see: `${H} laptop` }],
   "/my/desk/items/[id]": [{ url: (b) => `/my/desk/items/${b("asset")}`, by: "interviewer", see: `${H}-SN1` }, { url: (b) => `/my/desk/items/${b("asset4")}?do=give`, by: "interviewer", see: "Who gets it" }],
+  "/my/desk/questions": [{ url: () => "/my/desk/questions", by: "interviewer", see: `${H} payslip2` }, { url: () => "/my/desk/questions?show=waiting&q=person", by: "interviewer", see: "Private question" }],
+  "/my/desk/questions/[id]": [{ url: (b) => `/my/desk/questions/${b("help2")}`, by: "interviewer", see: `${H} desk only2` }, { url: (b) => `/my/desk/questions/${b("help")}`, by: "interviewer", see: `${H} secret subject` }, { url: (b) => `/my/desk/questions/${b("help2")}?do=hand`, by: "interviewer", see: `${H} other question` }],
+  "/my/help": [{ url: () => "/my/help", by: "employee", see: `${H} payslip2` }],
+  "/my/help/[id]": [{ url: (b) => `/my/help/${b("help2")}`, by: "employee", see: `${H} words2` }, { url: (b) => `/my/help/${b("help4")}`, by: "employee", see: "Not solved?" }],
+  "/console/desks/questions": [{ url: () => "/console/desks/questions", by: "hr", see: `${H} payslip2` }, { url: () => "/console/desks/questions?show=closed&q=next", by: "admin", see: `${H} payslip4` }],
+  "/console/desks/questions/[id]": [{ url: (b) => `/console/desks/questions/${b("help2")}`, by: "hr", see: `${H} words2` }, { url: (b) => `/console/desks/questions/${b("help2")}?do=note`, by: "admin", see: "A note for the desk" }],
   "/console/structure": [
     { url: () => "/console/structure?kind=DEPARTMENT", by: "hr", see: `${H} team` },
     { url: (b) => `/console/structure?kind=GRADE&edit=${b("grade")}`, by: "admin", see: `Edit ${H} grade` },
@@ -527,6 +552,12 @@ const ROUTES: Record<string, Route[]> = {
   "/api/me/documents": [{ method: "POST", url: () => "/api/me/documents", body: (b) => parts({ ask: b("x") === "home-x" ? "photo-id" : "none", file: signedPdf() }), by: "employee", status: 200, see: /"id":"home-offer8"/ }],
   "/api/offer-files/[id]": [{ url: (b) => `/api/offer-files/${b("appointment8")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("doc6")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter3")}`, by: "student", status: 200, see: "%PDF" }],
   "/api/apply/[slug]/[id]": [{ method: "POST", url: (b) => `/api/apply/home-co/${b("opening")}`, body: () => parts({ name: "New", email: "new@example.test", phone: "+91 90000 00009", consent: "yes", key: "k".repeat(43), file: signedPdf() }), by: null, status: 200, see: "/c/home-co/application/" }],
+  "/api/questions": [
+    { method: "POST", url: () => "/api/questions", body: (b) => parts({ kindId: b("help-kind"), subject: "Payslip", text: "Where is it?", formKey: "k1", file: signedPdf() }), by: "employee", status: 200, see: /"id":/ },
+    { method: "POST", url: () => "/api/questions", body: (b) => parts({ id: b("help2"), seq: 2, text: "It is on its way.", file: signedPdf() }), by: "interviewer", status: 200, see: /"id":"home-help2"/ },
+    { method: "POST", url: () => "/api/questions", body: (b) => parts({ id: b("help4"), seq: 1, text: "Still not there." }), by: "employee", status: 200, see: /"id":"home-help4"/ },
+  ],
+  "/api/question-files/[id]": [{ url: (b) => `/api/question-files/${b("help-file2")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/question-files/${b("help-file3")}`, by: "interviewer", status: 200, see: "%PDF" }],
   "/api/leave-files": [{ method: "POST", url: () => "/api/leave-files", body: (b) => parts({ ask: b("leave3"), file: signedPdf() }), by: "employee", status: 200, see: /"id":/ }],
   "/api/leave-files/[id]": [{ url: (b) => `/api/leave-files/${b("leave-file")}`, by: "hr", status: 200, see: "%PDF" }],
   "/api/export/leave": ["leave", "waiting", "balances", "entries"].map((what) => ({ url: () => `/api/export/leave?what=${what}&from=2025-01-01&to=${what === "balances" ? week(1).toDay : "2099-12-31"}`, by: "hr" as const, status: 200, see: `${H} person` })),
@@ -543,6 +574,7 @@ const ROUTES: Record<string, Route[]> = {
   ],
   "/api/policy-files/[id]": [{ url: (b) => `/api/policy-files/${b("policy-version2")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/policy-files/${b("acceptance2")}`, by: "hr", status: 200, see: "%PDF" }],
   "/api/export/policies": [{ url: () => "/api/export/policies", by: "hr", status: 200, see: `${H} person` }, { url: (b) => `/api/export/policies?policy=${b("company-policy2")}`, by: "admin", status: 200, see: "On paper" }],
+  "/api/export/questions": [{ url: () => "/api/export/questions", by: "hr", status: 200, see: `${H} pay question` }],
   "/api/export/assets": [{ url: () => "/api/export/assets", by: "hr", status: 200, see: `${H} person` }, { url: () => "/api/export/assets?mine=1", by: "interviewer", status: 200, see: `${H}-SN1` }],
   "/api/employee-files/[id]": [{ url: (b) => `/api/employee-files/${b("leaving-letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/employee-files/${b("own-letter")}`, by: "employee", status: 200, see: "%PDF" }],
   "/api/export/exits": [{ url: () => "/api/export/exits?from=2026-01-01&to=2026-12-31", by: "hr", status: 200, see: `${H} leaver` }],
@@ -720,7 +752,14 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "keepItem", page: "/console/assets", args: ({ b, t }) => form({ kindId: b("asset-kind"), tag: `${t}-2`, "detail serial": t, on: "2026-04-01" }) },
     { name: "keepItem", by: "hr", page: "/console/assets", args: ({ a, b, t }) => form({ kindId: a("asset-kind"), tag: `${t}-3`, locationId: b("location"), on: "2026-04-01" }) },
   ],
+  "src/app/my/help-actions.ts": [
+    { name: "policiesOn", by: "employee", page: "/my/help", args: ({ b }) => [`${MARK[b("x") === "home-x" ? "home" : "other"]} handbook`], want: /home-company-policy2/, never: /other-company-policy/ },
+    { name: "handQuestion", by: "interviewer", page: "/my/desk", args: ({ b, t }) => form({ id: b("help3"), seq: 2, to: `k:${b("help-kind2")}`, why: t }) },
+  ],
   [`${C}asset-actions.ts`]: [
+    { name: "keepHelpKind", args: ({ b, t }) => form({ id: b("help-kind3"), deskId: b("desk"), name: t, days: 4, firstId: b("boss") }) },
+    { name: "keepHelpKind", by: "hr", args: ({ a, b, t }) => form({ deskId: a("desk"), name: `${t} more`, days: 4, firstId: b("boss") }) },
+    { name: "dropHelpKind", args: ({ b }) => [b("help-kind3")] },
     { name: "keepDesk", args: ({ b, t }) => form({ id: b("desk2"), name: t, locationId: b("location") }) },
     { name: "keepDesk", by: "hr", args: ({ b, t }) => form({ name: `${t} more`, locationId: b("location"), lettersWait: "1" }) },
     { name: "addMember", args: ({ a, b }) => form({ deskId: a("desk2"), person: b("001") }) },
@@ -912,6 +951,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "saveEmailSettings", args: ({ t }) => form({ host: "127.0.0.1", port: 1, security: "none", user: "", fromName: t, fromAddress: "a@example.test", password: "" }) },
     { name: "saveAiSettings", args: ({ t }) => form({ provider: "selfhosted", apiKey: "", model: t, baseUrl: "http://127.0.0.1:1" }) },
     { name: "testAiConnection", args: () => [], want: /"ok":false/ },
+    { name: "saveHelp", args: ({ t }) => form({ contact: t, months: 12 }), want: /"ok":true/ },
     { name: "saveRetention", args: () => form({ days: 30 }), want: /"ok":true/ },
     { name: "purgeNow", args: () => [], want: /Deleted proctoring data/ },
     { name: "addAssessmentCandidate", args: ({ a, b }) => form({ assessmentId: a("test3"), who: `${b("student2")}@example.test` }) },
@@ -1227,6 +1267,30 @@ test("a desk sees its own items and a few work facts, and nobody else sees eithe
   const guess = (person: string) => act("moveItem", form({ id: "home-asset4", seq: 1, step: "GIVEN", person, on: inDays(0).slice(0, 10) }), "employee");
   for (const text of [await guess("001"), await guess("no such number")]) assert.match(text, /That item was not found/, "nor learns whose number it is");
   report("desks");
+});
+
+test("a private question is nowhere but with who answers it, and a desk's notes never reach who asked (run-the-day AC-C1, AC-C3, AC-C4)", opts, async () => {
+  const id: Id = (x) => `home-${x}`, pages = [...new Set([...Object.values(PAGES).flat().map((p) => p.url(id, id)), "/my/desk/questions/home-help", "/console/desks/questions/home-help", "/my/help/home-help"])];
+  const gets = [...Object.values(ROUTES).flat().filter((r) => !r.method && r.status === 200).map((r) => r.url(id)), "/api/question-files/home-help-file"];
+  const secret = /HOMEMARK secret/, note = /HOMEMARK desk only/;
+  for (const w of EVERYONE) {
+    const urls = [...pages, ...gets];
+    for (let i = 0; i < urls.length; i += 8) await Promise.all(urls.slice(i, i + 8).map(async (url) => {
+      const { text } = await ask(url, { as: cookie.home[w] });
+      if (secret.test(text) && !(w === "interviewer" && /help/.test(url))) failures.push(`${w} ${url} shows a private question`);
+      if (note.test(text) && !["interviewer", "admin", "hr"].includes(w)) failures.push(`${w} ${url} shows a note`);
+    }));
+  }
+  assert.match((await ask("/my/desk/questions/home-help", { as: cookie.home.interviewer })).text, secret);
+  assert.match((await ask("/console/desks/questions", { as: cookie.home.hr })).text, /HOMEMARK desk(<!-- -->)?: (<!-- -->)?1/, "only how many wait");
+  for (const w of ["student", "viewer", "college-admin", "employee"] as const) for (const f of ["help-file", "help-file3"]) if ((await ask(`/api/question-files/home-${f}`, { as: cookie.home[w] })).status !== 404) failures.push(`${w} opened ${f}`);
+  for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) if ((await ask("/api/export/questions", { as: cookie.home[w] })).status !== 404) failures.push(`${w} downloaded the questions`);
+  // Nor in the log, whose every line stays: neither its words nor who asked.
+  const logged = await d.query<{ x: string }>(`SELECT meta::text AS x FROM "AuditLog" WHERE action LIKE 'question.%'`);
+  assert.ok(logged.length > 3);
+  assert.ok(logged.every(({ x }) => !/HOMEMARK|Payslip|Where is it|on its way/.test(x)));
+  assert.equal((await d.query(`SELECT id FROM "AuditLog" WHERE action LIKE 'question.%' AND "entityId" = 'home-help' AND meta::text LIKE '%home-person%'`)).length, 0);
+  report("questions");
 });
 
 test("closing a leaver's sign-in ends the session they have at its next click (time-and-exit FR-B10, AC-B3)", opts, async () => {

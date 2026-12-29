@@ -8,7 +8,7 @@ import { checked } from "../../src/lib/offers/files";
 import { makeLetter } from "../../src/lib/offers/pdf";
 import { changeValues, saveItem } from "../../src/lib/people/changes";
 import { deleteGroup, leaveByDepartment, saveGroup } from "../../src/lib/people/groups";
-import { accept, discardDraft, openPolicyFile, policiesFor, policyList, publish, readPolicy, retirePolicy, saveDetails, saveDraft, toAccept, type DraftInput } from "../../src/lib/policies/policies";
+import { accept, discardDraft, openPolicyFile, policiesAbout, policiesFor, policyList, publish, readPolicy, retirePolicy, saveDetails, saveDraft, toAccept, type DraftInput } from "../../src/lib/policies/policies";
 import { admin, as, HR, hrPune, leaveWorld, NOW, type World } from "../helpers/leave";
 import { asHome, peopleDb, person, refused } from "../helpers/people";
 import { hasTestDb } from "../helpers/test-db";
@@ -177,6 +177,10 @@ t("a PDF is sealed, found by its words, and opened only by those it is for", asy
   const found = async (words: string) => (await policiesFor(await as("dev"), words)).map((p) => p.name);
   assert.deepEqual([await found("zeppelins train"), await found("kinder"), await found("TRAV"), await found("zeppelins kinder"), await found("100%")], [["Travel"], ["Code of conduct"], ["Travel"], [], []]);
   assert.deepEqual(await policiesFor(await as("bala"), "promise"), [], "words of a policy that isn't theirs find nothing");
+  // Before asking a desk (FR-C2): any of the words will do, most of them first; small words don't count.
+  const about = async (who: string, subject: string) => (await policiesAbout(await as(who), subject)).map((p) => p.name);
+  assert.deepEqual(await about("dev", "Can I be kinder about the zeppelins and the train?"), ["Travel", "Code of conduct"]);
+  assert.deepEqual([await about("dev", "how do I"), await about("dev", ""), await about("dev", "platypus"), await about("bala", "promise")], [[], [], [], []]);
 });
 
 t("a long PDF is found by a word on its last page (FR-A3)", async () => {

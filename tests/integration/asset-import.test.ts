@@ -121,4 +121,9 @@ t("an import of people can't be undone once someone it added holds or held an it
   await putMember(v, it, b.who, true);
   await refused(undoImport(v, ACTOR, a.x), /has or had an item/);
   await refused(undoImport(v, ACTOR, b.x), /on a desk/);
+  // Nor once they asked a desk something, or one was handed to them (release 18).
+  const c = await bring("N-3"), e = await bring("N-4"), kind = (await prisma.helpKind.create({ data: { deskId: it, name: "Help", days: 1 } })).id;
+  const q = (await prisma.helpQuestion.create({ data: { askerId: c.who, kindId: kind, subject: new Uint8Array(1), askedOn: new Date(TODAY), days: 1, formKey: "k" } })).id;
+  await prisma.helpEntry.create({ data: { questionId: q, seq: 1, step: "HANDED", deskId: it, toId: e.who, on: new Date(TODAY), createdById: "admin" } });
+  for (const i of [c, e]) await refused(undoImport(v, ACTOR, i.x), /a question for a desk/);
 });

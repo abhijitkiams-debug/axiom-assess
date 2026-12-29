@@ -40,10 +40,10 @@ Every table carries `companyId`, the lock and link checks. Migrations only add t
 
 | Table | Holds |
 |---|---|
-| `QuestionKind` | Desk, name, working days to answer, who gets it first, always private or not |
-| `Question` | Who asks, kind, desk, answerer, private, state, sealed subject; at closing: when, in time or late |
-| `QuestionEntry` | Reply, desk note, or something that happened. Sealed text. Never edited, only deleted with its question |
-| `QuestionFile` | Sealed file that belongs to an entry |
+| `HelpKind` | Desk, name, working days to answer, who gets it first, always private or not |
+| `HelpQuestion` | Who asks, kind (its desk is the question's), answerer, private, state, sealed subject; at closing: when, in time or late |
+| `HelpEntry` | Reply, desk note, or something that happened. Sealed text. Never edited, only deleted with its question |
+| `HelpFile` | Sealed file that belongs to an entry |
 
 **`9i_reports` (release 19):** `SavedReport`: name, report, filters, whose, shared or not.
 
@@ -132,6 +132,15 @@ open <--they reply-- waiting for them
 
 **Files:** PDF, JPG or PNG, 5 MB each, five an entry, through the checks other uploads use.
 
+**As built (release 18)**
+- The tables are called `Help*`: `Question` was already a test question.
+- Asked back on its last day, a question is due again on the first working day from their answer on. A desk reply that doesn't wait ends the waiting: the desk went on without them.
+- Lists of questions can be searched by who asked. A private one shows as "Private question" until it is opened, since opening is what is logged.
+- The person's page counts lines as they see them, so a gap never tells them that the desk wrote a note.
+- In the log on the Settings page, what someone did on their own private question shows as "Someone, privately".
+- A kind of question that was used can't be asked any more once removed; it goes when its questions are deleted. Months to keep: 6, 12, 24, 36 or 60.
+- Questions have a download of their own. In the download of everyone, 20,000 of them would make the file too big to read back.
+
 **Clearing.** Closed questions go with their files after the months set (default 24), in the hourly clean-up. The lead's figures then no longer include them, and the page says so.
 
 ## 7. Reports
@@ -206,12 +215,12 @@ My documents
 | `offers/setup.ts`, `joining.ts` | The desk as an owner |
 | `people/groups.ts` | A group used by a policy counts as in use |
 | `people/import.ts` | Undo refuses once someone it added has accepted, asked, holds or held an item, or is on a desk |
-| `people/export.ts` | Gains acceptances, items and their history, and questions as facts without words. It says private words are left out |
+| `people/export.ts` | Gains items and their history. Acceptances and questions have their own downloads; that of questions holds facts, no words, nothing private |
 | Hourly clean-up | Old questions |
 | `my/layout.tsx`, `my/tasks` | The counts and the confirming |
 | Two-company test | Every new page, action, route and table joins, or it fails |
 
-**Way back.** The release before runs on each migration. Going back from 16: retire the *On request* templates first. From 17: give joining and exit tasks that belong to a desk to HR first, and use the old asset sheet meanwhile. From 18 and 19: nothing to do; what is stored waits.
+**Way back.** The release before runs on each migration. Going back from 16: retire the *On request* templates first. From 17: give joining and exit tasks that belong to a desk to HR first, and use the old asset sheet meanwhile. From 18: nothing to do; what is stored waits. But release 17 doesn't know to hide who asked something private in the log on the Settings page, which Company Admin sees. From 19: nothing to do.
 
 ## 11. Speed
 - `/my` reads its menu on every page. The new counts add two queries for everyone and one for desk members; "to accept" also needs the person's timeline, which today is read there only when attendance is in use; it is read once and shared. Measured before and after.

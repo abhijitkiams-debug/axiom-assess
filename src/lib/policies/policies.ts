@@ -190,6 +190,18 @@ export async function policiesFor(v: Viewer, words = ""): Promise<MyPolicy[]> {
   return all.filter((p) => found.some((f) => f.id === p.versionId));
 }
 
+/** Words that say nothing about a subject. Those of three letters or fewer are left out anyway. */
+const SMALL = new Set("about after again also been before could does from have here how into just know like more much need should some tell than that their them then there they this want were what when where which will with would your".split(" "));
+/** The policies that apply to someone and hold most words of what they are about to ask, three at most (FR-C2). */
+export async function policiesAbout(v: Viewer, subject: string): Promise<{ id: string; name: string }[]> {
+  const each = [...new Set(subject.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].filter((w) => w.length > 3 && !SMALL.has(w)).slice(0, 8);
+  const all = each.length ? (await own(v)).filter((p) => p.applies) : [];
+  if (!all.length) return [];
+  const found = await prisma.$queryRaw<{ id: string }[]>`SELECT p."id" FROM "PolicyVersion" x JOIN "CompanyPolicy" p ON p."id" = x."policyId" JOIN unnest(${each}) w ON x."body" ILIKE '%' || w || '%' OR p."name" ILIKE '%' || w || '%'
+    WHERE x."id" = ANY(${all.map((p) => p.versionId)}) GROUP BY p."id" ORDER BY count(*) DESC, p."name" LIMIT 3`;
+  return found.map((f) => ({ id: f.id, name: all.find((p) => p.id === f.id)!.name }));
+}
+
 export const isOpen = (p: Pick<MyPolicy, "state">) => p.state === "waiting" || p.state === "late";
 export const toAccept = async (v: Viewer): Promise<number> => (await own(v)).filter(isOpen).length;
 

@@ -75,3 +75,8 @@ specs, code names and UI text.
 | Kind of item | Laptop, phone, access card: belongs to one desk and says what to fill in. | `AssetKind` |
 | Entry | One step in an item's life: given, returned, lost. The last one says how it stands. | `AssetEntry` |
 | Needs you | What waits for the desk: unanswered for three working days, damaged, lost or not received. The menu also counts items with people who are leaving. | `SHOWS` in `src/lib/desks/assets.ts` |
+| Question | Something a person asks a desk. Not a test question. | `HelpQuestion` |
+| Kind of question | Payslips, access to a tool: belongs to one desk, says who gets it first and in how many working days it is answered. | `HelpKind` |
+| Private question | Only who answers it and who leads the desk can read it. | `readable` in `src/lib/desks/questions.ts` |
+| Note | What a desk writes on a question for itself. The person never sees it, nor that there is one. | `HelpEntry` with step `NOTE` |
+| Waiting for them | The desk asked something back; the clock stands still. | state `WAITING` |

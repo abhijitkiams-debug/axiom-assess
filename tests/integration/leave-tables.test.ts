@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
 import { peopleDb } from "../helpers/people";
-import { appUrl, EMPTY_ASSETS, EMPTY_ATTENDANCE, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_ASSETS, EMPTY_HELP, EMPTY_ATTENDANCE, hasTestDb, prismaCli } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -65,6 +65,7 @@ test("undo is refused while there is leave, then takes only what this release ad
   const sql = (file: string) => prismaCli(["db", "execute", "--file", `prisma/migrations/9b_leave/${file}.sql`, "--url", d.url], d.url);
   assert.match(sql("undo").out, /leave has been recorded/);
   await d.query(EMPTY_ATTENDANCE);
+  await d.query(EMPTY_HELP);
   for (const q of EMPTY_ASSETS) await d.query(q); // their history keeps its person
   for (const later of ["9e_rosters", "9d_attendance"]) assert.equal(prismaCli(["db", "execute", "--file", `prisma/migrations/${later}/undo.sql`, "--url", d.url], d.url).code, 0, `${later} goes first`);
   await d.query(`DELETE FROM "Employee" WHERE id IN ('home-person', 'other-person')`); // takes their leave along

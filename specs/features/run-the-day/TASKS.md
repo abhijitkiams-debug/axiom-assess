@@ -29,12 +29,12 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 14 | Migration `9h_helpdesk`; kinds of question | FR-C1, D9; the database refuses an edited entry; run, undone and run again | [ ] |
-| 15 | The clock, pure | FR-C6, AC-C2; weekend, holiday, one added later, waiting twice, opened again | [ ] |
-| 16 | Asking, who gets it, who reads it; files; policies that match | FR-C2, FR-C3, FR-C7, D8, AC-C1, AC-C3; asker on the desk; asker is the lead; answerer away or gone; Ask pressed twice | [ ] |
-| 17 | Replies, desk notes, handing on, closing, opening again; counts | FR-C4 to FR-C6, AC-C4; two answers at once; private to another desk; seven days | [ ] |
-| 18 | The lead's figures; clearing old ones; the harassment contact on Help | FR-C8, FR-C9, D9 | [ ] |
-| 19 | Two-company test; roles; the marker word looked for everywhere; 20,000 questions; browser check; reviews; rehearse; documents; then release 18 (with your OK) | AC-1 to AC-4, BR-2, BR-6; every AC-C in TESTS.md | [ ] |
+| 14 | Migration `9h_helpdesk`; kinds of question | FR-C1, D9; the database refuses an edited entry; run, undone and run again | [x] |
+| 15 | The clock, pure | FR-C6, AC-C2; weekend, holiday, one added later, waiting twice, opened again | [x] |
+| 16 | Asking, who gets it, who reads it; files; policies that match | FR-C2, FR-C3, FR-C7, D8, AC-C1, AC-C3; asker on the desk; asker is the lead; answerer away or gone; Ask pressed twice | [x] |
+| 17 | Replies, desk notes, handing on, closing, opening again; counts | FR-C4 to FR-C6, AC-C4; two answers at once; private to another desk; seven days | [x] |
+| 18 | The lead's figures; clearing old ones; the harassment contact on Help | FR-C8, FR-C9, D9 | [x] |
+| 19 | Two-company test; roles; the marker word looked for everywhere; 20,000 questions; browser check; reviews; rehearse; documents; then release 18 (with your OK) | AC-1 to AC-4, BR-2, BR-6; every AC-C in TESTS.md | [ ] Built and rehearsed 2026-12-29; not live |
 
 ## Release 19: reports
 

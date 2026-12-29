@@ -20,12 +20,12 @@ export const checked = (bytes: Uint8Array, type: FileType, name: string): Checke
 type Refusal = { error: string; status: number };
 const tooBig: Refusal = { error: "The file is too large. The limit is 5 MB.", status: 400 };
 
-/** A form with one file in it, its size known before it is read. */
-export async function readForm(req: Request): Promise<FormData | Refusal> {
+/** A form with up to so many files in it, its size known before it is read. */
+export async function readForm(req: Request, files = 1): Promise<FormData | Refusal> {
   const unread = { error: "Upload could not be read. Try again.", status: 411 };
   const len = Number(req.headers.get("content-length"));
   if (!Number.isFinite(len) || len <= 0) return unread;
-  if (len > MAX_FILE_BYTES + 256 * 1024) return tooBig; // the rest is what was typed
+  if (len > files * MAX_FILE_BYTES + 256 * 1024) return tooBig; // the rest is what was typed
   return (await req.formData().catch(() => null)) ?? { ...unread, status: 400 };
 }
 

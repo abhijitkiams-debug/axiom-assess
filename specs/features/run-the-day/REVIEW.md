@@ -52,3 +52,25 @@ Two independent reviews of the finished work: code and security. No critical or 
 Found by the author after the reviews, both fixed: a column headed only "Employee" wasn't recognised in a file; on one's own item "Lost" was the bright main button.
 
 **Left as they are:** the three accepted points in docs/SECURITY_REVIEW.md. The lead of a desk has no extra power yet; that comes with the helpdesk.
+
+## Release 18: helpdesk (2026-12-29)
+Two independent reviews of the finished work: code and security. No critical or high finding. The fixes were reviewed by nobody but the author.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | Asked back on the last day and answered on a weekend, a question was due on that weekend and then late for good | Fixed: due the next working day |
+| 2 | "Keep it open with the desk" left a waiting question waiting, with its clock stopped | Fixed: such a reply ends the waiting. While it waits, the form offers to keep waiting first |
+| 3 | When somebody else had written meanwhile, what one had typed could only be lost | Fixed: it stays, the page shows the new line, and it can be sent |
+| 4 | 20,000 questions would have made the download of everyone too big to read back | Fixed: a download of their own |
+| 5 | A kind that was taken off couldn't be removed once its questions were deleted, short of offering it again | Fixed |
+| 6 | Thirty messages in ten minutes was too few for someone working through a backlog | Fixed: sixty |
+| 7 | A line break counted twice, so a text within the limit could be refused | Fixed |
+| 8 | From a gap in the numbers of the lines the person could tell that the desk wrote a note (security, low) | Fixed: lines are counted as they see them |
+| 9 | Files of notes used up the person's limit of 20 files (security, low) | Fixed: counted apart |
+| 10 | Release 17, should we go back to it, shows Company Admin who asked something private, in the log (security, low) | Left; written into the way back in DESIGN |
+
+Found by the author's tests: an older test deleted a person who now has a question on record; the test clears questions first.
+
+**Left as they are:** how many private questions wait is shown to HR and Company Admin for each desk, as the design says, so that nobody's is forgotten. Finding 10.
+
+Fixed along with it, older than this release: the log on Settings scrolled the whole page sideways on a phone (specs/bugs/settings-log-scroll).

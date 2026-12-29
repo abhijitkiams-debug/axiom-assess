@@ -507,3 +507,27 @@ Accepted (low): by trying days in the past, a desk member could work out about w
 Accepted: an item may be removed only by undoing its import. The database trusts the import's id for that, so it holds against the app, not against someone with SQL access.
 
 Status: findings of two independent reviews (code, security) fixed; see specs/features/run-the-day/REVIEW.md. The fixes were reviewed by nobody but the author. No critical or high finding.
+
+## 2026-12-29: Run the day, release 18: helpdesk
+
+Change: four new tables under the company lock, three routes, five actions, new pages under `/my/help`, `/my/desk/questions` and `/console/desks/questions`. For the first time Axiom holds something that HR and Company Admin can't read: private questions.
+
+| Threat | Mitigation |
+|---|---|
+| Someone reads a private question | One rule, `readable`, for pages, lists, counts, search, files and actions: who answers it and who leads the desk. Lists don't say what it is about. A test opens every page and download as every role and looks for its words |
+| The words leak from a copy of the database or from the log | Subject, text, files and file names are sealed. The log says what happened, never a word |
+| The log tells who asked | On Settings their own steps show as "Someone, privately" |
+| Reading a private one unseen | Each opening, by page or file, is logged first |
+| A note reaches the person, or tells them it is there | Notes and their files are left out on the server; lines are counted as the person sees them; note files don't count towards their limit |
+| Acting on a question one can't read | Every action finds the question by the same rule, holding it until it is saved. Outside: "not found" |
+| Handing a private one to somebody who shouldn't read it | It stays private; at another desk only the person named for the kind, or the lead, can get it |
+| A complaint of harassment lands at a desk | No kind may carry that name. Help shows who to contact above the form |
+| Someone who left the desk keeps access | Membership is asked each time, also of who answered before |
+| Harmful files | PDF, JPG and PNG by content, 5 MB, five a message, 20 a question; always handed over as a download |
+| Another company | Every new table is locked, and its links are checked by the database |
+
+Accepted (by design, ADR-011): Company Admin or HR for everyone can make themselves lead of a desk and then read its private questions. That is logged, and the person's page names who can read theirs.
+Accepted: HR and Company Admin see how many private questions wait at each desk, and nothing else about them.
+Accepted (low): someone with SQL access to the log can see who asked something private, not what. So can Company Admin if release 17 is put back.
+
+Status: findings of two independent reviews (code, security) fixed but the last one; see specs/features/run-the-day/REVIEW.md. The fixes were reviewed by nobody but the author. No critical or high finding.
