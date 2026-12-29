@@ -4,11 +4,11 @@ Where the last session stopped. Overwritten at the end of every session.
 Last updated: 2026-12-29
 
 ## Was working on
-- Planning what follows time and exit: `run-the-day` spec approved 2026-12-29; plan approved the same day. Release 16 (policies and letters) is live since 2026-12-29. Then 17 (assets), 18 (helpdesk), 19 (reports). `harassment-cases` is a draft.
+- Planning what follows time and exit: `run-the-day` spec approved 2026-12-29; plan approved the same day. Release 16 (policies and letters) and release 17 (assets) are live since 2026-12-29. Then 18 (helpdesk), 19 (reports). `harassment-cases` is a draft.
 - Time and exit, release 15 (rosters). Live since 2026-12-29.
 
 ## State
-- Release 17 (assets) is built, tested, reviewed and rehearsed, 2026-12-29. Not committed, not live: waits for the owner. After it: HR sets up desks and kinds, then brings in the asset sheet. The exit checklist's own task "Collect the laptop, ID card and keys" then says the same as the desks' lines; HR can remove it. Way back: give desk tasks to HR first, then deploy b17cb66.
+- Release 17 (assets) is live: fa657c6, Railway deploy 28922499, 2026-12-29. No desk is set up yet. Next: HR sets up desks and kinds, then brings in the asset sheet. The exit checklist's own task "Collect the laptop, ID card and keys" then says the same as the desks' lines; HR can remove it. Way back: give desk tasks to HR first, then deploy b17cb66.
 - Release 16 (policies and letters) is live: b17cb66, Railway deploy 901b690f, 2026-12-29. No policy is published yet, and no letter can be asked for until HR opens a template for it.
 - Release 15 (rosters) is live: 1d49bed, Railway deploy ed0e7ca6, 2026-12-29. No roster is published yet.
 - Release 14 (attendance) is live: e88c6dc, Railway deploy 20795f78, 2026-12-29. Nobody marks until HR adds a rule.

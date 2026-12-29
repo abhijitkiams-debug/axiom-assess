@@ -38,7 +38,7 @@ Not tested: a screen reader; a real phone; the limit on uploads (read only); a P
 
 Live, 2026-12-29 (b17cb66, Railway deploy 901b690f): GitHub's run passed; same row counts in all 74 existing tables before and after; five new tables, empty and locked; sign-in answered all 36 checks during the switch; the new pages and downloads refuse strangers. Not signed in to on live.
 
-## Release 17: assets (built 2026-12-29, not live)
+## Release 17: assets (live 2026-12-29)
 
 `desks`, `assets`, `tables`, `import`, `tasks` = `tests/integration/desks.test.ts`, `assets.test.ts`, `asset-tables.test.ts`, `asset-import.test.ts`, `desk-tasks.test.ts`; `line` = `tests/unit/asset-line.test.ts`.
 
@@ -77,3 +77,5 @@ Live, 2026-12-29 (b17cb66, Railway deploy 901b690f): GitHub's run passed; same r
 | Rehearsal on a copy of live (backup of 2026-12-29 16:27) | 16 → 17 → 16 on the new database → undo → 16 → 17. Same rows in all existing tables at each step (53,305 rows). Five new tables, empty and locked |
 
 Not tested: a screen reader; a real phone; a real asset sheet.
+
+Live, 2026-12-29 (fa657c6, Railway deploy 28922499): GitHub's run passed; the same rows in all existing tables before and after (53,305); five new tables, empty and locked; sign-in answered all 9 checks during the switch; the new pages and the download refuse strangers. Not signed in to on live.
