@@ -42,7 +42,7 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 24 | Device files | FR-C5; the same file twice; unknown numbers; no In or Out column | [ ] All but a file from the real device |
 | 25 | Corrections, a day in lieu | FR-C9, FR-C11, BR-1; first marks kept | [x] |
 | 26 | Month end: odd days, closing, the sheet, later corrections | FR-C12, FR-C13, AC-C3, AC-C4; a backdated leave, holiday and joining date each show up next month | [x] |
-| 27 | Load test with 1,000 marks in ten minutes and tests running; two-company test; roles; reviews; rehearse; documents; then release 14 (with your OK) | AC-1 to AC-4, section 14 | [ ] All but the release |
+| 27 | Load test with 1,000 marks in ten minutes and tests running; two-company test; roles; reviews; rehearse; documents; then release 14 (with your OK) | AC-1 to AC-4, section 14 | [x] |
 
 ## Release 15: rosters
 

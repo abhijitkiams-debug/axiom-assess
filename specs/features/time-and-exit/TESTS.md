@@ -1,6 +1,6 @@
 # TESTS: Time and exit
 
-## Release 14: attendance (built 2026-12-29, not live)
+## Release 14: attendance (live 2026-12-29)
 
 `day`, `queue`, `form` = `tests/unit/attendance-*.test.ts`; `att` = `tests/integration/attendance.test.ts`; `files`, `tables`, `views` = `tests/integration/attendance-*.test.ts`.
 
@@ -36,6 +36,8 @@
 | Rehearsal on a copy of live (backup of 2026-12-29 11:05) | 13 → 14 → 13 on the new database → undo → 13 → 14. Same rows in all 63 existing tables at each step (53,302 rows). Eight new tables, empty and locked |
 
 Not tested: **a real phone in flight mode**; **a real file from an attendance device** (made-up files in four layouts); a screen reader.
+
+Live, 2026-12-29 (e88c6dc, Railway deploy 20795f78): GitHub's run passed; same rows in all 63 existing tables before and after; eight new tables, empty and locked; sign-in answered all 39 checks during the switch; attendance pages, the download and the mark route refuse strangers; location allowed on the attendance page and the page without signal, not on the sign-in page. Not signed in to on live.
 
 ## Release 13: probation and exit (live 2026-12-29)
 
