@@ -1,6 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { forget, ME } from "@/lib/attendance/queue";
 
 const DEMO = [
   { label: "Company Admin", email: "admin@axiom.test" },
@@ -18,6 +19,7 @@ export default function LoginForm({ showDemo }: { showDemo: boolean }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => forget(ME), []); // whoever marked attendance here is gone: without signal, nobody marks in their name
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

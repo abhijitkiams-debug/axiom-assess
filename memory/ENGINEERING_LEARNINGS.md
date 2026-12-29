@@ -28,3 +28,6 @@ Lessons learned the hard way, so they aren't learned twice.
 | 2026-12-29 | `CHECK (x IN (...) AND ...)` | With `x` empty the test is unknown, and an unknown CHECK passes. Start with `x IS NOT NULL AND` | Every CHECK on a column that may be empty |
 | 2026-12-29 | Records tied to a job someone holds | They can be rehired. Ask of every write: is this still their newest period? | Exits, probations, leave, attendance |
 | 2026-12-29 | Matching a sign-in by email | HR types the work email, so a match proves nothing about whose account it is | Anything that finds an account by address |
+| 2026-12-29 | `navigator.geolocation` time limits | The browser's own limit doesn't run while its permission question is open. Race it against a timer of your own | Anything that waits for a permission |
+| 2026-12-29 | Days worked out from settings each time | Every setting they read can rewrite the past: shifts, rules, their order, groups. Ask of each: what if it changes tomorrow? | Attendance, rosters, leave |
+| 2026-12-29 | Repeatable read and "only one at a time" | A lock taken inside doesn't refresh what was read. Write to a shared row first: the second one fails cleanly | Closing months, year end |

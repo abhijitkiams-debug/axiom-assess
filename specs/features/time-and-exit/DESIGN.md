@@ -174,6 +174,24 @@ Exit:  asked --HR confirms the last day--> confirmed --last day passes--> left
 
 **Rosters (release 15)** are one more source for the same calendar: a published day replaces the pattern's day. Approved leave on a changed day is recounted as in section 5. Overtime is offered as hours past the shift and counts only when approved. HR is warned at 48 hours a week, 144 a quarter, and a week with no day off.
 
+**Settled while building (release 14)**
+- A rule names a group; contractors mark only if a rule's group includes them. Whoever no rule covers counts as present on their working days.
+- A rule starts today or later. For a device's file it may start up to 31 days back. Once started, only its end can change. A shift that a rule uses keeps its hours; make another one instead.
+- Someone whose marks come from a device can't press the button, and a file brings in nobody else.
+- Which shift a mark belongs to: the nearest, from four hours before its start to eight hours after its end. Halfway between two, an In goes to the later one. Without a shift, it is the day it was made.
+- Hours to days, to the nearest half: three quarters of the shift or more is a whole day, a quarter or more is half. The break comes off only once someone was there longer than half the shift. Without a shift, any In and Out is a whole day.
+- Late in and early out are shown, past the grace. They never cut a day.
+- A mark that arrives a minute or more after it was made is "sent late".
+- Whether a mark was at a site stays with it. The coordinates go 90 days after the press.
+- Corrections reach 62 days back. The first month an entity closes may be any finished one; then they close in order.
+- Only what counts makes a correction to a closed month: not minutes, not a renamed kind of leave.
+- A device's file can't be taken back. Wrong days are settled or corrected. Nobody brings in their own rows. In a file with an In and an Out column, 00:00 is no mark and the same time in both is one. Without In or Out, marks within five minutes are one. Double presses that do say In or Out leave the day to settle, until a real file shows how common they are.
+- Who is in a group stays once an attendance rule for it has started, and so does the order of two rules that counted on the same past day. Days are worked out again each time, so either would rewrite them.
+- At most 40 marks from a phone within a day either way.
+- Days older than the last three closed months can't be settled: no sheet would show it. Settling a day answers the request that waited for it.
+- Without signal the phone shows a page of its own, with no names. It knows only whose phone it is, until someone opens the sign-in page. Waiting marks go when their owner opens the page again with signal and signed in; phones don't allow it in the background.
+- Location is allowed by address, and a browser goes by the address it loaded, so links to and from Attendance load the page anew.
+
 ## 8. Who sees what
 
 | Person | Leave | Exit | Attendance |
@@ -184,7 +202,7 @@ Exit:  asked --HR confirms the last day--> confirmed --last day passes--> left
 | Employee | Own; the team's "Away" | Own | Own, with their place |
 | Interviewer, Viewer, College Admin, candidate | Nothing | Own tasks only | Nothing |
 
-The rules use `viewerFor`, `peopleWhere` and `mayManage`, which exist and are tested. Outside them: "not found".
+The rules use `viewerFor`, `peopleWhere` and `mayManage`, which exist and are tested. Outside them: "not found". One exception: a legal entity's month shows whoever worked there then, also after they moved.
 
 ## 9. Screens
 

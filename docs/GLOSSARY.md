@@ -56,3 +56,10 @@ specs, code names and UI text.
 | Notice | Days between saying someone leaves and the last day. Counted from the day after. | `EmploymentPeriod.noticeFrom`, `lastDay` |
 | Release | HR lets the person see their letters. | `EmployeeFile.releasedAt` |
 | Share that left | Leavers against the average of the start and the end of the period. | `exit/numbers.ts` |
+| Mark | One In or Out, with when it was made and when it arrived. | `Mark` |
+| Attendance rule | Which group marks, how and on which shift. Everyone else counts as present on working days. | `AttendanceRule` |
+| Shift | Hours someone works, with break and grace. One past midnight belongs to the day it starts. | `Shift` |
+| Work site | A named place. A mark outside every site is taken and flagged. | `Site` |
+| Correction | Another reading of a day, asked by the person and approved, or set by HR ("settled"). The marks stay. | `DayFix` |
+| Sheet | One closed month of a legal entity, for payroll. It never changes; later corrections go into the next one. | `Sheet`, `SheetDay` |
+| Day in lieu | A day off given for working on a day off or holiday. | `DayFix`, kind `LIEU`; `LeaveRule.forWorking` |

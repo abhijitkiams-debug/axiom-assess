@@ -47,6 +47,10 @@ per module. Last updated: 2026-12-12
 | `src/app/my/leaving` | Resign, withdraw; own last day, leave, wages date and letters (time-and-exit release 13) | `../exit-actions.ts` |
 | `src/app/console/exits` | HR: who is leaving, probations due, who left, the numbers; one exit; lengths, notice and checklist | `[id]`, `setup`, `Numbers.tsx`, `../exit-actions.ts` |
 | `src/lib/exit` | `dates.ts` (notice, probation end, wages due; pure), `probation.ts`, `exits.ts` (every write on an exit, the lists), `access.ts` (closing a sign-in), `letters.ts`, `numbers.ts` (counts from the same rows as the list), `setup.ts`, `words.ts` | `change`, `confirmExit`, `exitFor`, `moves` |
+| `src/app/my/attendance`, `team` | Mark In and Out, today, the week, what is missing, corrections; a manager's people (time-and-exit release 14) | `../attendance-actions.ts`, `src/components/MarkButton.tsx`, `src/app/api/attendance/mark/route.ts` |
+| `public/attendance-sw.js`, `attendance-offline.html` | Marking without signal: a page of its own, for `/my/attendance` only | `src/lib/attendance/queue.ts` keeps the same list |
+| `src/app/console/attendance` | HR: one day, what to settle, months; one person; rules, shifts and sites; files from a device | `[id]`, `setup`, `files`, `../attendance-actions.ts` |
+| `src/lib/attendance` | `day.ts` (a day's state; pure), `days.ts` (everything about people's days in one read), `marks.ts`, `fixes.ts` (corrections, days in lieu), `sheet.ts` (closing a month, later changes), `device.ts` (files), `setup.ts`, `views.ts` (who sees what), `queue.ts` (in the browser) | `dayState`, `daysOf`, `mark`, `monthView`, `closeMonth` |
 | `src/app/console/candidates/[id]` | Candidate page: profile, resume, comments, attempts, by candidate view | `page.tsx` |
 | `src/app/me/` | Candidate portal: assessments, test room, results, certificate, profile | `layout.tsx` |
 | `src/app/api/` | Auth, attempt APIs, exports, templates, credentials download, resume upload (`me/resume`) and download (`resume/[userId]`) | route handlers |

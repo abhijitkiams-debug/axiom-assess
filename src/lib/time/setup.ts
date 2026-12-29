@@ -14,36 +14,45 @@ import { timelines } from "./timeline";
 
 const log = (tx: Tx, actor: Actor, what: string, entityId: string, meta: Prisma.InputJsonObject = {}) =>
   tx.auditLog.create({ data: { actorId: actor.id, action: `leave.${what}`, entity: "leave", entityId, meta } });
-const gone = () => new Refused("That entry was not found. Reload the page.");
-const named = (name: string) => { const s = name.trim(); if (!s || s.length > 80) throw new Refused("Enter a name, in up to 80 characters."); return s; };
-const whole = (n: number | null, from: number, to: number, why: string) => { if (n !== null && (!Number.isInteger(n) || n < from || n > to)) throw new Refused(why); };
+export const gone = () => new Refused("That entry was not found. Reload the page.");
+export const named = (name: string) => { const s = name.trim(); if (!s || s.length > 80) throw new Refused("Enter a name, in up to 80 characters."); return s; };
+export const whole = (n: number | null, from: number, to: number, why: string) => { if (n !== null && (!Number.isInteger(n) || n < from || n > to)) throw new Refused(why); };
 /** The database has the last word on what may exist twice. */
-async function once<T>(why: string, work: Promise<T>): Promise<T> {
+export async function once<T>(why: string, work: Promise<T>): Promise<T> {
   try { return await work; } catch (e) { if (isUniqueViolation(e)) throw new Refused(why); throw e; }
 }
-async function groupFrom(tx: Tx, id: string | null) {
+export async function groupFrom(tx: Tx, id: string | null) {
   if (id !== null && !(await tx.peopleGroup.findUnique({ where: { id }, select: { id: true } }))) throw new Refused("Choose a group from the list.");
   return id;
 }
 
 /* ------------------------------ Order ------------------------------ */
 
+export const LISTS = ["policy", "pattern", "type", "attendance"] as const;
 /** One place up or down in the list; the first that fits is someone's. */
-export const move = (actor: Actor, list: "policy" | "pattern" | "type", id: string, by: -1 | 1) =>
+export const move = (actor: Actor, list: (typeof LISTS)[number], id: string, by: -1 | 1) =>
   peopleWrite(async (tx) => {
     const orderBy = [{ position: "asc" as const }, { id: "asc" as const }];
-    const rows = list === "policy" ? await tx.leavePolicy.findMany({ orderBy, select: { id: true } }) : list === "pattern" ? await tx.workPattern.findMany({ where: { forAll: false }, orderBy, select: { id: true } }) : await tx.leaveType.findMany({ orderBy, select: { id: true } });
+    const rows = list === "policy" ? await tx.leavePolicy.findMany({ orderBy, select: { id: true } }) : list === "pattern" ? await tx.workPattern.findMany({ where: { forAll: false }, orderBy, select: { id: true } })
+      : list === "attendance" ? await tx.attendanceRule.findMany({ orderBy, select: { id: true } }) : await tx.leaveType.findMany({ orderBy, select: { id: true } });
     const ids = rows.map((r) => r.id), at = ids.indexOf(id), to = at + by;
     if (at < 0) throw gone();
     if (to < 0 || to >= ids.length) return;
+    if (list === "attendance") {
+      // Where both counted on a day that has passed, that day would read differently.
+      const two = await tx.attendanceRule.findMany({ where: { id: { in: [ids[at], ids[to]] } }, select: { startsOn: true, endsOn: true } });
+      const both = Math.max(...two.map((r) => +r.startsOn));
+      if (both < +new Date(actor.today) && two.every((r) => !r.endsOn || +r.endsOn >= both)) throw new Refused("Both rules have started, so their order stays. End one, and add another for the days to come.");
+    }
     [ids[at], ids[to]] = [ids[to], ids[at]];
     for (const [position, x] of ids.entries()) {
       const args = { where: { id: x }, data: { position }, select: { id: true } };
-      await (list === "policy" ? tx.leavePolicy.update(args) : list === "pattern" ? tx.workPattern.update(args) : tx.leaveType.update(args));
+      await (list === "policy" ? tx.leavePolicy.update(args) : list === "pattern" ? tx.workPattern.update(args) : list === "attendance" ? tx.attendanceRule.update(args) : tx.leaveType.update(args));
     }
-    await log(tx, actor, "order", id, { list, to });
+    const what = list === "attendance" ? "attendance" : "leave";
+    await tx.auditLog.create({ data: { actorId: actor.id, action: `${what}.order`, entity: what, entityId: id, meta: { list, to } } });
   });
-const LAST = 1_000_000; // a new one goes last; the next move numbers them all
+export const LAST = 1_000_000; // a new one goes last; the next move numbers them all
 
 /* ------------------------------ Work patterns ------------------------------ */
 
@@ -186,6 +195,7 @@ export const removePolicy = (actor: Actor, id: string) =>
 export type RuleInput = {
   offered: boolean; give: Give; days: number; workedPer: number | null; workedAfter: number | null; canAsk: boolean; halfDays: boolean; mostAtOnce: number | null; noticeDays: number;
   documentAfter: number | null; carry: number | null; rest: "LAPSE" | "ENCASH"; lapseDays: number | null; waitMonths: number; countsOff: boolean;
+  forWorking: boolean; // given back for working on a day off or a holiday
 };
 /** The day a rule counts from while its policy isn't switched on: always. */
 export const ALWAYS_ON: Day = "2000-01-01";
@@ -209,9 +219,10 @@ export const saveRule = (actor: Actor, policyId: string, typeId: string, startsO
     whole(x.carry, 0, 36600, "Enter how many days carry over, up to 366.");
     whole(x.lapseDays, 1, 366, "Enter after how many days they lapse, up to 366.");
     whole(x.waitMonths, 0, 60, "Enter the months, up to 60.");
+    if (x.forWorking && x.give === "NONE") throw new Refused("Leave without a balance can’t give a day back for working on a day off.");
     const from = new Date(p.startsOn ? startsOn! : ALWAYS_ON), key = { policyId_typeId_startsOn: { policyId, typeId, startsOn: from } };
-    const { offered, give, days, workedPer, workedAfter, canAsk, halfDays, mostAtOnce, noticeDays, documentAfter, carry, rest, lapseDays, waitMonths, countsOff } = x;
-    const data = { offered, give, days, workedPer, workedAfter, canAsk, halfDays, mostAtOnce, noticeDays, documentAfter, carry, rest, lapseDays, waitMonths, countsOff };
+    const { offered, give, days, workedPer, workedAfter, canAsk, halfDays, mostAtOnce, noticeDays, documentAfter, carry, rest, lapseDays, waitMonths, countsOff, forWorking } = x;
+    const data = { offered, give, days, workedPer, workedAfter, canAsk, halfDays, mostAtOnce, noticeDays, documentAfter, carry, rest, lapseDays, waitMonths, countsOff, forWorking };
     const now = await tx.leaveRule.findUnique({ where: key, select: { _count: { select: { requests: true } } } });
     if (now?._count.requests) throw new Refused("A request already uses the rule from that day. Choose a later day.");
     // Half a year given one way and half another would give twice, or not at all.
@@ -237,14 +248,14 @@ export const copyPolicy = (actor: Actor, id: string): Promise<string> =>
 
 /* ------------------------------ The starting policy ------------------------------ */
 
-const PLAIN: RuleInput = { offered: true, give: "YEARLY", days: 0, workedPer: null, workedAfter: null, canAsk: true, halfDays: true, mostAtOnce: null, noticeDays: 0, documentAfter: null, carry: 0, rest: "LAPSE", lapseDays: null, waitMonths: 0, countsOff: false };
+const PLAIN: RuleInput = { offered: true, give: "YEARLY", days: 0, workedPer: null, workedAfter: null, canAsk: true, halfDays: true, mostAtOnce: null, noticeDays: 0, documentAfter: null, carry: 0, rest: "LAPSE", lapseDays: null, waitMonths: 0, countsOff: false, forWorking: false };
 const BY_HR: Partial<RuleInput> = { give: "HAND", canAsk: false, halfDays: false, countsOff: true };
 /** Spec section 9: a suggestion for HR to change, and for a labour lawyer to read, before it is switched on. */
 const START: { name: string; paid?: false; private?: true; rule: Partial<RuleInput> }[] = [
   { name: "Earned", rule: { give: "MONTHLY", days: 1800, carry: 4500, rest: "ENCASH" } },
   { name: "Casual", rule: { days: 800, mostAtOnce: 3 } },
   { name: "Sick", rule: { days: 1200, documentAfter: 2 } },
-  { name: "Day in lieu", rule: { give: "HAND", lapseDays: 60 } },
+  { name: "Day in lieu", rule: { give: "HAND", lapseDays: 60, forWorking: true } },
   { name: "Bereavement", rule: { days: 500 } },
   { name: "Maternity", private: true, rule: { ...BY_HR, days: 26 * 700 } },
   { name: "Adoption", private: true, rule: { ...BY_HR, days: 12 * 700 } },
@@ -294,12 +305,12 @@ export async function withoutPolicy(v: Viewer, day: Day): Promise<{ id: string; 
   return none.filter((p) => mine.has(p.id)).map(({ id, number, name }) => ({ id, number, name }));
 }
 
-/** How many people would get another policy or pattern that day if a group had these rules. */
+/** How many people would get another policy, pattern or way of marking that day if a group had these rules. */
 export async function movedBy(groupId: string, rules: Rules, day: Day): Promise<number> {
   const [now, then] = await Promise.all([timelines(prisma, null, day), timelines(prisma, null, day, { groupId, rules })]);
   return [...now.people.values()].filter((p) => {
     const q = then.people.get(p.id)!;
-    return (!p.lastDay || p.lastDay >= day) && (policyOn(p, day)?.id !== policyOn(q, day)?.id || p.patternOn(day).days.join() !== q.patternOn(day).days.join());
+    return (!p.lastDay || p.lastDay >= day) && (policyOn(p, day)?.id !== policyOn(q, day)?.id || p.patternOn(day).days.join() !== q.patternOn(day).days.join() || p.marksBy(day)?.id !== q.marksBy(day)?.id);
   }).length;
 }
 

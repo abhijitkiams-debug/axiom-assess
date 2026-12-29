@@ -53,7 +53,8 @@ function RuleFields({ value: r, started, today }: { value?: LeaveRule; started: 
         {tick("carryAll", "All of it carries over", r ? r.carry === null : false)}
         <Field label="What doesn’t carry over"><select name="rest" className="input" defaultValue={r?.rest ?? "LAPSE"}><option value="LAPSE">Lapses</option><option value="ENCASH">Is marked for encashment</option></select></Field>
       </fieldset>
-      {number("lapseDays", "Days HR gives lapse after", r?.lapseDays, "days. Empty for never. For days in lieu.")}
+      {tick("forWorking", "Given back for working on a day off or a holiday", r?.forWorking ?? false, "People ask from their attendance page, and their manager answers.")}
+      {number("lapseDays", "Days given by hand or back lapse after", r?.lapseDays, "days. Empty for never. For days in lieu.")}
     </>
   );
 }

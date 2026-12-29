@@ -819,6 +819,7 @@ model OrgItem {
   openingLocation   Opening[] @relation("OpeningLocation")
   openingDepartment Opening[] @relation("OpeningDepartment")
   holidays          Holiday[]
+  sheets            Sheet[]
   companyId String            @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, kind, name])
@@ -856,6 +857,9 @@ model Employee {
   leaveEntries LeaveEntry[]
   exitTasks   ExitTask[]         @relation("ExitTaskOwner")
   files       EmployeeFile[]
+  marks       Mark[]
+  fixes       DayFix[]
+  sheetDays   SheetDay[]
   companyId  String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -936,6 +940,7 @@ model PeopleGroup {
   createdAt DateTime @default(now())
   patterns  WorkPattern[]
   policies  LeavePolicy[]
+  attendance AttendanceRule[]
   companyId String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, name])
@@ -953,6 +958,7 @@ model ImportBatch {
   createdAt   DateTime   @default(now())
   employees   Employee[]
   leave       LeaveEntry[]
+  marks       Mark[]
   companyId   String     @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
@@ -1042,6 +1048,7 @@ model LeaveType {
   requests  LeaveRequest[]
   days      LeaveDay[]
   entries   LeaveEntry[]
+  fixes     DayFix[]
   companyId String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, name])
@@ -1070,6 +1077,7 @@ model LeaveRule {
   lapseDays     Int? // for days HR gives
   waitMonths    Int            @default(0) // can be used after so many months here
   countsOff     Boolean        @default(false) // days off and holidays inside it count too
+  forWorking    Boolean        @default(false) // what someone gets back for working on a day off
   requests      LeaveRequest[]
   companyId     String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
@@ -1442,6 +1450,146 @@ model JoiningTask {
 
   @@index([joiningId])
   @@index([ownerId])
+}
+
+/// Attendance (specs/features/time-and-exit, release 14). Times of day are minutes after midnight in the company's time zone.
+model Shift {
+  id           String           @id @default(cuid())
+  name         String
+  startsAt     Int
+  endsAt       Int // at or before the start: the next day
+  breakMinutes Int              @default(0)
+  grace        Int              @default(0)
+  rules        AttendanceRule[]
+  companyId    String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, name])
+}
+
+model AttendanceRule {
+  id        String      @id @default(cuid())
+  groupId   String
+  group     PeopleGroup @relation(fields: [groupId], references: [id], onDelete: NoAction)
+  position  Int         @default(0)
+  way       String // APP: the button | PLACE: the button, with where the phone is | FILE: a device's file
+  shiftId   String?
+  shift     Shift?      @relation(fields: [shiftId], references: [id], onDelete: NoAction)
+  startsOn  DateTime    @db.Date
+  endsOn    DateTime?   @db.Date
+  companyId String      @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([groupId])
+  @@index([shiftId])
+}
+
+model Site {
+  id        String      @id @default(cuid())
+  name      String
+  lat       Float
+  lng       Float
+  metres    Int
+  places    MarkPlace[]
+  companyId String      @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, name])
+}
+
+model Mark {
+  id         String       @id @default(cuid())
+  employeeId String
+  employee   Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  at         DateTime
+  receivedAt DateTime     @default(now()) // later than `at`: it waited on a phone without signal
+  way        String? // IN | OUT | empty: the device's file doesn't say
+  source     String // APP | FILE
+  place      String? // SITE | OUTSIDE | KEPT: no sites to compare with | MISSING | empty: not asked for
+  key        String // made on the phone, or from the file: the same mark counts once
+  importId   String?
+  import     ImportBatch? @relation(fields: [importId], references: [id], onDelete: NoAction)
+  point      MarkPlace?
+  companyId  String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([employeeId, key])
+  @@index([employeeId, at])
+  @@index([at])
+  @@index([importId])
+}
+
+model MarkPlace {
+  id        String   @id @default(cuid())
+  markId    String   @unique
+  mark      Mark     @relation(fields: [markId], references: [id], onDelete: Cascade)
+  lat       Float
+  lng       Float
+  accuracy  Int // metres
+  siteId    String?
+  site      Site?    @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now()) // deleted 90 days after
+  companyId String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([siteId])
+  @@index([createdAt])
+}
+
+model DayFix {
+  id           String     @id @default(cuid())
+  employeeId   String
+  employee     Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  day          DateTime   @db.Date
+  kind         String // TIMES | COUNT: HR says how much was present | LIEU: a day back for working on a day off
+  inAt         Int?
+  outAt        Int? // past 1440: the next day
+  amount       Int?
+  typeId       String?
+  type         LeaveType? @relation(fields: [typeId], references: [id], onDelete: NoAction)
+  reason       String
+  state        String     @default("WAITING") // WAITING | APPROVED | DECLINED | CANCELLED
+  createdById  String
+  createdAt    DateTime   @default(now())
+  answeredById String?
+  answeredAt   DateTime?
+  answer       String?
+  companyId    String     @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([employeeId, day])
+  @@index([state])
+  @@index([typeId])
+}
+
+/// A closed month of one legal entity. The database refuses any change to it.
+model Sheet {
+  id         String     @id @default(cuid())
+  entityId   String
+  entity     OrgItem    @relation(fields: [entityId], references: [id], onDelete: NoAction)
+  month      DateTime   @db.Date
+  closedById String
+  closedAt   DateTime   @default(now())
+  days       SheetDay[]
+  companyId  String     @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([entityId, month])
+}
+
+model SheetDay {
+  sheetId    String
+  sheet      Sheet    @relation(fields: [sheetId], references: [id], onDelete: NoAction)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: NoAction)
+  day        DateTime @db.Date // before the sheet's month: a later correction
+  state      String // PRESENT | HALF | LEAVE | HOLIDAY | OFF | ABSENT | NONE: taken out
+  present    Int      @default(0)
+  absent     Int      @default(0)
+  onLeave    Int      @default(0)
+  off        Int      @default(0)
+  holiday    Int      @default(0)
+  leave      Json     @default("[]") // [{ typeId, name, paid, days }]
+  minutes    Int?
+  why        String   @default("")
+  was        Json? // what the earlier sheet said
+  companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@id([sheetId, employeeId, day])
+  @@index([employeeId, day])
 }
 
 model Retest {

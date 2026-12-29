@@ -227,6 +227,25 @@ In `src/app/console/exit-actions.ts`:
 
 `saveLeaving` in `employee-actions.ts` is gone: a last day is confirmed on the exit.
 
+## Attendance (time-and-exit release 14)
+
+- `POST /api/attendance/mark`: `{ marks: [{ who, key, way: "IN" | "OUT", waitedSince: ISO | null, place: { lat, lng, accuracy } | null }] }`, up to 50. For the signed-in employee only: one with another `who` is refused. Answers `{ results: [{ key, ok, error? }] }`; a mark sent twice is `ok` twice and kept once. `waitedSince` is the phone's time for a mark that waited; without it the server's clock counts. 401 without a session.
+- `GET /api/export/attendance?entity=&month=YYYY-MM`: a closed month as a spreadsheet, logged. HR who sees the whole entity; anyone else gets 404.
+
+In `src/app/my/attendance-actions.ts`: `askCorrection`, `askDayBack`, `cancelCorrection` for oneself; `answerCorrections` for whoever is above the person, and HR in scope.
+
+In `src/app/console/attendance-actions.ts`:
+
+| Action | What it does |
+|---|---|
+| `settle` | HR in scope says how days count, with a reason. Never their own |
+| `closeAttendance` | Closes a month of a legal entity, for good |
+| `saveAttendanceRule`, `endAttendanceRule`, `moveAttendanceRule`, `dropAttendanceRule` | Who marks, how, from when, in what order. These and the ones below: only those who see everyone |
+| `saveWorkShift`, `dropShift`, `saveWorkSite`, `dropSite` | Shifts and work sites |
+| `uploadMarks`, `matchMarks`, `confirmMarks`, `cancelMarks` | A device's file: upload, match its columns, see what it adds, save |
+
+`next.config.mjs` allows geolocation on `/my/attendance` and `/attendance-offline.html` only.
+
 ## Events / Webhooks / Jobs
 The hourly job in `src/lib/retention-server.ts` also starts probations for those who have joined, writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.
 

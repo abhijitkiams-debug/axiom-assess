@@ -1,5 +1,37 @@
 # REVIEW: Time and exit
 
+## Release 14: attendance (2026-12-29)
+Two independent reviews: code and security. They read the code before the fixes below; nobody but the author has reviewed the fixes. No critical finding. No way was found to read or change another company's data, or to answer one's own correction.
+
+Proof: **failed first** = its test was seen to fail before the fix. **Seen** = in the browser. **Read** = no test shows it.
+
+| # | Finding | Outcome | Proof |
+|---|---|---|---|
+| 1 | A device that writes 00:00 for "no punch" made an absent person present, and one punch repeated in both columns left a stray Out on the next day | Fixed: 00:00 in an In or Out column is no mark; the same time in both is one mark | Failed first |
+| 2 | Pressing twice at the door, in a file without In or Out, read as a finished day of no hours: absent, and straight to payroll | Fixed: marks within five minutes are one; the day is incomplete | Failed first |
+| 3 | Changing a group, or the order of two rules, made people absent on days long past | Fixed: refused once an attendance rule for it has started. A new group or rule does it from a day on | Failed first |
+| 4 | A month in which nobody worked could never be closed, and then none after it | Fixed: only the first month needs someone in it | Failed first |
+| 5 | Someone could send marks by the thousand with a script. Marks can't be removed, so the pages for everyone would slow down | Fixed: 40 within a day either way, then a correction is asked for | Failed first |
+| 6 | HR could settle a day four months back; no sheet would show it and nothing said so | Fixed: refused, with the reason | Failed first |
+| 7 | HR settled a day while the person's request waited; approving that later undid HR's answer | Fixed: settling turns the request down, with HR's reason | Failed first |
+| 8 | Two in HR closing different first months at once: the later one was closed without the earlier one's corrections | Fixed: one is told | Failed first |
+| 9 | Pressing In on two phones in the same second kept both | Fixed | Failed first |
+| 10 | A phone up to five minutes ahead could claim a later Out | Fixed: it gets the server's time | Failed first |
+| 11 | A mark from a phone could take the name of one from a device's file, which was then dropped | Fixed: refused | Failed first |
+| 12 | A place could last 97 days, and stayed on the phone with a mark that was refused | Fixed: 90 days from the press; the phone lets go of it | Failed first |
+
+Found by the author in the browser, and fixed: a location question left unanswered kept the button waiting for good (now 20 seconds, then the mark goes without its place); "Asked" vanished after asking for a correction (both seen).
+
+**Rulings**
+- HR of a legal entity sees in its month whoever worked there then, also after they moved away. Payroll for that month needs it. In DESIGN section 8.
+- Marking for someone on their own signed-in phone without signal can't be told apart from them. It shows as "Sent late", and the page says whose phone it is.
+- A phone can lie about where it is. Place is a flag for a person to look at, not proof.
+
+**Left as they are**
+- Moving a department under another still changes who is in a group on past days. The next sheets list what changed, for three months back.
+- A new rule for a device's file that starts in the past can't be placed above a rule that counted then.
+- A place waiting on a phone whose owner never signs in again stays in that browser.
+
 ## Release 13: probation and exit (2026-12-29)
 Three independent reviews: code, security and database. They read the code before the fixes below; nobody but the author has reviewed the fixes. No way was found to read or change another company's data.
 

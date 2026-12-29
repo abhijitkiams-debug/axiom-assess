@@ -35,14 +35,14 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 20 | Migration `9d_attendance`; rules, shifts and sites pages | The database refuses the same mark twice and any change to a closed sheet; run, undone and run again | [ ] |
-| 21 | The mark route and the Attendance page | FR-C1, FR-C2, AC-C1; a mark sent twice counts once; someone whose group doesn't mark is refused | [ ] |
-| 22 | Offline marks; place | FR-C3, FR-C4, AC-C5; a real phone in flight mode; a shared phone; permission refused; location stays off on every other page; gone after 90 days | [ ] |
-| 23 | A day's state, pure | FR-C6, FR-C8, AC-C2; night shifts across a month end; In without Out; half-day leave | [ ] |
-| 24 | Device files | FR-C5; the same file twice; unknown numbers; no In or Out column | [ ] |
-| 25 | Corrections, a day in lieu | FR-C9, FR-C11, BR-1; first marks kept | [ ] |
-| 26 | Month end: odd days, closing, the sheet, later corrections | FR-C12, FR-C13, AC-C3, AC-C4; a backdated leave, holiday and joining date each show up next month | [ ] |
-| 27 | Load test with 1,000 marks in ten minutes and tests running; two-company test; roles; reviews; rehearse; documents; then release 14 (with your OK) | AC-1 to AC-4, section 14 | [ ] |
+| 20 | Migration `9d_attendance`; rules, shifts and sites pages | The database refuses the same mark twice and any change to a closed sheet; run, undone and run again | [x] |
+| 21 | The mark route and the Attendance page | FR-C1, FR-C2, AC-C1; a mark sent twice counts once; someone whose group doesn't mark is refused | [x] |
+| 22 | Offline marks; place | FR-C3, FR-C4, AC-C5; a real phone in flight mode; a shared phone; permission refused; location stays off on every other page; gone after 90 days | [ ] All but the real phone |
+| 23 | A day's state, pure | FR-C6, FR-C8, AC-C2; night shifts across a month end; In without Out; half-day leave | [x] |
+| 24 | Device files | FR-C5; the same file twice; unknown numbers; no In or Out column | [ ] All but a file from the real device |
+| 25 | Corrections, a day in lieu | FR-C9, FR-C11, BR-1; first marks kept | [x] |
+| 26 | Month end: odd days, closing, the sheet, later corrections | FR-C12, FR-C13, AC-C3, AC-C4; a backdated leave, holiday and joining date each show up next month | [x] |
+| 27 | Load test with 1,000 marks in ten minutes and tests running; two-company test; roles; reviews; rehearse; documents; then release 14 (with your OK) | AC-1 to AC-4, section 14 | [ ] All but the release |
 
 ## Release 15: rosters
 

@@ -4,6 +4,7 @@
  * Reads only. Setting them up is setup.ts.
  */
 import { prisma } from "../db";
+import type { Rule as AttendanceRule, RuleWay } from "../attendance/day";
 import type { Give, Person, Policy } from "../leave/balance";
 import type { Tx } from "../people/changes";
 import { addDays, toDay, type Day, type Field } from "../people/fields";
@@ -19,6 +20,8 @@ export type Timeline = Person & {
   patternOn: (day: Day) => Pattern;
   holidayOn: (day: Day) => string | undefined;
   days: (from: Day, to: Day) => DayKind[];
+  here: (day: Day) => boolean; // works here then, now or the time before
+  marksBy: (day: Day) => AttendanceRule | null; // null: doesn't mark attendance
 };
 
 /** Is someone who works there in the group? The same rule as membersOf in people/groups.ts; a test holds them to each other. */
@@ -32,12 +35,13 @@ export const fits = (rules: Rules, at: At, above: (department: string) => string
 
 /** The company's lists, in their order. */
 async function lists(db: Db) {
-  const [groups, patterns, policies, holidays, departments] = await Promise.all([
+  const [groups, patterns, policies, holidays, departments, attendance] = await Promise.all([
     db.peopleGroup.findMany({ select: { id: true, rules: true } }),
     db.workPattern.findMany({ where: { OR: [{ groupId: { not: null } }, { forAll: true }, { people: { some: {} } }] }, orderBy: [{ forAll: "asc" }, { position: "asc" }, { id: "asc" }] }),
     db.leavePolicy.findMany({ where: { startsOn: { not: null } }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { rules: true } }),
     db.holiday.findMany({ select: { id: true, locationId: true, day: true, name: true, optional: true } }),
     db.orgItem.findMany({ where: { kind: "DEPARTMENT" }, select: { id: true, parentId: true } }),
+    db.attendanceRule.findMany({ orderBy: [{ position: "asc" }, { id: "asc" }], include: { shift: true } }),
   ]);
   const parent = new Map(departments.map((d) => [d.id, d.parentId]));
   const above = (id: string) => {
@@ -52,6 +56,7 @@ async function lists(db: Db) {
   }
   return {
     rules: new Map(groups.map((g) => [g.id, readRules(g.rules)])), above, places,
+    attendance: attendance.map((a) => ({ groupId: a.groupId, startsOn: toDay(a.startsOn), endsOn: a.endsOn && toDay(a.endsOn), is: { id: a.id, way: a.way as RuleWay, shift: a.shift } })),
     patterns: patterns.map((p) => ({ id: p.id, groupId: p.groupId, forAll: p.forAll, startsOn: toDay(p.startsOn), days: p.days })),
     policies: policies.map((p) => ({
       id: p.id, groupId: p.groupId, yearMonth: p.yearMonth, startsOn: toDay(p.startsOn!), endsOn: p.endsOn && toDay(p.endsOn),
@@ -102,6 +107,9 @@ export async function timelines(db: Db, ids: string[] | null, today: Day, instea
       return l.policies.find((x) => x.startsOn <= day && (!x.endsOn || day <= x.endsOn) && (x.groupId ? inGroup(x.groupId, day) : !!type && type !== "CONTRACTOR")) ?? null;
     }, joined);
 
+    const marks = stretch(l.attendance.flatMap((x) => [x.startsOn, ...(x.endsOn ? [addDays(x.endsOn, 1)] : [])]), (day) =>
+      l.attendance.find((x) => x.startsOn <= day && (!x.endsOn || day <= x.endsOn) && inGroup(x.groupId, day))?.is ?? null, first);
+
     const patternOn = (day: Day) => (patterns.findLast((x) => x.from <= day) ?? patterns[0]).is;
     const picked = new Set((picksOf.get(p.id) ?? []).map((x) => x.holidayId));
     const places = stretch([], (day) => l.places.get(at(day).LOCATION ?? ""), first);
@@ -115,6 +123,8 @@ export async function timelines(db: Db, ids: string[] | null, today: Day, instea
       id: p.id, number: p.number, name: p.name, joinedOn: joined, lastDay: lastDay && toDay(lastDay), spell: n + 1, at, patternOn, holidayOn,
       spans: policies.filter((x, i) => x.is !== policies[i - 1]?.is).map((x) => ({ from: x.from, policy: x.is })),
       days: (from, to) => calendar(patternOn, holidayOn, from, to),
+      here: (day) => p.periods.some((x) => toDay(x.joinedOn) <= day && (!x.lastDay || toDay(x.lastDay) >= day)),
+      marksBy: (day) => marks.findLast((x) => x.from <= day)?.is ?? null,
       worked: (from, to) => {
         const [a, key] = [from > joined ? from : joined, `${from} ${to}`];
         if (!known.has(key)) known.set(key, eachDay(a, to).reduce((sum, d) => sum + (holidayOn(d) === undefined ? Math.max(0, workOn(patternOn(d), d) - (off.get(d)?.length ?? 0)) : 0), 0));

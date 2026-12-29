@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
 import { peopleDb } from "../helpers/people";
-import { appUrl, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_ATTENDANCE, hasTestDb, prismaCli } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -64,6 +64,8 @@ test("links stay inside the company, and the other company's leave is not there"
 test("undo is refused while there is leave, then takes only what this release added, and it can be run again", opts, async () => {
   const sql = (file: string) => prismaCli(["db", "execute", "--file", `prisma/migrations/9b_leave/${file}.sql`, "--url", d.url], d.url);
   assert.match(sql("undo").out, /leave has been recorded/);
+  await d.query(EMPTY_ATTENDANCE);
+  assert.equal(prismaCli(["db", "execute", "--file", "prisma/migrations/9d_attendance/undo.sql", "--url", d.url], d.url).code, 0, "attendance (9d) goes first");
   await d.query(`DELETE FROM "Employee" WHERE id IN ('home-person', 'other-person')`); // takes their leave along
   assert.deepEqual(await d.query(`SELECT 1 FROM "LeaveEntry"`), []);
   const people = await d.query(`SELECT count(*)::int AS n FROM "Employee"`);

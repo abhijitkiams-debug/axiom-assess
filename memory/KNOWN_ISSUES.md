@@ -55,3 +55,8 @@ regressions. Remove an entry when it is fixed.
 - See specs/features/time-and-exit/REVIEW.md, "Left as they are".
 - Undoing release 13's database change is refused while there is an exit, a probation, an employee's letter or a template for one.
 - Changing how someone leaves, or their last day, doesn't tell them: Axiom sends no email yet.
+
+## Attendance (release 14)
+- See specs/features/time-and-exit/REVIEW.md, "Left as they are".
+- Not tried on a real phone, nor with a real device's file.
+- Undoing release 14's database change is refused while there are marks or closed months.

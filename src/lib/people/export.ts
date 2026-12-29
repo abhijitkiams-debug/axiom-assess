@@ -2,6 +2,7 @@
  * Everything we hold about employees as one workbook, which the importer reads back (hrms-foundation FR-B24).
  * Logged before it is handed over. Only for whoever may see everyone in full.
  */
+import { attendanceSheet } from "../attendance/views";
 import { prisma } from "../db";
 import { exitSheet } from "../exit/numbers";
 import { writeBook } from "../sheets";
@@ -49,7 +50,7 @@ export async function exportPeople(v: Viewer, actor: Actor): Promise<{ body: Buf
       number: p.number, startsOn: text(same[0].startsOn), reason: same[0].reason, ...Object.fromEntries(same.map((c) => [c.field, value(c) || "None"])),
     })))),
     { name: OWN.structure, columns: STRUCTURE_HEAD, rows: items.map((i) => [KEY_LABEL[i.kind], i.name, text(i.code), text(i.parent?.name), text(i.retiredOn)]) },
-    await exitSheet(v), // for the company's own use; the importer leaves it out. Leave has its own downloads, or the file would grow too big to read back.
+    await exitSheet(v), await attendanceSheet(), // for the company's own use; the importer leaves them out. Leave has its own downloads, or the file would grow too big to read back.
   ]);
   return { body, people: people.length };
 }

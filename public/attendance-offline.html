@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Attendance, no signal</title>
+<style>
+  /* The colours and sizes of src/app/globals.css; this page can't load them. */
+  :root { color-scheme: light; }
+  body { margin: 0; background: #f6f7fb; color: #0c1124; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 26rem; margin: 0 auto; padding: 2.5rem 1.25rem; }
+  h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 .5rem; }
+  p { margin: 0 0 1rem; } .soft { color: #5b6387; font-size: .875rem; }
+  button { font: inherit; font-weight: 600; border-radius: .75rem; padding: .625rem 1rem; border: 1px solid #dadde9; background: #fff; color: #0c1124; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #7f80fa; outline-offset: 2px; } button:disabled { opacity: .5; cursor: default; }
+  #mark { width: 100%; padding: 1rem; border: 0; background: #5144e4; color: #fff; margin-bottom: .75rem; }
+  #said:not(:empty) { background: #fffbeb; color: #92400e; border-radius: .5rem; padding: .5rem .75rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; } [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>No signal</h1>
+  <p id="lead"></p>
+  <button id="mark" hidden></button>
+  <div class="row"><button id="other" hidden></button><button id="again">Try again</button></div>
+  <p id="said" role="status"></p>
+  <p id="soft" class="soft" hidden></p>
+</main>
+<script>
+// The same list as src/lib/attendance/queue.ts, which sends it once this page opens with signal.
+(function () {
+  var QUEUE = "attendance:queue", SHIFT = 16 * 3600000, NAME = { IN: "In", OUT: "Out" };
+  var $ = function (id) { return document.getElementById(id); };
+  var read = function (k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+  var me = read("attendance:me"), swapped = false;
+  var mine = function () { var all = read(QUEUE); return (Array.isArray(all) ? all : []).filter(function (k) { return k && k.who === me.who && !k.refused; }); };
+  function next() {
+    var last = mine().sort(function (a, b) { return a.at < b.at ? -1 : 1; }).pop();
+    // An Out that was due when this page last had signal is no longer due the day after.
+    var way = last ? (last.way === "IN" && Date.now() - Date.parse(last.at) < SHIFT ? "OUT" : "IN") : me.next === "OUT" && Date.now() - Date.parse(me.at) < SHIFT ? "OUT" : "IN";
+    return swapped ? (way === "IN" ? "OUT" : "IN") : way;
+  }
+  function show() {
+    var way = next(), waits = mine().length;
+    $("mark").textContent = "Mark " + NAME[way];
+    $("other").textContent = "I mean " + NAME[way === "IN" ? "OUT" : "IN"];
+    $("mark").hidden = $("other").hidden = $("soft").hidden = false;
+    $("lead").textContent = waits ? waits + (waits === 1 ? " mark is" : " marks are") + " kept on this phone. Open this page when you have signal to send " + (waits === 1 ? "it." : "them.") : "You can still mark. It is kept on this phone until you open this page with signal.";
+  }
+  function where(then) {
+    var over = false, done = function (p) { if (!over) { over = true; then(p); } };
+    if (!me.place || !navigator.geolocation) return done(null);
+    $("said").textContent = "Finding where you are…";
+    setTimeout(function () { done(null); }, 20000); // the browser's own limit doesn't run while its question waits for an answer
+    navigator.geolocation.getCurrentPosition(function (p) { done({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }); }, function () { done(null); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+  }
+  function key() { return Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  $("again").onclick = function () { location.reload(); };
+  addEventListener("online", function () { location.reload(); });
+  if (!me || !me.who || !me.next) { $("lead").textContent = "Open this page once with signal and signed in. After that, you can mark without signal too."; return; }
+  $("soft").textContent = "Marks made here are for whoever last opened this page signed in on this phone." + (me.place ? " Your location is kept with the mark, only when you press the button." : "");
+  $("other").onclick = function () { swapped = !swapped; show(); };
+  $("mark").onclick = function () {
+    var way = next(), at = new Date();
+    $("mark").disabled = true;
+    $("said").textContent = "";
+    where(function (place) {
+      $("mark").disabled = false;
+      try {
+        var all = read(QUEUE);
+        localStorage.setItem(QUEUE, JSON.stringify((Array.isArray(all) ? all : []).concat({ key: key(), who: me.who, way: way, at: at.toISOString(), place: place })));
+      } catch (e) { $("said").textContent = "This phone could not keep the mark. Tell HR when you came or left."; return; }
+      swapped = false;
+      show();
+      $("said").textContent = NAME[way] + " at " + at.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) + " is kept on this phone." + (me.place && !place ? " Your location could not be read." : "");
+    });
+  };
+  show();
+})();
+</script>
+</body>
+</html>

@@ -127,7 +127,7 @@ export async function ask(v: Viewer, x: AskInput, employeeId?: string): Promise<
 /* ------------------------------ Answering ------------------------------ */
 
 /** Anyone above them, or HR who may see them. Never the person (BR-1). */
-async function mayAnswer(v: Viewer, employeeId: string): Promise<boolean> {
+export async function mayAnswer(v: Viewer, employeeId: string): Promise<boolean> {
   if (v.selves.includes(employeeId)) return false;
   if (v.reports.includes(employeeId)) return true;
   const p = v.scope && (await findPerson(v, employeeId, "full"));
@@ -303,9 +303,24 @@ export type Waiting = {
 };
 
 /**
- * What waits for the viewer's answer. First for the direct manager; also for the next one up who is here and for HR when there is no manager,
- * the manager is away today, or it has waited three days. `all`: everything HR may answer, whoever it waits for.
+ * Whose answer something waits for. First the direct manager's; also that of the next one up who is here and of HR when there is no manager,
+ * the manager is away today, or it has waited three days.
  */
+export async function answerers(v: Viewer) {
+  const [everyone, awayToday, zone] = await Promise.all([everyoneHere(v.today), prisma.leaveDay.findMany({ where: { day: new Date(v.today), request: { state: "APPROVED" } }, select: { employeeId: true } }), companyZone()]);
+  const at = new Map(everyone.map((p) => [p.id, p])), off = new Set(awayToday.map((a) => a.employeeId));
+  const absent = (id: string) => off.has(id) || at.get(id)?.status === "left";
+  const waits = (employeeId: string, askedAt: Date) => {
+    const p = at.get(employeeId)!, manager = p.managerId, waited = daysBetween(todayIn(zone, askedAt), v.today) >= 3;
+    let up = manager;
+    for (let i = 0; up && absent(up) && i < 50; i++) up = at.get(up)?.managerId ?? null;
+    const holders = [manager, up, ...(waited && manager ? [at.get(manager)?.managerId] : [])];
+    return (v.reports.includes(p.id) && holders.includes(v.employeeId)) || (inScope(v.scope, p) && (!manager || absent(manager) || waited));
+  };
+  return { everyone, at, zone, waits };
+}
+
+/** What waits for the viewer's answer. `all`: everything HR may answer, whoever it waits for. */
 export async function waitingFor(v: Viewer, all = false): Promise<Waiting[]> {
   if (!v.scope && !v.reports.length) return [];
   const rows = await prisma.leaveRequest.findMany({
@@ -313,19 +328,8 @@ export async function waitingFor(v: Viewer, all = false): Promise<Waiting[]> {
     include: { type: true, rule: { select: { documentAfter: true } }, days: { select: { typeId: true } }, files: { select: { id: true, name: true } } },
   });
   if (!rows.length) return [];
-  const [everyone, awayToday] = await Promise.all([everyoneHere(v.today), prisma.leaveDay.findMany({ where: { day: new Date(v.today), request: { state: "APPROVED" } }, select: { employeeId: true } })]);
-  const at = new Map(everyone.map((p) => [p.id, p])), off = new Set(awayToday.map((a) => a.employeeId));
-  const absent = (id: string) => off.has(id) || at.get(id)?.status === "left", zone = await companyZone();
-  const mine = rows.filter((r) => {
-    const p = at.get(r.employeeId)!, manager = p.managerId;
-    const hr = inScope(v.scope, p);
-    if (all || (r.state === "WAITING" && r.answeredById)) return hr;
-    const waited = daysBetween(todayIn(zone, r.createdAt), v.today) >= 3;
-    let up = manager;
-    for (let i = 0; up && absent(up) && i < 50; i++) up = at.get(up)?.managerId ?? null;
-    const holders = [manager, up, ...(waited && manager ? [at.get(manager)?.managerId] : [])];
-    return (v.reports.includes(p.id) && holders.includes(v.employeeId)) || (hr && (!manager || absent(manager) || waited));
-  });
+  const { everyone, at, zone, waits } = await answerers(v);
+  const mine = rows.filter((r) => (all || (r.state === "WAITING" && r.answeredById) ? inScope(v.scope, at.get(r.employeeId)!) : waits(r.employeeId, r.createdAt)));
   if (!mine.length) return [];
   const agreed = mine.flatMap((r) => (r.state === "WAITING" && r.answeredById) || []);
   const [leave, leaving, users] = await Promise.all([

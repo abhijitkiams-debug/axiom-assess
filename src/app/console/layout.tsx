@@ -1,4 +1,5 @@
 import Sidebar, { MobileNav, type NavItem } from "@/components/Sidebar";
+import { fixesFor } from "@/lib/attendance/fixes";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { waitingFor as leaveWaiting } from "@/lib/leave/requests";
@@ -20,7 +21,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   // HR has employee pages only once Company Admin gives access.
   const employees = isSuperAdmin(user) || (user.role === "HR" && (await prisma.employeeAccess.count({ where: { userId: user.id } })) > 0);
   const viewer = employees ? await viewerFor(user) : null;
-  const [waiting, leave, resigned] = viewer ? await Promise.all([waitingFor(viewer), leaveWaiting(viewer), resignationsWaiting(viewer)]) : [0, [], 0];
+  const [waiting, leave, resigned, fixes] = viewer ? await Promise.all([waitingFor(viewer), leaveWaiting(viewer), resignationsWaiting(viewer), fixesFor(viewer)]) : [0, [], 0, []];
   const interviews = hiring || user.role === "INTERVIEWER";
   const linked = await prisma.employee.count({ where: { userId: user.id } });
   const myInterviews: NavItem[] = [
@@ -36,7 +37,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     : [
         { href: "/console", label: "Overview", icon: "◎" },
         { href: "/console/assessments", label: "Assessments", icon: "▤" },
-        ...(employees ? [{ href: "/console/employees", label: "Employees", icon: "❖" }, { href: "/console/leave", label: leave.length ? `Leave (${leave.length} to answer)` : "Leave", icon: "☀" }, { href: "/console/groups", label: "Groups", icon: "◍" }] : []),
+        ...(employees ? [{ href: "/console/employees", label: "Employees", icon: "❖" }, { href: "/console/leave", label: leave.length ? `Leave (${leave.length} to answer)` : "Leave", icon: "☀" }, { href: "/console/attendance", label: fixes.length ? `Attendance (${fixes.length} to answer)` : "Attendance", icon: "◴" }, { href: "/console/groups", label: "Groups", icon: "◍" }] : []),
         ...(hiring ? [{ href: "/console/questions", label: "Question bank", icon: "◇" }, { href: "/console/subjects", label: "Subjects", icon: "◈" }] : []),
         ...(hiring ? [{ href: "/console/colleges", label: "Colleges", icon: "▦" }] : []),
         ...platformItems.filter((i) => i.href !== "/console/settings"),

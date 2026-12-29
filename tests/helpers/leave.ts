@@ -11,7 +11,7 @@ import { person } from "./people";
 
 export const NOW = "2027-06-01"; // a Tuesday
 export const HR = { id: "admin", today: NOW };
-export const RULE: RuleInput = { offered: true, give: "YEARLY", days: 800, workedPer: null, workedAfter: null, canAsk: true, halfDays: true, mostAtOnce: null, noticeDays: 0, documentAfter: null, carry: 0, rest: "LAPSE", lapseDays: null, waitMonths: 0, countsOff: false };
+export const RULE: RuleInput = { offered: true, give: "YEARLY", days: 800, workedPer: null, workedAfter: null, canAsk: true, halfDays: true, mostAtOnce: null, noticeDays: 0, documentAfter: null, carry: 0, rest: "LAPSE", lapseDays: null, waitMonths: 0, countsOff: false, forWorking: false };
 export type World = { ids: Record<"ceo" | "mira" | "dev" | "bala" | "chitra" | "pune", string>; types: Record<"casual" | "earned" | "sick" | "lieu" | "maternity" | "unpaid", string>; policy: string; beta: string };
 
 export async function leaveWorld(d: Awaited<ReturnType<typeof peopleDb>>): Promise<World> {

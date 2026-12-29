@@ -11,7 +11,7 @@ export type Give = "YEARLY" | "MONTHLY" | "WORKED" | "HAND" | "NONE";
 export type EntryKind = "OPENING" | "EARNED" | "LEAVING" | "GIVEN" | "TAKEN" | "RETURNED" | "CARRIED" | "LAPSED" | "ENCASH" | "CORRECTED";
 export type Rule = {
   id: string; typeId: string; startsOn: Day; offered: boolean; give: Give; days: number; workedPer: number | null; workedAfter: number | null;
-  carry: number | null; rest: "LAPSE" | "ENCASH"; lapseDays: number | null;
+  carry: number | null; rest: "LAPSE" | "ENCASH"; lapseDays: number | null; forWorking: boolean;
 };
 export type Policy = { id: string; yearMonth: number; rules: Rule[] };
 /** `made`: not in the database yet. "write" when its day comes; "confirm" when HR confirms the year end. */

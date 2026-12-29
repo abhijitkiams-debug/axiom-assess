@@ -51,6 +51,12 @@ export async function saveGroup(actor: Actor, id: string | null, x: { name: stri
     return await prisma.$transaction(async (tx) => {
       const same = await tx.peopleGroup.findFirst({ where: { name: { equals: x.name.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" }, ...(id && { id: { not: id } }) }, select: { id: true } });
       if (same) throw new Refused("There is already a group with this name.");
+      if (id) {
+        // Days are worked out again each time, so another group would make people absent on days that have passed.
+        const now = await tx.peopleGroup.findUnique({ where: { id }, select: { rules: true, attendance: { where: { startsOn: { lt: new Date(actor.today) } }, select: { id: true }, take: 1 } } });
+        const plain = (r: Rules) => RULES.map((k) => [...(r[k] ?? [])].sort().join()).join("|");
+        if (now?.attendance.length && plain(readRules(now.rules)) !== plain(x.rules)) throw new Refused("This group decides who marks attendance, so who is in it stays. Add another group, and an attendance rule for it.");
+      }
       if (id && !(await tx.peopleGroup.updateMany({ where: { id }, data: x })).count) throw gone();
       const at = id ?? (await tx.peopleGroup.create({ data: x, select: { id: true } })).id;
       await log(tx, actor, id ? "edit" : "add", at, x);
@@ -62,15 +68,15 @@ export async function saveGroup(actor: Actor, id: string | null, x: { name: stri
   }
 }
 
-/** The leave policies and work patterns that go by this group. Whoever changes it changes them for everyone in it. */
+/** The leave policies, work patterns and attendance rules that go by this group. Whoever changes it changes them for everyone in it. */
 export async function groupUses(id: string, db: Tx | typeof prisma = prisma): Promise<string[]> {
-  const g = await db.peopleGroup.findUnique({ where: { id }, select: { policies: { select: { name: true } }, patterns: { select: { name: true } } } });
-  return g ? [...g.policies.map((p) => `the leave policy ${p.name}`), ...g.patterns.map((p) => `the work pattern ${p.name}`)] : [];
+  const g = await db.peopleGroup.findUnique({ where: { id }, select: { policies: { select: { name: true } }, patterns: { select: { name: true } }, attendance: { select: { id: true }, take: 1 } } });
+  return g ? [...g.policies.map((p) => `the leave policy ${p.name}`), ...g.patterns.map((p) => `the work pattern ${p.name}`), ...g.attendance.map(() => "an attendance rule")] : [];
 }
 
-/** Does any leave policy or work pattern go by a department, so that moving one moves people? */
+/** Does any leave policy, work pattern or attendance rule go by a department, so that moving one moves people? */
 export const leaveByDepartment = async (): Promise<boolean> =>
-  (await prisma.peopleGroup.findMany({ where: { OR: [{ policies: { some: {} } }, { patterns: { some: {} } }] }, select: { rules: true } })).some((g) => (g.rules as Rules).DEPARTMENT?.length);
+  (await prisma.peopleGroup.findMany({ where: { OR: [{ policies: { some: {} } }, { patterns: { some: {} } }, { attendance: { some: {} } }] }, select: { rules: true } })).some((g) => (g.rules as Rules).DEPARTMENT?.length);
 
 export const deleteGroup =(actor: Actor, id: string): Promise<void> =>
   prisma.$transaction(async (tx) => {

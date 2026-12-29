@@ -252,6 +252,22 @@ Migration `9c_exit`. All four tables have `companyId` and the lock. The dates of
 
 `LetterTemplate.purpose` says what a letter is for: `OFFER`, `CONFIRMATION` or `LEAVING`. Lengths of probation and notice, and the starting checklist, are company settings (`exit.terms`, `exit.tasks`).
 
+### Attendance (time-and-exit release 14)
+Migration `9d_attendance`. All eight tables have `companyId` and the lock.
+
+| Table | Holds |
+|---|---|
+| `Shift` | A name, start and end in minutes of the day, break, grace. An end before the start is the next day |
+| `AttendanceRule` | Which group marks, how (`APP`, `PLACE`, `FILE`), on which shift, between which dates, in what order |
+| `Site` | A named place and how many metres around it count |
+| `Mark` | One In or Out: when, when it arrived, how. `key` makes a mark sent twice count once. `way` is empty for a device that doesn't say. Never changed, by the database |
+| `MarkPlace` | Where a mark was made. Deleted 90 days after the press, every day by `src/lib/retention-server.ts` |
+| `DayFix` | Another reading of a day: times (`TIMES`), an amount set by HR (`COUNT`), or a day in lieu (`LIEU`), with who asked and who answered |
+| `Sheet` | One closed month of one legal entity |
+| `SheetDay` | One person's day in a sheet as it stood; `was` holds the earlier reading for a day of a month closed before. Neither can be changed or removed, by the database |
+
+A day's state is worked out each time from marks, shift, leave, holidays and corrections (`src/lib/attendance/day.ts`). Only a sheet stores it. `ImportBatch` also holds device files (`state.kind = "MARKS"`). `LeaveRule.forWorking` marks the kind of leave that gives a day back for working on a day off.
+
 ## 3. Relationships Overview
 Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.
 

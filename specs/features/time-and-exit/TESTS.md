@@ -1,5 +1,42 @@
 # TESTS: Time and exit
 
+## Release 14: attendance (built 2026-12-29, not live)
+
+`day`, `queue`, `form` = `tests/unit/attendance-*.test.ts`; `att` = `tests/integration/attendance.test.ts`; `files`, `tables`, `views` = `tests/integration/attendance-*.test.ts`.
+
+| Criterion | Tested by |
+|---|---|
+| AC-C1 a mark sent twice counts once | `att` "a mark sent twice"; `tables` "the same mark is kept once"; `queue` |
+| AC-C2 leave and holidays come first | `day` "leave and holidays come first" |
+| AC-C3 a closed month never changes | `att` "a closed month never changes"; `tables` "a closed sheet takes no change by any route" |
+| AC-C4 totals are their days | `att` "its totals are its days"; `day` "every day adds up to one" |
+| AC-C5 place refused | `att` "flagged, never refused"; browser |
+| FR-C1, FR-C6 | `att` "HR sets up shifts", "what a started rule says stays", "a change to a group or the order"; `day` night shifts |
+| FR-C2, FR-C3 | `att` "the page shows today", "a mark that waited keeps both times"; `queue`; browser |
+| FR-C4 | `att` "place is kept only for a group that needs it", "gone after 90 days"; `isolation.test.ts`: location stays off everywhere else |
+| FR-C5 | `files` |
+| FR-C8 | `day` |
+| FR-C9, FR-C11 | `att` "someone asks to correct a day", "a day worked on a holiday" |
+| FR-C12, FR-C13 | `att` "a month closes in order", "of two people closing", "a day no sheet will ever compare again", "night shifts over a month end" |
+| BR-1, BR-2 | `att` "never their own"; `isolation.test.ts`: HR for some places can't change rules, shifts, sites, files or a group attendance goes by |
+| AC-1, AC-2 two companies, roles | `isolation.test.ts`, over every page, route and action in the build; `views` "who sees whom" |
+| AC-3 phone and keyboard | Browser, below |
+| AC-4 nothing else changes | Every existing test; rehearsal on a copy of live |
+
+| Check | Result |
+|---|---|
+| Type check, lint, build | Clean |
+| All tests, in one go, on the final build | 937 of 937 pass |
+| Speed: 1,006 people, three years, 1.52 million marks | Every page under 1 s; payroll download 1.3 s; closing a month for 1,006 people 4.5 s |
+| Load: 1,000 people opening the page, marking and reopening within 45 s, while 300 test-takers answer at the pace of 1,000 | Everyone marked once; mark p95 285 ms, slowest 515 ms; test answers p95 76 ms; no failures. Run before the review fixes, which added one indexed count to a mark |
+| Browser, 16 screens at 1360 and 375 px | No sideways scroll, no field without a label, one main heading each; marking In by keyboard alone |
+| Browser, no signal (desktop Chromium) | The page opens, the mark waits and goes by itself with its location when signal returns; signed out, it goes after signing in |
+| Browser, a shared phone | The first person's mark stays unsent and unseen while another is signed in; after the sign-in page nobody can mark offline |
+| Browser, location refused or ignored | The mark counts; the person and HR read "Place not sent" |
+| Rehearsal on a copy of live (backup of 2026-12-29 11:05) | 13 → 14 → 13 on the new database → undo → 13 → 14. Same rows in all 63 existing tables at each step (53,302 rows). Eight new tables, empty and locked |
+
+Not tested: **a real phone in flight mode**; **a real file from an attendance device** (made-up files in four layouts); a screen reader.
+
 ## Release 13: probation and exit (live 2026-12-29)
 
 Files in `tests/integration` unless said: `dates` = `tests/unit/exit-dates.test.ts`, `exits` = `exits.test.ts`, `probation`, `access`, `letters`, `leave`, `numbers`, `tables` = `exit-*.test.ts`.

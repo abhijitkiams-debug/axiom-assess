@@ -110,7 +110,7 @@ export async function saveLeaveRule(_: ActionResult, f: FormData): Promise<Actio
     canAsk: f.get("canAsk") === "1", halfDays: f.get("halfDays") === "1", mostAtOnce: whole(f, "mostAtOnce", "the most in one go"), noticeDays: count(f, "noticeDays", "the notice"),
     documentAfter: whole(f, "documentAfter", "after how many days a document is needed"),
     carry: f.get("carryAll") === "1" ? null : days(f, "carry", "the days that carry over") ?? 0, rest: text(f, "rest", 10) as "LAPSE" | "ENCASH",
-    lapseDays: whole(f, "lapseDays", "after how many days they lapse"), waitMonths: count(f, "waitMonths", "the months"), countsOff: f.get("countsOff") === "1",
+    lapseDays: whole(f, "lapseDays", "after how many days they lapse"), waitMonths: count(f, "waitMonths", "the months"), countsOff: f.get("countsOff") === "1", forWorking: f.get("forWorking") === "1",
   }), policyPage(policy));
 }
 

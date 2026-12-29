@@ -64,7 +64,11 @@ function cellText(cell: ExcelJS.Cell): string {
   let v = cell.value as ExcelJS.CellValue;
   if (v && typeof v === "object" && !(v instanceof Date) && "result" in v) v = v.result as ExcelJS.CellValue; // formula: cached result
   if (v === null || v === undefined) return "";
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (v instanceof Date) {
+    // To the second, because Excel keeps a time as a fraction. A time alone is on its first day, in 1899.
+    const [day, time] = Number.isNaN(+v) ? ["", ""] : new Date(Math.round(+v / 1000) * 1000).toISOString().slice(0, 19).split("T");
+    return day < "1900" ? time : time === "00:00:00" ? day : `${day} ${time}`;
+  }
   if (typeof v === "number") {
     // shortcut: only all-zero formats like 00000 are honoured (roll numbers); other formats show the raw number
     const z = /^0+$/.test(cell.numFmt ?? "") ? cell.numFmt!.length : 0;

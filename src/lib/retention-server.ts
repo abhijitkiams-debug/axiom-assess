@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { purgePlaces } from "./attendance/marks";
 import { activeCompanies, everyCompany } from "./company";
 import { prisma, runAs } from "./db";
 import { startProbations } from "./exit/probation";
@@ -85,6 +86,7 @@ export async function purgeEveryCompany() {
     await runAs(id, () => purgeImports()).catch((e) => console.error(`[retention] unfinished imports were not cleared for ${id}`, e));
     await runAs(id, async () => purgeOffers(await companyToday())).catch((e) => console.error(`[retention] old offers were not cleared for ${id}`, e));
     await runAs(id, async () => purgeLeaveFiles(await companyToday())).catch((e) => console.error(`[retention] old leave documents were not cleared for ${id}`, e));
+    await runAs(id, () => purgePlaces()).catch((e) => console.error(`[retention] old places of attendance were not cleared for ${id}`, e));
     await runAs(id, async () => purgeOpenings(await companyToday())).catch((e) => console.error(`[retention] old applications were not cleared for ${id}`, e));
   }
 }

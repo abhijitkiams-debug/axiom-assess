@@ -12,7 +12,8 @@ const migrate = (url: string) => run("node", ["scripts/migrate.mjs"], url);
 const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
 /** Tables later releases add. Left out while empty, so a before and after comparison still lines up. */
 const LATER = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "Offer", "OfferVersion", "OfferFile", "LetterTemplate", "Joining", "JoiningTask", "ImportBatch", "Opening", "Application", "ApplicationFile", "Referral",
-  "WorkPattern", "PatternFor", "Holiday", "HolidayPick", "LeavePolicy", "LeaveType", "LeaveRule", "LeaveRequest", "LeaveDay", "LeaveEntry", "LeaveFile", "Probation", "Exit", "ExitTask", "EmployeeFile"];
+  "WorkPattern", "PatternFor", "Holiday", "HolidayPick", "LeavePolicy", "LeaveType", "LeaveRule", "LeaveRequest", "LeaveDay", "LeaveEntry", "LeaveFile", "Probation", "Exit", "ExitTask", "EmployeeFile",
+  "Shift", "AttendanceRule", "Site", "Mark", "MarkPlace", "DayFix", "Sheet", "SheetDay"];
 const numbers = async (d: TestDb) => (await d.query<{ table: string; rows: number; elsewhere: number; hash: string }>(NUMBERS)).filter((t) => !LATER.includes(t.table) || t.rows > 0);
 
 /** Release 1's files: its schema, and only its migrations. */
@@ -84,7 +85,7 @@ test("the old rules still hold beside the new per-company ones", opts, async () 
   await assert.rejects(d.query(`INSERT INTO "College"(id, name, code, "companyId") VALUES ('c3', 'x', 'ONE', 'other')`), /unique|already exists/i);
   const keys = await d.query<{ i: string }>(`SELECT indexname::text AS i FROM pg_indexes WHERE schemaname = 'public' AND indexdef LIKE 'CREATE UNIQUE%("companyId", %'`);
   assert.deepEqual(keys.map((k) => k.i).sort(), ["College_companyId_code_key", "JobRole_companyId_name_key", "LeaveType_companyId_name_key", "Question_companyId_code_key", "Setting_companyId_key_key", "Subject_companyId_name_key", "User_companyId_email_key", "User_companyId_loginId_key",
-    "Employee_companyId_number_key", "ImportMapping_companyId_name_key", "OrgItem_companyId_kind_name_key", "PeopleGroup_companyId_name_key", "LetterTemplate_companyId_name_key"].sort());
+    "Employee_companyId_number_key", "ImportMapping_companyId_name_key", "OrgItem_companyId_kind_name_key", "PeopleGroup_companyId_name_key", "LetterTemplate_companyId_name_key", "Shift_companyId_name_key", "Site_companyId_name_key"].sort());
 });
 
 test("release 1 starts and writes on the new columns", opts, async () => {
@@ -102,6 +103,7 @@ test("undo restores release 1 exactly, and it can be applied again", opts, async
   assert.equal(migrate(d.url).code, 0);
   assert.notEqual(undo(d).code, 0, "the lock (3) has to be undone first");
   assert.notEqual(undo(d, "3_lock").code, 0, "and the employee tables (4) before it");
+  assert.equal(undo(d, "9d_attendance").code, 0);
   assert.equal(undo(d, "9c_exit").code, 0);
   assert.equal(undo(d, "9b_leave").code, 0);
   assert.equal(undo(d, "9a_referrals").code, 0);

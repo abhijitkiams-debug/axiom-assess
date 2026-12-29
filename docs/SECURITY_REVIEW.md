@@ -425,3 +425,21 @@ Change: four new tables under the company lock, resignations, exits, closing a l
 | Another company | Every new table is locked, and its links are checked by the database |
 
 Accepted: a resignation HR writes down is seen by the person and their managers at once. Status: findings of three independent reviews fixed; the fixes themselves weren't reviewed by anyone else. Details: specs/features/time-and-exit/REVIEW.md.
+
+## 2026-12-29: Time and exit, release 14: attendance
+
+Change: eight new tables under the company lock, a route that takes marks, a service worker for one page, location allowed on that page, files from attendance devices, closed months for payroll.
+
+| Threat | Mitigation |
+|---|---|
+| Marking for someone else | The person comes from the session. A mark names whose phone it was pressed on, and is refused for anyone else; on a shared phone it waits, unseen, for its owner |
+| Approving or settling your own days | `mayAnswer` and `settleDays` leave out every record that is the viewer's own; a device's file too |
+| Following people by their location | Asked only when the button is pressed, only of groups that need it, and only on that page. Kept on the server only for those groups. Managers get it only for a mark outside every site. Gone after 90 days |
+| Changing the past | The database refuses to change or remove a mark, a sheet or its days. What started rules, their shifts and groups say stays |
+| Filling the system with marks | 30 requests a minute; 40 marks within a day either way; 7 days back at most |
+| Reading private leave through attendance | Managers read "Leave"; the kind is for HR and the person |
+| Names or balances left on a phone | The page without signal is one static file. The phone keeps who marks on it, until the sign-in page opens, and the marks that wait |
+| A harmful or prying file | The other importers' limits (5 MB, rows, packed size); pay, bank and ID columns refused; sealed until confirmed, then deleted |
+| Another company | Every new table is locked, and its links are checked by the database |
+
+Accepted: a phone can lie about its place and time (late marks say so); whoever holds a signed-in person's phone can mark as them. Status: findings of two independent reviews fixed; the fixes themselves weren't reviewed by anyone else. Details: specs/features/time-and-exit/REVIEW.md.

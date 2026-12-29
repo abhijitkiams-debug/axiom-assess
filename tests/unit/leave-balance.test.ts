@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { balanceOn, leaveYears, project, take, type Entry, type Person, type Policy, type Rule } from "../../src/lib/leave/balance";
 
-const rule = (typeId: string, x: Partial<Rule>): Rule => ({ id: `${typeId}-rule`, typeId, startsOn: "2000-01-01", offered: true, give: "YEARLY", days: 0, workedPer: null, workedAfter: null, carry: 0, rest: "LAPSE", lapseDays: null, ...x });
+const rule = (typeId: string, x: Partial<Rule>): Rule => ({ id: `${typeId}-rule`, typeId, startsOn: "2000-01-01", offered: true, give: "YEARLY", days: 0, workedPer: null, workedAfter: null, carry: 0, rest: "LAPSE", lapseDays: null, forWorking: false, ...x });
 const policy = (rules: Rule[], x: Partial<Policy> = {}): Policy => ({ id: "p", yearMonth: 1, rules, ...x });
 const P = policy([rule("casual", { days: 800 }), rule("earned", { give: "MONTHLY", days: 1800, carry: 4500, rest: "ENCASH" }), rule("unpaid", { give: "NONE" }), rule("lieu", { give: "HAND" })]);
 const who = (x: Partial<Person> = {}): Person => ({ joinedOn: "2023-01-01", lastDay: null, spell: 1, spans: [{ from: "2027-01-01", policy: P }], worked: () => 0, ...x });

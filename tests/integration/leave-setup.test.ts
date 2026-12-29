@@ -18,7 +18,7 @@ before(async () => { if (hasTestDb) d = await peopleDb(); });
 after(async () => d?.close());
 const boss = () => viewerFor({ id: "admin", role: "SUPER_ADMIN", email: "asha@example.test" }, TODAY);
 const group = (name: string, rules: Rules) => saveGroup(ACTOR, null, { name, rules });
-const RULE = { offered: true, give: "YEARLY" as const, days: 800, workedPer: null, workedAfter: null, canAsk: true, halfDays: true, mostAtOnce: null, noticeDays: 0, documentAfter: null, carry: 0, rest: "LAPSE" as const, lapseDays: null, waitMonths: 0, countsOff: false };
+const RULE = { offered: true, give: "YEARLY" as const, days: 800, workedPer: null, workedAfter: null, canAsk: true, halfDays: true, mostAtOnce: null, noticeDays: 0, documentAfter: null, carry: 0, rest: "LAPSE" as const, lapseDays: null, waitMonths: 0, countsOff: false, forWorking: false };
 const change = async (id: string, values: Record<string, string>, startsOn: string) => {
   const { version } = await prisma.employee.findUniqueOrThrow({ where: { id } });
   await changeValues(ACTOR, id, version, { values, startsOn, reason: "Move" });

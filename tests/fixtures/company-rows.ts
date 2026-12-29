@@ -115,6 +115,17 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
       (${id("leave-given")}, ${id("person")}, ${id("leave-type")}, '2026-01-01', 500, 'OPENING', '2026-01-01', '${m} given', NULL, ${id("import")}, ${id("hr")}, '${c}'),
       (${id("leave-taken")}, ${id("person")}, ${id("leave-type")}, '2026-01-01', -50, 'TAKEN', '2026-06-01', NULL, ${id("leave")}, NULL, NULL, '${c}')`,
     `INSERT INTO "LeaveFile"(id, "requestId", name, type, size, sha256, data, "deleteOn", "createdById", "companyId") VALUES (${id("leave-file")}, ${id("leave")}, '${m} note.pdf', 'pdf', 1, 'x', 'x', '2027-12-31', ${id("admin")}, '${c}')`,
+    // Attendance: the group marks with its place, from a shift, at a site; one mark, one correction that waits, and a month closed in one save.
+    `INSERT INTO "Shift"(id, name, "startsAt", "endsAt", "breakMinutes", grace, "companyId") VALUES (${id("shift")}, '${m} shift', 540, 1080, 60, 10, '${c}')`,
+    `INSERT INTO "AttendanceRule"(id, "groupId", way, "shiftId", "startsOn", "companyId") VALUES (${id("attendance")}, ${id("group")}, 'PLACE', ${id("shift")}, '2026-01-01', '${c}')`,
+    `INSERT INTO "Site"(id, name, lat, lng, metres, "companyId") VALUES (${id("site")}, '${m} site', 18.52, 73.85, 200, '${c}')`,
+    `INSERT INTO "Mark"(id, "employeeId", at, way, source, place, key, "companyId") VALUES (${id("mark")}, ${id("person")}, '2026-06-02 03:30', 'IN', 'APP', 'SITE', 'fixture', '${c}')`,
+    `INSERT INTO "MarkPlace"(id, "markId", lat, lng, accuracy, "siteId", "companyId") VALUES (${id("mark-place")}, ${id("mark")}, 18.5201, 73.8501, 20, ${id("site")}, '${c}')`,
+    `INSERT INTO "DayFix"(id, "employeeId", day, kind, "inAt", "outAt", reason, "createdById", "companyId") VALUES (${id("fix")}, ${id("person")}, '2026-06-02', 'TIMES', 540, 1080, '${m} fix reason', ${id("admin")}, '${c}')`,
+    `DO $$ BEGIN
+      INSERT INTO "Sheet"(id, "entityId", month, "closedById", "companyId") VALUES (${id("sheet")}, ${id("entity")}, '2026-05-01', ${id("hr")}, '${c}');
+      INSERT INTO "SheetDay"("sheetId", "employeeId", day, state, present, why, "companyId") VALUES (${id("sheet")}, ${id("person")}, '2026-05-04', 'PRESENT', 100, '${m} sheet day', '${c}');
+    END $$`,
     // Probation and exit: the person asked to leave and HR hasn't answered, with a task of the boss's; a probation that ends soon; a letter they can see.
     `INSERT INTO "Probation"(id, "periodId", "endsOn", view, "viewNote", "viewById", "viewAt", "companyId") VALUES (${id("probation")}, ${id("person-period")}, current_date + 10, 'EXTEND', '${m} view note', ${id("interviewer")}, now(), '${c}')`,
     `INSERT INTO "Exit"(id, "periodId", kind, "askedLastDay", reason, note, "createdById", "companyId") VALUES (${id("exit")}, ${id("person-period")}, 'RESIGNED', current_date + 60, 'STUDY', '${m} exit note', ${id("admin")}, '${c}')`,
