@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
-import { appUrl, EMPTY_ATTENDANCE, EMPTY_POLICIES, hasTestDb, prismaCli, run, testDb, type TestDb } from "../helpers/test-db";
+import { appUrl, EMPTY_ASSETS, EMPTY_ATTENDANCE, EMPTY_POLICIES, hasTestDb, prismaCli, run, testDb, type TestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
@@ -18,7 +18,8 @@ const LEAVE_TABLES = ["PatternFor", "HolidayPick", "LeaveRequest", "LeaveDay", "
 const EXIT_TABLES = ["Probation", "EmployeeFile", "ExitTask", "Exit"];
 const ATTENDANCE_TABLES = ["Shift", "AttendanceRule", "Site", "Mark", "MarkPlace", "DayFix", "Sheet", "SheetDay", "RosterDay", "Swap", "Overtime"];
 const POLICY_TABLES = ["LetterCount", "CompanyPolicy", "PolicyVersion", "PolicyAcceptance", "LetterRequest"];
-const KEPT = ["Mark", "Sheet", "SheetDay", "PolicyVersion", "PolicyAcceptance"];
+const ASSET_TABLES = ["Desk", "DeskMember", "AssetKind", "Asset", "AssetEntry"];
+const KEPT = ["AssetEntry", "Mark", "Sheet", "SheetDay", "PolicyVersion", "PolicyAcceptance"];
 const OPENING_TABLES = ["Referral", "ApplicationFile", "Application", "Opening"];
 
 let d: TestDb, tables: string[];
@@ -47,7 +48,7 @@ before(async () => {
 after(async () => { for (const c of clients.values()) await c.$disconnect(); await d?.drop(); });
 
 test("the fixture covers every company table", opts, async () => {
-  assert.equal(tables.length, 78, "27 tables, SupportAccess, 9 for employees, 6 for offers, 4 for openings, 11 for leave, 4 for probation and exit, 8 for attendance, 3 for rosters and 5 for policies and letters");
+  assert.equal(tables.length, 83, "27 tables, SupportAccess, 9 for employees, 6 for offers, 4 for openings, 11 for leave, 4 for probation and exit, 8 for attendance, 3 for rosters, 5 for policies and letters and 5 for desks and items");
   for (const t of tables) for (const c of ["home", "other"]) assert.ok(await ownerCount(`SELECT count(*) AS n FROM "${t}" WHERE "companyId" = '${c}'`) > 0, `${t} has a ${c} row`);
 });
 
@@ -91,12 +92,12 @@ test("every link to another company's record is refused, and the same link insid
     JOIN pg_class ch ON ch.oid = c.conrelid JOIN pg_class p ON p.oid = c.confrelid
     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_attribute k ON k.attrelid = c.confrelid AND k.attnum = c.confkey[1]
     WHERE c.contype = 'f' AND ch.relname <> 'SupportAccess'`);
-  assert.equal(links.length, 129, "37, 11 for employees, 19 for offers, 12 for openings, 20 for leave, 6 for exits, 11 for attendance, 5 for rosters and 8 for policies and letters");
+  assert.equal(links.length, 141, "37, 11 for employees, 19 for offers, 12 for openings, 20 for leave, 6 for exits, 11 for attendance, 5 for rosters, 8 for policies and letters and 12 for desks and items");
   const c = await connect("home");
   for (const l of links) {
     const [theirs] = await d.query<{ k: string }>(`SELECT "${l.key}" AS k FROM "${l.parent}" WHERE "companyId" = 'other' LIMIT 1`);
     await assert.rejects(c.$executeRawUnsafe(`UPDATE "${l.child}" SET "${l.col}" = '${theirs.k}'`), /not found in this company|cannot be changed/, `${l.child}.${l.col}`);
-    if (KEPT.includes(l.child)) continue; // nothing may change these; their links on insert are in attendance-tables.test.ts and policy-tables.test.ts
+    if (KEPT.includes(l.child)) continue; // nothing may change these; their links on insert are in attendance-, policy- and asset-tables.test.ts
     assert.ok(await c.$executeRawUnsafe(`UPDATE "${l.child}" SET "${l.col}" = "${l.col}"`) > 0, `${l.child}.${l.col} to its own record`);
   }
   await assert.rejects(c.user.create({ data: { name: "x", role: "CANDIDATE", passwordHash: "x", collegeId: "other-college" } }), { code: "P2003" }, "on insert too: the plain link would let it through");
@@ -174,6 +175,9 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
   const x = await twoCompanies();
   const undo = (name = "3_lock") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/undo.sql`, "--url", x.url], x.url);
   try {
+    assert.match(undo("9g_assets").out, /items, or tasks for a desk, exist/, "refused while there are items");
+    for (const sql of EMPTY_ASSETS) await x.query(sql);
+    assert.equal(undo("9g_assets").code, 0);
     assert.match(undo("9f_policies").out, /published policies, letters or requests for one exist/, "refused while there are policies");
     for (const sql of EMPTY_POLICIES) await x.query(sql);
     assert.equal(undo("9f_policies").code, 0);
@@ -226,7 +230,7 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
     const r = run("node", ["scripts/migrate.mjs"], x.url);
     assert.equal(r.code, 0, r.out);
     const now = await x.query<{ table: string; rows: number }>(NUMBERS);
-    assert.deepEqual(now.filter((t) => ![...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES, ...LEAVE_TABLES, ...EXIT_TABLES, ...ATTENDANCE_TABLES, ...POLICY_TABLES].includes(t.table)), ours);
-    assert.ok(now.filter((t) => [...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES, ...LEAVE_TABLES, ...EXIT_TABLES, ...ATTENDANCE_TABLES, ...POLICY_TABLES].includes(t.table)).every((t) => t.rows === 0));
+    assert.deepEqual(now.filter((t) => ![...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES, ...LEAVE_TABLES, ...EXIT_TABLES, ...ATTENDANCE_TABLES, ...POLICY_TABLES, ...ASSET_TABLES].includes(t.table)), ours);
+    assert.ok(now.filter((t) => [...EMPLOYEE_TABLES, ...OFFER_TABLES, ...OPENING_TABLES, ...LEAVE_TABLES, ...EXIT_TABLES, ...ATTENDANCE_TABLES, ...POLICY_TABLES, ...ASSET_TABLES].includes(t.table)).every((t) => t.rows === 0));
   } finally { await x.drop(); }
 });

@@ -31,7 +31,7 @@ export default async function ExitPage({ params, searchParams: s }: { params: { 
   const go = (to: string, label: string, className = "btn-outline btn-sm") => <Link href={`${base}?do=${to}`} scroll={false} className={className}>{label}</Link>;
   const waiting = letters.filter((l) => !l.releasedAt).length;
   const moved = e.history.filter((h) => h.did === "confirmed" || h.did === "dates changed").at(-1)?.at;
-  const late = confirmed ? e.tasks.filter((t) => !t.done && t.due && t.due < viewer.today).length : 0;
+  const late = confirmed ? e.tasks.filter((t) => !t.done && t.due && t.due < viewer.today).length + (e.lastDay! < viewer.today ? e.items.filter((l) => l.left.length).length : 0) : 0;
   return (
     <>
       <PageHeader
@@ -67,8 +67,17 @@ export default async function ExitPage({ params, searchParams: s }: { params: { 
         <div className="space-y-6">
           {confirmed && (
             <Card title={late ? `Checklist, ${late} late` : "Checklist"} action={go("task", "Add task")} pad={false}>
-              {e.tasks.length === 0 ? <p className="p-5 text-sm text-ink-500">No tasks.</p> : (
+              {e.tasks.length + e.items.length === 0 ? <p className="p-5 text-sm text-ink-500">No tasks.</p> : (
                 <ul className="divide-y divide-ink-100">
+                  {e.items.map((l) => (
+                    <li key={l.deskId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 text-sm">
+                      <div className="min-w-0 flex-1 basis-48">
+                        <p className={cx("break-words font-medium", l.left.length ? "text-ink-900" : "text-ink-500 line-through")}>{l.name}</p>
+                        <p className="break-words text-ink-500">{l.left.length ? <>{l.left.map((h) => `${h.kind} ${h.tag}`).join(", ")} · by {showDay(e.lastDay)}{l.lettersWait && " · letters wait for this"}</> : "All settled"}</p>
+                      </div>
+                      {l.left.length > 0 && e.lastDay! < viewer.today && <Badge tone="red">Late</Badge>}
+                    </li>
+                  ))}
                   {e.tasks.map((t) => (
                     <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 text-sm">
                       <div className="min-w-0 flex-1 basis-48">

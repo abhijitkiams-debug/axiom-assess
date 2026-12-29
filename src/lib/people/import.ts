@@ -36,8 +36,8 @@ const log = (db: Db, actor: Actor, action: string, id: string, meta: object) =>
 
 /* ------------------------------ The steps ------------------------------ */
 
-/** These have steps of their own: ../leave/opening.ts and ../attendance/device.ts. */
-const APART = ["LEAVE", "MARKS"];
+/** These have steps of their own: ../leave/opening.ts, ../attendance/device.ts and ../desks/asset-import.ts. */
+const APART = ["LEAVE", "MARKS", "ASSETS"];
 export async function loadImport(id: string, db: Db = prisma) {
   if (!isId(id)) return null;
   const b = await db.importBatch.findUnique({ where: { id }, select: { id: true, status: true, state: true, createdById: true, createdAt: true } });
@@ -319,6 +319,8 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
     const marked = { where: { employeeId: { in: u.created } } };
     if ((await tx.mark.count(marked)) || (await tx.dayFix.count(marked)) || (await tx.sheetDay.count(marked)) || (await tx.rosterDay.count(marked)) || (await tx.overtime.count(marked))) throw new Refused("This import can no longer be undone: someone it added has attendance recorded.");
     if ((await tx.policyAcceptance.count({ where: { period: theirs } })) || (await tx.letterRequest.count(marked))) throw new Refused("This import can no longer be undone: someone it added has accepted a policy or asked for a letter.");
+    if (await tx.assetEntry.count({ where: { holderId: { in: u.created } } })) throw new Refused("This import can no longer be undone: someone it added has or had an item.");
+    if (await tx.deskMember.count(marked)) throw new Refused("This import can no longer be undone: someone it added is on a desk.");
 
     // A corrected row cannot be switched on again, so it is written back as it was, after the ones it corrected itself.
     await tx.employmentChange.deleteMany({ where: { OR: [{ id: { in: u.rows } }, { employeeId: { in: u.created } }] } });
@@ -357,7 +359,7 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
 
     // Structure it added goes too, unless something uses it by now.
     const chosen = (await tx.employeeAccess.findMany({ select: { entityIds: true, locationIds: true } })).flatMap((a) => [...a.entityIds, ...a.locationIds]);
-    while ((await tx.orgItem.deleteMany({ where: { id: { in: u.items, notIn: chosen }, changes: { none: {} }, children: { none: {} }, offerEntity: { none: {} }, offerLocation: { none: {} }, offerDepartment: { none: {} }, offerGrade: { none: {} }, offerDesignation: { none: {} }, offerCostCentre: { none: {} }, openingEntity: { none: {} }, openingLocation: { none: {} }, openingDepartment: { none: {} }, holidays: { none: {} }, sheets: { none: {} } } })).count);
+    while ((await tx.orgItem.deleteMany({ where: { id: { in: u.items, notIn: chosen }, changes: { none: {} }, children: { none: {} }, offerEntity: { none: {} }, offerLocation: { none: {} }, offerDepartment: { none: {} }, offerGrade: { none: {} }, offerDesignation: { none: {} }, offerCostCentre: { none: {} }, openingEntity: { none: {} }, openingLocation: { none: {} }, openingDepartment: { none: {} }, holidays: { none: {} }, sheets: { none: {} }, desks: { none: {} }, assets: { none: {} } } })).count);
 
     await tx.auditLog.createMany({ data: u.versions.map(([entityId]) => ({ actorId: actor.id, action: "employee.import.undone", entity: "employee", entityId, meta: { import: id } })) });
     await move(id, ["DONE"], { status: "UNDONE", undo: null, state: json(state) }, tx);

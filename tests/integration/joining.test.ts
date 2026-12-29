@@ -157,7 +157,7 @@ test("tasks: owners see five facts about their own, moving the date moves each o
   await refused(asHome(() => saveTask(omar, o.id, 6, null, { name: "x", owner: "PERSON", ownerId: "theirs", days: 0 })), /list/i);
   const mine = async (v: Viewer) => (await asHome(() => myTasks(v))).filter((t) => t.name === "Priya Nair");
   const plan = (await mine(meera)).find((t) => t.task === "Plan the first week")!;
-  assert.deepEqual(plan, { id: plan.id, task: "Plan the first week", due: "2027-01-05", done: false, name: "Priya Nair", role: "Analyst", location: "Bengaluru", joinOn: DAY });
+  assert.deepEqual(plan, { id: plan.id, task: "Plan the first week", kind: null, due: "2027-01-05", done: false, name: "Priya Nair", role: "Analyst", location: "Bengaluru", joinOn: DAY });
   assert.ok(!(await mine(meera)).some((t) => t.task === "Payroll papers"));
   assert.deepEqual(await asHome(() => myTasks(none)), []);
   await asHome(() => moveDate(omar, o.id, 6, { joinOn: "2027-01-20", reason: "Notice period" }));

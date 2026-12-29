@@ -41,6 +41,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         { href: "/console", label: "Overview", icon: "◎" },
         { href: "/console/assessments", label: "Assessments", icon: "▤" },
         ...(employees ? [{ href: "/console/employees", label: "Employees", icon: "❖" }, { href: "/console/leave", label: leave.length ? `Leave (${leave.length} to answer)` : "Leave", icon: "☀" }, { href: "/console/attendance", label: fixes.length ? `Attendance (${fixes.length} to answer)` : "Attendance", icon: "◴" }, { href: "/console/groups", label: "Groups", icon: "◍" }, { href: "/console/policies", label: "Policies", icon: "§" }, { href: "/console/letters", label: letters.length ? `Letters (${letters.length} to answer)` : "Letters", icon: "¶" }] : []),
+        ...(viewer?.scope === "all" ? [{ href: "/console/assets", label: "Assets", icon: "▣" }, { href: "/console/desks", label: "Desks", icon: "◫" }] : []),
         ...(hiring ? [{ href: "/console/questions", label: "Question bank", icon: "◇" }, { href: "/console/subjects", label: "Subjects", icon: "◈" }] : []),
         ...(hiring ? [{ href: "/console/colleges", label: "Colleges", icon: "▦" }] : []),
         ...platformItems.filter((i) => i.href !== "/console/settings"),

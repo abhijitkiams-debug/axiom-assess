@@ -266,6 +266,16 @@ Company policies and letters (release 16):
 | `checkLetters`, `makeLetters`, `releaseSeveral`, `turnDownAsk` (`console/letter-actions.ts`) | Letters to several people, up to 200, 25 at a time; saying no to a request. HR in scope, never for themself |
 | `acceptPolicy`, `askForLetter`, `takeBackAsk` (`my/document-actions.ts`) | The person's own. Accepting takes their password and the version they had open |
 
+Desks and assets (release 17):
+
+| Action or route | Does |
+|---|---|
+| `answerItem`, `reportItem` (`my/desk-actions.ts`) | The holder's own: I have it, I don't, damaged, lost. Says which entry the page showed; a later one is refused |
+| `moveItem`, `keepItem` (`my/desk-actions.ts`) | The item's desk, Company Admin, HR for everyone: each step of an item; adding and correcting one. Never to or for themself. To anyone else the item doesn't exist |
+| `keepDesk`, `dropDesk`, `addMember`, `makeLead`, `dropMember`, `keepKind`, `dropKind` (`console/asset-actions.ts`) | Desks, their people and kinds. Only who looks after everyone |
+| `uploadAssets`, `matchAssetColumns`, `bringInAssets`, `cancelAssetImport`, `undoAssetImport` (`console/asset-actions.ts`) | Items from a file: upload, match, save what the preview showed, undo while nothing has moved. Only who looks after everyone |
+| `GET /api/export/assets` | Items now and every entry. A desk's own, or all for who looks after everyone. Logged |
+
 ## Events / Webhooks / Jobs
 The hourly job in `src/lib/retention-server.ts` also starts probations for those who have joined, writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.
 

@@ -53,6 +53,9 @@ per module. Last updated: 2026-12-12
 | `src/app/console/attendance` | HR: one day, what to settle, hours past the shift, months; one person; rosters; rules, shifts and sites; files from a device | `[id]`, `roster`, `setup`, `files`, `../attendance-actions.ts` |
 | `src/app/my/documents` | A person's policies, letters and requests; reading and accepting one policy (run-the-day release 16) | `../document-actions.ts`, `src/components/AcceptPolicy.tsx`, `PolicyText.tsx` |
 | `src/app/console/policies`, `letters` | HR: company policies, who accepted; letters asked for, one letter to several, looking up a number | `../policy-actions.ts`, `../letter-actions.ts`, `src/components/PolicyForm.tsx`, `ManyLetters.tsx` |
+| `src/app/my/desk` | A desk's items: list, one item, each step (run-the-day release 17) | `../desk-actions.ts`, `src/components/Items.tsx`, `ItemFields.tsx`; what a person holds: `MyItems.tsx` |
+| `src/app/console/assets`, `desks` | HR: every item, items from a file; desks, their people and kinds | `../asset-actions.ts`, `src/app/api/export/assets/route.ts` |
+| `src/lib/desks` | `line.ts` (steps of an item; pure), `desks.ts` (`deskFor`: who may act for a desk), `assets.ts` (items, who holds what, exits), `asset-import.ts` | |
 | `src/lib/policies` | `due.ts` (is it theirs, by when; pure), `policies.ts` (everything else). Whose it was on past days: `theirsSince` in `src/lib/time/timeline.ts` | |
 | `src/lib/exit/letters.ts`, `requests.ts` | Every letter to an employee; letters asked for and several at once | |
 | `src/lib/attendance` | `day.ts` (a day's state; pure), `days.ts` (everything about people's days in one read), `marks.ts`, `fixes.ts` (corrections, days in lieu), `sheet.ts` (closing a month, later changes), `device.ts` (files), `rosters.ts` (weeks and swaps), `overtime.ts`, `limits.ts` (warnings; pure), `setup.ts`, `views.ts` (who sees what), `queue.ts` (in the browser) | `dayState`, `daysOf`, `mark`, `monthView`, `closeMonth` |

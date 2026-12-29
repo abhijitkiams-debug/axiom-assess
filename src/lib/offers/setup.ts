@@ -9,10 +9,10 @@ import { hasLeft, TYPE_LABEL, type Day, type EmploymentType } from "../people/fi
 
 /** `types`: only for these employment types; empty means everyone. */
 export type DocumentAsk = { id: string; name: string; why: string; required: boolean; types?: EmploymentType[] };
-export const OWNERS = { HR: "HR", MANAGER: "Their manager", PERSON: "One person" } as const;
+export const OWNERS = { HR: "HR", MANAGER: "Their manager", PERSON: "One person", DESK: "A desk" } as const;
 export type Owner = keyof typeof OWNERS;
-/** `days` count from the joining date; before it they are negative. */
-export type TaskInput = { name: string; owner: Owner; ownerId: string | null; days: number };
+/** `days` count from the joining date; before it they are negative. `kindId`: the kind of item to have ready, from that desk (run-the-day FR-B9). */
+export type TaskInput = { name: string; owner: Owner; ownerId: string | null; deskId?: string | null; kindId?: string | null; days: number };
 export type TaskAsk = TaskInput & { id: string };
 
 /** What a company starts from. 8_joining gives the same four to whoever accepted before it. */
@@ -65,7 +65,10 @@ export async function taskFrom(tx: Tx, x: TaskInput): Promise<TaskInput> {
   if (!Object.hasOwn(OWNERS, x.owner)) throw new Refused("Choose who does it from the list.");
   if (!Number.isInteger(x.days) || Math.abs(x.days) > 365) throw new Refused("Enter a number of days, up to 365.");
   if (x.owner === "PERSON" && !(x.ownerId && (await tx.employee.findUnique({ where: { id: x.ownerId }, select: { id: true } })))) throw new Refused("Choose the person from the list.");
-  return { name, owner: x.owner, ownerId: x.owner === "PERSON" ? x.ownerId : null, days: x.days };
+  const [deskId, kindId] = x.owner === "DESK" ? [x.deskId ?? null, x.kindId || null] : [null, null];
+  if (x.owner === "DESK" && !(deskId && (await tx.desk.count({ where: { id: deskId } })))) throw new Refused("Choose the desk from the list.");
+  if (kindId && !(await tx.assetKind.count({ where: { id: kindId, deskId: deskId! } }))) throw new Refused("Choose something this desk looks after.");
+  return { name, owner: x.owner, ownerId: x.owner === "PERSON" ? x.ownerId : null, deskId, kindId, days: x.days };
 }
 export const saveTaskAsk = (actor: Actor, id: string | null, x: TaskInput) => change(actor, "tasks", async (tx, now) => put(now, id, await taskFrom(tx, x)));
 
@@ -86,7 +89,7 @@ export async function startJoining(tx: Tx, offerId: string, today: Day): Promise
       offerId, joinOn,
       documents: documents.filter((d) => !d.types?.length || (v.employmentType && d.types.includes(v.employmentType))),
       // Someone who has left can't do it any more, so HR gets it.
-      tasks: { create: tasks.map(({ name, owner, ownerId, days }) => (owner === "PERSON" && !here.has(ownerId!) ? { name, owner: "HR", days } : { name, owner, ownerId, days })) },
+      tasks: { create: tasks.map(({ name, owner, ownerId, deskId, kindId, days }) => (owner === "PERSON" && !here.has(ownerId!) ? { name, owner: "HR", days } : { name, owner, ownerId, deskId, kindId, days })) },
     },
     select: { id: true },
   });

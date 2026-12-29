@@ -35,3 +35,20 @@ Proof: **failed first** = its test was seen to fail before the fix. **Read** = n
 - That a PDF was opened before accepting is checked in the browser only, as designed. The acceptance itself is checked on the server.
 - What the list costs with several thousand people: TECH_DEBT 18.
 - About 20 people a second can accept on a machine like this one; past that everyone waits, and a few are asked to press again (TESTS). Axiom sends no email about a new policy, so nothing makes 1,000 people press in the same minute.
+
+## Release 17: assets (2026-12-29)
+Two independent reviews of the finished work: code and security. No critical or high finding. The fixes were reviewed by nobody but the author.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | Someone on a desk could settle an item they had themselves, such as mark it returned (security, medium) | Fixed: refused, for HR and Company Admin too |
+| 2 | A last day entered late hid an item given after it from the exit | Fixed: an exit covers all until they join again |
+| 3 | The list of exits didn't count desks that still wait for items | Fixed |
+| 4 | The items sheet gave the day of the last entry as "Since", not the day it was given | Fixed |
+| 5 | A lost item stood both under what the person has and under what they had before | Fixed |
+| 6 | An unused parameter | Removed |
+| 7 | An outsider could learn from the answer whether an employee number exists (security, low) | Fixed: the item is checked first |
+
+Found by the author after the reviews, both fixed: a column headed only "Employee" wasn't recognised in a file; on one's own item "Lost" was the bright main button.
+
+**Left as they are:** the three accepted points in docs/SECURITY_REVIEW.md. The lead of a desk has no extra power yet; that comes with the helpdesk.

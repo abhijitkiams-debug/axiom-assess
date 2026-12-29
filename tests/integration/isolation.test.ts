@@ -209,6 +209,27 @@ const policies = (c: CompanyKey) => {
   ];
 };
 
+/** Desks and items: one to confirm, one to report, one in stock, a kind and a desk to remove, and files of items at each step. */
+const assets = (c: CompanyKey) => {
+  const m = MARK[c];
+  const item = (n: number, kind: string, steps: [string, string, string | null][], from = "NULL") => [
+    `INSERT INTO "Asset"(id, "kindId", tag, details, "importId", "createdAt", "companyId") VALUES ('${c}-asset${n}', '${c}-${kind}', '${m}-TAG-${n}', '{}', ${from}, '2026-03-09', '${c}')`,
+    ...steps.map(([step, state, who], i) => `INSERT INTO "AssetEntry"(id, "assetId", seq, step, state, "holderId", "on", "createdById", "createdAt", "companyId") VALUES ('${c}-asset${n}-${i}', '${c}-asset${n}', ${i + 1}, '${step}', '${state}', ${who ? `'${c}-${who}'` : "NULL"}, '2026-03-0${i + 1}', '${c}-hr', '2026-03-09', '${c}')`),
+  ];
+  const batch = (step: string, status: string, state: object, file?: unknown) =>
+    `INSERT INTO "ImportBatch"(id, status, state, file, "createdById", "companyId") VALUES ('${c}-assets-${step}', '${status}', '${JSON.stringify({ kind: "ASSETS", name: `${m} assets ${step}.csv`, ...state })}', ${file ? `decode('${Buffer.from(seal(file, `import:${c}-assets-${step}`)).toString("hex")}', 'hex')` : "NULL"}, '${c}-hr', '${c}')`;
+  const given = (who: string): [string, string, string | null][] => [["ADDED", "STOCK", null], ["GIVEN", "WITH", who]];
+  return [
+    `INSERT INTO "Desk"(id, name, "companyId") VALUES ('${c}-desk2', '${m} desk2', '${c}')`,
+    `INSERT INTO "AssetKind"(id, "deskId", name, details, "companyId") VALUES ('${c}-asset-kind2', '${c}-desk', '${m} phone', '[]', '${c}')`,
+    batch("match", "MATCH", {}, { headings: ["Asset tag", `${m} column`], rows: [{ row: 2, cells: ["N-1", "x"] }] }),
+    batch("preview", "PREVIEW", { kindId: `${c}-asset-kind`, on: "2026-03-01", order: "dmy" }, { rows: [{ row: 2, cells: { tag: `${m}-NEW`, holder: `${c}-002` } }, { row: 3, cells: { tag: "" } }] }),
+    batch("done", "DONE", { kindId: `${c}-asset-kind`, items: 1, given: 0, skipped: [] }),
+    ...item(2, "asset-kind", given("next")), ...item(3, "asset-kind", [...given("next"), ["CONFIRMED", "WITH", "next"]]), ...item(4, "asset-kind", [["ADDED", "STOCK", null]]),
+    ...item(5, "asset-kind", [["ADDED", "STOCK", null]], `'${c}-assets-done'`),
+  ];
+};
+
 /** More rows than the shared fixture has: things the working calls below use up. */
 const extras = (c: CompanyKey) => {
   const m = MARK[c];
@@ -242,7 +263,7 @@ before(async () => {
   const hash = await bcrypt.hash(PASSWORD, 10);
   letter = await makeLetter("Company", "An offer letter.");
   for (const c of ["home", "other"] as const) {
-    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c), ...attendance(c), ...policies(c)]) await d.query(sql);
+    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c), ...attendance(c), ...policies(c), ...assets(c)]) await d.query(sql);
     cookie[c] = {} as Record<Who, string>;
     for (const w of EVERYONE) {
       cookie[c][w] = `iqp_session=${await signSession({ id: `${c}-${w}`, role: ROLES[w], name: `${MARK[c]} ${w}`, email: null, collegeId: null, companyId: c })}`;
@@ -445,13 +466,25 @@ const PAGES: Record<string, Page[]> = {
   "/my/leave": [{ url: () => "/my/leave", by: "employee", see: `${H} chosen day` }],
   "/my/approvals": [{ url: () => "/my/approvals", by: "interviewer", see: `${H} person` }, { url: () => "/my/approvals", by: "interviewer", see: `${H} exit note` }, { url: () => "/my/approvals", by: "interviewer", see: `${H} trial2` }],
   "/my/calendar": [{ url: () => "/my/calendar", by: "employee", see: `title="${H} next"` }, { url: () => "/my/calendar?who=reports", by: "interviewer", see: `title="${H} person"` }],
-  "/my": [{ url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }],
+  "/my": [{ url: () => "/my", by: "employee", see: `${H}-TAG-3` }, { url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }],
   "/my/documents": [{ url: () => "/my/documents", by: "employee", see: `${H} own-letter.pdf` }, { url: () => "/my/documents", by: "employee", see: `${H} landlord2` }, { url: () => "/my/documents?q=handbook+words", by: "interviewer", see: `${H} handbook` }, { url: () => "/my/documents?ask=1", by: "employee", see: `<option value="home-general-template">${H} proof of employment` }],
   "/my/documents/[policy]": [{ url: (b) => `/my/documents/${b("company-policy")}`, by: "employee", see: `${H} policy text` }, { url: (b) => `/my/documents/${b("company-policy2")}?version=${b("policy-version2")}`, by: "employee", see: `${H} handbook.pdf` }],
   "/my/refer": [{ url: () => "/my/refer", by: "employee", see: `${H} job` }, { url: () => "/my/refer", by: "interviewer", see: `${H} applicant` }],
-  "/my/tasks": [{ url: () => "/my/tasks", by: "interviewer", see: `${H} task6b` }, { url: () => "/my/tasks", by: "interviewer", see: `${H} exit-task2` }],
+  "/my/tasks": [{ url: () => "/my/tasks", by: "employee", see: `${H}-TAG-2` }, { url: () => "/my/tasks", by: "interviewer", see: `${H} task6b` }, { url: () => "/my/tasks", by: "interviewer", see: `${H} exit-task2` }],
   "/my/team": [{ url: () => "/my/team", by: "interviewer", see: `${H} person` }, { url: (b) => `/my/team?q=${b("002")}`, by: "interviewer", see: `${H} person` }, { url: () => "/my/team", by: "interviewer", see: "Policies not accepted yet" }],
   "/my/directory": [{ url: () => "/my/directory", by: "employee", see: `${H} person` }, { url: (b) => `/my/directory?q=${b("person")}`, by: "employee", see: `${H} person` }],
+  "/console/assets": [{ url: () => "/console/assets", by: "hr", see: `${H}-LAP-1` }, { url: (b) => `/console/assets?desk=${b("desk")}&show=WITH&q=LAP&do=add`, by: "admin", see: `${H} person` }],
+  "/console/assets/[id]": [{ url: (b) => `/console/assets/${b("asset")}?do=back`, by: "hr", see: `${H}-SN1` }, { url: (b) => `/console/assets/${b("asset4")}?do=give`, by: "admin", see: `${H} fresh` }, { url: (b) => `/console/assets/${b("asset")}?do=edit`, by: "admin", see: `${H} serial` }],
+  "/console/assets/import": [
+    { url: () => "/console/assets/import", by: "hr", see: `${H} assets done.csv` }, { url: (b) => `/console/assets/import?id=${b("assets-match")}`, by: "admin", see: `${H} column` },
+    { url: (b) => `/console/assets/import?id=${b("assets-preview")}`, by: "admin", see: `${H}-NEW` }, { url: (b) => `/console/assets/import?id=${b("assets-done")}`, by: "admin", see: "Undo this import" },
+  ],
+  "/console/desks": [
+    { url: () => "/console/desks", by: "hr", see: `${H} laptop` }, { url: (b) => `/console/desks?do=desk&desk=${b("desk")}`, by: "admin", see: `Edit ${H} desk` },
+    { url: (b) => `/console/desks?do=kind&kind=${b("asset-kind")}`, by: "admin", see: `Edit ${H} laptop` }, { url: (b) => `/console/desks?do=person&desk=${b("desk")}`, by: "admin", see: `Add a person to ${H} desk` },
+  ],
+  "/my/desk": [{ url: () => "/my/desk", by: "interviewer", see: `${H}-LAP-1` }, { url: (b) => `/my/desk?desk=${b("desk")}&do=add`, by: "interviewer", see: `${H} laptop` }],
+  "/my/desk/items/[id]": [{ url: (b) => `/my/desk/items/${b("asset")}`, by: "interviewer", see: `${H}-SN1` }, { url: (b) => `/my/desk/items/${b("asset4")}?do=give`, by: "interviewer", see: "Who gets it" }],
   "/console/structure": [
     { url: () => "/console/structure?kind=DEPARTMENT", by: "hr", see: `${H} team` },
     { url: (b) => `/console/structure?kind=GRADE&edit=${b("grade")}`, by: "admin", see: `Edit ${H} grade` },
@@ -510,6 +543,7 @@ const ROUTES: Record<string, Route[]> = {
   ],
   "/api/policy-files/[id]": [{ url: (b) => `/api/policy-files/${b("policy-version2")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/policy-files/${b("acceptance2")}`, by: "hr", status: 200, see: "%PDF" }],
   "/api/export/policies": [{ url: () => "/api/export/policies", by: "hr", status: 200, see: `${H} person` }, { url: (b) => `/api/export/policies?policy=${b("company-policy2")}`, by: "admin", status: 200, see: "On paper" }],
+  "/api/export/assets": [{ url: () => "/api/export/assets", by: "hr", status: 200, see: `${H} person` }, { url: () => "/api/export/assets?mine=1", by: "interviewer", status: 200, see: `${H}-SN1` }],
   "/api/employee-files/[id]": [{ url: (b) => `/api/employee-files/${b("leaving-letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/employee-files/${b("own-letter")}`, by: "employee", status: 200, see: "%PDF" }],
   "/api/export/exits": [{ url: () => "/api/export/exits?from=2026-01-01&to=2026-12-31", by: "hr", status: 200, see: `${H} leaver` }],
   "/api/attendance/mark": [{ method: "POST", url: () => "/api/attendance/mark", body: (b) => json({ marks: [{ who: b("next"), key: "isolation-1", way: "IN", waitedSince: null, place: { lat: 18.5201, lng: 73.8501, accuracy: 10 } }] }), by: "employee", status: 200, see: /"ok":true/ }],
@@ -675,6 +709,33 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "acceptPolicy", by: "employee", page: "/my/documents/home-company-policy", args: ({ b, t }) => form({ versionId: b("policy-version"), password: t.startsWith("own") ? PASSWORD : "wrong" }) },
     { name: "askForLetter", by: "employee", page: "/my/documents", args: ({ b, t }) => form({ templateId: b("general-template"), forWhom: t }) },
     { name: "takeBackAsk", by: "employee", page: "/my/documents", args: ({ b }) => [b("letter-request2")] },
+  ],
+  "src/app/my/desk-actions.ts": [
+    { name: "answerItem", by: "employee", page: "/my/tasks", args: ({ b }) => [b("asset2"), 2, true] },
+    { name: "reportItem", by: "employee", page: "/my", args: ({ b, t }) => form({ id: b("asset3"), seq: 3, what: "DAMAGED", note: t }) },
+    { name: "moveItem", by: "interviewer", page: "/my/desk", args: ({ b }) => form({ id: b("asset4"), seq: 1, step: "GIVEN", person: b("003"), on: inDays(0).slice(0, 10) }) },
+    { name: "moveItem", page: "/console/assets", args: ({ a, b }) => form({ id: a("asset4"), seq: 2, step: "RETURNED", condition: "GOOD", on: inDays(0).slice(0, 10), person: b("002") }) },
+    { name: "moveItem", page: "/console/assets", args: ({ a, b }) => form({ id: a("asset4"), seq: 3, step: "GIVEN", person: b("002"), on: inDays(0).slice(0, 10) }) },
+    { name: "keepItem", by: "interviewer", page: "/my/desk", args: ({ b, t }) => form({ id: b("asset4"), tag: t, locationId: b("location") }) },
+    { name: "keepItem", page: "/console/assets", args: ({ b, t }) => form({ kindId: b("asset-kind"), tag: `${t}-2`, "detail serial": t, on: "2026-04-01" }) },
+    { name: "keepItem", by: "hr", page: "/console/assets", args: ({ a, b, t }) => form({ kindId: a("asset-kind"), tag: `${t}-3`, locationId: b("location"), on: "2026-04-01" }) },
+  ],
+  [`${C}asset-actions.ts`]: [
+    { name: "keepDesk", args: ({ b, t }) => form({ id: b("desk2"), name: t, locationId: b("location") }) },
+    { name: "keepDesk", by: "hr", args: ({ b, t }) => form({ name: `${t} more`, locationId: b("location"), lettersWait: "1" }) },
+    { name: "addMember", args: ({ a, b }) => form({ deskId: a("desk2"), person: b("001") }) },
+    { name: "addMember", by: "hr", args: ({ a, b }) => form({ deskId: b("desk2"), person: a("002") }) },
+    { name: "makeLead", args: ({ b }) => [b("desk2"), b("person")] },
+    { name: "dropMember", args: ({ b }) => [b("desk2"), b("boss")] },
+    { name: "keepKind", args: ({ a, b, t }) => form({ id: a("asset-kind2"), deskId: b("desk"), name: t, "detail name 0": t }) },
+    { name: "keepKind", by: "hr", args: ({ b, t }) => form({ deskId: b("desk2"), name: `${t} more` }) },
+    { name: "dropKind", args: ({ b }) => [b("asset-kind2")] },
+    { name: "dropDesk", args: ({ b }) => [b("desk2")], want: /kind/i },
+    { name: "uploadAssets", args: ({ t }) => form({ file: new File([`Asset tag,Kind\n${t},x`], "items.csv") }) },
+    { name: "matchAssetColumns", args: ({ a, b }) => form({ id: b("assets-match"), "column 0": "tag", kindId: a("asset-kind"), order: "dmy", on: "2026-03-01" }) },
+    { name: "bringInAssets", args: ({ b }) => form({ id: b("assets-preview"), digest: "x" }), want: /Something has changed since this preview/ },
+    { name: "cancelAssetImport", args: ({ b }) => [b("assets-preview")] },
+    { name: "undoAssetImport", args: ({ b }) => [b("assets-done")] },
   ],
   [`${C}policy-actions.ts`]: [
     { name: "publishPolicy", by: "hr", args: ({ b }) => form({ id: b("company-policy4"), draftId: b("policy-version4"), seen: "2026-01-02T00:00:00.000Z" }) },
@@ -1033,9 +1094,9 @@ test("a suspended company's people are signed out at once (AC-A6)", opts, async 
 });
 
 test("employee pages exist for Company Admin and allowed HR only, and access ends with the HR role", opts, async () => {
-  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/attendance", "/console/attendance/home-person", "/console/attendance/setup", "/console/attendance/files", "/console/exits", "/console/exits/home-exit", "/console/exits/setup", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5", "/console/joining", "/console/joining/setup", "/console/policies", "/console/policies/new", "/console/policies/home-company-policy", "/console/letters", "/console/letters?tab=several", "/console/letters?tab=check&number=2026-00001"];
+  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/attendance", "/console/attendance/home-person", "/console/attendance/setup", "/console/attendance/files", "/console/exits", "/console/exits/home-exit", "/console/exits/setup", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5", "/console/joining", "/console/joining/setup", "/console/policies", "/console/policies/new", "/console/policies/home-company-policy", "/console/letters", "/console/letters?tab=several", "/console/assets", "/console/assets/home-asset", "/console/assets/import", "/console/desks", "/console/letters?tab=check&number=2026-00001"];
   const reply = async (w: Who) => Promise.all(pages.map((u) => ask(u, { as: cookie.home[w] })));
-  const closed = async (w: Who, status = false) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import|fresh|group|title|ask|company policy|bank|proof)/.test(r.text)) failures.push(`${w} saw an employee page`);
+  const closed = async (w: Who, status = false) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import|fresh|group|title|ask|company policy|bank|proof|desk|laptop|assets)/.test(r.text)) failures.push(`${w} saw an employee page`);
     // Nothing says that there is an offer, and its letter doesn't open (BR-10). HR who only run tests see its status, and no way in (D6).
     for (const u of ["/console/candidates/home-student2", "/console/drives/home-drive?tab=leaderboard", "/console"]) if ((status ? /console\/offers|HOMEMARK (title|hired)/ : /console\/offers|with an offer|>Offers</).test((await ask(u, { as: cookie.home[w] })).text)) failures.push(`${w} ${u} mentions offers`);
     for (const f of ["home-letter", "home-signed", "home-doc6"]) if ((await ask(`/api/offer-files/${f}`, { as: cookie.home[w] })).status !== 404) failures.push(`${w} opened ${f}`);
@@ -1061,6 +1122,8 @@ test("employee pages exist for Company Admin and allowed HR only, and access end
   assert.match(marks[0].text, /HOMEMARK person/);
   assert.doesNotMatch(marks[0].text, /attendance\/(setup|files)/, "nor who marks, nor a device's file");
   for (const x of marks.slice(1)) assert.doesNotMatch(x.text, /HOMEMARK (floor|marks)|Add a rule|Upload a file/);
+  for (const u of ["/console/assets", "/console/assets/home-asset", "/console/assets/import", "/console/desks"]) assert.doesNotMatch((await ask(u, { as: cookie.home.hr })).text, /HOMEMARK (desk|laptop|assets)|HOMEMARK-LAP|console\/(assets|desks)"/, "desks are set up by those who see everyone (run-the-day BR-2)");
+  assert.match((await ask("/console/employees/home-person", { as: cookie.home.hr })).text, /HOMEMARK-LAP-1/, "what their people hold is theirs to see");
   const texts = await Promise.all(["/console/policies", "/console/policies/home-company-policy", "/console/policies/new", "/console/policies/home-company-policy3"].map((u) => ask(u, { as: cookie.home.hr })));
   assert.match(texts[0].text, /HOMEMARK company policy/);
   assert.match(texts[1].text, /HOMEMARK policy text|Who has accepted/);
@@ -1143,6 +1206,27 @@ test("who accepted what, drafts of policies and letters on request reach HR and 
       if ((await ask(`/api/${f}`, { as: cookie.home[w] })).status !== 404) failures.push(`${w} opened ${f}`);
   }
   report("policies and letters");
+});
+
+test("a desk sees its own items and a few work facts, and nobody else sees either (run-the-day AC-B1, BR-1, BR-2)", opts, async () => {
+  const desk = ["/my/desk", "/my/desk/items/home-asset", "/console/assets/home-asset"];
+  for (const w of EVERYONE.filter((x) => !["admin", "hr", "interviewer"].includes(x))) {
+    for (const url of desk) if (/HOMEMARK(-LAP|-SN| person)/.test((await ask(url, { as: cookie.home[w] })).text)) failures.push(`${w} ${url}`);
+    for (const f of ["assets", "assets?mine=1"]) if ((await ask(`/api/export/${f}`, { as: cookie.home[w] })).status !== 404) failures.push(`${w} downloaded ${f}`);
+    if (/My desk|console\/(assets|desks)/.test((await ask("/my", { as: cookie.home[w] })).text)) failures.push(`${w} has the menu`);
+  }
+  const member = cookie.home.interviewer, item = await ask("/my/desk/items/home-asset", { as: member });
+  assert.match(item.text, /HOMEMARK person/);
+  for (const url of ["/my/desk", "/my/desk?q=person", "/my/desk/items/home-asset"]) assert.doesNotMatch((await ask(url, { as: member })).text, /home address|exit note|HOMEMARK (grade|leave|team)/, url);
+  assert.equal((await ask("/api/export/assets", { as: member })).status, 200, "their own desk's");
+  assert.doesNotMatch((await ask("/console/assets", { as: member })).text, /HOMEMARK-LAP/, "the console is for whoever looks after everyone");
+  const act = async (name: string, args: unknown[], w: Who) => (await call("src/app/my/desk-actions.ts", { name, args: () => args, page: "/my/desk" }, { a: home, b: home, t: "", me: "" }, cookie.home[w])).text;
+  const was = (await rowsOf("home")).AssetEntry;
+  for (const w of ["employee", "student", "viewer", "college-admin"] as const) await act("moveItem", form({ id: "home-asset", seq: 3, step: "RETURNED", condition: "GOOD", on: inDays(0).slice(0, 10) }), w);
+  assert.equal((await rowsOf("home")).AssetEntry, was, "only the desk moves an item");
+  const guess = (person: string) => act("moveItem", form({ id: "home-asset4", seq: 1, step: "GIVEN", person, on: inDays(0).slice(0, 10) }), "employee");
+  for (const text of [await guess("001"), await guess("no such number")]) assert.match(text, /That item was not found/, "nor learns whose number it is");
+  report("desks");
 });
 
 test("closing a leaver's sign-in ends the session they have at its next click (time-and-exit FR-B10, AC-B3)", opts, async () => {

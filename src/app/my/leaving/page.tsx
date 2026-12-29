@@ -54,6 +54,12 @@ export default async function Leaving() {
               <Facts rows={[["Final wages due", e.wagesDue && showDay(e.wagesDue)], ...e.leave.map((l): [string, string] => [`${l.name} left`, l.left < 0 ? `${showDays(-l.left)} taken in advance` : showDays(l.left)])]} />
               <p className="mt-4 text-sm text-ink-500">Leave is counted to your last day.</p>
             </Card>
+            {e.items.length > 0 && (
+              <Card title="What to give back">
+                <ul className="space-y-3 text-sm">{e.items.map((l) => <li key={l.deskId} className="break-words"><p className={l.left.length ? "font-medium text-ink-900" : "text-ink-500 line-through"}>{l.name}</p>{l.left.length > 0 && <p className="text-ink-500">{l.left.map((h) => `${h.kind} ${h.tag}`).join(", ")}</p>}</li>)}</ul>
+                <p className="mt-4 text-sm text-ink-500">By your last day.</p>
+              </Card>
+            )}
             <Card title="Letters">
               {letters.length === 0 ? <p className="text-sm text-ink-500">HR puts your relieving and experience letters here. Download them before your last day ends, or ask HR to send them.</p>
                 : <><ul className="space-y-2 text-sm">{letters.map((l) => <li key={l.id}><a href={`/api/employee-files/${l.id}`} className="break-words font-semibold text-brand-700 hover:underline">{l.name}</a></li>)}</ul><p className="mt-4 text-sm text-ink-500">Download them before your last day ends.</p></>}

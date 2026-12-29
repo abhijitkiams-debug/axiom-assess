@@ -5,9 +5,9 @@ import { JoinedForm, TaskFields } from "@/components/JoiningForms";
 import LetterChoice from "@/components/LetterChoice";
 import { OfferUpload } from "@/components/OfferForm";
 import { Badge, Card, cx, Facts, Field, fmtDate } from "@/components/ui";
+import { deskChoices } from "@/lib/desks/desks";
 import type { Offer } from "@/lib/offers/access";
 import { CHECKS, missingOf, staleTerms, suggestRehire, type Joining } from "@/lib/offers/joining";
-import { OWNERS } from "@/lib/offers/setup";
 import { listTemplates } from "@/lib/offers/templates";
 import { managerChoices, pickLabel, structureChoices, type Viewer } from "@/lib/people/access";
 import { showDay, toDay } from "@/lib/people/fields";
@@ -92,7 +92,7 @@ export function JoiningCards({ o, j, base, viewer }: Props) {
               <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 text-sm">
                 <div className="min-w-0 flex-1 basis-48">
                   <p className={cx("break-words font-medium", t.done ? "text-ink-500 line-through" : "text-ink-900")}>{t.name}</p>
-                  <p className="break-words text-ink-500">{t.ownerName ?? OWNERS[t.owner]} · by {showDay(t.due)}</p>
+                  <p className="break-words text-ink-500">{t.ownerName} · by {showDay(t.due)}</p>
                 </div>
                 {!t.done && t.due < viewer.today && <Badge tone="red">Late</Badge>}
                 <ActionButton action={tickJoiningTask.bind(null, t.id, !t.done)}>{t.done ? "Not done" : "Done"}<span className="sr-only"> {t.name}</span></ActionButton>
@@ -138,12 +138,12 @@ export async function JoiningPanel({ panel, o, j, base, viewer, file, task }: Pr
       return f ? simple("Ask for it again", askAgain, <><input type="hidden" name="file" value={f.id} />{why(`What is wrong with ${f.name}`)}</>, "They read this, and send another.", "Ask again") : null;
     }
     case "task": {
-      const [t, people] = [j.tasks.find((x) => x.id === task), await managerChoices(viewer)];
+      const t = j.tasks.find((x) => x.id === task), [people, desks] = await Promise.all([managerChoices(viewer), deskChoices()]);
       return (
         <Card title={t ? "Edit task" : "Add a task"} action={cancel} className="mb-6">
           <ActionForm action={saveJoiningTask}>
             {who}{t && <input type="hidden" name="task" value={t.id} />}
-            <TaskFields people={people} value={t} person={t?.ownerName} />
+            <TaskFields people={people} desks={desks} value={t} person={t?.ownerId && t.ownerName} />
             <div className="mt-5"><Submit>{t ? "Save task" : "Add task"}</Submit></div>
           </ActionForm>
           {t && <ActionButton action={removeJoiningTask.bind(null, o.id, o.revision, t.id)} confirm="Remove this task?" className="btn-ghost btn-sm mt-2">Remove task</ActionButton>}

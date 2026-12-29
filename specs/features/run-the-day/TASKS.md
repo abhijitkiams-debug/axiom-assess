@@ -18,12 +18,12 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 8 | Migration `9g_assets`; desks, members, kinds; `deskFor` | FR-B1, FR-B2, AC-B4; a member who left, or has no sign-in, no longer counts; run, undone and run again | [ ] |
-| 9 | An item's line, pure, then saved | FR-B3, FR-B6, AC-B1, AC-B2; two at once; a day in the past; the database refuses an edited entry | [ ] |
-| 10 | Giving, confirming, "I don't have it", damaged, lost, found; what you hold; My desk | FR-B5 to FR-B7, FR-B10, BR-1; three working days unanswered; each action by direct request | [ ] |
-| 11 | Items from a file | FR-B4; the same tag twice; an unknown holder; undo refuses once an item moved | [ ] |
-| 12 | Exits: live lines, letters that wait; joining and exit tasks for a desk | FR-B8, FR-B9, AC-B3, D7; given after the exit began; exit cancelled; returned after the last day; the reason never shown | [ ] |
-| 13 | Two-company test; roles; 3,000 items; browser check; reviews; rehearse; documents; then release 17 (with your OK) | AC-1 to AC-4, BR-2, BR-5, BR-6; every AC-B in TESTS.md | [ ] |
+| 8 | Migration `9g_assets`; desks, members, kinds; `deskFor` | FR-B1, FR-B2, AC-B4; a member who left, or has no sign-in, no longer counts; run, undone and run again | [x] |
+| 9 | An item's line, pure, then saved | FR-B3, FR-B6, AC-B1, AC-B2; two at once; a day in the past; the database refuses an edited entry | [x] |
+| 10 | Giving, confirming, "I don't have it", damaged, lost, found; what you hold; My desk | FR-B5 to FR-B7, FR-B10, BR-1; three working days unanswered; each action by direct request | [x] |
+| 11 | Items from a file | FR-B4; the same tag twice; an unknown holder; undo refuses once an item moved | [x] |
+| 12 | Exits: live lines, letters that wait; joining and exit tasks for a desk | FR-B8, FR-B9, AC-B3, D7; given after the exit began; exit cancelled; returned after the last day; the reason never shown | [x] |
+| 13 | Two-company test; roles; 3,000 items; browser check; reviews; rehearse; documents; then release 17 (with your OK) | AC-1 to AC-4, BR-2, BR-5, BR-6; every AC-B in TESTS.md | [ ] Built and rehearsed 2026-12-29; waits for the owner to release |
 
 ## Release 18: helpdesk
 

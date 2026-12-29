@@ -37,3 +37,43 @@
 Not tested: a screen reader; a real phone; the limit on uploads (read only); a PDF accepted while a newer one comes out (read only).
 
 Live, 2026-12-29 (b17cb66, Railway deploy 901b690f): GitHub's run passed; same row counts in all 74 existing tables before and after; five new tables, empty and locked; sign-in answered all 36 checks during the switch; the new pages and downloads refuse strangers. Not signed in to on live.
+
+## Release 17: assets (built 2026-12-29, not live)
+
+`desks`, `assets`, `tables`, `import`, `tasks` = `tests/integration/desks.test.ts`, `assets.test.ts`, `asset-tables.test.ts`, `asset-import.test.ts`, `desk-tasks.test.ts`; `line` = `tests/unit/asset-line.test.ts`.
+
+| Criterion | Tested by |
+|---|---|
+| FR-B1 desks and members | `desks` "HR for everyone sets up a desk", "only someone who works here", "a member who left", "only HR for everyone sets desks up"; `tables` "a desk has one lead" |
+| FR-B2 kinds | `desks` "kinds of item belong to a desk" |
+| FR-B3 an item and its state | `line` "the steps an item can take"; `assets` "an item is added"; `tables` "a tag is one item's" |
+| FR-B4 from a file, and undo | `import`, all; browser as far as the preview |
+| FR-B5 giving and confirming | `assets` "given, confirmed", "I don't have it", "unanswered for three working days" |
+| FR-B6 returning | `assets` "given, confirmed"; `line` "the steps an item can take" |
+| FR-B7 damaged and lost | `assets` "given, confirmed", "lost by who has it"; browser |
+| FR-B8, D7 on an exit | `tasks` "everything a leaver has", "letters wait for a desk", "items come back after they left", "a last day entered late", "a cancelled exit", "an exit task for a desk" |
+| FR-B9 on a joining | `tasks` "a joining task for a desk" |
+| FR-B10 who holds what, download | `assets` "the download holds", "the download of every employee" |
+| AC-B1 one person at most | `assets` "two at once"; `tables` "an item's line" |
+| AC-B2 who had it on a past date | `line` "who had it"; `assets` "a day in the past" |
+| AC-B3 all of it on the exit | `tasks` "an item given after it began" |
+| AC-B4, BR-2 names and assets only | `assets` "a desk sees its own kinds", "whoever is leaving shows with the day"; `isolation.test.ts` "a desk sees its own items" |
+| BR-1 not to oneself, nor settling one's own | `assets` "nobody gives an item to themself", "nobody on a desk settles" |
+| BR-5 the history stays | `tables` "who has or had an item", "an item's line" |
+| BR-6 logged | `assets` "every step is logged"; `desks` "only HR for everyone" |
+| AC-1, AC-2 companies and roles | `isolation.test.ts`, over every page, route and action in the build; `tables` "links stay inside" |
+| AC-3 phone and keyboard | Browser, below |
+| AC-4 nothing else changes | Every existing test; rehearsal on a copy of live |
+
+| Check | Result |
+|---|---|
+| Type check, lint, build | Clean |
+| All tests, on the final build | 1,072 of 1,072 pass, run in five parts side by side |
+| Speed: 1,006 people, 3,000 items | Item pages 0.1 to 0.35 s; the download of all items 0.4 to 1.3 s. *My team* for a manager over 1,000 people 0.9 s on a quiet machine, up to 4.3 s on a busy one; the time goes into release 16's policy check |
+| Load: 1,000 people open two pages each within 30 s | No failures; middle 25 ms, 95% within 204 ms, slowest 380 ms. Release 16 on the same machine: 24, 119 and 441 ms |
+| The same while the Mac was busy with other work | **Failed**: 653 errors, waiting for a database connection; the middle page took 40 s. At 600 people release 17 took 23 s and gave 29 errors, release 16 took 14 s and none. After that, what someone holds is asked once a page instead of twice. Not repeated on a busy machine |
+| Browser, 1360 and 375 px | No sideways scroll. Confirm, report damage, give, take back, the desk's lists, an import to the end and its undo, an exit with items of two desks, what the leaver and the desk see of it, desks and kinds, joining and exit setup |
+| Browser, keyboard | The focus shows on every control of the item pages |
+| Rehearsal on a copy of live (backup of 2026-12-29 16:27) | 16 → 17 → 16 on the new database → undo → 16 → 17. Same rows in all existing tables at each step (53,305 rows). Five new tables, empty and locked |
+
+Not tested: a screen reader; a real phone; a real asset sheet.

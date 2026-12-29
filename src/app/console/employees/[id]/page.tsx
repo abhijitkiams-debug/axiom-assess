@@ -16,7 +16,8 @@ import { undoEntry } from "../../employee-actions";
 import { exitsOf } from "@/lib/exit/exits";
 import { lettersOf } from "@/lib/exit/letters";
 import { probationOf } from "@/lib/exit/probation";
-import { ExitsCard, HiringCard, LettersCard, ProbationCard, SignInCard } from "./Cards";
+import { hadBy, heldBy } from "@/lib/desks/assets";
+import { ExitsCard, HiringCard, ItemsCard, LettersCard, ProbationCard, SignInCard } from "./Cards";
 import Panel, { isPanel } from "./Panel";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,8 @@ export default async function Employee({ params, searchParams: s }: { params: { 
     full ? historyOf(now.id, today) : [],
   ]);
   const used = [p, now].flatMap((x) => FIELDS.map((f) => x[COLUMN[f]])).filter((x): x is string => !!x);
-  const [items, manager] = await Promise.all([
+  const [held, had, items, manager] = await Promise.all([
+    heldBy([now.id]), full ? hadBy([now.id]) : [],
     prisma.orgItem.findMany({ where: { id: { in: used } }, select: { id: true, name: true } }),
     p.managerId ? prisma.employee.findUnique({ where: { id: p.managerId }, select: { name: true } }) : null,
   ]);
@@ -133,6 +135,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
           {before && <p className="mt-5 text-sm text-ink-500">Before {showDay(before)}: not known here.</p>}
           {history.length === 0 && <p className="text-sm text-ink-500">Nothing is recorded yet.</p>}
         </Card>}
+        <ItemsCard held={held.get(now.id) ?? []} before={had.filter((h) => h.until && !held.get(now.id)?.some((x) => x.id === h.id && x.since === h.from))} link={viewer.scope === "all"} />
       </div>
 
       {manage && (

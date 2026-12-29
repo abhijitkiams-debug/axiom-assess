@@ -78,9 +78,9 @@ Every table carries `companyId`, the lock and link checks. Migrations only add t
 - The limit of 20 letters a person becomes 100; over the years 20 would be reached.
 
 ## 5. Desks and assets
-**A member** is an employee with a working sign-in. When they leave, they stop counting at once. For a person, a desk sees name, number, job, location and work email: what the directory shows everyone.
+**A member** is an employee with a working sign-in. When they leave, they stop counting at once. For a person, a desk sees name, number, job, location and work email: what the directory shows everyone, plus the number, which tells two people of one name apart. Of someone leaving also the confirmed last day.
 
-**Who else acts.** Company Admin and HR for everyone can do anything with any desk's items. A one-person desk needs that: nobody gives an item to themselves.
+**Who else acts.** Company Admin and HR for everyone can do anything with any desk's items. A one-person desk needs that: nobody gives an item to themselves, and nobody settles one they have themselves, HR and Company Admin included. Of their own item they can only say what any holder can: I have it, I don't, damaged, lost.
 
 ```
 in stock --give--> with someone --return--> in stock
@@ -90,14 +90,14 @@ in stock --give--> with someone --return--> in stock
 ```
 
 - An item's state is its last entry. Each entry has the next number in that item's line, and the database allows a number once. So if two people give out one laptop in the same second, one is told it has just gone.
-- "Damaged" is something the holder says. The item stays with them until the desk decides.
+- "Damaged" is something the holder says. The item stays with them until the desk decides. If the desk leaves it with them, that is an entry too: "Stays with them" (`KEPT`).
 - An entry has the day it happened, which may be in the past but not before the entry before it. So "who had it in March?" is answered by day.
 - **From a file:** the importer's reading, matching, preview and undo. A row may name who has the item. Those people are asked to confirm, which makes the first import a stock check. Undo refuses once an item has moved on.
 
 **On an exit.** The items are read live, never copied, so one given a day later is there too. For each desk whose item they hold there is one line, "Return 2 items to IT", due on the last day. It is done when nothing is left, not when someone ticks it.
 - It shows from the moment the last day is confirmed, with the date, never the reason.
 - If the desk says letters wait for its items, release asks for a reason, as other open tasks do today. Nothing touches wages or the last day.
-- An item can still be returned after the person has left.
+- An item can still be returned after the person has left. If they join again, what they get from then on isn't on the old exit.
 
 **On a joining.** A task for a desk goes to all its members; any of them ticks it. The item is given once the person is an employee.
 

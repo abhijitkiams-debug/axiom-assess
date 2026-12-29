@@ -7,6 +7,8 @@
 import { Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { prisma } from "../db";
+import { exitLines, heldBy, type ExitLine } from "../desks/assets";
+import { desksOf } from "../desks/desks";
 import { why } from "../leave/entries";
 import { leaveFor } from "../leave/views";
 import { offerWhere } from "../offers/access";
@@ -15,7 +17,7 @@ import { samePerson } from "../password";
 import { companyZone, findPerson, mayManage, PAGE, peopleWhere, personOn, type Person, type Viewer } from "../people/access";
 import { lastingAdmins, log, openPrivate, peopleWrite, Refused, setLeavingIn, type Tx } from "../people/changes";
 import { addDays, hasLeft, isDay, showDay, toDay, todayIn, type Day } from "../people/fields";
-import { calendar, OFFICE_WEEK } from "../time/calendar";
+import { placeDays } from "../time/place";
 import { lastDayFor, termFor, wagesDue } from "./dates";
 import { decide } from "./probation";
 import { exitSetup, type ExitTaskInput } from "./setup";
@@ -184,14 +186,14 @@ async function startTasks(tx: Tx, e: Held, today: Day) {
   const tasks = (await exitSetup(tx)).tasks.filter((t) => !t.kinds.length || t.kinds.includes(e.kind));
   const here = await isHere(tx, tasks.flatMap((t) => t.ownerId ?? []), today);
   here.delete(e.employeeId);
-  await tx.exitTask.createMany({ data: tasks.map(({ name, owner, ownerId, days, needed }) => ({ exitId: e.id, name, days, needed, ...(owner === "PERSON" && !here.has(ownerId!) ? { owner: "HR" } : { owner, ownerId }) })) });
+  await tx.exitTask.createMany({ data: tasks.map(({ name, owner, ownerId, deskId, days, needed }) => ({ exitId: e.id, name, days, needed, ...(owner === "PERSON" && !here.has(ownerId!) ? { owner: "HR" } : { owner, ownerId, deskId }) })) });
 }
 
 const confirmed = (e: Held) => { if (e.state !== "CONFIRMED") throw new Refused("Confirm the last day first."); };
 export async function saveExitTask(v: Viewer, id: string, taskId: string | null, x: ExitTaskInput): Promise<void> {
   await change(v, id, async (tx, e) => {
     confirmed(e);
-    const data = { ...(await taskFrom(tx, x)), needed: x.needed };
+    const { kindId: _, ...task } = await taskFrom(tx, { ...x, kindId: null }), data = { ...task, needed: x.needed };
     if (data.ownerId === e.employeeId) throw new Refused("They are leaving. Choose someone else.");
     if (taskId === null) {
       if ((await tx.exitTask.count({ where: { exitId: id } })) >= MAX_TASKS) throw new Refused(`Keep it to ${MAX_TASKS} tasks.`);
@@ -213,11 +215,12 @@ export type MyExitTask = { id: string; task: string; due: Day; done: boolean; na
 /** The viewer's own tasks for people who are leaving: who, where and when, never why. What they did stays for 30 days. */
 export async function myExitTasks(v: Viewer): Promise<MyExitTask[]> {
   if (!v.employeeId) return [];
+  const desks = (await desksOf(v)).map((d) => d.id);
   return prisma.$queryRaw<MyExitTask[]>`SELECT k."id", k."name" AS task, (p."lastDay" + k."days")::text AS due, k."doneAt" IS NOT NULL AS done, t."name", g."name" AS role, l."name" AS location, p."lastDay"::text AS "lastDay"
     FROM "ExitTask" k JOIN "Exit" x ON x."id" = k."exitId" JOIN "EmploymentPeriod" p ON p."id" = x."periodId" JOIN employees_as_of(${v.today}::date) t ON t."id" = p."employeeId"
       LEFT JOIN "OrgItem" g ON g."id" = t."designationId" LEFT JOIN "OrgItem" l ON l."id" = t."locationId"
     WHERE x."state" = 'CONFIRMED' AND p."lastDay" IS NOT NULL AND t."id" <> ${v.employeeId} AND (k."doneAt" IS NULL OR k."doneAt" > now() - interval '30 days')
-      AND (k."ownerId" = ${v.employeeId} OR (k."owner" = 'MANAGER' AND t."managerId" = ${v.employeeId}))
+      AND (k."ownerId" = ${v.employeeId} OR k."deskId" = ANY(${desks}) OR (k."owner" = 'MANAGER' AND t."managerId" = ${v.employeeId}))
     ORDER BY done, due, k."id"`;
 }
 
@@ -233,22 +236,21 @@ export async function tickExitTask(v: Viewer, taskId: string, done: boolean): Pr
 
 /* ------------------------------ Reading ------------------------------ */
 
-/** The working days of a place after a day: its holidays, and the week most of the company works. */
-async function placeDays(locationId: string | null, after: Day) {
-  const [from, to] = [addDays(after, 1), addDays(after, 60)];
-  const [week, holidays] = await Promise.all([
-    prisma.workPattern.findFirst({ where: { forAll: true }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { startsOn: true, days: true } }),
-    prisma.holiday.findMany({ where: { locationId: locationId ?? "", optional: false, day: { gte: new Date(from), lte: new Date(to) } }, select: { day: true, name: true } }),
-  ]);
-  const names = new Map(holidays.map((h) => [toDay(h.day), h.name])), pattern = week ? { startsOn: toDay(week.startsOn), days: week.days } : OFFICE_WEEK;
-  return calendar(() => pattern, (d) => names.get(d), from, to);
+/** What the leaver still has, once the last day is confirmed (run-the-day FR-B8). It never moves the wages or the last day (D7). */
+export async function itemsOf(e: Held, db: Tx | typeof prisma = prisma): Promise<ExitLine[]> {
+  if (!e.lastDay || e.state !== "CONFIRMED") return [];
+  const again = await db.employmentPeriod.findFirst({ where: { employeeId: e.employeeId, joinedOn: { gt: new Date(e.lastDay) } }, orderBy: { joinedOn: "asc" }, select: { joinedOn: true } });
+  return exitLines(e.employeeId, todayIn(await companyZone(db), e.createdAt), again && toDay(again.joinedOn), db);
 }
+/** What the letters still wait for: tasks marked so, and the items of a desk that says so. */
+export const waitFor = (tasks: { name: string; needed: boolean; done: boolean }[], items: ExitLine[]) => [...tasks.filter((t) => t.needed && !t.done), ...items.filter((l) => l.lettersWait && l.left.length)].map((x) => x.name);
+
 /** What is left on the last day, by type, and when final wages are due. No rupees. */
 async function lastDayFacts(e: Held, today: Day) {
-  if (!e.lastDay || e.state !== "CONFIRMED") return { leave: [], wagesDue: null };
+  if (!e.lastDay || e.state !== "CONFIRMED") return { leave: [], wagesDue: null, items: [] };
   const at = await personOn(e.employeeId, e.lastDay);
-  const [leave, days] = await Promise.all([leaveFor(e.employeeId, today, e.lastDay), placeDays(at.locationId, e.lastDay)]);
-  return { leave: leave.types.flatMap((t) => (t.left === null ? [] : [{ name: t.name, left: t.left }])), wagesDue: wagesDue(e.kind, e.lastDay, days) };
+  const [items, leave, days] = await Promise.all([itemsOf(e),leaveFor(e.employeeId, today, e.lastDay), placeDays(at.locationId, addDays(e.lastDay, 1), addDays(e.lastDay, 60))]);
+  return { items, leave: leave.types.flatMap((t) => (t.left === null ? [] : [{ name: t.name, left: t.left }])), wagesDue: wagesDue(e.kind, e.lastDay, days) };
 }
 
 /** What still hangs on them. Listed for HR; nothing is given to someone else by itself. */
@@ -288,7 +290,7 @@ export async function exitFor(v: Viewer, id: string) {
   const { exit: e, person } = found;
   const [latest, tasks, facts, ties, history, proposal, manager, version] = await Promise.all([
     newest(prisma, e.employeeId),
-    prisma.exitTask.findMany({ where: { exitId: id }, orderBy: [{ days: "asc" }, { id: "asc" }], include: { person: { select: { number: true, name: true } } } }),
+    prisma.exitTask.findMany({ where: { exitId: id }, orderBy: [{ days: "asc" }, { id: "asc" }], include: { person: { select: { number: true, name: true } }, desk: { select: { name: true } } } }),
     lastDayFacts(e, v.today), tiesOf(v, e, person), historyOf(e.employeeId, id), e.state === "ASKED" ? proposalFor(prisma, e, person) : null,
     person.managerId ? prisma.employee.findUnique({ where: { id: person.managerId }, select: { name: true } }) : null,
     prisma.employee.findUniqueOrThrow({ where: { id: e.employeeId }, select: { version: true } }),
@@ -298,8 +300,9 @@ export async function exitFor(v: Viewer, id: string) {
     id, employeeId: e.employeeId, person, managerName: manager?.name ?? null, version: version.version, kind: e.kind, state: e.state, passed: e.passed, rehired: latest.id !== e.periodId, reason: e.reason as Reason | null, note: e.note,
     askedLastDay: e.askedLastDay && toDay(e.askedLastDay), noticeFrom: e.noticeFrom, lastDay: e.lastDay, why: e.why, endReason: e.endReason, proposal, ...facts, ties, history,
     emergency: contact && { name: contact.emergencyName, phone: contact.emergencyPhone },
+    waitsFor: waitFor(tasks.map((t) => ({ name: t.name, needed: t.needed, done: !!t.doneAt })), facts.items),
     accessClosedAt: e.accessClosedAt, lettersReleasedAt: e.lettersReleasedAt, releaseWhy: e.releaseWhy,
-    tasks: tasks.map((t) => ({ id: t.id, name: t.name, owner: t.owner as Owner, ownerId: t.ownerId, ownerName: t.person ? `${t.person.number} · ${t.person.name}` : OWNERS[t.owner as Owner], days: t.days, due: e.lastDay && addDays(e.lastDay, t.days), needed: t.needed, done: !!t.doneAt })),
+    tasks: tasks.map((t) => ({ id: t.id, name: t.name, owner: t.owner as Owner, ownerId: t.ownerId, deskId: t.deskId, ownerName: t.person ? `${t.person.number} · ${t.person.name}` : t.desk?.name ?? OWNERS[t.owner as Owner], days: t.days, due: e.lastDay && addDays(e.lastDay, t.days), needed: t.needed, done: !!t.doneAt })),
   };
 }
 export type ExitDetail = NonNullable<Awaited<ReturnType<typeof exitFor>>>;
@@ -351,9 +354,10 @@ export async function listExits(v: Viewer, x: ExitQuery, size = PAGE): Promise<{
     WHERE ${peopleWhere({ ...v, reports: [], employeeId: null }, "full")} AND NOT (t."id" = ANY(${v.selves})) AND (t."name" ILIKE ${like} OR t."number" ILIKE ${like})`;
   const show = Prisma.sql`CASE WHEN e."id" IS NULL THEN CASE WHEN p."lastDay" >= ${v.today}::date THEN 'none' END WHEN e."state" = 'CONFIRMED' AND p."lastDay" < ${v.today}::date THEN 'left' ELSE 'open' END`;
   const [rows, sums] = await Promise.all([
-    prisma.$queryRaw<ExitRow[]>`WITH now AS MATERIALIZED (SELECT "id", "managerId", "status" FROM employees_as_of(${v.today}::date)) SELECT e."id", t."id" AS "employeeId", t."name", t."number", d."name" AS department, l."name" AS location, e."kind", e."state", p."lastDay"::text AS "lastDay", e."askedLastDay"::text AS asked,
+    prisma.$queryRaw<(ExitRow & { again: Day | null })[]>`WITH now AS MATERIALIZED (SELECT "id", "managerId", "status" FROM employees_as_of(${v.today}::date)) SELECT e."id", t."id" AS "employeeId", t."name", t."number", d."name" AS department, l."name" AS location, e."kind", e."state", p."lastDay"::text AS "lastDay", e."askedLastDay"::text AS asked,
         (SELECT count(*)::int FROM "ExitTask" k WHERE k."exitId" = e."id" AND k."doneAt" IS NULL) AS tasks,
         (SELECT count(*)::int FROM "ExitTask" k WHERE k."exitId" = e."id" AND k."doneAt" IS NULL AND p."lastDay" + k."days" < ${v.today}::date) AS late,
+        (SELECT min(n."joinedOn")::text FROM "EmploymentPeriod" n WHERE n."employeeId" = t."id" AND n."joinedOn" > p."lastDay") AS again,
         (SELECT count(*)::int FROM now r WHERE r."managerId" = t."id" AND r."status" <> 'left') AS reports, e."lettersReleasedAt" IS NOT NULL AS released
       FROM (SELECT t."id" AS tid, p."id" AS pid, e."id" AS eid ${from} AND ${show} = ${x.show} ORDER BY CASE WHEN ${x.show} = 'left' THEN p."lastDay" END DESC, COALESCE(p."lastDay", e."askedLastDay") NULLS FIRST, t."name", p."id" LIMIT ${size} OFFSET ${(x.page - 1) * size}) s
         JOIN employees_as_of(${v.today}::date) t ON t."id" = s.tid JOIN "EmploymentPeriod" p ON p."id" = s.pid LEFT JOIN "Exit" e ON e."id" = s.eid
@@ -363,5 +367,13 @@ export async function listExits(v: Viewer, x: ExitQuery, size = PAGE): Promise<{
   ]);
   const counts = { open: 0, left: 0, none: 0 };
   for (const s of sums) if (s.show) counts[s.show] = s.n;
-  return { rows, total: counts[x.show], counts };
+  // What a desk still waits for is a task too, as on the exit's own page.
+  const held = await heldBy(rows.filter((r) => r.state === "CONFIRMED").map((r) => r.employeeId));
+  return {
+    rows: rows.map(({ again, ...r }) => {
+      const desks = r.state === "CONFIRMED" ? new Set((held.get(r.employeeId) ?? []).filter((h) => !again || h.since < again).map((h) => h.deskId)).size : 0;
+      return { ...r, tasks: r.tasks + desks, late: r.late + (r.lastDay! < v.today ? desks : 0) };
+    }),
+    total: counts[x.show], counts,
+  };
 }

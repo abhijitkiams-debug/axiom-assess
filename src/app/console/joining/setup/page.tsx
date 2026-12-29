@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { deskChoices, deskSaid } from "@/lib/desks/desks";
 import { joiningSetup, OWNERS } from "@/lib/offers/setup";
 import { managerChoices, pickLabel } from "@/lib/people/access";
 import { TYPE_LABEL } from "@/lib/people/fields";
@@ -18,7 +19,7 @@ const when = (days: number) => (days === 0 ? "On the joining date" : `${Math.abs
 /** What everyone who accepts is asked for, and what is done for them. Each joining keeps the lists as they were when it started. */
 export default async function JoiningSetup({ searchParams: s }: { searchParams: { document?: string; task?: string; saved?: string } }) {
   const { viewer } = await requireMover();
-  const [{ documents, tasks }, people] = await Promise.all([joiningSetup(), managerChoices(viewer)]);
+  const [{ documents, tasks }, people, desks] = await Promise.all([joiningSetup(), managerChoices(viewer), deskChoices()]);
   const names = new Map((await prisma.employee.findMany({ where: { id: { in: tasks.flatMap((t) => t.ownerId ?? []) } }, select: { id: true, number: true, name: true } })).map((p) => [p.id, pickLabel(p)]));
   const [d, t] = [documents.find((x) => x.id === s.document), tasks.find((x) => x.id === s.task)];
   const row = (list: "documents" | "tasks", x: { id: string; name: string }, line: string) => (
@@ -57,12 +58,12 @@ export default async function JoiningSetup({ searchParams: s }: { searchParams: 
         <div className="space-y-6">
           <Card title="Tasks" pad={false}>
             {tasks.length === 0 ? <p className="p-5 text-sm text-ink-500">None yet. Add what has to be ready, such as a laptop or a desk.</p>
-              : <ul className="divide-y divide-ink-100">{[...tasks].sort((a, b) => a.days - b.days).map((x) => row("tasks", x, `${x.ownerId ? names.get(x.ownerId) ?? "Someone who is gone" : OWNERS[x.owner]}. ${when(x.days)}`))}</ul>}
+              : <ul className="divide-y divide-ink-100">{[...tasks].sort((a, b) => a.days - b.days).map((x) => row("tasks", x, `${x.ownerId ? names.get(x.ownerId) ?? "Someone who is gone" : x.owner === "DESK" ? deskSaid(desks, x) : OWNERS[x.owner]}. ${when(x.days)}`))}</ul>}
           </Card>
           {form(t ? `Edit ${t.name}` : "Add a task", t?.id, (
             <ActionForm key={t?.id ?? tasks.length} action={saveSetupTask}>
               {t && <input type="hidden" name="id" value={t.id} />}
-              <TaskFields people={people} value={t} person={t?.ownerId && names.get(t.ownerId)} />
+              <TaskFields people={people} desks={desks} value={t} person={t?.ownerId && names.get(t.ownerId)} />
               <div className="mt-5 flex gap-2"><Submit>{t ? "Save" : "Add task"}</Submit>{t && cancel}</div>
             </ActionForm>
           ))}

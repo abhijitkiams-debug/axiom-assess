@@ -6,13 +6,14 @@
 import { Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { prisma } from "../db";
+import { desksOf } from "../desks/desks";
 import { inScope, mayManage, PAGE, personOn, type Person, type Viewer } from "../people/access";
 import { addEmployeeIn, peopleWrite, Refused, rehireIn, savePrivateIn, Stale, type Private, type Tx, type Values } from "../people/changes";
 import { addDays, FIELD_LABEL, isDay, NUMBER_RULE, showDay, toDay, type Day, type Field } from "../people/fields";
 import { findOffer, offerWhere, type Offer } from "./access";
 import type { Checked } from "./files";
 import { isTheirs, ITEMS, log, putFile, reasonFrom, recordLetter, RELOAD, save, signLetter, start, type Signature, type Typed } from "./offers";
-import { taskFrom, type DocumentAsk, type Owner, type TaskInput } from "./setup";
+import { OWNERS, taskFrom, type DocumentAsk, type Owner, type TaskInput } from "./setup";
 import { can, type Action, type OfferState } from "./terms";
 
 const actor = (v: Viewer) => ({ id: v.userId, today: v.today });
@@ -26,10 +27,10 @@ export const DETAILS = { personalEmail: "personal email", phone: "phone", birthD
 const DETAIL_KEYS = Object.keys(DETAILS) as (keyof Private)[];
 
 export type Document = { id: string; documentId: string; name: string; type: string; review: "WAITING" | "ACCEPTED" | "AGAIN"; reviewReason: string | null };
-export type Task = { id: string; name: string; owner: Owner; ownerId: string | null; ownerName: string | null; days: number; due: Day; done: boolean };
+export type Task = { id: string; name: string; owner: Owner; ownerId: string | null; deskId: string | null; kindId: string | null; ownerName: string; days: number; due: Day; done: boolean };
 
 const include = {
-  tasks: { include: { person: { select: { number: true, name: true } } }, orderBy: [{ days: "asc" }, { id: "asc" }] },
+  tasks: { include: { person: { select: { number: true, name: true } }, desk: { select: { name: true } }, kind: { select: { name: true } } }, orderBy: [{ days: "asc" }, { id: "asc" }] },
   letter: { select: { id: true, name: true } },
   offer: { select: { state: true, files: { where: { kind: "DOCUMENT", data: { not: null } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, documentId: true, name: true, type: true, review: true, reviewReason: true } } } },
 } satisfies Prisma.JoiningInclude;
@@ -43,7 +44,7 @@ export async function joiningOf(o: { id: string }) {
   return {
     ...rest, joinOn, state: offer.state as OfferState, check: check as Check, documents: documents as DocumentAsk[], files: offer.files as Document[],
     details: { personalEmail, phone, birthDate: birthDate && toDay(birthDate), address, emergencyName, emergencyPhone } satisfies Private,
-    tasks: tasks.map((t): Task => ({ id: t.id, name: t.name, owner: t.owner as Owner, ownerId: t.ownerId, ownerName: t.person && `${t.person.number} · ${t.person.name}`, days: t.days, due: addDays(joinOn, t.days), done: !!t.doneAt })),
+    tasks: tasks.map((t): Task => ({ id: t.id, name: t.name, owner: t.owner as Owner, ownerId: t.ownerId, deskId: t.deskId, kindId: t.kindId, ownerName: t.person ? `${t.person.number} · ${t.person.name}` : t.desk ? [t.desk.name, t.kind?.name].filter(Boolean).join(": ") : OWNERS[t.owner as Owner], days: t.days, due: addDays(joinOn, t.days), done: !!t.doneAt })),
   };
 }
 export type Joining = NonNullable<Awaited<ReturnType<typeof joiningOf>>>;
@@ -200,15 +201,17 @@ export async function removeTask(v: Viewer, id: string, revision: number, taskId
 
 /* ------------------------------ Tasks, for whoever does them ------------------------------ */
 
-export type MyTask = { id: string; task: string; due: Day; done: boolean; name: string; role: string; location: string; joinOn: Day };
+/** `kind`: what to have ready, when the task is for a desk. */
+export type MyTask = { id: string; task: string; kind: string | null; due: Day; done: boolean; name: string; role: string; location: string; joinOn: Day };
 /** The viewer's own tasks for joiners, and nothing else about them (FR-B6). What they did stays for 30 days. Once someone has joined, their manager is today's. */
 export async function myTasks(v: Viewer): Promise<MyTask[]> {
   if (!v.employeeId) return [];
-  return prisma.$queryRaw<MyTask[]>`SELECT k."id", k."name" AS task, (j."joinOn" + k."days")::text AS due, k."doneAt" IS NOT NULL AS done, v."name", v."title" AS role, l."name" AS location, j."joinOn"::text AS "joinOn"
+  const desks = (await desksOf(v)).map((d) => d.id);
+  return prisma.$queryRaw<MyTask[]>`SELECT k."id", k."name" AS task, a."name" AS kind, (j."joinOn" + k."days")::text AS due, k."doneAt" IS NOT NULL AS done, v."name", v."title" AS role, l."name" AS location, j."joinOn"::text AS "joinOn"
     FROM "JoiningTask" k JOIN "Joining" j ON j."id" = k."joiningId" JOIN "Offer" o ON o."id" = j."offerId" JOIN "OfferVersion" v ON v."offerId" = o."id" AND v."number" = o."live" JOIN "OrgItem" l ON l."id" = v."locationId"
-      LEFT JOIN employees_as_of(${v.today}::date) e ON e."id" = o."employeeId"
+      LEFT JOIN employees_as_of(${v.today}::date) e ON e."id" = o."employeeId" LEFT JOIN "AssetKind" a ON a."id" = k."kindId"
     WHERE o."state" IN ('ACCEPTED', 'JOINED') AND (k."doneAt" IS NULL OR k."doneAt" > now() - interval '30 days')
-      AND (k."ownerId" = ${v.employeeId} OR (k."owner" = 'MANAGER' AND CASE WHEN o."employeeId" IS NULL THEN v."managerId" ELSE e."managerId" END = ${v.employeeId}))
+      AND (k."ownerId" = ${v.employeeId} OR k."deskId" = ANY(${desks}) OR (k."owner" = 'MANAGER' AND CASE WHEN o."employeeId" IS NULL THEN v."managerId" ELSE e."managerId" END = ${v.employeeId}))
     ORDER BY done, due, k."id"`;
 }
 

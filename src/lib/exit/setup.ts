@@ -71,6 +71,6 @@ export const removeTerm = (actor: Actor, id: string) =>
 export const saveExitAsk = (actor: Actor, id: string | null, x: Omit<ExitTaskAsk, "id">) =>
   change(actor, "tasks", async (tx, now) => {
     if (x.kinds.some((k) => !isOneOf(EXIT_KINDS, k))) throw new Refused("Choose the kinds of exit from the list.");
-    return put(now, id, { ...(await taskFrom(tx, x)), needed: x.needed, kinds: [...new Set(x.kinds)] });
+    return put(now, id, { ...(await taskFrom(tx, { ...x, kindId: null })), needed: x.needed, kinds: [...new Set(x.kinds)] });
   });
 export const removeExitAsk = (actor: Actor, id: string) => change(actor, "tasks", (_, now) => now.filter((x) => x.id !== id));

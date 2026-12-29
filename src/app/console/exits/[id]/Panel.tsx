@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { deskChoices } from "@/lib/desks/desks";
 import type { ExitDetail } from "@/lib/exit/exits";
 import { EXIT_KINDS } from "@/lib/exit/words";
 import { listTemplates } from "@/lib/offers/templates";
@@ -69,7 +70,7 @@ export default async function Panel({ panel, e, base, viewer, task, letters }: {
       <>
         <ActionForm action={keepExitTask}>
           {id}{t && <input type="hidden" name="task" value={t.id} />}
-          <TaskFields around="last day" people={await managerChoices(viewer)} value={t} person={t?.ownerId && t.ownerName} />
+          <TaskFields around="last day" people={await managerChoices(viewer)} desks={await deskChoices()} value={t} person={t?.ownerId && t.ownerName} />
           <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" name="needed" value="1" defaultChecked={t?.needed} className="h-4 w-4 accent-brand-600" /> Letters wait for this</label>
           <div className="mt-5"><Submit>{t ? "Save task" : "Add task"}</Submit></div>
         </ActionForm>
@@ -85,11 +86,10 @@ export default async function Panel({ panel, e, base, viewer, task, letters }: {
       </OfferUpload>
     ));
   }
-  const open = e.tasks.filter((t) => t.needed && !t.done);
   return letters === 0 ? null : card(letters === 1 ? "Release the letter" : `Release ${letters} letters`, (
     <ActionForm action={releaseLeaving}>
       {id}
-      {open.length > 0 && <><p className="mb-4 text-sm text-ink-900">Still open: {open.map((t) => t.name).join(", ")}.</p>{why("Why the letters go out before that")}</>}
+      {e.waitsFor.length > 0 && <><p className="mb-4 text-sm text-ink-900">Still open: {e.waitsFor.join(", ")}.</p>{why("Why the letters go out before that")}</>}
       <p className="mt-3 text-sm text-ink-500">{name} can download {letters === 1 ? "it" : "them"} from then on. This can’t be taken back.</p>
       <div className="mt-4"><Submit>Release</Submit></div>
     </ActionForm>

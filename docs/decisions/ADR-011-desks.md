@@ -7,7 +7,7 @@ IT and Admin have to hand out laptops and answer questions. Until now the only w
 
 ## Decision
 - A desk is a named team of employees. It owns kinds of asset and kinds of question.
-- One function decides what a desk member may open: that desk's items and questions, and of a person only what the directory shows everyone.
+- One function decides what a desk member may open: that desk's items and questions, and of a person only what the directory shows everyone, their employee number, and the last day once it is confirmed. Never the reason.
 - Company Admin and HR for everyone can act on any desk's items. They don't read private questions.
 - A private question is read by its answerer and the desk's lead. Opening it is logged, and the person sees who can read it.
 - Question texts are sealed in the database.

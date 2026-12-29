@@ -113,10 +113,10 @@ const pickable = (v: Viewer) => (v.scope ? Prisma.sql`true` : peopleWhere(v, "di
 export const managerChoices = async (v: Viewer): Promise<string[]> =>
   (await prisma.$queryRaw<{ number: string; name: string }[]>`SELECT t."number", t."name" FROM employees_as_of(${v.today}::date) t WHERE t."status" <> 'left' AND ${pickable(v)} ORDER BY t."name"`).map(pickLabel);
 
-export async function managerFrom(v: Viewer, label: string): Promise<string> {
+export async function managerFrom(v: Viewer, label: string, otherwise = "Choose a manager from the list."): Promise<string> {
   const number = label.split(" · ")[0].trim();
   const [m] = await prisma.$queryRaw<{ id: string }[]>`SELECT t."id" FROM employees_as_of(${v.today}::date) t WHERE lower(t."number") = lower(${number}) AND ${pickable(v)}`;
-  if (!m) throw new Refused("Choose a manager from the list.");
+  if (!m) throw new Refused(otherwise);
   return m.id;
 }
 

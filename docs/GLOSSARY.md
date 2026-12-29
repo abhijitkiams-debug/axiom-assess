@@ -70,3 +70,8 @@ specs, code names and UI text.
 | Acceptance | Someone's yes to one version, with their password or signed on paper. | `PolicyAcceptance` |
 | Letter on request | A letter that is neither an offer nor about being confirmed or leaving, such as proof of employment. | `EmployeeFile` and `LetterTemplate`, purpose `GENERAL`; `LetterRequest` |
 | Letter number | Year and count, given when a letter is made, never given again. | `EmployeeFile.number` |
+| Desk | A named team of employees that looks after things, such as IT. One of them is the lead. | `Desk`, `DeskMember` |
+| Asset, item | One thing the company lends out, known by its tag. | `Asset` |
+| Kind of item | Laptop, phone, access card: belongs to one desk and says what to fill in. | `AssetKind` |
+| Entry | One step in an item's life: given, returned, lost. The last one says how it stands. | `AssetEntry` |
+| Needs you | What waits for the desk: unanswered for three working days, damaged, lost or not received. The menu also counts items with people who are leaving. | `SHOWS` in `src/lib/desks/assets.ts` |

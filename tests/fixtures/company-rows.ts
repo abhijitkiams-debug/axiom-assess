@@ -143,6 +143,13 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "LetterRequest"(id, "employeeId", "templateId", "forWhom", "companyId") VALUES (${id("letter-request")}, ${id("person")}, ${id("general-template")}, '${m} bank', '${c}')`,
     `INSERT INTO "EmployeeFile"(id, "employeeId", purpose, name, number, type, size, sha256, data, "releasedAt", "createdById", "companyId") VALUES (${id("general-letter")}, ${id("person")}, 'GENERAL', '${m} proof.pdf', '2026-00001', 'pdf', 1, 'x', 'x', now(), ${id("hr")}, '${c}')`,
     `INSERT INTO "LetterCount"(year, last, "companyId") VALUES (2026, 1, '${c}')`,
+    // Assets: a desk the boss leads, and one item the person has and confirmed.
+    `INSERT INTO "Desk"(id, name, "locationId", "companyId") VALUES (${id("desk")}, '${m} desk', ${id("location")}, '${c}')`,
+    `INSERT INTO "DeskMember"(id, "deskId", "employeeId", lead, "companyId") VALUES (${id("desk-member")}, ${id("desk")}, ${id("boss")}, true, '${c}')`,
+    `INSERT INTO "AssetKind"(id, "deskId", name, details, "companyId") VALUES (${id("asset-kind")}, ${id("desk")}, '${m} laptop', '[{"id":"serial","name":"${m} serial"}]', '${c}')`,
+    `INSERT INTO "Asset"(id, "kindId", tag, details, "locationId", "companyId") VALUES (${id("asset")}, ${id("asset-kind")}, '${m}-LAP-1', '{"serial":"${m}-SN1"}', ${id("location")}, '${c}')`,
+    ...[["added", 1, "ADDED", "STOCK", "NULL"], ["given", 2, "GIVEN", "WITH", id("person")], ["confirmed", 3, "CONFIRMED", "WITH", id("person")]].map(([k, n, step, state, holder]) =>
+      `INSERT INTO "AssetEntry"(id, "assetId", seq, step, state, "holderId", "on", note, "createdById", "companyId") VALUES (${id(`asset-${k}`)}, ${id("asset")}, ${n}, '${step}', '${state}', ${holder}, '2026-02-0${n}', '${m} ${k}', ${id("hr")}, '${c}')`),
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

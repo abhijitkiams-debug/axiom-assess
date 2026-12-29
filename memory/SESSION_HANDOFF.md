@@ -8,6 +8,7 @@ Last updated: 2026-12-29
 - Time and exit, release 15 (rosters). Live since 2026-12-29.
 
 ## State
+- Release 17 (assets) is built, tested, reviewed and rehearsed, 2026-12-29. Not committed, not live: waits for the owner. After it: HR sets up desks and kinds, then brings in the asset sheet. The exit checklist's own task "Collect the laptop, ID card and keys" then says the same as the desks' lines; HR can remove it. Way back: give desk tasks to HR first, then deploy b17cb66.
 - Release 16 (policies and letters) is live: b17cb66, Railway deploy 901b690f, 2026-12-29. No policy is published yet, and no letter can be asked for until HR opens a template for it.
 - Release 15 (rosters) is live: 1d49bed, Railway deploy ed0e7ca6, 2026-12-29. No roster is published yet.
 - Release 14 (attendance) is live: e88c6dc, Railway deploy 20795f78, 2026-12-29. Nobody marks until HR adds a rule.

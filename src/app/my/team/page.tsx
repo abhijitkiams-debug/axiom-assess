@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { heldBy } from "@/lib/desks/assets";
 import { listPeople, PAGE } from "@/lib/people/access";
 import { COLUMN, FIELD_LABEL, KINDS, showDay, STATUS_LABEL, toDay, TYPE_LABEL } from "@/lib/people/fields";
 import { requireEmployee } from "@/lib/people/guard";
@@ -22,7 +23,7 @@ export default async function MyTeam({ searchParams: s }: { searchParams: { q?: 
   ]);
   const team = new Set(viewer.reports), late = (of: typeof policies) => of.filter((r) => r.state === "late").length;
   const missing = [...Map.groupBy(policies.filter((r) => r.state !== "accepted" && team.has(r.employeeId)), (r) => r.employeeId)].sort((a, b) => late(b[1]) - late(a[1])); // HR who also leads a team sees only the team here
-  const name = new Map(items.map((i) => [i.id, i.name]));
+  const name = new Map(items.map((i) => [i.id, i.name])), held = await heldBy(rows.map((p) => p.id));
   return (
     <>
       <PageHeader title="My team" subtitle="Everyone who reports to you, directly or through someone else." />
@@ -54,7 +55,7 @@ export default async function MyTeam({ searchParams: s }: { searchParams: { q?: 
                         <Badge tone={peopleTone(p.status)}>{STATUS_LABEL[p.status]}</Badge>
                       </summary>
                       <div className="px-5 pb-5 pt-1">
-                        <Facts rows={[["Number", p.number], ["Work email", p.workEmail], ["Joined", showDay(toDay(p.joinedOn))], [FIELD_LABEL.EMPLOYMENT_TYPE, p.employmentType && TYPE_LABEL[p.employmentType]], ...KINDS.map((k): [string, string | undefined] => [FIELD_LABEL[k], name.get(p[COLUMN[k]] ?? "")])]} />
+                        <Facts rows={[["Number", p.number], ["Work email", p.workEmail], ["Joined", showDay(toDay(p.joinedOn))], [FIELD_LABEL.EMPLOYMENT_TYPE, p.employmentType && TYPE_LABEL[p.employmentType]], ...KINDS.map((k): [string, string | undefined] => [FIELD_LABEL[k], name.get(p[COLUMN[k]] ?? "")]), ["Holds", held.get(p.id)?.map((h) => `${h.kind} ${h.tag}`).join(", ")]]} />
                       </div>
                     </details>
                   </li>

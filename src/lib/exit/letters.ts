@@ -13,7 +13,7 @@ import { personOn, type Person, type Viewer } from "../people/access";
 import { log, peopleWrite, Refused, type Tx } from "../people/changes";
 import { showDay, type Day } from "../people/fields";
 import { openBytes, sealBytes } from "../secrets";
-import { change, did, findExit, theirs } from "./exits";
+import { change, did, findExit, itemsOf, theirs, waitFor } from "./exits";
 import { probationOf } from "./probation";
 
 export type ForPeople = Exclude<Purpose, "OFFER">;
@@ -130,8 +130,9 @@ export const releaseLetter = (v: Viewer, id: string) => draft(v, id, async (tx, 
 /** All of an exit's letters at once: when what they wait for is done, or earlier with a reason. */
 export const releaseLetters = (v: Viewer, exitId: string, reason: string) => change(v, exitId, async (tx, e) => {
   if (e.state !== "CONFIRMED") throw new Refused("Confirm the last day first.");
-  const open = await tx.exitTask.findMany({ where: { exitId, needed: true, doneAt: null }, orderBy: [{ days: "asc" }, { id: "asc" }], select: { name: true } });
-  const said = open.length ? why(reason, `Still open: ${open.map((t) => t.name).join(", ")}. Say why the letters go out before that.`) : null;
+  const tasks = await tx.exitTask.findMany({ where: { exitId, needed: true, doneAt: null }, orderBy: [{ days: "asc" }, { id: "asc" }], select: { name: true } });
+  const open = waitFor(tasks.map((t) => ({ ...t, needed: true, done: false })), await itemsOf(e, tx));
+  const said = open.length ? why(reason, `Still open: ${open.join(", ")}. Say why the letters go out before that.`) : null;
   const moved = await tx.auditLog.findFirst({
     where: { action: "employee.exit", entityId: e.employeeId, AND: [{ meta: { path: ["exitId"], equals: exitId } }, { meta: { path: ["did"], equals: "dates changed" } }] }, orderBy: { createdAt: "desc" }, select: { createdAt: true },
   });

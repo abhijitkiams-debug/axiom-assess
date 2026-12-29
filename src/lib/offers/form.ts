@@ -29,6 +29,7 @@ export async function taskInput(v: Viewer, f: FormData): Promise<TaskInput> {
   const [owner, days] = [text(f, "owner", 20) as Owner, text(f, "days", 4)];
   return {
     name: text(f, "name", 200), owner, ownerId: owner === "PERSON" ? await managerFrom(v, need(f, "person", 200, "Choose the person from the list.")) : null,
+    deskId: text(f, "deskId", 64) || null, kindId: text(f, "kindId", 64) || null,
     days: days === "" ? NaN : f.get("when") === "before" ? 0 - Number(days) : Number(days),
   };
 }

@@ -821,6 +821,8 @@ model OrgItem {
   openingDepartment Opening[] @relation("OpeningDepartment")
   holidays          Holiday[]
   sheets            Sheet[]
+  desks             Desk[]
+  assets            Asset[]
   companyId String            @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, kind, name])
@@ -867,6 +869,8 @@ model Employee {
   overtime    Overtime[]
   accepted    PolicyAcceptance[]
   letterAsks  LetterRequest[]
+  desks       DeskMember[]
+  held        AssetEntry[]
   companyId  String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -969,6 +973,7 @@ model ImportBatch {
   employees   Employee[]
   leave       LeaveEntry[]
   marks       Mark[]
+  assets      Asset[]
   companyId   String     @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
@@ -1279,10 +1284,12 @@ model ExitTask {
   exitId    String
   exit      Exit      @relation(fields: [exitId], references: [id], onDelete: Cascade)
   name      String
-  owner     String // HR | MANAGER | PERSON
+  owner     String // HR | MANAGER | PERSON | DESK
   ownerId   String?
   person    Employee? @relation("ExitTaskOwner", fields: [ownerId], references: [id], onDelete: NoAction)
-  days      Int // from the last day; negative: before it
+  deskId    String?
+  desk      Desk?     @relation(fields: [deskId], references: [id], onDelete: NoAction)
+  days     Int // from the last day; negative: before it
   needed    Boolean   @default(false) // letters wait for it
   doneById  String?
   doneAt    DateTime?
@@ -1290,6 +1297,7 @@ model ExitTask {
 
   @@index([exitId])
   @@index([ownerId])
+  @@index([deskId])
 }
 
 /// A letter that goes with a record, sealed (ADR-008). The person sees it once released; managers never do.
@@ -1456,9 +1464,13 @@ model JoiningTask {
   joiningId String
   joining   Joining   @relation(fields: [joiningId], references: [id], onDelete: Cascade)
   name      String
-  owner     String // HR | MANAGER | PERSON
+  owner     String // HR | MANAGER | PERSON | DESK
   ownerId   String?
   person    Employee? @relation("TaskOwner", fields: [ownerId], references: [id], onDelete: NoAction)
+  deskId    String?
+  desk      Desk?     @relation(fields: [deskId], references: [id], onDelete: NoAction)
+  kindId    String? // the kind of item they need from that desk
+  kind      AssetKind? @relation(fields: [kindId], references: [id], onDelete: NoAction)
   days      Int // from the joining date; negative: before it
   doneById  String?
   doneAt    DateTime?
@@ -1466,6 +1478,8 @@ model JoiningTask {
 
   @@index([joiningId])
   @@index([ownerId])
+  @@index([deskId])
+  @@index([kindId])
 }
 
 /// Attendance (specs/features/time-and-exit, release 14). Times of day are minutes after midnight in the company's time zone.
@@ -1758,6 +1772,91 @@ model LetterCount {
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@id([companyId, year])
+}
+
+/// Desks and assets (specs/features/run-the-day, release 17; ADR-011). One lead a desk (a partial index in 9g_assets).
+model Desk {
+  id           String        @id @default(cuid())
+  name         String
+  locationId   String? // whose holidays count for its working days
+  location     OrgItem?      @relation(fields: [locationId], references: [id], onDelete: NoAction)
+  lettersWait  Boolean       @default(false) // letters of someone who leaves wait for this desk's items
+  members      DeskMember[]
+  kinds        AssetKind[]
+  joiningTasks JoiningTask[]
+  exitTasks    ExitTask[]
+  companyId    String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, name])
+  @@index([locationId])
+}
+
+model DeskMember {
+  id         String   @id @default(cuid())
+  deskId     String
+  desk       Desk     @relation(fields: [deskId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  lead       Boolean  @default(false)
+  companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([deskId, employeeId])
+  @@index([employeeId])
+}
+
+model AssetKind {
+  id        String        @id @default(cuid())
+  deskId    String
+  desk      Desk          @relation(fields: [deskId], references: [id], onDelete: NoAction)
+  name      String
+  details   Json          @default("[]") // up to eight to fill in, each { id, name }
+  assets    Asset[]
+  tasks     JoiningTask[]
+  companyId String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, name])
+  @@index([deskId])
+}
+
+/// Its state and holder are its last entry. The tag is unique in the company in any case (an index in 9g_assets).
+model Asset {
+  id         String       @id @default(cuid())
+  kindId     String
+  kind       AssetKind    @relation(fields: [kindId], references: [id], onDelete: NoAction)
+  tag        String
+  details    Json         @default("{}") // by the id of the kind's detail
+  locationId String?
+  location   OrgItem?     @relation(fields: [locationId], references: [id], onDelete: NoAction)
+  importId   String?
+  import     ImportBatch? @relation(fields: [importId], references: [id], onDelete: SetNull)
+  createdAt  DateTime     @default(now())
+  entries    AssetEntry[]
+  companyId  String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([kindId])
+  @@index([locationId])
+  @@index([importId])
+}
+
+/// Never edited, and gone only with its item (triggers in 9g_assets). Steps and states: src/lib/desks/line.ts.
+model AssetEntry {
+  id          String    @id @default(cuid())
+  assetId     String
+  asset       Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  seq         Int
+  step        String
+  state       String // after it
+  holderId    String? // after it
+  holder      Employee? @relation(fields: [holderId], references: [id], onDelete: NoAction)
+  on          DateTime  @db.Date
+  condition   String?
+  note        String?
+  createdById String
+  createdAt   DateTime  @default(now())
+  companyId   String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([assetId, seq])
+  @@index([holderId])
 }
 
 model Retest {

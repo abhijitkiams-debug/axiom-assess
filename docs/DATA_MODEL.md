@@ -281,6 +281,20 @@ Migration `9f_policies`. All five tables have `companyId` and the lock. A compan
 
 New columns: `LetterTemplate.askable`; `EmployeeFile.number` (unique in the company) and `madeFrom` (fingerprint of the record it was filled in from); `PeopleGroup.past` `[{rules, until}]` and `OrgItem.past` `[{parentId, until}]`. A `past` entry held until its day, that day not included. Only due dates of policies read it; leave, patterns and attendance go by today's groups, as before.
 
+### Desks and assets (run-the-day release 17)
+Migration `9g_assets`. All five tables have `companyId` and the lock.
+
+| Table | Holds |
+|---|---|
+| `Desk`, `DeskMember` | A named team that looks after things: location (whose holidays count), letters wait for its items or not; its people, one of them the lead |
+| `AssetKind` | Desk, name (unique in the company), up to eight details to fill in |
+| `Asset` | Kind, tag (unique in the company, however it is typed), details, location, the import it came from |
+| `AssetEntry` | One step of an item: its number in the item's line (unique), step, state and holder after it, day, condition, note, by whom. Never edited, by the database; days only go forward |
+
+An item's state is its last entry; nothing else stores it. Steps and where they lead: `src/lib/desks/line.ts`. Who has or had an item can't be deleted.
+
+New columns: `JoiningTask.deskId`, `kindId`; `ExitTask.deskId`; both can have the owner `DESK`. What a leaver has to give back is read live, not stored as a task. `ImportBatch` also holds files of items (`state.kind = "ASSETS"`).
+
 ### Rosters (time-and-exit release 15)
 Migration `9e_rosters`. All three tables have `companyId` and the lock.
 

@@ -485,3 +485,25 @@ Accepted: a policy's name can change after it was accepted; its text can't, and 
 Accepted: that a PDF was opened before accepting is only checked in the browser.
 
 Status: findings of three independent reviews (code, security, the fixes) fixed; see specs/features/run-the-day/REVIEW.md. The last five fixes were reviewed by nobody but the author. No critical finding.
+
+## 2026-12-29: Run the day, release 17: desks and assets
+
+Change: five new tables under the company lock, sixteen actions, one route, new pages under `/my/desk`, `/console/assets` and `/console/desks`. For the first time people outside HR act on other people, so a second set of access rules stands beside `viewerFor` (ADR-011).
+
+| Threat | Mitigation |
+|---|---|
+| A desk as a back door to records | A desk reads name, number, job, location, work email and the confirmed last day, never the reason. A test compares every field |
+| Acting on another desk's items | Every page and action goes through `deskFor`, on the server. Outside: "not found" |
+| Someone who left keeps access | Membership counts only for who works here and can sign in, asked each time |
+| Giving oneself an item, or clearing one's own loss | Refused, for HR and Company Admin too. A colleague does it |
+| Changing history | The database refuses any change to an entry; days only go forward |
+| Two at once | One number for each entry, and the page says which it showed: the second is told |
+| Guessing employee numbers | Whether someone exists is said only after the item is found to be one's own |
+| A crafted file | The importer's limits and checks, the preview's fingerprint, one kind of file each |
+| Another company | Every new table is locked, and its links are checked by the database |
+
+Accepted: whoever is on a desk sees employee numbers, which the directory doesn't show. Without them two people of one name can't be told apart.
+Accepted (low): by trying days in the past, a desk member could work out about when a colleague joined. Each success is an entry with their name on it.
+Accepted: an item may be removed only by undoing its import. The database trusts the import's id for that, so it holds against the app, not against someone with SQL access.
+
+Status: findings of two independent reviews (code, security) fixed; see specs/features/run-the-day/REVIEW.md. The fixes were reviewed by nobody but the author. No critical or high finding.

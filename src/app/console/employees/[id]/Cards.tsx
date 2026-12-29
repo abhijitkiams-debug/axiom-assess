@@ -5,6 +5,8 @@ import { REC_LABEL } from "@/lib/interviews";
 import { signInsOf } from "@/lib/people/signins";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, cx, Field, fmtDate } from "@/components/ui";
+import { CONDITIONS, type Condition, type Had, type Held } from "@/lib/desks/assets";
+import { STATES } from "@/lib/desks/line";
 import type { exitsOf } from "@/lib/exit/exits";
 import type { lettersOf } from "@/lib/exit/letters";
 import type { Probation } from "@/lib/exit/probation";
@@ -13,7 +15,7 @@ import { showDay, type Day } from "@/lib/people/fields";
 import { releaseLetter, removeLetter } from "../../exit-actions";
 import { clearHiredFrom, endSignIn, giveSignIn, saveHiredFrom } from "../../employee-actions";
 
-/* Cards for whoever manages this record. Never shown on anyone's own record, nor to a manager. */
+/* Cards for whoever manages this record. Never shown on anyone's own record, nor to a manager, but for ItemsCard. */
 
 type Letters = Awaited<ReturnType<typeof lettersOf>>;
 /** `leaving`: they have a last day or an open exit, so nothing is left to decide. */
@@ -70,6 +72,21 @@ export function ExitsCard({ exits }: { exits: Awaited<ReturnType<typeof exitsOf>
     <Card title="Exits" pad={false}>
       <ul className="divide-y divide-ink-100">
         {exits.map((x) => <li key={x.id} className="px-5 py-3 text-sm"><Link href={`/console/exits/${x.id}`} className="font-semibold text-brand-700 hover:underline">{EXIT_KINDS[x.kind]}</Link> <span className="text-ink-500">{EXIT_STATES[x.state]}, started {fmtDate(x.openedOn, false)}</span></li>)}
+      </ul>
+    </Card>
+  );
+}
+
+/** What they have now, for everyone who sees this record, and what they had before, for HR with all of it. */
+export function ItemsCard({ held, before, link }: { held: Held[]; before: Had[]; link: boolean }) {
+  if (!held.length && !before.length) return null;
+  const name = (h: Held | Had) => link ? <Link href={`/console/assets/${h.id}`} className="font-semibold hover:underline">{h.kind} {h.tag}</Link> : <span className="font-semibold">{h.kind} {h.tag}</span>;
+  return (
+    <Card title="Items" pad={false}>
+      <ul className="divide-y divide-ink-100">
+        {held.map((h) => <li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm"><span className="min-w-0 flex-1 basis-40 break-words">{name(h)}<span className="block text-ink-500">From {h.desk}, since {showDay(h.since)}</span></span>{h.state !== "WITH" ? <Badge tone="red">{STATES[h.state]}</Badge> : h.confirm ? <Badge>Not confirmed yet</Badge> : h.step === "DAMAGED" && <Badge tone="amber">Said to be damaged</Badge>}</li>)}
+        {held.length === 0 && <li className="px-5 py-3 text-sm text-ink-500">They have nothing now.</li>}
+        {before.map((h, i) => <li key={`${h.id} ${i}`} className="break-words px-5 py-3 text-sm text-ink-500">Before: {name(h)}, {showDay(h.from)} to {showDay(h.until!)}{h.condition && `. ${CONDITIONS[h.condition as Condition]}`}</li>)}
       </ul>
     </Card>
   );

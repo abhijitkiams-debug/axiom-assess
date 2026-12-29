@@ -5,11 +5,12 @@ import { fixesFor } from "@/lib/attendance/fixes";
 import { hasAttendance } from "@/lib/attendance/marks";
 import { rosterMenu, swapsFor } from "@/lib/attendance/rosters";
 import { prisma } from "@/lib/db";
+import { deskMenu } from "@/lib/desks/assets";
 import { waitingFor } from "@/lib/leave/requests";
 import { myExitTasks, teamExits } from "@/lib/exit/exits";
 import { viewsWanted } from "@/lib/exit/probation";
 import { myTasks } from "@/lib/offers/joining";
-import { requireEmployee } from "@/lib/people/guard";
+import { myItems, requireEmployee } from "@/lib/people/guard";
 import { toAccept } from "@/lib/policies/policies";
 import { homeFor } from "@/lib/session";
 
@@ -17,11 +18,11 @@ export const metadata = { title: "My record" };
 
 export default async function MyLayout({ children }: { children: React.ReactNode }) {
   const { user, viewer } = await requireEmployee();
-  const [joining, leaving, leave, asks, views, exits, fixes, marks, rules, swaps, roster, shifts, unread] = await Promise.all([
+  const [joining, leaving, leave, asks, views, exits, fixes, marks, rules, swaps, roster, shifts, unread, held, desk] = await Promise.all([
     myTasks(viewer), myExitTasks(viewer), prisma.leavePolicy.count({ where: { startsOn: { not: null } } }), waitingFor(viewer), viewsWanted(viewer), teamExits(viewer), fixesFor(viewer), hasAttendance(viewer), prisma.attendanceRule.count(),
-    swapsFor(viewer), rosterMenu(viewer), prisma.shift.count(), toAccept(viewer),
+    swapsFor(viewer), rosterMenu(viewer), prisma.shift.count(), toAccept(viewer), myItems(viewer.employeeId!), deskMenu(viewer),
   ]);
-  const tasks = [...joining, ...leaving], open = tasks.filter((t) => !t.done).length;
+  const confirm = held.filter((h) => h.confirm).length, tasks = joining.length + leaving.length + confirm, open = [...joining, ...leaving].filter((t) => !t.done).length + confirm;
   const waiting = asks.length + views.length + fixes.length + swaps.length + exits.filter((e) => e.state === "ASKED").length;
   const items = [
     { href: "/my", label: "My record" },
@@ -31,7 +32,8 @@ export default async function MyLayout({ children }: { children: React.ReactNode
     ...(leave ? [{ href: "/my/leave", label: "My leave" }] : []),
     ...(waiting || exits.length || (leave && viewer.reports.length) ? [{ href: "/my/approvals", label: waiting ? `Approvals (${waiting})` : "Approvals" }] : []),
     ...(leave && viewer.employed ? [{ href: "/my/calendar", label: "Calendar" }] : []),
-    ...(tasks.length ? [{ href: "/my/tasks", label: open ? `My tasks (${open})` : "My tasks" }] : []),
+    ...(tasks ? [{ href: "/my/tasks", label: open ? `My tasks (${open})` : "My tasks" }] : []),
+    ...(desk.on ? [{ href: "/my/desk", label: desk.waiting ? `My desk (${desk.waiting})` : "My desk" }] : []),
     ...(viewer.reports.length ? [{ href: "/my/team", label: "My team" }, ...(rules ? [{ href: "/my/attendance/team", label: "Team attendance" }] : []), ...(shifts ? [{ href: "/my/roster/team", label: "Team roster" }] : [])] : []),
     ...(viewer.employed ? [{ href: "/my/directory", label: "Directory" }, { href: "/my/refer", label: "Refer someone" }, { href: "/my/leaving", label: "Leaving" }] : []),
   ];
