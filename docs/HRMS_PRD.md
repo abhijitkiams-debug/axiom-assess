@@ -303,6 +303,9 @@ Third (approved 2026-12-28): [openings](../specs/features/openings/SPEC.md).
 *Done when* a candidate goes from application to active employee with nothing retyped, and a test proves one company cannot see another's data.
 
 **R2: Run the day.** Attendance, leave, shifts, documents, assets, helpdesk, basic exit, reports.
+First spec (approved 2026-12-28, live): [time-and-exit](../specs/features/time-and-exit/SPEC.md).
+Second (approved 2026-12-29): [run-the-day](../specs/features/run-the-day/SPEC.md).
+Third (draft, 2026-12-29): [harassment-cases](../specs/features/harassment-cases/SPEC.md).
 *Done when* a pilot company completes a month without its old attendance sheet and hands payroll a locked input file.
 
 **R3: Pay and settle.** Payroll, statutory files, tax, expenses, full settlement.

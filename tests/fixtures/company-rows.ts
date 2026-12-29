@@ -135,6 +135,14 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "Exit"(id, "periodId", kind, "askedLastDay", reason, note, "createdById", "companyId") VALUES (${id("exit")}, ${id("person-period")}, 'RESIGNED', current_date + 60, 'STUDY', '${m} exit note', ${id("admin")}, '${c}')`,
     `INSERT INTO "ExitTask"(id, "exitId", name, owner, "ownerId", days, "companyId") VALUES (${id("exit-task")}, ${id("exit")}, '${m} give back', 'PERSON', ${id("boss")}, 0, '${c}')`,
     `INSERT INTO "EmployeeFile"(id, "employeeId", purpose, name, type, size, sha256, data, "releasedAt", "createdById", "companyId") VALUES (${id("employee-file")}, ${id("person")}, 'CONFIRMATION', '${m} confirmed.pdf', 'pdf', 1, 'x', 'x', now(), ${id("hr")}, '${c}')`,
+    // Policies and letters: one policy the person accepted, a letter on request they were given, and one they ask for.
+    `INSERT INTO "CompanyPolicy"(id, name, "groupId", "companyId") VALUES (${id("company-policy")}, '${m} company policy', ${id("group")}, '${c}')`,
+    `INSERT INTO "PolicyVersion"(id, "policyId", number, body, sha256, "startsOn", "publishedAt", "publishedById", "createdById", "updatedAt", "companyId") VALUES (${id("policy-version")}, ${id("company-policy")}, 1, '${m} policy text', '${c}-sha', '2026-01-01', now(), ${id("hr")}, ${id("hr")}, now(), '${c}')`,
+    `INSERT INTO "PolicyAcceptance"(id, "versionId", "employeeId", "periodId", sha256, "acceptedOn", way, "companyId") VALUES (${id("acceptance")}, ${id("policy-version")}, ${id("person")}, ${id("person-period")}, '${c}-sha', '2026-01-05', 'SIGNED_IN', '${c}')`,
+    `INSERT INTO "LetterTemplate"(id, name, body, purpose, askable, "updatedById", "updatedAt", "companyId") VALUES (${id("general-template")}, '${m} proof of employment', '${m} works here: {{name}}', 'GENERAL', true, ${id("admin")}, now(), '${c}')`,
+    `INSERT INTO "LetterRequest"(id, "employeeId", "templateId", "forWhom", "companyId") VALUES (${id("letter-request")}, ${id("person")}, ${id("general-template")}, '${m} bank', '${c}')`,
+    `INSERT INTO "EmployeeFile"(id, "employeeId", purpose, name, number, type, size, sha256, data, "releasedAt", "createdById", "companyId") VALUES (${id("general-letter")}, ${id("person")}, 'GENERAL', '${m} proof.pdf', '2026-00001', 'pdf', 1, 'x', 'x', now(), ${id("hr")}, '${c}')`,
+    `INSERT INTO "LetterCount"(year, last, "companyId") VALUES (2026, 1, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

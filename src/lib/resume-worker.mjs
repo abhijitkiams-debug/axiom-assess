@@ -9,7 +9,7 @@ process.removeAllListeners("warning");
 const { extractText, ResumeTextError } = await import("./resume.ts");
 
 try {
-  parentPort.postMessage({ ok: true, text: await extractText(workerData.bytes, workerData.kind) });
+  parentPort.postMessage({ ok: true, text: await extractText(workerData.bytes, workerData.kind, workerData.most) });
 } catch (e) {
   parentPort.postMessage({ ok: false, message: e instanceof ResumeTextError ? e.message : null });
 }

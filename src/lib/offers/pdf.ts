@@ -43,8 +43,14 @@ function printable(text: string, font: PDFFont): string {
   return s;
 }
 
-/** A letter from finished text: a blank line starts a paragraph, "# " a heading. */
-export async function makeLetter(company: string, text: string): Promise<Uint8Array> {
+/** For each text: why it can't be printed, or null. */
+export async function unprintable(texts: string[]): Promise<(string | null)[]> {
+  const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+  return texts.map((t) => { try { printable(t.replace(/\r\n?/g, "\n"), font); return null; } catch (e) { if (e instanceof PdfError) return e.message; throw e; } });
+}
+
+/** A letter from finished text: a blank line starts a paragraph, "# " a heading. `number` goes at the foot of every page. */
+export async function makeLetter(company: string, text: string, number?: string): Promise<Uint8Array> {
   const d = await PDFDocument.create();
   const [body, bold] = [await d.embedFont(StandardFonts.Helvetica), await d.embedFont(StandardFonts.HelveticaBold)];
   const width = A4[0] - 2 * MARGIN;
@@ -63,6 +69,7 @@ export async function makeLetter(company: string, text: string): Promise<Uint8Ar
     if (p.startsWith("# ")) write(p.slice(2).trim(), bold, 15, 8);
     else { for (const l of p.split("\n")) write(l.trim(), body, 11, 0); y -= 8; }
   }
+  if (number) for (const p of d.getPages()) p.drawText(`No. ${number}`, { x: MARGIN, y: MARGIN / 2, size: 9, font: body, color: GREY });
   return d.save();
 }
 

@@ -9,7 +9,7 @@ const WORKER_PATH = path.join(process.cwd(), "src/lib/resume-worker.mjs");
 const UNREADABLE = "This file could not be read.";
 
 /** Like extractText, but a hostile file can only stall or crash the worker. Transfers (detaches) `bytes` when it owns its whole buffer. */
-export function extractTextIsolated(bytes: Uint8Array, kind: ResumeKind, timeoutMs = WORKER_TIMEOUT_MS): Promise<string> {
+export function extractTextIsolated(bytes: Uint8Array, kind: ResumeKind, timeoutMs = WORKER_TIMEOUT_MS, most?: number): Promise<string> {
   const own = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
   return new Promise((resolve, reject) => {
     let done = false;
@@ -24,7 +24,7 @@ export function extractTextIsolated(bytes: Uint8Array, kind: ResumeKind, timeout
     let worker: Worker;
     try {
       worker = new Worker(WORKER_PATH, {
-        workerData: { bytes: own, kind },
+        workerData: { bytes: own, kind, most },
         transferList: [own.buffer as ArrayBuffer],
         resourceLimits: { maxOldGenerationSizeMb: 256 },
       });

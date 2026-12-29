@@ -1,23 +1,25 @@
 /**
- * Letters for people who are confirmed or leave (time-and-exit FR-B3, FR-B12). Sealed like every other document. HR makes one, reads it, then
+ * Letters for people who are confirmed or leave (time-and-exit FR-B3, FR-B12), or need one for something else (run-the-day FR-A7). Sealed like every other document. HR makes one, reads it, then
  * releases it; until then only HR sees it. A manager never does. A leaving letter counts only while its exit stands.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isId } from "../access";
 import { prisma } from "../db";
 import { why } from "../leave/entries";
 import type { Checked } from "../offers/files";
 import type { Purpose } from "../offers/letter";
-import { needKey, recordLetter, type FromTemplate } from "../offers/offers";
-import { personOn, type Viewer } from "../people/access";
+import { needKey, recordLetter, recordTerms, type FromTemplate } from "../offers/offers";
+import { personOn, type Person, type Viewer } from "../people/access";
 import { log, peopleWrite, Refused, type Tx } from "../people/changes";
-import { showDay } from "../people/fields";
+import { showDay, type Day } from "../people/fields";
 import { openBytes, sealBytes } from "../secrets";
 import { change, did, findExit, theirs } from "./exits";
 import { probationOf } from "./probation";
 
 export type ForPeople = Exclude<Purpose, "OFFER">;
-const MOST = 20;
+const MOST = 100;
+/** Who a letter is for, when nobody says. */
+export const ANYONE = "whom it may concern";
 const sealFor = (id: string) => `employee-file:${id}`;
 const actor = (v: Viewer) => ({ id: v.userId, today: v.today });
 const gone = () => new Refused("That letter was not found. Reload the page.");
@@ -27,33 +29,57 @@ const forThem = { releasedAt: { not: null }, OR: [{ exitId: null }, { exit: { st
 /** The caller has checked who asks: `mine` for the person, all of them for HR. */
 export const lettersOf = (employeeId: string, mine: boolean, exitId?: string) => prisma.employeeFile.findMany({
   where: { employeeId, ...(mine && forThem), ...(exitId && { exitId }) }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  select: { id: true, name: true, purpose: true, size: true, createdAt: true, releasedAt: true, exitId: true },
+  select: { id: true, name: true, number: true, purpose: true, size: true, createdAt: true, releasedAt: true, exitId: true },
 });
 
-/** Makes a letter, or stores one that was uploaded. One with the same name that isn't released yet is replaced. */
-export async function makeLetterFor(v: Viewer, employeeId: string, purpose: ForPeople, x: FromTemplate | { file: Checked }): Promise<string> {
+/** The next number of the year. Taken on its own, so two letters made at once never share one; a letter that isn't kept leaves a gap. */
+async function nextNumber(today: Day): Promise<string> {
+  const year = Number(today.slice(0, 4));
+  const [{ last }] = await prisma.$queryRaw<{ last: number }[]>`
+    INSERT INTO "LetterCount" ("year", "last") VALUES (${year}, 1) ON CONFLICT ("companyId", "year") DO UPDATE SET "last" = "LetterCount"."last" + 1 RETURNING "last"`;
+  return `${year}-${String(last).padStart(5, "0")}`;
+}
+const recordNow = async (p: Person) => createHash("sha256").update(JSON.stringify((await recordTerms([p])).get(p.id))).digest("hex");
+/** Made in the last day, or not released yet: the same letter again would be one too many. */
+export const already = () => ({ OR: [{ releasedAt: null }, { createdAt: { gte: new Date(Date.now() - 86_400_000) } }] });
+export const HAS_ONE = "Has this one already.";
+
+/**
+ * Makes a letter, or stores one that was uploaded. One with the same name that isn't released yet is replaced.
+ * `askId`: the request it answers. `once`: refused when they have this one already.
+ */
+export async function makeLetterFor(v: Viewer, employeeId: string, purpose: ForPeople, x: FromTemplate | { file: Checked }, more: { forWhom?: string | null; askId?: string; once?: boolean } = {}): Promise<string> {
   const p = await theirs(v, employeeId);
   if (!p) throw new Refused("Employee not found.");
+  if (purpose === "GENERAL" && p.status !== "active" && p.status !== "notice") throw new Refused("They don't work here today.");
   needKey();
   const exit = purpose === "LEAVING" ? await prisma.exit.findFirst({ where: { state: "CONFIRMED", period: { employeeId } }, orderBy: { createdAt: "desc" }, select: { id: true } }) : null;
   const held = exit && (await findExit(v, exit.id))?.exit;
   if (purpose === "LEAVING" && !held?.lastDay) throw new Refused("Confirm the last day first.");
   if (purpose === "CONFIRMATION" && (await probationOf(employeeId))?.decision !== "CONFIRMED") throw new Refused("Confirm them first.");
-  let f: Checked;
-  if ("file" in x) f = x.file;
+  let f: Checked, number = "", madeFrom: string | null = null;
+  const take = async () => (number = await nextNumber(v.today));
+  if ("file" in x) { f = x.file; await take(); } // on record only: Axiom doesn't change a file someone else made
   else {
     const t = await prisma.letterTemplate.findUnique({ where: { id: x.templateId }, select: { name: true } });
     // As they were on their last day: a move planned for later never happened.
     const at = held?.lastDay ? await personOn(employeeId, held.lastDay) : p;
-    f = await recordLetter(x, at, v.today, `${t?.name ?? "Letter"} ${p.name}`, purpose, held?.lastDay ? { "last day": showDay(held.lastDay) } : {});
+    f = await recordLetter(x, at, v.today, `${t?.name ?? "Letter"} ${p.name}`, purpose, held?.lastDay ? { "last day": showDay(held.lastDay) } : { "for whom": more.forWhom || ANYONE }, take);
+    if (!held) madeFrom = await recordNow(p);
   }
   const id = randomUUID(), exitId = held?.id ?? null;
   const save = async (tx: Tx) => {
-    await tx.employeeFile.deleteMany({ where: { employeeId, exitId, purpose, name: f.name, releasedAt: null } });
+    if (more.once && (await tx.employeeFile.count({ where: { employeeId, purpose, name: f.name, ...already() } }))) throw new Refused(HAS_ONE);
+    const ask = more.askId ? await tx.letterRequest.findUnique({ where: { id: more.askId }, select: { state: true, fileId: true } }) : null;
+    if (more.askId && ask?.state !== "WAITING") throw new Refused("That request was answered or taken back. Reload the page.");
+    // The draft for a request says whom it is for. Another one in its place would leave that request open for good.
+    if ((await tx.letterRequest.count({ where: { state: "WAITING", id: more.askId && { not: more.askId }, file: { employeeId, purpose, name: f.name, releasedAt: null } } }))) throw new Refused("They asked for this one, and a letter for it is waiting. Release that one under Letters.");
+    await tx.employeeFile.deleteMany({ where: { releasedAt: null, OR: [{ employeeId, exitId, purpose, name: f.name },...(ask?.fileId ? [{ id: ask.fileId }] : [])] } });
     if ((await tx.employeeFile.count({ where: { employeeId } })) >= MOST) throw new Refused(`Keep it to ${MOST} letters a person.`);
-    await tx.employeeFile.create({ data: { id, employeeId, exitId, purpose, name: f.name, type: f.type, size: f.size, sha256: f.sha256, data: new Uint8Array(sealBytes(f.bytes, sealFor(id))), createdById: v.userId }, select: { id: true } });
+    await tx.employeeFile.create({ data: { id, employeeId, exitId, purpose, number, madeFrom, name: f.name, type: f.type, size: f.size, sha256: f.sha256, data: new Uint8Array(sealBytes(f.bytes, sealFor(id))), createdById: v.userId }, select: { id: true } });
+    if (more.askId) await tx.letterRequest.update({ where: { id: more.askId }, data: { fileId: id }, select: { id: true } });
     if (exitId) await did(tx, v, employeeId, exitId, "letter made", { file: f.name });
-    else await log(tx, actor(v), "letter.make", employeeId, { file: id, name: f.name });
+    else await log(tx, actor(v), "letter.make", employeeId, { file: id, name: f.name, number });
   };
   // Held with its exit, so a letter can't be made for one that was just cancelled, or with a day that just changed.
   if (exitId) await change(v, exitId, async (tx, e) => { if (e.lastDay !== held!.lastDay) throw new Refused("The last day just changed. Make the letter again."); await save(tx); }, true);
@@ -74,8 +100,8 @@ export async function openEmployeeFile(v: Viewer, id: string) {
 }
 
 /** One HR may still change: not released yet. */
-async function draft(v: Viewer, id: string, fn: (tx: Tx, f: { employeeId: string; exitId: string | null; purpose: string; name: string }) => Promise<unknown>) {
-  const find = (db: Tx | typeof prisma) => db.employeeFile.findUnique({ where: { id }, select: { employeeId: true, exitId: true, purpose: true, name: true, releasedAt: true } });
+async function draft(v: Viewer, id: string, fn: (tx: Tx, f: { employeeId: string; exitId: string | null; purpose: string; name: string; madeFrom: string | null }) => Promise<unknown>) {
+  const find = (db: Tx | typeof prisma) => db.employeeFile.findUnique({ where: { id }, select: { employeeId: true, exitId: true, purpose: true, name: true, madeFrom: true, releasedAt: true } });
   const was = isId(id) ? await find(prisma) : null;
   if (!was || !(await theirs(v, was.employeeId))) throw gone();
   await peopleWrite(async (tx) => {
@@ -90,9 +116,14 @@ export const removeDraft = (v: Viewer, id: string) => draft(v, id, async (tx, f)
   if (f.exitId) await did(tx, v, f.employeeId, f.exitId, "letter removed", { file: f.name });
   else await log(tx, actor(v), "letter.remove", f.employeeId, { file: id, name: f.name });
 });
-export const releaseConfirmation = (v: Viewer, id: string) => draft(v, id, async (tx, f) => {
-  if (f.purpose !== "CONFIRMATION") throw gone();
+/** One letter that belongs to no exit. It says what the record says now, or it stays; and it answers the request it was made for. */
+export const releaseLetter = (v: Viewer, id: string) => draft(v, id, async (tx, f) => {
+  if (f.exitId) throw gone();
+  const p = await personOn(f.employeeId, v.today);
+  if (f.purpose === "GENERAL" && p.status !== "active" && p.status !== "notice") throw new Refused(`“${f.name}”: they don't work here today. Remove it.`);
+  if (f.madeFrom && f.madeFrom !== (await recordNow(p))) throw new Refused(`“${f.name}”: their record has changed since this letter was made. Make it again, or remove it.`);
   await tx.employeeFile.update({ where: { id }, data: { releasedAt: new Date() }, select: { id: true } });
+  await tx.letterRequest.updateMany({ where: { fileId: id, state: "WAITING" }, data: { state: "DONE", answeredById: v.userId, answeredAt: new Date() } });
   await log(tx, actor(v), "letter.release", f.employeeId, { file: id, name: f.name });
 });
 

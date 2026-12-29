@@ -255,6 +255,17 @@ Rosters (release 15), all in `src/app/my/attendance-actions.ts`:
 
 `next.config.mjs` allows geolocation on `/my/attendance` and `/attendance-offline.html` only.
 
+Company policies and letters (release 16):
+
+| Action or route | Does |
+|---|---|
+| `POST /api/policy-files` | A policy's draft, written or as a PDF (who looks after everyone), or a copy signed on paper (`what=paper`, HR in scope). 200 uploads in 10 minutes |
+| `GET /api/policy-files/[id]` | A policy's PDF, or a signed copy. The person, and HR in scope. Logged |
+| `GET /api/export/policies?policy=` | Two sheets: where everyone stands today, and every acceptance there ever was. HR in scope. Logged |
+| `publishPolicy`, `savePolicyDetails`, `throwAwayDraft`, `setPolicyRetired` (`console/policy-actions.ts`) | Only who looks after everyone. Publishing says which draft the page showed; a changed one is refused |
+| `checkLetters`, `makeLetters`, `releaseSeveral`, `turnDownAsk` (`console/letter-actions.ts`) | Letters to several people, up to 200, 25 at a time; saying no to a request. HR in scope, never for themself |
+| `acceptPolicy`, `askForLetter`, `takeBackAsk` (`my/document-actions.ts`) | The person's own. Accepting takes their password and the version they had open |
+
 ## Events / Webhooks / Jobs
 The hourly job in `src/lib/retention-server.ts` also starts probations for those who have joined, writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.
 

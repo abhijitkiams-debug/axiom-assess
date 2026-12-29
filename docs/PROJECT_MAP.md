@@ -51,6 +51,10 @@ per module. Last updated: 2026-12-12
 | `public/attendance-sw.js`, `attendance-offline.html` | Marking without signal: a page of its own, for `/my/attendance` only | `src/lib/attendance/queue.ts` keeps the same list |
 | `src/app/my/roster`, `team` | Own published days and swaps; a manager's team week (time-and-exit release 15) | `../attendance-actions.ts`, `src/components/RosterView.tsx`, `RosterGrid.tsx` |
 | `src/app/console/attendance` | HR: one day, what to settle, hours past the shift, months; one person; rosters; rules, shifts and sites; files from a device | `[id]`, `roster`, `setup`, `files`, `../attendance-actions.ts` |
+| `src/app/my/documents` | A person's policies, letters and requests; reading and accepting one policy (run-the-day release 16) | `../document-actions.ts`, `src/components/AcceptPolicy.tsx`, `PolicyText.tsx` |
+| `src/app/console/policies`, `letters` | HR: company policies, who accepted; letters asked for, one letter to several, looking up a number | `../policy-actions.ts`, `../letter-actions.ts`, `src/components/PolicyForm.tsx`, `ManyLetters.tsx` |
+| `src/lib/policies` | `due.ts` (is it theirs, by when; pure), `policies.ts` (everything else). Whose it was on past days: `theirsSince` in `src/lib/time/timeline.ts` | |
+| `src/lib/exit/letters.ts`, `requests.ts` | Every letter to an employee; letters asked for and several at once | |
 | `src/lib/attendance` | `day.ts` (a day's state; pure), `days.ts` (everything about people's days in one read), `marks.ts`, `fixes.ts` (corrections, days in lieu), `sheet.ts` (closing a month, later changes), `device.ts` (files), `rosters.ts` (weeks and swaps), `overtime.ts`, `limits.ts` (warnings; pure), `setup.ts`, `views.ts` (who sees what), `queue.ts` (in the browser) | `dayState`, `daysOf`, `mark`, `monthView`, `closeMonth` |
 | `src/app/console/candidates/[id]` | Candidate page: profile, resume, comments, attempts, by candidate view | `page.tsx` |
 | `src/app/me/` | Candidate portal: assessments, test room, results, certificate, profile | `layout.tsx` |

@@ -40,8 +40,8 @@ export async function sniffResume(b: Uint8Array): Promise<ResumeKind | null> {
 }
 
 /** Collapses runs of spaces within lines and blank lines between them, then caps the length. */
-function tidy(s: string): string {
-  return s.replace(/[^\S\n]+/g, " ").replace(/ ?\n[\s]*/g, "\n").trim().slice(0, MAX_RESUME_TEXT);
+function tidy(s: string, most: number): string {
+  return s.replace(/[^\S\n]+/g, " ").replace(/ ?\n[\s]*/g, "\n").trim().slice(0, most);
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
@@ -74,7 +74,7 @@ async function readDocXml(f: JSZip.JSZipObject): Promise<string> {
   return new TextDecoder("utf-8").decode(bytes);
 }
 
-async function docxText(b: Uint8Array): Promise<string> {
+async function docxText(b: Uint8Array, most: number): Promise<string> {
   const f = await openDocx(b);
   if (!f) throw new ResumeTextError("This Word file could not be read.");
   const xml = await readDocXml(f);
@@ -82,12 +82,12 @@ async function docxText(b: Uint8Array): Promise<string> {
   // Every quantifier stops at "<", so a failed match never rescans past the next tag (no quadratic backtracking).
   for (const m of xml.matchAll(/<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>|<\/w:p>/g)) {
     out += m[1] === undefined ? "\n" : decodeXml(m[1]);
-    if (out.length > MAX_RESUME_TEXT * 2) break; // enough; tidy() caps it
+    if (out.length > most * 2) break; // enough; tidy() caps it
   }
-  return tidy(out);
+  return tidy(out, most);
 }
 
-async function pdfText(b: Uint8Array): Promise<string> {
+async function pdfText(b: Uint8Array, most: number): Promise<string> {
   // unpdf is ESM-only; a dynamic import works under tsx (CJS-compiled tests) and in the Next server bundle.
   const { getDocumentProxy, extractText: unpdfText } = await import("unpdf");
   let doc: Awaited<ReturnType<typeof getDocumentProxy>> | undefined;
@@ -100,7 +100,7 @@ async function pdfText(b: Uint8Array): Promise<string> {
       return (await unpdfText(doc, { mergePages: true })).text;
     })();
     work.catch(() => {}); // a late rejection after a timeout must not become unhandled
-    return tidy(await Promise.race([work, timeout]));
+    return tidy(await Promise.race([work, timeout]), most);
   } catch (e) {
     if (e instanceof ResumeTextError) throw e;
     throw new ResumeTextError("This PDF could not be read. It may be password-protected or damaged.");
@@ -110,9 +110,9 @@ async function pdfText(b: Uint8Array): Promise<string> {
   }
 }
 
-/** Plain text of a sniffed resume, whitespace collapsed, at most MAX_RESUME_TEXT chars. Throws ResumeTextError. */
-export async function extractText(b: Uint8Array, kind: ResumeKind): Promise<string> {
-  return kind === "pdf" ? pdfText(b) : docxText(b);
+/** Plain text of a sniffed file, whitespace collapsed, at most `most` chars. Throws ResumeTextError. */
+export async function extractText(b: Uint8Array, kind: ResumeKind, most = MAX_RESUME_TEXT): Promise<string> {
+  return kind === "pdf" ? pdfText(b, most) : docxText(b, most);
 }
 
 /** Basename with only ASCII letters, digits, ". _ - space"; safe inside a quoted Content-Disposition filename. */

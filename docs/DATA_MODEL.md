@@ -268,6 +268,19 @@ Migration `9d_attendance`. All eight tables have `companyId` and the lock.
 
 A day's state is worked out each time from marks, shift, leave, holidays and corrections (`src/lib/attendance/day.ts`). Only a sheet stores it. `ImportBatch` also holds device files (`state.kind = "MARKS"`). `LeaveRule.forWorking` marks the kind of leave that gives a day back for working on a day off.
 
+### Company policies and letters (run-the-day release 16)
+Migration `9f_policies`. All five tables have `companyId` and the lock. A company policy is a text people read and accept; `LeavePolicy` is something else.
+
+| Table | Holds |
+|---|---|
+| `CompanyPolicy` | Name, group (none: everyone), retired. `past`: `[{groupId, retired, until}]`, whose it was before |
+| `PolicyVersion` | Text, or a sealed PDF with the words read out of it; fingerprint, start date, must it be accepted, days, accept again, review date. One draft a policy. The database refuses any change once published |
+| `PolicyAcceptance` | Person, version, time employed, day, fingerprint, signed in or on paper with a sealed scan. One for each three; never edited |
+| `LetterRequest` | A letter someone asked for: template, who it is for, state, answer, the letter made for it. One waiting for each person and template |
+| `LetterCount` | The last letter number given in a year |
+
+New columns: `LetterTemplate.askable`; `EmployeeFile.number` (unique in the company) and `madeFrom` (fingerprint of the record it was filled in from); `PeopleGroup.past` `[{rules, until}]` and `OrgItem.past` `[{parentId, until}]`. A `past` entry held until its day, that day not included. Only due dates of policies read it; leave, patterns and attendance go by today's groups, as before.
+
 ### Rosters (time-and-exit release 15)
 Migration `9e_rosters`. All three tables have `companyId` and the lock.
 

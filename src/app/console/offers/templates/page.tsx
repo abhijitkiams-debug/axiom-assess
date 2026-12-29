@@ -10,7 +10,7 @@ import { retireLetterTemplate, saveLetterTemplate } from "../../offer-actions";
 export const dynamic = "force-dynamic";
 
 const HERE = "/console/offers/templates";
-const EXAMPLE: Record<Purpose, string> = { OFFER: "Full-time offer", CONFIRMATION: "Confirmation letter", LEAVING: "Relieving letter" };
+const EXAMPLE: Record<Purpose, string> = { OFFER: "Full-time offer", CONFIRMATION: "Confirmation letter", LEAVING: "Relieving letter", GENERAL: "Proof of employment" };
 
 export default async function LetterTemplates({ searchParams: s }: { searchParams: { edit?: string; for?: string; saved?: string } }) {
   await requireMover();
@@ -33,6 +33,7 @@ export default async function LetterTemplates({ searchParams: s }: { searchParam
               <p>Filled in from {purpose === "OFFER" ? "the offer" : "their record"}: {knownBlanks(purpose).map((b) => `{{${b}}}`).join(", ")}.</p>
               <p>Anything else in double braces, such as {purpose === "OFFER" ? "{{salary}}" : "{{conduct}}"}, is asked for when {purpose === "OFFER" ? "an offer" : "a letter"} is made.</p>
             </div>
+            {purpose === "GENERAL" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="askable" value="1" defaultChecked={editing?.askable} /> People may ask for it</label>}
             <div className="flex gap-2"><Submit>{editing ? "Save" : "Add template"}</Submit>{editing && <Link href={HERE} className="btn-ghost">Cancel</Link>}</div>
           </ActionForm>
         </Card>
@@ -45,7 +46,7 @@ export default async function LetterTemplates({ searchParams: s }: { searchParam
                   <li key={t.id} className="flex flex-wrap items-center gap-2 px-5 py-3">
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="break-words font-medium text-ink-900">{t.name}</span>{t.retired && <Badge className="ml-2">Retired</Badge>}
-                      <span className="block text-xs text-ink-500">{PURPOSES[t.purpose]}. Changed {fmtDate(t.updatedAt, false)}{asks.length > 0 && `. Asks for ${asks.join(", ")}`}</span>
+                      <span className="block text-xs text-ink-500">{PURPOSES[t.purpose]}. Changed {fmtDate(t.updatedAt, false)}{asks.length > 0 && `. Asks for ${asks.join(", ")}`}{t.askable && ". People may ask for it"}</span>
                     </span>
                     <Link href={`${HERE}?edit=${t.id}`} className="btn-ghost btn-sm">Edit<span className="sr-only"> {t.name}</span></Link>
                     <ActionForm action={retireLetterTemplate} className="contents [&>div:empty]:hidden [&>div]:mt-0 [&>div]:basis-full">

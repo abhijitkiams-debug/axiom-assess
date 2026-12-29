@@ -246,7 +246,7 @@ const rulesOf = (f: FormData) => readRules(Object.fromEntries(RULES.map((k) => [
 
 /** Whoever changes a group that leave or attendance goes by changes it for everyone in it, and only those who see everyone may (time-and-exit BR-2). */
 async function mayRegroup(v: Viewer, id: string) {
-  if (v.scope !== "all" && (await groupUses(id)).length) throw new Refused("Leave or attendance goes by this group, so only someone who looks after everyone can change it.");
+  if (v.scope !== "all" && (await groupUses(id)).length) throw new Refused("Leave, attendance or a policy goes by this group, so only someone who looks after everyone can change it.");
 }
 
 /** Who would be in it, while the rules are still being chosen, and how many people's leave policy or work pattern would change. */

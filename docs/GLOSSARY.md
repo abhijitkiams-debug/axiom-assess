@@ -66,3 +66,7 @@ specs, code names and UI text.
 | Roster | A team's planned days for a week, one by one. Published, it replaces the work pattern. | `RosterDay` |
 | Swap | Two people of one manager changing the same day with each other; both agree, then the manager approves. | `Swap` |
 | Overtime | Hours past the shift, or on a day off, that a manager or HR approved. | `Overtime`; `SheetDay.overtime` |
+| Company policy | A text people read, and accept when HR says so. Not a leave policy. | `CompanyPolicy`, `PolicyVersion` |
+| Acceptance | Someone's yes to one version, with their password or signed on paper. | `PolicyAcceptance` |
+| Letter on request | A letter that is neither an offer nor about being confirmed or leaving, such as proof of employment. | `EmployeeFile` and `LetterTemplate`, purpose `GENERAL`; `LetterRequest` |
+| Letter number | Year and count, given when a letter is made, never given again. | `EmployeeFile.number` |

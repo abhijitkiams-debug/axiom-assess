@@ -34,3 +34,5 @@ Lessons learned the hard way, so they aren't learned twice.
 | 2026-12-29 | Requests that several people pass along | What was true when it was asked may not be when it is approved: they left, moved, took leave, got a holiday. Ask everything again at each step | Swaps, approvals, offers |
 | 2026-12-29 | An approval of a number | Keep the number that was seen. When the real one grows, the rest hasn't been approved | Overtime, claims, corrections |
 | 2026-12-29 | `beforeunload` in Next.js | Links inside the app don't unload the page, so it doesn't fire. Catch the click as well | Any page with unsaved changes |
+| 2026-12-29 | "Since when is this theirs?" was answered with one date of the last change | One date can't tell those a change brings in from those who were there already. Keep what held before, with the day it ended | Company policies, groups, departments |
+| 2026-12-29 | 1,000 people accepting with their password in 45 seconds filled every processor | A password check costs 54 ms of processor time on purpose. Count such checks a second when many people are asked to do something at once | Accepting, signing, signing in |

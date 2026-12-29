@@ -9,7 +9,7 @@ import LetterChoice, { type Template } from "./LetterChoice";
 
 const MAX_BYTES = 5 * 1024 * 1024; // the server checks again
 
-/** A form with a file in it: sends it, then goes to the offer, or to another page. */
+/** A form with a file in it: sends it, then goes to the offer, or to another page. "[id]" in `to` is what was saved. */
 export function OfferUpload({ url, hidden, button, to, children }: { url: string; hidden: Record<string, string | number>; button: string; to?: string; children: ReactNode }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -25,7 +25,7 @@ export function OfferUpload({ url, hidden, button, to, children }: { url: string
       const r = await fetch(url, { method: "POST", body });
       const said = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
       if (r.ok && said.id) {
-        router.push(to ?? `/console/offers/${said.id}?saved=1`);
+        router.push((to ?? "/console/offers/[id]?saved=1").replace("[id]", encodeURIComponent(said.id)));
         router.refresh();
         return; // still busy until the page changes, so it can't be sent twice
       }

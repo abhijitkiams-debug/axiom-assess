@@ -4,7 +4,6 @@ import { COLUMN, FIELD_LABEL, FIELDS, showDay, toDay, TYPE_LABEL } from "@/lib/p
 import { requireEmployee } from "@/lib/people/guard";
 import { filesOf, missingOf, myJoining } from "@/lib/offers/joining";
 import MyJoining from "@/components/MyJoining";
-import { lettersOf } from "@/lib/exit/letters";
 import Papers from "@/components/Papers";
 import PrivateDetails from "@/components/PrivateDetails";
 import { Card, Facts, PageHeader } from "@/components/ui";
@@ -15,8 +14,8 @@ export const dynamic = "force-dynamic";
 export default async function MyRecord({ searchParams: s }: { searchParams: { saved?: string } }) {
   const { viewer, id } = await requireEmployee();
   const p = await personOn(id, viewer.today);
-  const [joining, papers, letters, items, manager, { version }] = await Promise.all([
-    myJoining(viewer), filesOf(id), lettersOf(id, true),
+  const [joining, papers, items, manager, { version }] = await Promise.all([
+    myJoining(viewer), filesOf(id),
     prisma.orgItem.findMany({ where: { id: { in: FIELDS.map((f) => p[COLUMN[f]]).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
     p.managerId ? prisma.employee.findUnique({ where: { id: p.managerId }, select: { name: true } }) : null,
     prisma.employee.findUniqueOrThrow({ where: { id }, select: { version: true } }),
@@ -34,7 +33,6 @@ export default async function MyRecord({ searchParams: s }: { searchParams: { sa
           <Facts rows={[...FIELDS.map((f): [string, string | null | undefined] => [FIELD_LABEL[f], value(f)]), ["Work email", p.workEmail], ["Joined", showDay(toDay(p.joinedOn))]]} />
           <p className="mt-5 text-sm text-ink-500">Something wrong here? Tell HR.</p>
         </Card>
-        {letters.length > 0 && <Card title="Letters from HR"><ul className="space-y-2 text-sm">{letters.map((l) => <li key={l.id}><a href={`/api/employee-files/${l.id}`} className="break-words font-semibold text-brand-700 hover:underline">{l.name}</a></li>)}</ul></Card>}
         <Papers papers={papers} />
         <Card title="Private details"><PrivateDetails key={version} own version={version} canEdit /></Card>
       </div>

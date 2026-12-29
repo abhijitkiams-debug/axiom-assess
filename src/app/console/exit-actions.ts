@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { closeAccess, closeOther } from "@/lib/exit/access";
 import { cancelExit, changeKind, confirmExit, decideAndOpen, openExit, removeExitTask, saveExitTask } from "@/lib/exit/exits";
-import { releaseConfirmation, releaseLetters, removeDraft } from "@/lib/exit/letters";
+import { releaseLetter as release, releaseLetters, removeDraft } from "@/lib/exit/letters";
 import { decide, extend, setProbation } from "@/lib/exit/probation";
 import { removeExitAsk, removeTerm, saveExitAsk, saveTerm, setProbationStart } from "@/lib/exit/setup";
 import type { ExitKind } from "@/lib/exit/words";
@@ -100,7 +100,7 @@ export async function releaseLeaving(_: ActionResult, f: FormData): Promise<Acti
   return answer(await requirePeople(), async ({ viewer }) => { await releaseLetters(viewer, idOf(f), text(f, "reason", 1000)); return exit(idOf(f)); });
 }
 export async function releaseLetter(fileId: string): Promise<ActionResult> {
-  return answer(await requirePeople(), async ({ viewer }) => { await releaseConfirmation(viewer, String(fileId)); return "Released."; });
+  return answer(await requirePeople(), async ({ viewer }) => { await release(viewer, String(fileId)); return "Released."; });
 }
 export async function removeLetter(fileId: string): Promise<ActionResult> {
   return answer(await requirePeople(), async ({ viewer }) => { await removeDraft(viewer, String(fileId)); return "Removed."; });

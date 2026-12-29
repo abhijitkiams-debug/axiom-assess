@@ -15,7 +15,7 @@ import { listTemplates } from "@/lib/offers/templates";
 import { changeEmployee, correctEntry, moveTeam, rehireEmployee, saveEmployeeDetails } from "../../employee-actions";
 import { decideProbation, startExit, startProbation } from "../../exit-actions";
 
-const PANELS = ["change", "details", "exit", "probation", "letter", "rehire", "team", "correct"] as const;
+const PANELS = ["change", "details", "exit", "probation", "letter", "write", "rehire", "team", "correct"] as const;
 type PanelName = (typeof PANELS)[number];
 export const isPanel = (x: unknown): x is PanelName => (PANELS as readonly unknown[]).includes(x);
 
@@ -109,6 +109,18 @@ export default async function Panel({ panel, person: p, period, version, viewer,
       <Card title="Make a confirmation letter" action={cancel} className="mb-6">
         <OfferUpload url="/api/employee-files" hidden={{ employeeId: p.id, purpose: "CONFIRMATION" }} button="Make letter" to={`${base}?saved=1`}>
           <LetterChoice templates={await listTemplates("CONFIRMATION")} purpose="CONFIRMATION" source="their record today" />
+          <p className="mt-3 text-sm text-ink-500">Only HR sees it until you release it. Read it first.</p>
+        </OfferUpload>
+      </Card>
+    );
+  }
+
+  if (panel === "write") {
+    return (
+      <Card title="Make a letter" action={cancel} className="mb-6">
+        <OfferUpload url="/api/employee-files" hidden={{ employeeId: p.id, purpose: "GENERAL" }} button="Make letter" to={`${base}?saved=1`}>
+          <div className="mb-5 max-w-md"><Field label="Who is it for? (optional)" hint="Used where the template says so."><input name="forWhom" className="input" maxLength={200} autoComplete="off" /></Field></div>
+          <LetterChoice templates={await listTemplates("GENERAL")} purpose="GENERAL" source="their record today" />
           <p className="mt-3 text-sm text-ink-500">Only HR sees it until you release it. Read it first.</p>
         </OfferUpload>
       </Card>

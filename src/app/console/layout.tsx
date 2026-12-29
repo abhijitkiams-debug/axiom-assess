@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { waitingFor as leaveWaiting } from "@/lib/leave/requests";
 import { resignationsWaiting } from "@/lib/exit/exits";
+import { letterAsks } from "@/lib/exit/requests";
 import { waitingFor } from "@/lib/offers/access";
 import { viewerFor } from "@/lib/people/access";
 import { CONSOLE_ROLES, SUPER_ONLY_PAGES, isHiringAdmin, isSuperAdmin, isTeamRole } from "@/lib/access";
@@ -22,7 +23,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   // HR has employee pages only once Company Admin gives access.
   const employees = isSuperAdmin(user) || (user.role === "HR" && (await prisma.employeeAccess.count({ where: { userId: user.id } })) > 0);
   const viewer = employees ? await viewerFor(user) : null;
-  const [waiting, leave, resigned, corrections, swaps] = viewer ? await Promise.all([waitingFor(viewer), leaveWaiting(viewer), resignationsWaiting(viewer), fixesFor(viewer), swapsFor(viewer)]) : [0, [], 0, [], []];
+  const [waiting, leave, resigned, corrections, swaps, letters] = viewer ? await Promise.all([waitingFor(viewer), leaveWaiting(viewer), resignationsWaiting(viewer), fixesFor(viewer), swapsFor(viewer), letterAsks(viewer)]) : [0, [], 0, [], [], []];
   const fixes = [...corrections, ...swaps];
   const interviews = hiring || user.role === "INTERVIEWER";
   const linked = await prisma.employee.count({ where: { userId: user.id } });
@@ -39,7 +40,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     : [
         { href: "/console", label: "Overview", icon: "◎" },
         { href: "/console/assessments", label: "Assessments", icon: "▤" },
-        ...(employees ? [{ href: "/console/employees", label: "Employees", icon: "❖" }, { href: "/console/leave", label: leave.length ? `Leave (${leave.length} to answer)` : "Leave", icon: "☀" }, { href: "/console/attendance", label: fixes.length ? `Attendance (${fixes.length} to answer)` : "Attendance", icon: "◴" }, { href: "/console/groups", label: "Groups", icon: "◍" }] : []),
+        ...(employees ? [{ href: "/console/employees", label: "Employees", icon: "❖" }, { href: "/console/leave", label: leave.length ? `Leave (${leave.length} to answer)` : "Leave", icon: "☀" }, { href: "/console/attendance", label: fixes.length ? `Attendance (${fixes.length} to answer)` : "Attendance", icon: "◴" }, { href: "/console/groups", label: "Groups", icon: "◍" }, { href: "/console/policies", label: "Policies", icon: "§" }, { href: "/console/letters", label: letters.length ? `Letters (${letters.length} to answer)` : "Letters", icon: "¶" }] : []),
         ...(hiring ? [{ href: "/console/questions", label: "Question bank", icon: "◇" }, { href: "/console/subjects", label: "Subjects", icon: "◈" }] : []),
         ...(hiring ? [{ href: "/console/colleges", label: "Colleges", icon: "▦" }] : []),
         ...platformItems.filter((i) => i.href !== "/console/settings"),

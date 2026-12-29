@@ -9,10 +9,10 @@ const MAX_BODY = 20_000;
 
 /** Those for one purpose, or for every one; retired ones only when asked for. */
 export const listTemplates = async (purpose: Purpose | null = "OFFER", all = false) =>
-  (await prisma.letterTemplate.findMany({ where: { ...(purpose && { purpose }), ...(!all && { retired: false }) }, orderBy: [{ retired: "asc" }, { name: "asc" }], select: { id: true, name: true, body: true, retired: true, updatedAt: true, purpose: true } })).map((t) => ({ ...t, purpose: t.purpose as Purpose }));
+  (await prisma.letterTemplate.findMany({ where: { ...(purpose && { purpose }), ...(!all && { retired: false }) }, orderBy: [{ retired: "asc" }, { name: "asc" }], select: { id: true, name: true, body: true, retired: true, updatedAt: true, purpose: true, askable: true } })).map((t) => ({ ...t, purpose: t.purpose as Purpose }));
 
-/** Saves a new template, or changes one. Letters already made keep their text. */
-export async function saveTemplate(actor: Actor, id: string | null, x: { name: string; body: string; purpose?: string }): Promise<string> {
+/** Saves a new template, or changes one. Letters already made keep their text. `askable`: employees may ask for it, when it is a letter on request. */
+export async function saveTemplate(actor: Actor, id: string | null, x: { name: string; body: string; purpose?: string; askable?: boolean }): Promise<string> {
   const purpose = x.purpose ?? "OFFER";
   if (!Object.hasOwn(PURPOSES, purpose)) throw new Refused("Choose what the letter is for.");
   const [name, body] = [x.name.trim(), x.body.trim()];
@@ -25,6 +25,7 @@ export async function saveTemplate(actor: Actor, id: string | null, x: { name: s
       // What it is for stays: a letter made from it may be asked for again.
       if (id && !(await tx.letterTemplate.updateMany({ where: { id }, data })).count) throw new Refused("That template is gone. Reload the page.");
       const saved = id ?? (await tx.letterTemplate.create({ data: { ...data, purpose }, select: { id: true } })).id;
+      await tx.letterTemplate.updateMany({ where: { id: saved, purpose: "GENERAL" }, data: { askable: !!x.askable } });
       await tx.auditLog.create({ data: { actorId: actor.id, action: "letter-template.save", entity: "letter-template", entityId: saved, meta: { name } } });
       return saved;
     });

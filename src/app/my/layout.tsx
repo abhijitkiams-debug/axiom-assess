@@ -10,20 +10,22 @@ import { myExitTasks, teamExits } from "@/lib/exit/exits";
 import { viewsWanted } from "@/lib/exit/probation";
 import { myTasks } from "@/lib/offers/joining";
 import { requireEmployee } from "@/lib/people/guard";
+import { toAccept } from "@/lib/policies/policies";
 import { homeFor } from "@/lib/session";
 
 export const metadata = { title: "My record" };
 
 export default async function MyLayout({ children }: { children: React.ReactNode }) {
   const { user, viewer } = await requireEmployee();
-  const [joining, leaving, leave, asks, views, exits, fixes, marks, rules, swaps, roster, shifts] = await Promise.all([
+  const [joining, leaving, leave, asks, views, exits, fixes, marks, rules, swaps, roster, shifts, unread] = await Promise.all([
     myTasks(viewer), myExitTasks(viewer), prisma.leavePolicy.count({ where: { startsOn: { not: null } } }), waitingFor(viewer), viewsWanted(viewer), teamExits(viewer), fixesFor(viewer), hasAttendance(viewer), prisma.attendanceRule.count(),
-    swapsFor(viewer), rosterMenu(viewer), prisma.shift.count(),
+    swapsFor(viewer), rosterMenu(viewer), prisma.shift.count(), toAccept(viewer),
   ]);
   const tasks = [...joining, ...leaving], open = tasks.filter((t) => !t.done).length;
   const waiting = asks.length + views.length + fixes.length + swaps.length + exits.filter((e) => e.state === "ASKED").length;
   const items = [
     { href: "/my", label: "My record" },
+    { href: "/my/documents", label: unread ? `Documents (${unread})` : "Documents" },
     ...(marks ? [{ href: "/my/attendance", label: "Attendance" }] : []),
     ...(roster.has ? [{ href: "/my/roster", label: roster.asked ? `My roster (${roster.asked})` : "My roster" }] : []),
     ...(leave ? [{ href: "/my/leave", label: "My leave" }] : []),

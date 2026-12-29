@@ -16,7 +16,7 @@ import { undoEntry } from "../../employee-actions";
 import { exitsOf } from "@/lib/exit/exits";
 import { lettersOf } from "@/lib/exit/letters";
 import { probationOf } from "@/lib/exit/probation";
-import { ExitsCard, HiringCard, ProbationCard, SignInCard } from "./Cards";
+import { ExitsCard, HiringCard, LettersCard, ProbationCard, SignInCard } from "./Cards";
 import Panel, { isPanel } from "./Panel";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
   const [exits, probation, letters] = manage ? await Promise.all([exitsOf(now.id), probationOf(now.id), lettersOf(now.id, false)]) : [[], null, []];
   const exit = exits.find((x) => x.open && x.joinedOn.getTime() === latest.joinedOn.getTime());
   const panel = manage && isPanel(s.do) ? s.do : null;
-  const From = panel === "probation" || panel === "letter" ? Opened : Fragment; // opened from a card further down
+  const From = panel === "probation" || panel === "letter" || panel === "write" ? Opened : Fragment; // opened from a card further down
   const base = `/console/employees/${now.id}`;
   const planned = history.filter((g) => g.state === "planned").reverse();
   // Moved in from another system: before the first thing we were told, we say so rather than guess.
@@ -140,6 +140,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
           <SignInCard person={now} base={base} />
           <HiringCard person={now} candidateId={candidateId} version={version} />
           <ProbationCard probation={probation} letters={letters.filter((l) => l.purpose === "CONFIRMATION")} leaving={!!latest.lastDay || !!exit} today={today} base={base} />
+          <LettersCard letters={letters.filter((l) => l.purpose === "GENERAL")} works={now.status === "active" || now.status === "notice"} base={base} />
           <ExitsCard exits={exits} />
           <Papers papers={await filesOf(now.id)} hr />
         </div>

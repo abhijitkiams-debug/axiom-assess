@@ -12,15 +12,17 @@ export const said = (error: string, status: number) => NextResponse.json({ error
 export const notFound = () => said("Not found", 404);
 
 /** An upload by someone who may make offers. To anyone else the address doesn't exist, and nothing they sent is read. */
-export async function offerUpload(req: Request, work: (v: Viewer, actor: Actor, f: FormData) => Promise<string>): Promise<NextResponse> {
+export async function offerUpload(req: Request, work: (v: Viewer, actor: Actor, f: FormData) => Promise<string>, limit?: Limit): Promise<NextResponse> {
   const u = await apiUser(...HIRING_ROLES);
   const v = u && (await viewerFor(u));
-  return v?.scope ? upload(req, v, (f) => work(v, { id: v.userId, today: v.today }, f)) : notFound();
+  return v?.scope ? upload(req, v, (f) => work(v, { id: v.userId, today: v.today }, f), limit) : notFound();
 }
+/** Uploads in ten minutes, counted by name. */
+type Limit = { name: string; most: number };
 
 /** Reads the form and answers in JSON. Whether this person may upload at all is decided before. */
-export async function upload(req: Request, v: Viewer, work: (f: FormData) => Promise<string>): Promise<NextResponse> {
-  if (!(await rateLimit(`offer-upload:${v.userId}`, 40, 10 * 60_000))) return said("Too many uploads. Try again in a few minutes.", 429);
+export async function upload(req: Request, v: Viewer, work: (f: FormData) => Promise<string>, limit: Limit = { name: "offer-upload", most: 40 }): Promise<NextResponse> {
+  if (!(await rateLimit(`${limit.name}:${v.userId}`, limit.most, 10 * 60_000))) return said("Too many uploads. Try again in a few minutes.", 429);
   const f = await readForm(req);
   if (!(f instanceof FormData)) return said(f.error, f.status);
   try {

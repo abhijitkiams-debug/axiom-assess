@@ -6,7 +6,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import { FIELD_LABEL, KINDS, showDay, toDay, TYPE_LABEL, type Day, type EmploymentType, type Field, type Kind } from "./fields";
+import { ended, FIELD_LABEL, KINDS, showDay, toDay, TYPE_LABEL, type Day, type EmploymentType, type Field, type Kind, type Past } from "./fields";
 
 export type Tx = Prisma.TransactionClient;
 /** Who is saving, and the company's date today (companyToday in access.ts). */
@@ -417,7 +417,7 @@ export function saveItem(actor: Actor, target: { kind: Kind } | { id: string }, 
     const same = await tx.orgItem.findFirst({ where: { kind, name: { equals: name.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" }, id: { not: was?.id ?? "" } }, select: { retiredOn: true } });
     if (same) throw new Refused(`${FIELD_LABEL[kind]} “${name}” already exists${same.retiredOn ? ", but it is retired. Bring it back instead" : ""}.`);
     const parentId = kind === "DEPARTMENT" ? x.parentId : null;
-    if (stay && was && parentId !== was.parentId) throw new Refused("Leave goes by departments, so only someone who looks after everyone can move one.");
+    if (stay && was && parentId !== was.parentId) throw new Refused("Leave, attendance or a policy goes by departments, so only someone who looks after everyone can move one.");
     for (let at = parentId, first = true; at; first = false) {
       if (at === was?.id) throw new Refused("A department cannot sit inside itself.");
       const above: { parentId: string | null; retiredOn: Date | null; kind: string } | null = await tx.orgItem.findUnique({ where: { id: at }, select: { parentId: true, retiredOn: true, kind: true } });
@@ -425,7 +425,8 @@ export function saveItem(actor: Actor, target: { kind: Kind } | { id: string }, 
       at = above.parentId;
     }
     const data = { name, code: x.code?.trim() || null, parentId };
-    const { id } = was ? await tx.orgItem.update({ where: { id: was.id }, data, select: { id: true } }) : await tx.orgItem.create({ data: { kind, ...data }, select: { id: true } });
+    const past = was && was.parentId !== parentId ? ended(was.past as Past<{ parentId: string | null }>, { parentId: was.parentId }, actor.today) : undefined;
+    const { id } = was ? await tx.orgItem.update({ where: { id: was.id }, data: { ...data, past }, select: { id: true } }) : await tx.orgItem.create({ data: { kind, ...data }, select: { id: true } });
     await itemLog(tx, actor, was ? "edit" : "add", id, was ? { from: { name: was.name, code: was.code, parentId: was.parentId }, to: data } : { kind, ...data });
     return id;
   });

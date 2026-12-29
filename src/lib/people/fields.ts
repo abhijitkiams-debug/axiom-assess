@@ -44,6 +44,11 @@ export function hasLeft(periods: { joinedOn: Date; lastDay: Date | null }[], tod
   const p = inOrder.filter((x) => toDay(x.joinedOn) <= today).at(-1) ?? inOrder[0];
   return !!p && toDay(p.joinedOn) <= today && !!p.lastDay && toDay(p.lastDay) < today;
 }
-export const weekday = (day: Day) => new Date(day).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" });
+/** What was so before now, oldest first: each entry held until its day. Kept beside a value that has to be known for past days too. */
+export type Past<T> = (T & { until: Day })[];
+export const onDay = <T>(is: T, past: Past<T>, day: Day): T => past.find((p) => day < p.until) ?? is;
+/** `past` once `was` ends today. What came and went within one day never held. */
+export const ended = <T>(past: Past<T>, was: T, today: Day): Past<T> => (past.at(-1)?.until === today ? past : [...past, { ...was, until: today }]);
+export const weekday =(day: Day) => new Date(day).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" });
 export const showDay = (day: Day | null | undefined) =>
   day ? new Date(day).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—";

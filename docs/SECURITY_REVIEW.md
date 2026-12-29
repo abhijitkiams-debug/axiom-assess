@@ -464,3 +464,24 @@ Accepted: colleagues with the same manager can see that someone's shift differs 
 Accepted: a refusal alone still tells that something about that day has changed for a colleague.
 
 Status: findings of two independent reviews (code, security) fixed; see REVIEW.md. Nobody but the author has reviewed the fixes. No critical finding.
+
+## 2026-12-29: Run the day, release 16: company policies and letters
+
+Change: five new tables under the company lock, eleven actions, three routes, six pages. People accept texts with their password; HR gives out letters that others rely on.
+
+| Threat | Mitigation |
+|---|---|
+| Accepting for someone else | The person comes from the session, and their own password is asked, with the limit on wrong tries that signing uses. HR records paper copies only for people they manage, never themself, and with the scan |
+| Changing what was agreed | The database refuses any change to a published version or an acceptance. Each keeps the text's fingerprint |
+| Accepting a text nobody saw | The version the person had open is sent; an older one is refused. The same holds for HR publishing a draft |
+| A letter that says something false | It is filled in from the record, and compared with it again before release. Nobody releases a letter to themself, nor one on request to someone who has left |
+| A real number on a changed letter | Looking a number up shows HR the letter itself, within the people they look after |
+| Reading others' acceptances, letters, scans | Every read finds the person anew within the viewer's scope. Managers see who accepted, no scans. Files are sealed and every opening is logged |
+| Hostile PDFs | The checks and the separate, limited reader that CVs use |
+| Using up storage or time | One open request for each letter; 200 letters at a time, 25 a step; limits on uploads |
+| Another company | Every new table is locked, and its links are checked by the database |
+
+Accepted: a policy's name can change after it was accepted; its text can't, and the log keeps both names.
+Accepted: that a PDF was opened before accepting is only checked in the browser.
+
+Status: findings of three independent reviews (code, security, the fixes) fixed; see specs/features/run-the-day/REVIEW.md. The last five fixes were reviewed by nobody but the author. No critical finding.

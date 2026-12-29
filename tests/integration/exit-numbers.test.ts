@@ -86,4 +86,5 @@ t("the download holds the same rows and is logged; the company's export takes ex
   assert.equal(await prisma.auditLog.count({ where: { action: "exit.export" } }), 1);
   const all = await readBook((await exportPeople(await admin(), HR)).body);
   assert.equal(all.Exits.length, 2);
+  assert.ok(!("Policies" in all), "a row for each person and policy is more than the importer reads back; Policies has its own download");
 });

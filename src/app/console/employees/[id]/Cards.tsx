@@ -30,21 +30,36 @@ export function ProbationCard({ probation: b, letters, leaving, today, base }: {
           {!b.decision && b.view && <p>Their manager suggests: {VIEWS[b.view]}.{b.viewNote && ` “${b.viewNote}”`}</p>}
         </div>
       )}
-      {letters.length > 0 && (
-        <ul className="mt-4 space-y-3 border-t border-ink-100 pt-4">
-          {letters.map((l) => (
-            <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-              <a href={`/api/employee-files/${l.id}`} className="min-w-0 font-semibold text-brand-700 [overflow-wrap:anywhere] hover:underline">{l.name}</a>
-              <Badge tone={l.releasedAt ? "green" : "gray"}>{l.releasedAt ? "Released" : "Only HR sees it"}</Badge>
-              {!l.releasedAt && <>
-                <ActionButton action={releaseLetter.bind(null, l.id)} confirm={`Release ${l.name}? They can download it from then on. This can’t be taken back.`}>Release<span className="sr-only"> {l.name}</span></ActionButton>
-                <ActionButton action={removeLetter.bind(null, l.id)} confirm={`Remove ${l.name}?`} className="btn-ghost btn-sm">Remove<span className="sr-only"> {l.name}</span></ActionButton>
-              </>}
-            </li>
-          ))}
-        </ul>
-      )}
+      {letters.length > 0 && <div className="mt-4 border-t border-ink-100 pt-4"><LetterList letters={letters} /></div>}
       {confirmed && <div className="mt-4">{go("letter", "Make a letter")}</div>}
+    </Card>
+  );
+}
+
+function LetterList({ letters }: { letters: Letters }) {
+  return (
+    <ul className="space-y-3">
+      {letters.map((l) => (
+        <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+          <a href={`/api/employee-files/${l.id}`} className="min-w-0 font-semibold text-brand-700 [overflow-wrap:anywhere] hover:underline">{l.name}</a>
+          {l.number && <span className="text-ink-500">No. {l.number}</span>}
+          <Badge tone={l.releasedAt ? "green" : "gray"}>{l.releasedAt ? "Released" : "Only HR sees it"}</Badge>
+          {!l.releasedAt && <>
+            <ActionButton action={releaseLetter.bind(null, l.id)} confirm={`Release ${l.name}? They can download it from then on. This can’t be taken back.`}>Release<span className="sr-only"> {l.name}</span></ActionButton>
+            <ActionButton action={removeLetter.bind(null, l.id)} confirm={`Remove ${l.name}?`} className="btn-ghost btn-sm">Remove<span className="sr-only"> {l.name}</span></ActionButton>
+          </>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Letters on request, such as proof of employment. `works`: only someone who works here today can get a new one. */
+export function LettersCard({ letters, works, base }: { letters: Letters; works: boolean; base: string }) {
+  if (!letters.length && !works) return null;
+  return (
+    <Card title="Letters" action={works && <Link href={`${base}?do=write`} scroll={false} className="btn-outline btn-sm">Make a letter</Link>}>
+      {letters.length ? <LetterList letters={letters} /> : <p className="text-sm text-ink-500">None yet.</p>}
     </Card>
   );
 }

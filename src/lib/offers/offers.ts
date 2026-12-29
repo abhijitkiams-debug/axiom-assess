@@ -22,8 +22,8 @@ import { open, openBytes, seal, sealBytes } from "../secrets";
 import { generatePassword, isUniqueViolation } from "../students";
 import { findOffer, type Offer } from "./access";
 import { checked, type Checked, type FileType } from "./files";
-import { fill, knownBlanks, type Purpose, type TermBlank } from "./letter";
-import { makeLetter, PdfError } from "./pdf";
+import { blanks, fill, knownBlanks, type Purpose, type TermBlank } from "./letter";
+import { makeLetter, PdfError, unprintable } from "./pdf";
 import { inPdfWorker } from "./pdf-run";
 import { startJoining } from "./setup";
 import { can, DECLINE_REASONS, LIVE, OFFER_LABEL, sameName, stateOn, unready, wrongLastDay, type Action, type OfferState } from "./terms";
@@ -86,24 +86,42 @@ export const typedFor = (o: Offer): FromTemplate | null => readInput(o.now);
 
 export const ITEMS = [["entityId", "LEGAL_ENTITY", "a legal entity"], ["locationId", "LOCATION", "a location"], ["departmentId", "DEPARTMENT", "a department"], ["gradeId", "GRADE", "a grade"], ["designationId", "DESIGNATION", "a designation"], ["costCentreId", "COST_CENTRE", "a cost centre"]] as const;
 
-/** A letter from a template. One with gaps is never made, so it can't be sent by mistake. `keep`: a retired template it may still use. */
-export async function templateLetter(from: FromTemplate, terms: Partial<Record<TermBlank, string | undefined>>, company: string, file: string, keep?: string, purpose: Purpose = "OFFER"): Promise<{ input: FromTemplate; file: Checked | null; empty: string[] }> {
-  const typed = Object.fromEntries(Object.entries(from.typed).slice(0, 100).map(([k, s]) => [k.slice(0, 100), String(s).trim().slice(0, 2000)]));
+export const cleanTyped = (typed: Typed): Typed => Object.fromEntries(Object.entries(typed).slice(0, 100).map(([k, s]) => [k.slice(0, 100), String(s).trim().slice(0, 2000)]));
+/**
+ * A letter from a template. One with gaps is never made, so it can't be sent by mistake. `keep`: a retired template it may still use.
+ * `number` gives the letter its number, once nothing is missing any more. It stands where the template says, or at the foot.
+ */
+export async function templateLetter(from: FromTemplate, terms: Partial<Record<TermBlank, string | undefined>>, company: string, file: string, keep?: string, purpose: Purpose = "OFFER", number?: () => Promise<string>): Promise<{ input: FromTemplate; file: Checked | null; empty: string[] }> {
+  const input = { templateId: from.templateId, typed: cleanTyped(from.typed) };
   const t = await prisma.letterTemplate.findUnique({ where: { id: from.templateId } });
   if (!t || t.purpose !== purpose || (t.retired && t.id !== keep)) throw new Refused("Choose a letter template from the list.");
-  const { text, empty } = fill(t.body, terms as Partial<Record<TermBlank, string>>, typed, knownBlanks(purpose));
-  return { input: { templateId: from.templateId, typed }, empty, file: empty.length ? null : checked(await makeLetter(company, text).catch(refusePdf), "pdf", file) };
+  const words = (no?: string) => fill(t.body, { ...terms, ...(no && { "letter number": no }) } as Partial<Record<TermBlank, string>>, input.typed, knownBlanks(purpose));
+  const { text, empty } = words(number && "0");
+  if (empty.length) return { input, empty, file: null };
+  const [odd] = await unprintable([`${company} ${text}`]);
+  if (odd) throw new Refused(odd);
+  const no = await number?.();
+  return { input, empty, file: checked(await makeLetter(company, words(no).text, blanks(t.body, []).includes("letter number") ? undefined : no).catch(refusePdf), "pdf", file) };
+}
+
+export type RecordTerms = Partial<Record<TermBlank, string>>;
+/** What a letter says about each of these people, from their rows. */
+export async function recordTerms(people: Person[]): Promise<Map<string, RecordTerms>> {
+  const [items, managers] = await Promise.all([
+    prisma.orgItem.findMany({ where: { id: { in: people.flatMap((p) => ITEMS.flatMap(([k]) => p[k] ?? [])) } }, select: { id: true, name: true } }),
+    prisma.employee.findMany({ where: { id: { in: people.flatMap((p) => p.managerId ?? []) } }, select: { id: true, name: true } }),
+  ]);
+  const names = new Map([...items, ...managers].map((i) => [i.id, i.name])), named = (id: string | null) => names.get(id ?? "");
+  return new Map(people.map((p) => [p.id, {
+    name: p.name, "employee number": p.number, "job title": named(p.designationId), "legal entity": named(p.entityId), location: named(p.locationId), department: named(p.departmentId), grade: named(p.gradeId), designation: named(p.designationId),
+    manager: named(p.managerId), "employment type": p.employmentType ? TYPE_LABEL[p.employmentType] : undefined, "joining date": showDay(toDay(p.joinedOn)),
+  }]));
 }
 
 /** A letter to an employee, filled in from their record as it is on `today`. Refused when the record lacks something it uses. */
-export async function recordLetter(from: FromTemplate, p: Person, today: Day, file: string, purpose: Purpose, more: Partial<Record<TermBlank, string>> = {}): Promise<Checked> {
-  const names = new Map((await prisma.orgItem.findMany({ where: { id: { in: ITEMS.flatMap(([k]) => p[k] ?? []) } }, select: { id: true, name: true } })).map((i) => [i.id, i.name]));
-  const named = (itemId: string | null) => names.get(itemId ?? "");
-  const manager = p.managerId ? await prisma.employee.findUnique({ where: { id: p.managerId }, select: { name: true } }) : null;
-  const made = await templateLetter(from, {
-    name: p.name, "employee number": p.number, "job title": named(p.designationId), "legal entity": named(p.entityId), location: named(p.locationId), department: named(p.departmentId), grade: named(p.gradeId), designation: named(p.designationId),
-    manager: manager?.name, "employment type": p.employmentType ? TYPE_LABEL[p.employmentType] : undefined, "joining date": showDay(toDay(p.joinedOn)), today: showDay(today), ...more,
-  }, named(p.entityId)!, file, undefined, purpose);
+export async function recordLetter(from: FromTemplate, p: Person, today: Day, file: string, purpose: Purpose, more: RecordTerms = {}, number?: () => Promise<string>): Promise<Checked> {
+  const terms = (await recordTerms([p])).get(p.id)!;
+  const made = await templateLetter(from, { ...terms, today: showDay(today), ...more }, terms["legal entity"]!, file, undefined, purpose, number);
   const lacks = made.empty.filter((k) => knownBlanks(purpose).includes(k));
   if (lacks.length) throw new Refused(`This template uses ${lacks.join(", ")}, and their employee record has none. Choose another template.`);
   if (!made.file) throw new Refused(`The letter still needs: ${made.empty.join(", ")}.`);

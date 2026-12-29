@@ -4,6 +4,7 @@ Where the last session stopped. Overwritten at the end of every session.
 Last updated: 2026-12-29
 
 ## Was working on
+- Planning what follows time and exit: `run-the-day` spec approved 2026-12-29; plan approved the same day. Release 16 (policies and letters) is built, reviewed three times and rehearsed on a copy of live; it waits for the owner's word to go live. Nothing of it is committed yet. Then 17 (assets), 18 (helpdesk), 19 (reports). `harassment-cases` is a draft.
 - Time and exit, release 15 (rosters). Live since 2026-12-29.
 
 ## State

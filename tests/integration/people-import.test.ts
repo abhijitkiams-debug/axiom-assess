@@ -383,6 +383,19 @@ test("an import isn't undone while a joining task belongs to someone it added", 
   assert.equal(await count(`"Employee" WHERE number = 'J1'`), 0);
 });
 
+test("an import isn't undone once someone it added accepted a policy or asked for a letter", opts, async () => {
+  const { id } = await moveIn(["P1,Pia Rao,,2021-01-01,Acme India,Pune,Risk,Permanent,"]);
+  const who = (await employee("P1")).id;
+  await d.query(`INSERT INTO "LetterTemplate"(id, name, body, purpose, "updatedById", "updatedAt") VALUES ('import-letter', 'Import letter', 'x', 'GENERAL', 'admin', now())`);
+  await d.query(`INSERT INTO "LetterRequest"(id, "employeeId", "templateId") VALUES ('import-ask', '${who}', 'import-letter')`);
+  await refused(asHome(() => undoImport(v, ACTOR, id)), /accepted a policy or asked for a letter/);
+  await d.query(`DELETE FROM "LetterRequest"`);
+  await d.query(`INSERT INTO "CompanyPolicy"(id, name) VALUES ('import-policy', 'Import policy')`);
+  await d.query(`INSERT INTO "PolicyVersion"(id, "policyId", number, body, sha256, "startsOn", "publishedAt", "publishedById", "createdById", "updatedAt") VALUES ('import-version', 'import-policy', 1, 'x', 'x', '2026-01-01', now(), 'admin', 'admin', now())`);
+  await d.query(`INSERT INTO "PolicyAcceptance"(id, "versionId", "employeeId", "periodId", sha256, "acceptedOn", way) SELECT 'import-accept', 'import-version', "employeeId", id, 'x', '2026-02-01', 'SIGNED_IN' FROM "EmploymentPeriod" WHERE "employeeId" = '${who}'`);
+  await refused(asHome(() => undoImport(v, ACTOR, id)), /accepted a policy or asked for a letter/);
+});
+
 test("undoing an import leaves the places a job uses by now", opts, async () => {
   const { id } = await moveIn(["J2,Jaya Rao,,2021-01-01,Acme India,Surat,Risk,Permanent,"], { words: { LOCATION: { surat: "new" } } });
   await d.query(`INSERT INTO "JobRole"(id, name) VALUES ('import-role', 'Import role')`);

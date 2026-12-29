@@ -806,6 +806,7 @@ model OrgItem {
   parentId  String? // departments only
   parent    OrgItem?           @relation("OrgParent", fields: [parentId], references: [id], onDelete: Restrict)
   children  OrgItem[]          @relation("OrgParent")
+  past      Json               @default("[]") // where it sat before, each { parentId, until }, since release 16
   retiredOn DateTime?          @db.Date
   createdAt DateTime           @default(now())
   changes   EmploymentChange[]
@@ -864,6 +865,8 @@ model Employee {
   swapsAsked  Swap[]             @relation("SwapFrom")
   swapsFor    Swap[]             @relation("SwapTo")
   overtime    Overtime[]
+  accepted    PolicyAcceptance[]
+  letterAsks  LetterRequest[]
   companyId  String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -881,7 +884,8 @@ model EmploymentPeriod {
   reason     String? // for leaving
   probation  Probation?
   exits      Exit[]
-  companyId  String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+  accepted   PolicyAcceptance[]
+  companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([employeeId, joinedOn])
 }
@@ -941,10 +945,12 @@ model PeopleGroup {
   id        String   @id @default(cuid())
   name      String
   rules     Json
+  past      Json     @default("[]") // the rules before, each { rules, until }, since release 16
   createdAt DateTime @default(now())
   patterns  WorkPattern[]
   policies  LeavePolicy[]
   attendance AttendanceRule[]
+  texts     CompanyPolicy[]
   companyId String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, name])
@@ -1207,9 +1213,11 @@ model LetterTemplate {
   name        String
   body        String
   retired     Boolean  @default(false)
-  purpose     String   @default("OFFER") // OFFER | CONFIRMATION | LEAVING
+  purpose     String   @default("OFFER") // OFFER | CONFIRMATION | LEAVING | GENERAL
+  askable     Boolean  @default(false) // GENERAL only: people may ask for it themselves
   updatedById String
   updatedAt   DateTime @updatedAt
+  requests    LetterRequest[]
   companyId   String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, name])
@@ -1291,7 +1299,9 @@ model EmployeeFile {
   employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   exitId      String?
   exit        Exit?     @relation(fields: [exitId], references: [id], onDelete: Cascade)
-  purpose     String // CONFIRMATION | LEAVING
+  purpose     String // CONFIRMATION | LEAVING | GENERAL
+  number      String? // such as 2026-00042, from LetterCount; none on letters older than release 16
+  madeFrom    String? // a fingerprint of the record it was filled in from; none for an uploaded one
   name        String
   type        String // pdf
   size        Int
@@ -1300,8 +1310,10 @@ model EmployeeFile {
   releasedAt  DateTime?
   createdById String
   createdAt   DateTime  @default(now())
+  requests    LetterRequest[]
   companyId   String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
+  @@unique([companyId, number])
   @@index([employeeId])
   @@index([exitId])
 }
@@ -1648,6 +1660,104 @@ model Overtime {
 
   @@id([employeeId, day])
   @@index([day])
+}
+
+/// Policies and letters (specs/features/run-the-day, release 16). A text people read and accept; LeavePolicy is something else.
+/// No group: for everyone who works here.
+model CompanyPolicy {
+  id        String          @id @default(cuid())
+  name      String
+  groupId   String?
+  group     PeopleGroup?    @relation(fields: [groupId], references: [id], onDelete: NoAction)
+  retired   Boolean         @default(false)
+  past      Json            @default("[]") // whose it was before, each { groupId, retired, until }
+  versions  PolicyVersion[]
+  companyId String          @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, name])
+  @@index([groupId])
+}
+
+/// One draft a policy (a partial index in 9f_policies). The database refuses any change once it is published.
+model PolicyVersion {
+  id            String             @id @default(cuid())
+  policyId      String
+  policy        CompanyPolicy      @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  number        Int
+  body          String // its text, or the words read out of the PDF, for search
+  fileName      String?
+  size          Int?
+  data          Bytes? // the PDF, sealed (ADR-008)
+  sha256        String
+  startsOn      DateTime           @db.Date
+  mustAccept    Boolean            @default(true)
+  days          Int                @default(14)
+  again         Boolean            @default(true) // who accepted an earlier version accepts this one too
+  reviewOn      DateTime?          @db.Date
+  publishedAt   DateTime?
+  publishedById String?
+  createdById   String
+  updatedAt     DateTime           @updatedAt
+  accepted      PolicyAcceptance[]
+  companyId     String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([policyId, number])
+}
+
+/// Never edited, and gone only with its person (triggers in 9f_policies).
+model PolicyAcceptance {
+  id           String           @id @default(cuid())
+  versionId    String
+  version      PolicyVersion    @relation(fields: [versionId], references: [id], onDelete: NoAction)
+  employeeId   String
+  employee     Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  periodId     String
+  period       EmploymentPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  sha256       String // of what they accepted
+  acceptedOn   DateTime         @db.Date
+  way          String // SIGNED_IN | PAPER
+  recordedById String? // on paper
+  fileName     String?
+  fileType     String?
+  data         Bytes? // the signed copy, sealed
+  createdAt    DateTime         @default(now())
+  companyId    String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([versionId, periodId])
+  @@index([employeeId])
+  @@index([periodId])
+}
+
+/// One waits per person and template (a partial index in 9f_policies). fileId: the letter HR made for it; releasing that one makes it DONE.
+model LetterRequest {
+  id           String         @id @default(cuid())
+  employeeId   String
+  employee     Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  templateId   String
+  template     LetterTemplate @relation(fields: [templateId], references: [id], onDelete: NoAction)
+  forWhom      String?
+  state        String         @default("WAITING") // WAITING | DONE | DECLINED | CANCELLED
+  fileId       String?
+  file         EmployeeFile?  @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  answeredById String?
+  answeredAt   DateTime?
+  answer       String?
+  createdAt    DateTime       @default(now())
+  companyId    String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([employeeId])
+  @@index([state])
+  @@index([templateId])
+  @@index([fileId])
+}
+
+/// The last letter number given in a year. Never goes back.
+model LetterCount {
+  year      Int
+  last      Int
+  companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@id([companyId, year])
 }
 
 model Retest {

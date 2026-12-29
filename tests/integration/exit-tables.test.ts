@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { peopleWrite, setLeavingIn } from "../../src/lib/people/changes";
 import { companyRows } from "../fixtures/company-rows";
 import { asHome, peopleDb } from "../helpers/people";
-import { appUrl, EMPTY_ATTENDANCE, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_ATTENDANCE, EMPTY_POLICIES, hasTestDb, prismaCli } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -58,7 +58,7 @@ test("links stay inside the company, and the other company's exits are not there
   await assert.rejects(app.$executeRawUnsafe(`UPDATE "Exit" SET "periodId" = 'other-person-period' WHERE id = 'home-exit'`), /not found in this company/);
   await assert.rejects(app.$executeRawUnsafe(`UPDATE "ExitTask" SET "ownerId" = 'other-boss'`), /not found in this company/);
   await assert.rejects(app.$executeRawUnsafe(`UPDATE "EmployeeFile" SET "employeeId" = 'other-person'`), /not found in this company/);
-  assert.deepEqual([await app.exit.count(), await app.exitTask.count(), await app.probation.count(), await app.employeeFile.count()], [1, 1, 1, 1]);
+  assert.deepEqual([await app.exit.count(), await app.exitTask.count(), await app.probation.count(), await app.employeeFile.count()], [1, 1, 1, 2]);
 });
 
 test("leaving saved inside another save goes with it, or not at all", opts, async () => {
@@ -72,7 +72,9 @@ test("leaving saved inside another save goes with it, or not at all", opts, asyn
 });
 
 test("undo is refused while there is an exit, then takes only what this release added, and it can be run again", opts, async () => {
-  const sql = (file: string) => prismaCli(["db", "execute", "--file", `prisma/migrations/9c_exit/${file}.sql`, "--url", d.url], d.url);
+  const sql = (file: string, name = "9c_exit") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/${file}.sql`, "--url", d.url], d.url);
+  for (const q of EMPTY_POLICIES) await d.query(q);
+  assert.equal(sql("undo", "9f_policies").code, 0, "policies and letters (9f) come after it");
   assert.match(sql("undo").out, /exits, probations or letters exist/);
   await d.query(EMPTY_ATTENDANCE);
   await d.query(`DELETE FROM "Employee" WHERE id IN ('home-person', 'other-person')`); // takes their exits along

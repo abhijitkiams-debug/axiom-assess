@@ -119,7 +119,7 @@ export async function addOutside(_: ActionResult, f: FormData): Promise<ActionRe
 }
 
 export async function saveLetterTemplate(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const r = await change(await requireMover(), "", ({ actor }) => saveTemplate(actor, text(f, "id", 200) || null, { name: text(f, "name", 80), body: text(f, "body", 20_000).replace(/\r\n/g, "\n"), purpose: text(f, "purpose", 20) || undefined }));
+  const r = await change(await requireMover(), "", ({ actor }) => saveTemplate(actor, text(f, "id", 200) || null, { name: text(f, "name", 80), body: text(f, "body", 20_000).replace(/\r\n/g, "\n"), purpose: text(f, "purpose", 20) || undefined, askable: f.get("askable") === "1" }));
   return r?.error ? r : redirect("/console/offers/templates?saved=1");
 }
 export async function retireLetterTemplate(_: ActionResult, f: FormData): Promise<ActionResult> {

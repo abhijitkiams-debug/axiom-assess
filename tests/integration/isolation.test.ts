@@ -184,6 +184,31 @@ const attendance = (c: CompanyKey) => {
   ];
 };
 
+/** Policies and letters: a policy that is a PDF, one accepted on paper, drafts to publish and to throw away, and letters people asked for. */
+const policies = (c: CompanyKey) => {
+  const m = MARK[c];
+  const sha = createHash("sha256").update(letter).digest("hex");
+  const bytes = (purpose: string) => `decode('${sealBytes(letter, purpose).toString("hex")}', 'hex')`;
+  const draft = (n: number) => [
+    `INSERT INTO "CompanyPolicy"(id, name, "groupId", "companyId") VALUES ('${c}-company-policy${n}', '${m} hidden policy${n}', '${c}-group', '${c}')`,
+    `INSERT INTO "PolicyVersion"(id, "policyId", number, body, sha256, "startsOn", "createdById", "updatedAt", "companyId") VALUES ('${c}-policy-version${n}', '${c}-company-policy${n}', 1, '${m} hidden text${n}', '${c}-sha${n}', current_date + 2, '${c}-admin', '2026-01-02', '${c}')`,
+  ];
+  const ask = (n: number, who: string) => `INSERT INTO "LetterRequest"(id, "employeeId", "templateId", "forWhom", "companyId") VALUES ('${c}-letter-request${n}', '${c}-${who}', '${c}-general-template2', '${m} landlord${n}', '${c}')`;
+  return [
+    `INSERT INTO "CompanyPolicy"(id, name, "companyId") VALUES ('${c}-company-policy2', '${m} handbook', '${c}')`,
+    `INSERT INTO "PolicyVersion"(id, "policyId", number, body, "fileName", size, data, sha256, "startsOn", "publishedAt", "publishedById", "createdById", "updatedAt", "companyId") VALUES
+      ('${c}-policy-version2', '${c}-company-policy2', 1, '${m} handbook words', '${m} handbook.pdf', ${letter.length}, ${bytes(`policy:${c}-policy-version2`)}, '${sha}', '2026-01-01', now(), '${c}-hr', '${c}-hr', now(), '${c}')`,
+    `INSERT INTO "PolicyAcceptance"(id, "versionId", "employeeId", "periodId", sha256, "acceptedOn", way, "recordedById", "fileName", "fileType", data, "companyId") VALUES
+      ('${c}-acceptance2', '${c}-policy-version2', '${c}-person', '${c}-person-period', '${sha}', '2026-01-06', 'PAPER', '${c}-hr', '${m} signed.pdf', 'pdf', ${bytes(`policy-paper:${c}-acceptance2`)}, '${c}')`,
+    ...draft(3), ...draft(4),
+    `INSERT INTO "LetterTemplate"(id, name, body, purpose, askable, "updatedById", "updatedAt", "companyId") VALUES ('${c}-general-template2', '${m} address letter', '${m} address of {{name}}', 'GENERAL', true, '${c}-admin', now(), '${c}')`,
+    ask(2, "next"), ask(3, "settled"),
+    `UPDATE "LetterCount" SET last = 2 WHERE "companyId" = '${c}'`, // the draft below has number 2
+    `INSERT INTO "EmployeeFile"(id, "employeeId", purpose, name, number, type, size, sha256, data, "createdById", "companyId") VALUES
+      ('${c}-general-draft', '${c}-settled', 'GENERAL', '${m} general-draft.pdf', '2026-00002', 'pdf', ${letter.length}, '${sha}', ${bytes(`employee-file:${c}-general-draft`)}, '${c}-hr', '${c}')`,
+  ];
+};
+
 /** More rows than the shared fixture has: things the working calls below use up. */
 const extras = (c: CompanyKey) => {
   const m = MARK[c];
@@ -217,7 +242,7 @@ before(async () => {
   const hash = await bcrypt.hash(PASSWORD, 10);
   letter = await makeLetter("Company", "An offer letter.");
   for (const c of ["home", "other"] as const) {
-    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c), ...attendance(c)]) await d.query(sql);
+    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c), ...attendance(c), ...policies(c)]) await d.query(sql);
     cookie[c] = {} as Record<Who, string>;
     for (const w of EVERYONE) {
       cookie[c][w] = `iqp_session=${await signSession({ id: `${c}-${w}`, role: ROLES[w], name: `${MARK[c]} ${w}`, email: null, collegeId: null, companyId: c })}`;
@@ -325,7 +350,18 @@ const PAGES: Record<string, Page[]> = {
     { url: (b, a) => `/console/offers/new?candidate=${a("student5")}&drive=${b("drive")}`, by: "admin", see: `${H} entity` },
     { url: (b) => `/console/offers/new?candidate=${b("student2")}`, by: "admin", see: "already have an offer" },
   ],
-  "/console/offers/templates": [{ url: () => "/console/offers/templates", by: "admin", see: `${H} template` }, { url: (b) => `/console/offers/templates?edit=${b("template")}`, by: "admin", see: `Edit ${H} template` }],
+  "/console/offers/templates": [{ url: () => "/console/offers/templates", by: "admin", see: `${H} template` }, { url: (b) => `/console/offers/templates?edit=${b("template")}`, by: "admin", see: `Edit ${H} template` }, { url: (b) => `/console/offers/templates?edit=${b("general-template")}`, by: "admin", see: "People may ask for it" }],
+  "/console/policies": [{ url: () => "/console/policies", by: "hr", see: `${H} company policy` }, { url: () => "/console/policies", by: "admin", see: `${H} hidden policy3` }],
+  "/console/policies/new": [{ url: () => "/console/policies/new", by: "hr", see: `${H} floor group` }],
+  "/console/policies/[id]": [
+    { url: (b) => `/console/policies/${b("company-policy")}?tab=accepted`, by: "hr", see: `${H} person` }, { url: (b) => `/console/policies/${b("company-policy2")}?tab=accepted`, by: "admin", see: "Signed copy" },
+    { url: (b, a) => `/console/policies/${a("company-policy")}?version=${b("policy-version")}`, by: "hr", see: `${H} policy text` }, { url: (b, a) => `/console/policies/${a("company-policy")}?paper=${b("trial2")}`, by: "hr", see: `${H} trial2 signed on paper` },
+    { url: (b) => `/console/policies/${b("company-policy3")}`, by: "admin", see: `${H} hidden text3` }, { url: (b) => `/console/policies/${b("company-policy3")}?do=draft`, by: "admin", see: "Edit the draft of version" },
+  ],
+  "/console/letters": [
+    { url: () => "/console/letters", by: "hr", see: `${H} bank` }, { url: (b) => `/console/letters?ask=${b("letter-request")}`, by: "hr", see: `They need it for` }, { url: (b) => `/console/letters?no=${b("letter-request")}`, by: "admin", see: `Turn down ${H} proof of employment for ${H} person` },
+    { url: () => "/console/letters?tab=release", by: "hr", see: `${H} general-draft.pdf` }, { url: (b) => `/console/letters?tab=several&LOCATION=${b("location")}`, by: "admin", see: `${H} trial2` }, { url: () => "/console/letters?tab=check&number=2026-00001", by: "hr", see: `${H} proof.pdf` },
+  ],
   "/console/offers/[id]": [
     ...["", "?do=back", "?do=withdraw"].map((q) => ({ url: (b: Id) => `/console/offers/${b("offer")}${q}`, by: "hr" as const, see: `${H} title` })),
     { url: (b) => `/console/offers/${b("offer2")}?do=edit`, by: "admin", see: "Save version 2" },
@@ -357,6 +393,7 @@ const PAGES: Record<string, Page[]> = {
     { url: (b, a) => `/console/employees/${a("person")}?do=correct&entry=${b("person-location")}`, by: "admin", see: "Save correction" },
     { url: (b) => `/console/employees/${b("next")}`, by: "admin", see: "Letters and documents" },
     { url: (b) => `/console/employees/${b("settled")}?do=letter`, by: "hr", see: `${H} draft-letter.pdf` },
+    { url: (b) => `/console/employees/${b("settled")}?do=write`, by: "hr", see: `<option value="home-general-template2">${H} address letter` }, { url: (b) => `/console/employees/${b("settled")}`, by: "hr", see: `${H} general-draft.pdf` },
   ],
   "/console/exits": [
     { url: () => "/console/exits", by: "hr", see: `${H} person` }, { url: (b) => `/console/exits?tab=open&q=${b("leaver")}`, by: "admin", see: `${H} leaver` }, { url: () => "/console/exits?tab=probation", by: "hr", see: `${H} trial2` },
@@ -408,10 +445,12 @@ const PAGES: Record<string, Page[]> = {
   "/my/leave": [{ url: () => "/my/leave", by: "employee", see: `${H} chosen day` }],
   "/my/approvals": [{ url: () => "/my/approvals", by: "interviewer", see: `${H} person` }, { url: () => "/my/approvals", by: "interviewer", see: `${H} exit note` }, { url: () => "/my/approvals", by: "interviewer", see: `${H} trial2` }],
   "/my/calendar": [{ url: () => "/my/calendar", by: "employee", see: `title="${H} next"` }, { url: () => "/my/calendar?who=reports", by: "interviewer", see: `title="${H} person"` }],
-  "/my": [{ url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }, { url: () => "/my", by: "employee", see: `${H} own-letter.pdf` }],
+  "/my": [{ url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }],
+  "/my/documents": [{ url: () => "/my/documents", by: "employee", see: `${H} own-letter.pdf` }, { url: () => "/my/documents", by: "employee", see: `${H} landlord2` }, { url: () => "/my/documents?q=handbook+words", by: "interviewer", see: `${H} handbook` }, { url: () => "/my/documents?ask=1", by: "employee", see: `<option value="home-general-template">${H} proof of employment` }],
+  "/my/documents/[policy]": [{ url: (b) => `/my/documents/${b("company-policy")}`, by: "employee", see: `${H} policy text` }, { url: (b) => `/my/documents/${b("company-policy2")}?version=${b("policy-version2")}`, by: "employee", see: `${H} handbook.pdf` }],
   "/my/refer": [{ url: () => "/my/refer", by: "employee", see: `${H} job` }, { url: () => "/my/refer", by: "interviewer", see: `${H} applicant` }],
   "/my/tasks": [{ url: () => "/my/tasks", by: "interviewer", see: `${H} task6b` }, { url: () => "/my/tasks", by: "interviewer", see: `${H} exit-task2` }],
-  "/my/team": [{ url: () => "/my/team", by: "interviewer", see: `${H} person` }, { url: (b) => `/my/team?q=${b("002")}`, by: "interviewer", see: `${H} person` }],
+  "/my/team": [{ url: () => "/my/team", by: "interviewer", see: `${H} person` }, { url: (b) => `/my/team?q=${b("002")}`, by: "interviewer", see: `${H} person` }, { url: () => "/my/team", by: "interviewer", see: "Policies not accepted yet" }],
   "/my/directory": [{ url: () => "/my/directory", by: "employee", see: `${H} person` }, { url: (b) => `/my/directory?q=${b("person")}`, by: "employee", see: `${H} person` }],
   "/console/structure": [
     { url: () => "/console/structure?kind=DEPARTMENT", by: "hr", see: `${H} team` },
@@ -461,7 +500,16 @@ const ROUTES: Record<string, Route[]> = {
   "/api/employee-files": [
     { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ employeeId: b("leaver"), purpose: "LEAVING", letter: "template", templateId: b("leaving-template") }), by: "hr", status: 200, see: /"id":/ },
     { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ employeeId: b("settled"), purpose: "CONFIRMATION", letter: "file", file: signedPdf() }), by: "admin", status: 200, see: /"id":/ },
+    { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ ask: b("letter-request"), purpose: "GENERAL", letter: "template", templateId: b("general-template") }), by: "hr", status: 200, see: /"id":/ },
+    { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ employeeId: b("trial"), purpose: "GENERAL", forWhom: "A bank", letter: "template", templateId: b("general-template2") }), by: "admin", status: 200, see: /"id":/ },
   ],
+  "/api/policy-files": [
+    { method: "POST", url: () => "/api/policy-files", body: (b) => parts({ what: "draft", name: "New one", groupId: b("group"), from: "text", body: "Be kind.", startsOn: inDays(3).slice(0, 10), mustAccept: 1, days: 7, again: 1 }), by: "hr", status: 200, see: /"id":/ },
+    { method: "POST", url: () => "/api/policy-files", body: (b) => parts({ what: "draft", id: b("company-policy3"), from: "file", file: signedPdf(), startsOn: inDays(3).slice(0, 10) }), by: "admin", status: 200, see: /"id":"home-company-policy3"/ },
+    { method: "POST", url: () => "/api/policy-files", body: (b) => parts({ what: "paper", employeeId: b("trial2"), versionId: b("policy-version"), on: "2026-02-02", file: signedPdf() }), by: "hr", status: 200, see: /"id":"recorded"/ },
+  ],
+  "/api/policy-files/[id]": [{ url: (b) => `/api/policy-files/${b("policy-version2")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/policy-files/${b("acceptance2")}`, by: "hr", status: 200, see: "%PDF" }],
+  "/api/export/policies": [{ url: () => "/api/export/policies", by: "hr", status: 200, see: `${H} person` }, { url: (b) => `/api/export/policies?policy=${b("company-policy2")}`, by: "admin", status: 200, see: "On paper" }],
   "/api/employee-files/[id]": [{ url: (b) => `/api/employee-files/${b("leaving-letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/employee-files/${b("own-letter")}`, by: "employee", status: 200, see: "%PDF" }],
   "/api/export/exits": [{ url: () => "/api/export/exits?from=2026-01-01&to=2026-12-31", by: "hr", status: 200, see: `${H} leaver` }],
   "/api/attendance/mark": [{ method: "POST", url: () => "/api/attendance/mark", body: (b) => json({ marks: [{ who: b("next"), key: "isolation-1", way: "IN", waitedSince: null, place: { lat: 18.5201, lng: 73.8501, accuracy: 10 } }] }), by: "employee", status: 200, see: /"ok":true/ }],
@@ -622,6 +670,23 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "withdrawResignation", by: "interviewer", page: "/my/leaving", args: ({ b }) => [b("exit-boss")] },
     { name: "sendView", by: "interviewer", page: "/my/approvals", args: ({ b, t }) => form({ id: b("probation-trial"), view: "EXTEND", note: t }) },
     { name: "tickLeavingTask", by: "interviewer", page: "/my/tasks", args: ({ b }) => [b("exit-task2"), true] },
+  ],
+  "src/app/my/document-actions.ts": [
+    { name: "acceptPolicy", by: "employee", page: "/my/documents/home-company-policy", args: ({ b, t }) => form({ versionId: b("policy-version"), password: t.startsWith("own") ? PASSWORD : "wrong" }) },
+    { name: "askForLetter", by: "employee", page: "/my/documents", args: ({ b, t }) => form({ templateId: b("general-template"), forWhom: t }) },
+    { name: "takeBackAsk", by: "employee", page: "/my/documents", args: ({ b }) => [b("letter-request2")] },
+  ],
+  [`${C}policy-actions.ts`]: [
+    { name: "publishPolicy", by: "hr", args: ({ b }) => form({ id: b("company-policy4"), draftId: b("policy-version4"), seen: "2026-01-02T00:00:00.000Z" }) },
+    { name: "savePolicyDetails", args: ({ a, b, t }) => form({ id: b("company-policy2"), name: t, groupId: a("group") }) },
+    { name: "setPolicyRetired", by: "hr", args: ({ b }) => [b("company-policy2"), true] },
+    { name: "throwAwayDraft", args: ({ b }) => [b("company-policy3")] },
+  ],
+  [`${C}letter-actions.ts`]: [
+    { name: "turnDownAsk", by: "hr", args: ({ b, t }) => form({ id: b("letter-request3"), reason: t }) },
+    { name: "checkLetters", by: "hr", args: ({ a, b }) => [{ templateId: a("general-template2"), ids: [b("trial2")], typed: {}, forWhom: "" }], want: /"ready":\["home-trial2"\].*HOMEMARK address of HOMEMARK trial2/ },
+    { name: "makeLetters", by: "hr", args: ({ a, b }) => [{ templateId: a("general-template2"), ids: [b("trial2")], typed: {}, forWhom: "" }] },
+    { name: "releaseSeveral", args: ({ b }) => [[b("general-draft")]] },
   ],
   [`${C}exit-actions.ts`]: [ // the leaver's exit is cancelled last
     { name: "decideProbation", by: "hr", args: ({ b, t }) => form({ id: b("probation-trial"), employeeId: b("trial"), decision: "EXTEND", endsOn: inDays(90).slice(0, 10), reason: t }) },
@@ -968,9 +1033,9 @@ test("a suspended company's people are signed out at once (AC-A6)", opts, async 
 });
 
 test("employee pages exist for Company Admin and allowed HR only, and access ends with the HR role", opts, async () => {
-  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/attendance", "/console/attendance/home-person", "/console/attendance/setup", "/console/attendance/files", "/console/exits", "/console/exits/home-exit", "/console/exits/setup", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5", "/console/joining", "/console/joining/setup"];
+  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/attendance", "/console/attendance/home-person", "/console/attendance/setup", "/console/attendance/files", "/console/exits", "/console/exits/home-exit", "/console/exits/setup", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5", "/console/joining", "/console/joining/setup", "/console/policies", "/console/policies/new", "/console/policies/home-company-policy", "/console/letters", "/console/letters?tab=several", "/console/letters?tab=check&number=2026-00001"];
   const reply = async (w: Who) => Promise.all(pages.map((u) => ask(u, { as: cookie.home[w] })));
-  const closed = async (w: Who, status = false) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import|fresh|group|title|ask)/.test(r.text)) failures.push(`${w} saw an employee page`);
+  const closed = async (w: Who, status = false) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import|fresh|group|title|ask|company policy|bank|proof)/.test(r.text)) failures.push(`${w} saw an employee page`);
     // Nothing says that there is an offer, and its letter doesn't open (BR-10). HR who only run tests see its status, and no way in (D6).
     for (const u of ["/console/candidates/home-student2", "/console/drives/home-drive?tab=leaderboard", "/console"]) if ((status ? /console\/offers|HOMEMARK (title|hired)/ : /console\/offers|with an offer|>Offers</).test((await ask(u, { as: cookie.home[w] })).text)) failures.push(`${w} ${u} mentions offers`);
     for (const f of ["home-letter", "home-signed", "home-doc6"]) if ((await ask(`/api/offer-files/${f}`, { as: cookie.home[w] })).status !== 404) failures.push(`${w} opened ${f}`);
@@ -996,13 +1061,18 @@ test("employee pages exist for Company Admin and allowed HR only, and access end
   assert.match(marks[0].text, /HOMEMARK person/);
   assert.doesNotMatch(marks[0].text, /attendance\/(setup|files)/, "nor who marks, nor a device's file");
   for (const x of marks.slice(1)) assert.doesNotMatch(x.text, /HOMEMARK (floor|marks)|Add a rule|Upload a file/);
+  const texts = await Promise.all(["/console/policies", "/console/policies/home-company-policy", "/console/policies/new", "/console/policies/home-company-policy3"].map((u) => ask(u, { as: cookie.home.hr })));
+  assert.match(texts[0].text, /HOMEMARK company policy/);
+  assert.match(texts[1].text, /HOMEMARK policy text|Who has accepted/);
+  for (const x of texts) assert.doesNotMatch(x.text, /HOMEMARK hidden|policies\/new"|New version|Save draft|Retire this policy/, "a policy is written by those who see everyone (run-the-day BR-2)");
+  assert.equal((await ask("/api/policy-files", { method: "POST", as: cookie.home.hr, body: parts({ what: "draft", name: "Mine", from: "text", body: "x", startsOn: inDays(3).slice(0, 10) }) })).status, 400);
   const group = () => d.query(`SELECT name, rules FROM "PeopleGroup" WHERE id = 'home-group'`), before = await group();
-  assert.match((await act("employee-actions.ts", "savePeopleGroup", form({ id: "home-group", name: "Mine now", LOCATION: ["home-location"] }), "hr")).text, /Leave or attendance goes by this group/);
+  assert.match((await act("employee-actions.ts", "savePeopleGroup", form({ id: "home-group", name: "Mine now", LOCATION: ["home-location"] }), "hr")).text, /Leave, attendance or a policy goes by this group/);
   assert.deepEqual(await group(), before, "changing the group would change other people's leave");
   const parent = () => d.query(`SELECT "parentId" FROM "OrgItem" WHERE id = 'home-team'`), under = await parent();
   await d.query(`UPDATE "PeopleGroup" SET rules = '{"DEPARTMENT":["home-team"]}' WHERE id = 'home-group'`);
   const tree = (parentId: string) => act("employee-actions.ts", "saveStructureItem", form({ id: "home-team", kind: "DEPARTMENT", name: "HOMEMARK team", parentId }), "hr");
-  assert.match((await tree(under[0].parentId ? "" : "home-department")).text, /Leave goes by departments/);
+  assert.match((await tree(under[0].parentId ? "" : "home-department")).text, /a policy goes by departments/);
   assert.deepEqual(await parent(), under, "nor can moving a department");
   await d.query(`UPDATE "PeopleGroup" SET rules = $r$${JSON.stringify(before[0].rules)}$r$ WHERE id = 'home-group'`);
   const some = await Promise.all(["/console/employees", "/console/employees/import", "/api/export/employees"].map((u) => ask(u, { as: cookie.home.hr })));
@@ -1055,6 +1125,24 @@ test("a resignation, and what is said about someone's probation, reach their man
   assert.doesNotMatch(team.text, /exit-boss note|view note/, "not their own, and what was already sent isn't asked again");
   assert.doesNotMatch((await ask("/my/tasks", { as: cookie.home.interviewer })).text, /Moving away|Resigned/, "whoever helps isn't told why");
   report("who sees a resignation");
+});
+
+test("who accepted what, drafts of policies and letters on request reach HR and the person, and a manager sees only their team's policies (run-the-day AC-A3, BR-2)", opts, async () => {
+  await d.query(`INSERT INTO "LetterRequest"(id, "employeeId", "templateId", "forWhom", "companyId") VALUES ('home-letter-late', 'home-fresh', 'home-general-template', 'HOMEMARK late bank', 'home')`);
+  const mine = ["/my", "/my/team", "/my/documents", "/my/documents?q=hidden", "/my/documents/home-company-policy", "/my/documents/home-company-policy3", "/my/approvals"];
+  const closed = ["/console", "/console/policies", "/console/policies/home-company-policy", "/console/policies/new", "/console/letters", "/console/letters?tab=release", "/console/letters?tab=check&number=2026-00001"];
+  for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) {
+    for (const url of [...mine, ...closed]) {
+      const { text } = await ask(url, { as: cookie.home[w] });
+      const said = text.match(/HOMEMARK (hidden|late bank|proof\.pdf|general-draft)|href="\/console\/(policies|letters)/);
+      if (said) failures.push(`${w} ${url} ${said[0]}`);
+      if (w !== "employee" && w !== "interviewer" && /HOMEMARK (company policy|policy text|handbook)/.test(text)) failures.push(`${w} ${url} shows a policy to someone without a record`);
+      if (w === "employee" && /HOMEMARK (person|trial)/.test(text)) failures.push(`employee ${url} shows someone else`);
+    }
+    for (const f of ["policy-files/home-policy-version3", "policy-files/home-acceptance2", "employee-files/home-general-draft", "employee-files/home-general-letter", "export/policies"])
+      if ((await ask(`/api/${f}`, { as: cookie.home[w] })).status !== 404) failures.push(`${w} opened ${f}`);
+  }
+  report("policies and letters");
 });
 
 test("closing a leaver's sign-in ends the session they have at its next click (time-and-exit FR-B10, AC-B3)", opts, async () => {

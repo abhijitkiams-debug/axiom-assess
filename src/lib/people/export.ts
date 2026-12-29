@@ -50,7 +50,7 @@ export async function exportPeople(v: Viewer, actor: Actor): Promise<{ body: Buf
       number: p.number, startsOn: text(same[0].startsOn), reason: same[0].reason, ...Object.fromEntries(same.map((c) => [c.field, value(c) || "None"])),
     })))),
     { name: OWN.structure, columns: STRUCTURE_HEAD, rows: items.map((i) => [KEY_LABEL[i.kind], i.name, text(i.code), text(i.parent?.name), text(i.retiredOn)]) },
-    await exitSheet(v), await attendanceSheet(), // for the company's own use; the importer leaves them out. Leave has its own downloads, or the file would grow too big to read back.
+    await exitSheet(v), await attendanceSheet(), // for the company's own use; the importer leaves them out. Leave and policies have their own downloads, or the file would grow too big to read back.
   ]);
   return { body, people: people.length };
 }

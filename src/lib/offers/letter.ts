@@ -3,13 +3,15 @@
 /** Blanks the offer's own terms fill in. */
 export const TERM_BLANKS = ["name", "job title", "legal entity", "location", "department", "grade", "designation", "manager", "employment type", "joining date", "last day to answer", "today"] as const;
 /** Those an employee's record fills in, for letters to people who already work here (time-and-exit FR-B12). */
-export const RECORD_BLANKS = ["name", "employee number", "job title", "legal entity", "location", "department", "grade", "designation", "manager", "employment type", "joining date", "last day", "today"] as const;
-export type TermBlank = (typeof TERM_BLANKS)[number] | (typeof RECORD_BLANKS)[number];
+export const RECORD_BLANKS = ["name", "employee number", "job title", "legal entity", "location", "department", "grade", "designation", "manager", "employment type", "joining date", "last day", "today", "letter number"] as const;
+/** The same for a letter to anyone who works here (run-the-day FR-A7): who it is for instead of a last day. */
+export const GENERAL_BLANKS = [...RECORD_BLANKS.filter((b) => b !== "last day"), "for whom"] as const;
+export type TermBlank = (typeof TERM_BLANKS)[number] | (typeof RECORD_BLANKS)[number] | "for whom";
 
 /** What a template is for, and the blanks it doesn't have to ask for. */
-export const PURPOSES = { OFFER: "Offers and appointments", CONFIRMATION: "Confirming probation", LEAVING: "Leaving" } as const;
+export const PURPOSES = { OFFER: "Offers and appointments", CONFIRMATION: "Confirming probation", LEAVING: "Leaving", GENERAL: "On request" } as const;
 export type Purpose = keyof typeof PURPOSES;
-export const knownBlanks = (p: Purpose): readonly string[] => (p === "OFFER" ? TERM_BLANKS : RECORD_BLANKS);
+export const knownBlanks = (p: Purpose): readonly string[] => (p === "OFFER" ? TERM_BLANKS : p === "GENERAL" ? GENERAL_BLANKS : RECORD_BLANKS);
 
 const BLANK = /\{\{([^{}]*)\}\}/g;
 const key = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -70,6 +72,17 @@ To whom it may concern,
 {{name}} (employee number {{employee number}}) worked with {{legal entity}} at {{location}} from {{joining date}} to {{last day}}, and was relieved at the end of that day.
 
 We wish them well.
+
+For {{legal entity}}`,
+  GENERAL: `# Proof of employment
+
+{{today}}
+
+To {{for whom}}
+
+{{name}} (employee number {{employee number}}) works with {{legal entity}} at {{location}}, and has done so since {{joining date}}.
+
+This letter was made at their request.
 
 For {{legal entity}}`,
 };

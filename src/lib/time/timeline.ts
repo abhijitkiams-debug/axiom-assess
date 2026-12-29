@@ -7,7 +7,7 @@ import { prisma } from "../db";
 import type { Rule as AttendanceRule, RuleWay } from "../attendance/day";
 import type { Give, Person, Policy } from "../leave/balance";
 import type { Tx } from "../people/changes";
-import { addDays, toDay, type Day, type Field } from "../people/fields";
+import { addDays, onDay, toDay, type Day, type Field, type Past } from "../people/fields";
 import { readRules, RULES, type Rules } from "../people/groups";
 import { calendar, eachDay, OFFICE_WEEK, workOn, type DayKind, type Pattern } from "./calendar";
 
@@ -22,7 +22,10 @@ export type Timeline = Person & {
   days: (from: Day, to: Day) => DayKind[];
   here: (day: Day) => boolean; // works here then, now or the time before
   marksBy: (day: Day) => AttendanceRule | null; // null: doesn't mark attendance
+  theirsSince: (x: Whose & { past: Past<Whose> }, day: Day) => Day | null; // since when without a break, this time here. null: not theirs that day
 };
+/** Who something is for: a group, or everyone. Retired: nobody. */
+export type Whose = { groupId: string | null; retired: boolean };
 
 /** Is someone who works there in the group? The same rule as membersOf in people/groups.ts; a test holds them to each other. */
 export const fits = (rules: Rules, at: At, above: (department: string) => string[]) =>
@@ -36,18 +39,20 @@ export const fits = (rules: Rules, at: At, above: (department: string) => string
 /** The company's lists, in their order. */
 async function lists(db: Db) {
   const [groups, patterns, policies, holidays, departments, attendance, shifts] = await Promise.all([
-    db.peopleGroup.findMany({ select: { id: true, rules: true } }),
+    db.peopleGroup.findMany({ select: { id: true, rules: true, past: true } }),
     db.workPattern.findMany({ where: { OR: [{ groupId: { not: null } }, { forAll: true }, { people: { some: {} } }] }, orderBy: [{ forAll: "asc" }, { position: "asc" }, { id: "asc" }] }),
     db.leavePolicy.findMany({ where: { startsOn: { not: null } }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { rules: true } }),
     db.holiday.findMany({ select: { id: true, locationId: true, day: true, name: true, optional: true } }),
-    db.orgItem.findMany({ where: { kind: "DEPARTMENT" }, select: { id: true, parentId: true } }),
+    db.orgItem.findMany({ where: { kind: "DEPARTMENT" }, select: { id: true, parentId: true, past: true } }),
     db.attendanceRule.findMany({ orderBy: [{ position: "asc" }, { id: "asc" }], include: { shift: true } }),
     db.shift.findMany(),
   ]);
-  const parent = new Map(departments.map((d) => [d.id, d.parentId]));
-  const above = (id: string) => {
-    const line = [id];
-    for (let up = parent.get(id); up && !line.includes(up); up = parent.get(up)) line.push(up);
+  type Place = { parentId: string | null };
+  const place = new Map(departments.map((d) => [d.id, { parentId: d.parentId, past: d.past as Past<Place> }]));
+  /** The department and those it sits in: today, or on a day. */
+  const above = (id: string, day?: Day) => {
+    const line = [id], over = (d: string) => { const p = place.get(d); return p && (day ? onDay<Place>(p, p.past, day) : p).parentId; };
+    for (let up = over(id); up && !line.includes(up); up = over(up)) line.push(up);
     return line;
   };
   const places = new Map<string, Map<Day, { id: string; name: string; optional: boolean }>>();
@@ -56,7 +61,8 @@ async function lists(db: Db) {
     places.get(h.locationId)!.set(toDay(h.day), h);
   }
   return {
-    rules: new Map(groups.map((g) => [g.id, readRules(g.rules)])), above, places, shifts: new Map(shifts.map((s) => [s.id, s])),
+    rules: new Map(groups.map((g) => [g.id, readRules(g.rules)])), above, places,
+    groups: new Map(groups.map((g) => [g.id, { rules: readRules(g.rules), past: g.past as Past<{ rules: Rules }> }])), moved: [...place.values()].flatMap((p) => p.past.map((x) => x.until)), shifts: new Map(shifts.map((s) => [s.id, s])),
     attendance: attendance.map((a) => ({ groupId: a.groupId, startsOn: toDay(a.startsOn), endsOn: a.endsOn && toDay(a.endsOn), is: { id: a.id, way: a.way as RuleWay, shift: a.shift } })),
     patterns: patterns.map((p) => ({ id: p.id, groupId: p.groupId, forAll: p.forAll, startsOn: toDay(p.startsOn), days: p.days })),
     policies: policies.map((p) => ({
@@ -137,6 +143,18 @@ export async function timelines(db: Db, ids: string[] | null, today: Day, { inst
       marksBy: (day) => {
         const rule = marks.findLast((x) => x.from <= day)?.is ?? null, shift = l.shifts.get(rostered.get(day)?.shiftId ?? "");
         return rule && shift ? { ...rule, shift } : rule;
+      },
+      theirsSince: (x, day) => {
+        if (day < joined || (lastDay && day > toDay(lastDay))) return null;
+        if (x.groupId === null && !x.past.length) return x.retired ? null : joined; // most policies: for everyone, always
+        const theirs = (d: Day) => {
+          const { groupId, retired } = onDay<Whose>(x, x.past, d), group = l.groups.get(groupId ?? "");
+          if (retired || groupId === null) return !retired;
+          return !!group && fits(onDay<{ rules: Rules }>(group, group.past, d).rules, at(d), (id) => l.above(id, d)); // a group that was deleted since holds nobody
+        };
+        const groups = [x, ...x.past].flatMap((w) => l.groups.get(w.groupId ?? "")?.past ?? []);
+        const from = [joined, ...[...turns, ...l.moved, ...[...x.past, ...groups].map((w) => w.until)].filter((d) => d > joined && d <= day)].sort();
+        return from[from.findLastIndex((d) => !theirs(d)) + 1] ?? null;
       },
       worked: (from, to) => {
         const [a, key] = [from > joined ? from : joined, `${from} ${to}`];
