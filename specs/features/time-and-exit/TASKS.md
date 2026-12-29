@@ -50,5 +50,5 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 |---|---|---|---|
 | 28 | Migration `9e_rosters`; fill, change and publish a week | FR-C7; leave is recounted; unpublished weeks are seen only by whoever makes them | [x] 2026-12-29 |
 | 29 | Swaps; overtime and its warnings | FR-C7, FR-C10, BR-1; 48 hours, 144 a quarter, no day off in a week | [x] 2026-12-29 |
-| 30 | Browser check, reviews, rehearse, documents, then release 15 (with your OK) | AC-1 to AC-4; every AC-C in TESTS.md except AC-C6 | [ ] Built, reviewed and rehearsed 2026-12-29; waits for the owner's OK to release |
+| 30 | Browser check, reviews, rehearse, documents, then release 15 (with your OK) | AC-1 to AC-4; every AC-C in TESTS.md except AC-C6 | [x] Live 2026-12-29 |
 | 31 | One full month beside the old sheet | AC-C6: every difference explained, by you and me together | [ ] |

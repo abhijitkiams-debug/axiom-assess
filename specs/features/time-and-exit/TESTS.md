@@ -1,6 +1,6 @@
 # TESTS: Time and exit
 
-## Release 15: rosters (built 2026-12-29, not yet live)
+## Release 15: rosters (live 2026-12-29)
 
 `rosters`, `tables` = `tests/integration/rosters.test.ts`, `roster-tables.test.ts`; `overtime` = `tests/unit/attendance-overtime.test.ts`.
 
@@ -33,6 +33,8 @@ AC-C6, one full month beside the old sheet, is task 31: the owner and Axiom's bu
 | Rehearsal on a copy of live (backup of 2026-12-29 13:06) | 14 → 15 → 14 on the new database → undo → 14 → 15. Same rows in all 71 existing tables at each step (53,303 rows). Three new tables, empty and locked. One change came after it: how cells line up in the roster |
 
 Not tested: a screen reader; a real phone; the limit on asking for swaps (read only).
+
+Live, 2026-12-29 (1d49bed, Railway deploy ed0e7ca6): GitHub's run passed; same rows in all 71 existing tables before and after; three new tables, empty and locked; sign-in answered all 42 checks during the switch; roster pages, the Hours tab and the download refuse strangers. Not signed in to on live.
 
 ## Release 14: attendance (live 2026-12-29)
 
