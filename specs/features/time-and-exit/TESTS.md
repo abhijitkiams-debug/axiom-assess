@@ -1,5 +1,39 @@
 # TESTS: Time and exit
 
+## Release 15: rosters (built 2026-12-29, not yet live)
+
+`rosters`, `tables` = `tests/integration/rosters.test.ts`, `roster-tables.test.ts`; `overtime` = `tests/unit/attendance-overtime.test.ts`.
+
+| Criterion | Tested by |
+|---|---|
+| FR-C7 fill, change, publish | `rosters` "a manager fills a week", "days are changed", "publishing makes it theirs", "a later change shows at once" |
+| FR-C7 leave is counted again | `rosters` "publishing makes it theirs", "taking work off a published day" |
+| FR-C7 swaps | `rosters` "two people swap a day", "a swap ends when", "someone on leave", "looked at again when it is approved", "two answers at once" |
+| FR-C10 overtime | `rosters` "hours past the shift", "half a day's leave", "hours that grow", "an answer someone else gave", "a day back or overtime, not both"; `overtime` |
+| FR-C10 warnings | `rosters` "HR is warned at 48 hours", "over the end of a quarter", "a day without an Out"; `overtime` |
+| FR-C12, FR-C13 | `rosters` "the sheet holds approved overtime" |
+| AC-C2 a shift over midnight | `rosters` "a rostered night over midnight"; `overtime` "a holiday stays one" |
+| BR-1 never one's own | `rosters` "two people swap", "hours past the shift"; `isolation.test.ts` |
+| BR-12 log | `rosters` "a later change shows at once", "each swap a roster change ends" |
+| AC-1, AC-2 two companies, roles | `isolation.test.ts`, over every page and action in the build; `tables` |
+| AC-3 phone and keyboard | Browser, below |
+| AC-4 nothing else changes | Every existing test; rehearsal on a copy of live |
+
+AC-C6, one full month beside the old sheet, is task 31: the owner and Axiom's builder do it together after the release.
+
+| Check | Result |
+|---|---|
+| Type check, lint, build | Clean |
+| All tests, in one go, on the final build | 971 of 971 pass |
+| Speed: 1,006 people, 1.5 million marks, 12 weeks of rosters | Every page under 1 s, roster pages under 0.35 s; payroll download 1.6 s |
+| Load: 1,000 people opening attendance, marking, then opening their roster within 45 s, while 300 test-takers answer at the pace of 1,000 | Everyone marked once; mark p95 469 ms, slowest 815 ms; test answers p95 70 ms; no failures |
+| Browser, 11 screens at 1360 and 375 px | No sideways scroll, no errors; fill, change, publish, ask, agree, approve, and the day has changed |
+| Browser, after the review fixes | A day changed by someone else shows theirs and says so, and the rest saves; a link asks before unsaved changes are lost; a day with leave asks before the leave goes back |
+| Browser, keyboard alone | Fill a week and choose a shift. The other buttons were pressed with the mouse |
+| Rehearsal on a copy of live (backup of 2026-12-29 13:06) | 14 → 15 → 14 on the new database → undo → 14 → 15. Same rows in all 71 existing tables at each step (53,303 rows). Three new tables, empty and locked. One change came after it: how cells line up in the roster |
+
+Not tested: a screen reader; a real phone; the limit on asking for swaps (read only).
+
 ## Release 14: attendance (live 2026-12-29)
 
 `day`, `queue`, `form` = `tests/unit/attendance-*.test.ts`; `att` = `tests/integration/attendance.test.ts`; `files`, `tables`, `views` = `tests/integration/attendance-*.test.ts`.

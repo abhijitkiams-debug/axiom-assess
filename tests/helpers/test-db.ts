@@ -57,4 +57,4 @@ export function run(cmd: string, args: string[], url: string) {
 export const prismaCli = (args: string[], url: string) => run("node_modules/.bin/prisma", args, url);
 
 /** Empties what a release-14 database refuses to delete row by row (closed sheets), so that a test can go on to an undo. Test databases only. */
-export const EMPTY_ATTENDANCE = `TRUNCATE "Mark", "MarkPlace", "DayFix", "Sheet", "SheetDay"`;
+export const EMPTY_ATTENDANCE = `TRUNCATE "Mark", "MarkPlace", "DayFix", "Sheet", "SheetDay", "RosterDay", "Swap", "Overtime"`;

@@ -18,7 +18,7 @@ const SHOWN = 12;
 const PARTS = ["present", "absent", "onLeave", "off", "holiday"] as const;
 type Part = (typeof PARTS)[number];
 type LeaveOf = { typeId: string; name: string; paid: boolean; days: number };
-type Said = Record<Part, number> & { state: State | "NONE"; leave: LeaveOf[] };
+type Said = Record<Part, number> & { state: State | "NONE"; overtime: number; leave: LeaveOf[] }; // overtime: approved minutes
 /** A row of a sheet. `was`: what an earlier sheet said about this day, in a later correction; null when it said nothing. */
 export type SheetRow = Said & { employeeId: string; day: Day; minutes: number | null; why: string; was: Said | null };
 
@@ -57,17 +57,17 @@ export async function monthsOf(v: Viewer, entityId: string, now = new Date()): P
 /* ------------------------------ What a sheet would say ------------------------------ */
 
 const said = (d: DayRow): Said => ({
-  state: d.state, present: d.present, absent: d.absent, onLeave: d.onLeave, off: d.off, holiday: d.holiday,
+  state: d.state, present: d.present, absent: d.absent, onLeave: d.onLeave, off: d.off, holiday: d.holiday, overtime: d.overtime,
   leave: [...Map.groupBy(d.leave, (l) => l.typeId).values()].map((l) => ({ typeId: l[0].typeId, name: l[0].name, paid: l[0].paid, days: l.length / 2 })),
 });
-const stored = (r: { state: string; leave: unknown } & Record<Part, number>): Said => ({ state: r.state as Said["state"], present: r.present, absent: r.absent, onLeave: r.onLeave, off: r.off, holiday: r.holiday, leave: r.leave as LeaveOf[] });
-/** What payroll goes by. Renaming a kind of leave changes nothing, and nor do minutes. */
-const gist = (x: Said) => [x.state, ...PARTS.map((k) => x[k]), ...x.leave.map((l) => `${l.typeId} ${l.paid} ${l.days}`).sort()].join();
-const NOTHING: Said = { state: "NONE", present: 0, absent: 0, onLeave: 0, off: 0, holiday: 0, leave: [] };
+const stored = (r: { state: string; overtime: number; leave: unknown } & Record<Part, number>): Said => ({ state: r.state as Said["state"], present: r.present, absent: r.absent, onLeave: r.onLeave, off: r.off, holiday: r.holiday, overtime: r.overtime, leave: r.leave as LeaveOf[] });
+/** What payroll goes by. Renaming a kind of leave changes nothing, and nor do minutes, unless they were approved as overtime. */
+const gist = (x: Said) => [x.state, x.overtime, ...PARTS.map((k) => x[k]),...x.leave.map((l) => `${l.typeId} ${l.paid} ${l.days}`).sort()].join();
+const NOTHING: Said = { state: "NONE", present: 0, absent: 0, onLeave: 0, off: 0, holiday: 0, overtime: 0, leave: [] };
 
 type Who = { id: string; number: string; name: string };
 export type Problem = Who & { day: Day; why: string; asked: boolean };
-type Draft = { nobody: boolean; rows: SheetRow[]; problems: Problem[]; waiting: number; odd: (Who & { day: Day; why: string; odd: string[] })[]; people: Map<string, Who> };
+type Draft = { nobody: boolean; rows: SheetRow[]; problems: Problem[]; waiting: number; unanswered: number; odd: (Who & { day: Day; why: string; odd: string[] })[]; people: Map<string, Who> }; // unanswered: days past the shift nobody has said yes or no to
 
 /** From this day on, what changes in an entity's closed months still reaches a sheet. Null before the first month is closed. */
 export async function comparedFrom(db: Db, entityId: string, before?: string): Promise<Day | null> {
@@ -80,17 +80,18 @@ async function draft(db: Db, entityId: string, month: string, today: Day, now: D
   const [all, before] = await Promise.all([
     daysOf(db, null, from, last(month), today, now),
     // What the sheets say last about each day.
-    compared ? db.$queryRaw<({ employeeId: string; day: Date; state: string; leave: unknown } & Record<Part, number>)[]>`
-      SELECT DISTINCT ON (d."employeeId", d."day") d."employeeId", d."day", d."state", d."present", d."absent", d."onLeave", d."off", d."holiday", d."leave"
+    compared ? db.$queryRaw<({ employeeId: string; day: Date; state: string; overtime: number; leave: unknown } & Record<Part, number>)[]>`
+      SELECT DISTINCT ON (d."employeeId", d."day") d."employeeId", d."day", d."state", d."present", d."absent", d."onLeave", d."off", d."holiday", d."overtime", d."leave"
       FROM "SheetDay" d JOIN "Sheet" s ON s."id" = d."sheetId" WHERE s."entityId" = ${entityId} AND d."day" >= ${from}::date AND d."day" < ${first(month)}::date
       ORDER BY d."employeeId", d."day", s."month" DESC` : [],
   ]);
   const was = new Map(before.map((r) => [`${r.employeeId} ${toDay(r.day)}`, stored(r)]));
-  const out: Draft = { nobody: false, rows: [], problems: [], waiting: 0, odd: [], people: new Map() };
+  const out: Draft = { nobody: false, rows: [], problems: [], waiting: 0, unanswered: 0, odd: [], people: new Map() };
   for (const { person: { id, number, name }, days } of all.values()) for (const d of days) {
     if (d.entityId !== entityId) continue;
     const key = `${id} ${d.day}`, then = was.get(key), is = said(d), correction = d.day < first(month), who = { id, number, name };
     was.delete(key);
+    if (d.extra && !d.answered) out.unanswered++;
     if (correction && then && gist(then) === gist(is)) continue;
     out.people.set(id, who);
     if (d.asked) out.waiting++;
@@ -112,19 +113,20 @@ async function draft(db: Db, entityId: string, month: string, today: Day, now: D
 
 /* ------------------------------ Looking ------------------------------ */
 
-export type Total = Who & Record<Part, number> & { days: number; minutes: number; unpaid: number; leave: Record<string, number> };
+export type Total = Who & Record<Part, number> & { days: number; minutes: number; overtime: number; unpaid: number; leave: Record<string, number> };
 export type MonthView = {
   entity: { id: string; name: string }; month: string; closed: boolean; closedAt: Date | null; closedBy: string | null; canClose: boolean; not: string | null; // why it can't be closed yet
-  problems: Problem[]; waiting: number; odd: Draft["odd"]; people: Total[]; corrections: (Who & SheetRow)[]; types: { id: string; name: string; paid: boolean }[]; rows: SheetRow[];
+  problems: Problem[]; waiting: number; unanswered: number; odd: Draft["odd"]; people: Total[]; corrections: (Who & SheetRow)[]; types: { id: string; name: string; paid: boolean }[]; rows: SheetRow[];
 };
 
 /** Per person, only the month's own days: later corrections are listed apart, or a sum would mix two months. */
 function totals(rows: SheetRow[], people: Map<string, Who>): Total[] {
   return [...Map.groupBy(rows, (r) => r.employeeId)].map(([id, mine]) => {
-    const t: Total = { ...people.get(id)!, days: mine.length, present: 0, absent: 0, onLeave: 0, off: 0, holiday: 0, minutes: 0, unpaid: 0, leave: {} };
+    const t: Total = { ...people.get(id)!, days: mine.length, present: 0, absent: 0, onLeave: 0, off: 0, holiday: 0, minutes: 0, overtime: 0, unpaid: 0, leave: {} };
     for (const r of mine) {
       for (const k of PARTS) t[k] += r[k];
       t.minutes += r.minutes ?? 0;
+      t.overtime += r.overtime;
       for (const l of r.leave) { t.leave[l.typeId] = (t.leave[l.typeId] ?? 0) + l.days * 100; if (!l.paid) t.unpaid += l.days * 100; }
     }
     return t;
@@ -139,7 +141,7 @@ export async function monthView(v: Viewer, entityId: string, month: string, now 
   const at = sheet ? null : (await monthsOf(v, entityId, now)).find((m) => m.month === month);
   if (at === undefined) throw gone();
   const x: Draft = sheet
-    ? { nobody: false, problems: [], waiting: 0, odd: [], people: new Map(sheet.days.map((r) => [r.employeeId, r.employee])), rows: sheet.days.map((r) => ({ ...stored(r), employeeId: r.employeeId, day: toDay(r.day), minutes: r.minutes, why: r.why, was: r.was as Said | null })) }
+    ? { nobody: false, problems: [], waiting: 0, unanswered: 0, odd: [], people: new Map(sheet.days.map((r) => [r.employeeId, r.employee])), rows: sheet.days.map((r) => ({ ...stored(r), employeeId: r.employeeId, day: toDay(r.day), minutes: r.minutes, why: r.why, was: r.was as Said | null })) }
     : await draft(prisma, entityId, month, v.today, now);
   x.rows.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.employeeId < b.employeeId ? -1 : 1));
   const [rows, corrections] = [x.rows.filter((r) => r.day >= first(month)), x.rows.filter((r) => r.day < first(month))];
@@ -147,7 +149,7 @@ export async function monthView(v: Viewer, entityId: string, month: string, now 
   const not = !at ? null : at.state === "running" ? NOT_OVER : at.state === "later" ? LATER : x.problems.length ? unclear(x.problems.length) : x.nobody ? NOBODY : null;
   const closer = sheet && (await prisma.user.findUnique({ where: { id: sheet.closedById }, select: { name: true } }));
   return {
-    entity, month, closed: !!sheet, closedAt: sheet?.closedAt ?? null, closedBy: closer?.name ?? null, canClose: !sheet && !not, not, problems: x.problems, waiting: x.waiting, odd: x.odd, rows,
+    entity, month, closed: !!sheet, closedAt: sheet?.closedAt ?? null, closedBy: closer?.name ?? null, canClose: !sheet && !not, not, problems: x.problems, waiting: x.waiting, unanswered: x.unanswered, odd: x.odd, rows,
     people: totals(rows, x.people), corrections: corrections.map((r) => ({ ...x.people.get(r.employeeId)!, ...r })), types: [...types.values()].sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
@@ -156,9 +158,9 @@ export async function monthView(v: Viewer, entityId: string, month: string, now 
 
 async function write(tx: Tx, sheetId: string, rows: SheetRow[]) {
   await tx.$executeRaw`
-    INSERT INTO "SheetDay"("sheetId", "employeeId", "day", "state", "present", "absent", "onLeave", "off", "holiday", "leave", "minutes", "why", "was")
-    SELECT ${sheetId}, r."employeeId", r."day", r."state", r."present", r."absent", r."onLeave", r."off", r."holiday", r."leave", r."minutes", r."why", NULLIF(r."was", 'null'::jsonb)
-    FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r("employeeId" text, "day" date, "state" text, "present" int, "absent" int, "onLeave" int, "off" int, "holiday" int, "leave" jsonb, "minutes" int, "why" text, "was" jsonb)`;
+    INSERT INTO "SheetDay"("sheetId", "employeeId", "day", "state", "present", "absent", "onLeave", "off", "holiday", "leave", "minutes", "overtime", "why", "was")
+    SELECT ${sheetId}, r."employeeId", r."day", r."state", r."present", r."absent", r."onLeave", r."off", r."holiday", r."leave", r."minutes", r."overtime", r."why", NULLIF(r."was", 'null'::jsonb)
+    FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r("employeeId" text, "day" date, "state" text, "present" int, "absent" int, "onLeave" int, "off" int, "holiday" int, "leave" jsonb, "minutes" int, "overtime" int, "why" text, "was" jsonb)`;
 }
 
 export async function closeMonth(v: Viewer, entityId: string, month: string, now = new Date()): Promise<void> {
@@ -206,16 +208,16 @@ export async function sheetBook(v: Viewer, entityId: string, month: string, now 
   const change = (r: SheetRow, k: Part) => n(r[k] - (r.was?.[k] ?? 0));
   return writeBook([
     {
-      name: showMonth(month), columns: ["Employee number", "Name", "Days in the sheet", "Present", "Absent", ...m.types.map((t) => t.name), "All leave", "Of it unpaid", "Days off", "Holidays", "Hours"],
-      rows: m.people.map((p) => [p.number, p.name, p.days, n(p.present), n(p.absent), ...m.types.map((t) => n(p.leave[t.id] ?? 0)), n(p.onLeave), n(p.unpaid), n(p.off), n(p.holiday), hoursOf(p.minutes)]),
+      name: showMonth(month), columns: ["Employee number", "Name", "Days in the sheet", "Present", "Absent", ...m.types.map((t) => t.name), "All leave", "Of it unpaid", "Days off", "Holidays", "Hours", "Overtime, hours"],
+      rows: m.people.map((p) => [p.number, p.name, p.days, n(p.present), n(p.absent), ...m.types.map((t) => n(p.leave[t.id] ?? 0)), n(p.onLeave), n(p.unpaid), n(p.off), n(p.holiday), hoursOf(p.minutes), hoursOf(p.overtime)]),
     },
     {
-      name: "Corrections", columns: ["Employee number", "Name", "Day", "It said", "Leave then", "It is", "Leave now", "Present, more or less", "Absent, more or less", "Leave, more or less", "Why"],
-      rows: m.corrections.map((r) => [r.number, r.name, r.day, r.was ? STATE_LABEL[r.was.state] : "Nothing", leaveSaid(r.was?.leave ?? []), STATE_LABEL[r.state], leaveSaid(r.leave), change(r, "present"), change(r, "absent"), change(r, "onLeave"), r.why]),
+      name: "Corrections", columns: ["Employee number", "Name", "Day", "It said", "Leave then", "It is", "Leave now", "Present, more or less", "Absent, more or less", "Leave, more or less", "Overtime hours, more or less", "Why"],
+      rows: m.corrections.map((r) => [r.number, r.name, r.day, r.was ? STATE_LABEL[r.was.state] : "Nothing", leaveSaid(r.was?.leave ?? []), STATE_LABEL[r.state], leaveSaid(r.leave), change(r, "present"), change(r, "absent"), change(r, "onLeave"), hoursOf(r.overtime - (r.was?.overtime ?? 0)), r.why]),
     },
     {
-      name: "Days", columns: ["Employee number", "Name", "Day", "State", "Present", "Absent", "Leave", "Which leave", "Day off", "Holiday", "Hours", "Why"],
-      rows: m.rows.map((r) => { const p = who.get(r.employeeId)!; return [p.number, p.name, r.day, STATE_LABEL[r.state], n(r.present), n(r.absent), n(r.onLeave), leaveSaid(r.leave), n(r.off), n(r.holiday), hoursOf(r.minutes), r.why]; }),
+      name: "Days", columns: ["Employee number", "Name", "Day", "State", "Present", "Absent", "Leave", "Which leave", "Day off", "Holiday", "Hours", "Overtime, hours", "Why"],
+      rows: m.rows.map((r) => { const p = who.get(r.employeeId)!; return [p.number, p.name, r.day, STATE_LABEL[r.state], n(r.present), n(r.absent), n(r.onLeave), leaveSaid(r.leave), n(r.off), n(r.holiday), hoursOf(r.minutes), hoursOf(r.overtime), r.why]; }),
     },
   ]);
 }

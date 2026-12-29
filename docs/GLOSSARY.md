@@ -63,3 +63,6 @@ specs, code names and UI text.
 | Correction | Another reading of a day, asked by the person and approved, or set by HR ("settled"). The marks stay. | `DayFix` |
 | Sheet | One closed month of a legal entity, for payroll. It never changes; later corrections go into the next one. | `Sheet`, `SheetDay` |
 | Day in lieu | A day off given for working on a day off or holiday. | `DayFix`, kind `LIEU`; `LeaveRule.forWorking` |
+| Roster | A team's planned days for a week, one by one. Published, it replaces the work pattern. | `RosterDay` |
+| Swap | Two people of one manager changing the same day with each other; both agree, then the manager approves. | `Swap` |
+| Overtime | Hours past the shift, or on a day off, that a manager or HR approved. | `Overtime`; `SheetDay.overtime` |

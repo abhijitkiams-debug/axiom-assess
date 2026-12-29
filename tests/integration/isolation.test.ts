@@ -10,6 +10,7 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import bcrypt from "bcryptjs";
 import JSZip from "jszip";
+import { weekOf } from "../../src/lib/attendance/limits";
 import { matchColumns, type Target } from "../../src/lib/people/import-read";
 import { makeLetter } from "../../src/lib/offers/pdf";
 import { seal, sealBytes } from "../../src/lib/secrets";
@@ -165,13 +166,18 @@ const attendance = (c: CompanyKey) => {
     `INSERT INTO "EmploymentChange"(id, "employeeId", field, "itemId", "startsOn", reason, "createdById", "companyId") VALUES ('${c}-trial3-floor', '${c}-trial3', 'DEPARTMENT', '${c}-floor', '2026-01-01', 'Joined', '${c}-hr', '${c}')`,
     `INSERT INTO "PeopleGroup"(id, name, rules, "companyId") VALUES ('${c}-floor-group', '${m} floor group', '{"DEPARTMENT":["${c}-floor"]}', '${c}')`,
     `INSERT INTO "AttendanceRule"(id, "groupId", way, "shiftId", position, "startsOn", "companyId") VALUES ('${c}-by-device', '${c}-floor-group', 'FILE', '${c}-shift', -1, '2026-01-01', '${c}'), ('${c}-attendance2', '${c}-group', 'APP', '${c}-shift', 1, current_date + 30, '${c}')`,
-    `INSERT INTO "Shift"(id, name, "startsAt", "endsAt", "breakMinutes", grace, "companyId") VALUES ('${c}-shift2', '${m} shift2', 1320, 360, 0, 0, '${c}')`,
+    `INSERT INTO "Shift"(id, name, "startsAt", "endsAt", "breakMinutes", grace, "companyId") VALUES ('${c}-shift2', '${m} shift2', 1320, 360, 0, 0, '${c}'), ('${c}-shift3', '${m} shift3', 600, 900, 0, 0, '${c}')`,
     `INSERT INTO "Site"(id, name, lat, lng, metres, "companyId") VALUES ('${c}-site2', '${m} site2', 19, 73, 300, '${c}')`,
     `INSERT INTO "LeaveType"(id, name, position, "companyId") VALUES ('${c}-day-back', '${m} day back', 2, '${c}')`,
     `INSERT INTO "LeaveRule"(id, "policyId", "typeId", "startsOn", give, days, "forWorking", "companyId") VALUES ('${c}-rule3', '${c}-policy', '${c}-day-back', '2025-01-01', 'HAND', 0, true, '${c}')`,
     `INSERT INTO "Holiday"(id, "locationId", day, name, optional, "companyId") VALUES ('${c}-holiday3', '${c}-location', current_date - 3, '${m} worked day', false, '${c}')`,
     ...(["IN", "OUT"] as const).map((way, i) => `INSERT INTO "Mark"(id, "employeeId", at, way, source, place, key, "companyId") VALUES ('${c}-worked-${way}', '${c}-next', (current_date - 3) + time '${i ? "12:30" : "03:30"}', '${way}', 'APP', 'OUTSIDE', 'worked-${way}', '${c}')`),
     `INSERT INTO "DayFix"(id, "employeeId", day, kind, "inAt", "outAt", reason, "createdById", "companyId") VALUES ('${c}-fix2', '${c}-next', current_date - 6, 'TIMES', 540, 1080, '${m} own fix', '${c}-employee', '${c}')`,
+    // Rosters: two people under one manager with a swap at each step, a draft, and a day that went past its shift.
+    `INSERT INTO "EmploymentChange"(id, "employeeId", field, "managerId", "startsOn", reason, "createdById", "companyId") VALUES ('${c}-next-manager', '${c}-next', 'MANAGER', '${c}-boss', '2026-01-01', 'Joined', '${c}-hr', '${c}')`,
+    `INSERT INTO "RosterDay"("employeeId", day, work, "shiftId", "publishedAt", "companyId") SELECT '${c}-' || who, current_date + n, 2, '${c}-' || shift, CASE WHEN who <> 'person' THEN now() END, '${c}' FROM (VALUES ('next', 'shift'), ('trial3', 'shift2'), ('person', 'shift2')) x(who, shift), generate_series(8, 11) n`,
+    ...([["mate", "trial3", "next", 8, "ASKED"], ["mine", "next", "trial3", 9, "ASKED"], ["ready", "next", "trial3", 10, "AGREED"]] as const).map(([id, from, to, n, state]) => `INSERT INTO "Swap"(id, "fromId", "toId", day, state, "companyId") VALUES ('${c}-swap-${id}', '${c}-${from}', '${c}-${to}', current_date + ${n}, '${state}', '${c}')`),
+    ...(["03:30", "14:30"] as const).map((at, i) => `INSERT INTO "Mark"(id, "employeeId", at, way, source, key, "companyId") VALUES ('${c}-long-${i}', '${c}-person', timestamp '2026-06-03 ${at}', '${i ? "OUT" : "IN"}', 'APP', 'long-${i}', '${c}')`),
     batch("match", "MATCH", {}, { headings: ["Employee Number", `${m} column`, "Punch Time"], rows: [{ row: 2, cells: [`${c}-trial3`, "x", "2026-07-01 09:00"] }] }),
     batch("preview", "PREVIEW", {}, [{ number: `${c}-trial3`, at: Date.parse("2026-07-02T09:00:00Z") / 1000, way: "IN" }]),
     batch("done", "DONE", { add: 2, known: 0, unsaid: 0, people: 1, from: "2026-07-03", to: "2026-07-03", left: [{ number: "x", name: `${m} left`, rows: 1, why: "No employee has this number." }] }),
@@ -368,6 +374,7 @@ const PAGES: Record<string, Page[]> = {
     { url: () => "/console/attendance?on=2026-06-02", by: "hr", see: `${H} person` }, { url: () => "/console/attendance?tab=settle", by: "admin", see: `${H} fix reason` },
     { url: (b) => `/console/attendance?tab=months&entity=${b("entity")}`, by: "hr", see: /May 2026[\s\S]*Closed/ }, { url: (b) => `/console/attendance?tab=months&entity=${b("entity")}&month=2026-05`, by: "admin", see: "Download for payroll" },
     { url: (b) => `/console/attendance?tab=months&entity=${b("entity")}&month=2026-06`, by: "hr", see: /In 09:00, and no Out/ },
+    { url: () => "/console/attendance?tab=hours&on=2026-06-03", by: "hr", see: /past the shift[\s\S]*HOMEMARK person|HOMEMARK person[\s\S]*past the shift/ },
   ],
   "/console/attendance/[id]": [{ url: (b) => `/console/attendance/${b("person")}?month=2026-06`, by: "hr", see: `${H} fix reason` }, { url: (b) => `/console/attendance/${b("person")}?month=2026-06`, by: "admin", see: `${H} site` }],
   "/console/attendance/setup": [
@@ -378,6 +385,9 @@ const PAGES: Record<string, Page[]> = {
     { url: () => "/console/attendance/files", by: "hr", see: `${H} marks done.csv` }, { url: (b) => `/console/attendance/files?id=${b("marks-match")}`, by: "admin", see: `${H} column` },
     { url: (b) => `/console/attendance/files?id=${b("marks-preview")}`, by: "admin", see: `${H} trial3` }, { url: (b) => `/console/attendance/files?id=${b("marks-done")}`, by: "admin", see: `${H} left` },
   ],
+  "/console/attendance/roster": [{ url: (b) => `/console/attendance/roster?team=${b("boss")}&week=${inDays(8).slice(0, 10)}`, by: "hr", see: `${H} shift2` }],
+  "/my/roster": [{ url: () => "/my/roster", by: "employee", see: `${H} trial3` }],
+  "/my/roster/team": [{ url: (b) => `/my/roster/team?team=${b("boss")}&week=${inDays(8).slice(0, 10)}`, by: "interviewer", see: `${H} next` }],
   "/my/attendance": [{ url: () => "/my/attendance", by: "employee", see: `${H} own fix` }, { url: () => `/my/attendance?day=${inDays(-2).slice(0, 10)}`, by: "employee", see: `${H} day back` }],
   "/my/attendance/team": [{ url: () => "/my/attendance/team?on=2026-06-02", by: "interviewer", see: `${H} person` }, { url: (b) => `/my/attendance/team?id=${b("person")}&month=2026-06`, by: "interviewer", see: "In 09:00, and no Out" }],
   "/console/groups": [{ url: () => "/console/groups", by: "hr", see: `${H} group` }, { url: (b) => `/console/groups?edit=${b("group")}`, by: "admin", see: `Edit ${H} group` }],
@@ -495,6 +505,7 @@ const form = (o: Fields) => {
  */
 type Action = { name: string; args: (x: { a: Id; b: Id; t: string; me: string }) => unknown[]; by?: Who; want?: RegExp; never?: RegExp; page?: string };
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+const monday = (n: number) => weekOf(inDays(n).slice(0, 10));
 /** Seven days hold five working ones, whichever day this runs. */
 const week = (n: number) => ({ fromDay: inDays(n).slice(0, 10), toDay: inDays(n + 6).slice(0, 10) });
 const draft = { stem: "Which letter comes first in the alphabet?", options: ["A", "B", "C", "D"], correctIndex: 0, explanation: "A is first." };
@@ -543,6 +554,15 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "askDayBack", by: "employee", page: "/my/attendance", args: ({ b, t }) => form({ day: inDays(-3).slice(0, 10), amount: 100, typeId: b("day-back"), reason: t }) },
     { name: "cancelCorrection", by: "employee", page: "/my/attendance", args: ({ b }) => [b("fix2")] },
     { name: "answerCorrections", by: "interviewer", page: "/my/approvals", args: ({ b }) => [[b("fix")], true, ""] },
+    { name: "agreeToSwap", by: "employee", page: "/my/roster", args: ({ b }) => [b("swap-mate"), true] },
+    { name: "dropSwap", by: "employee", page: "/my/roster", args: ({ b }) => [b("swap-mine")] },
+    { name: "askToSwap", by: "employee", page: "/my/roster", args: ({ b }) => form({ day: inDays(11).slice(0, 10), with: b("trial3") }) },
+    { name: "answerSwapped", by: "interviewer", page: "/my/approvals", args: ({ b }) => [[b("swap-ready")], true, ""] },
+    { name: "answerExtra", by: "interviewer", page: "/my/attendance/team", args: ({ b }) => [[`${b("person")} 2026-06-03 120 -`], true] },
+    { name: "fillRoster", by: "interviewer", page: "/my/roster/team", args: ({ b }) => [b("boss"), monday(15)] },
+    { name: "saveRoster", by: "interviewer", page: "/my/roster/team", args: ({ a, b }) => [a("boss"), monday(8), [{ employeeId: b("person"), day: inDays(8).slice(0, 10), was: `2:${b("shift2")}:0`, to: { work: 0, shiftId: null } }]] },
+    { name: "saveRoster", by: "interviewer", page: "/my/roster/team", args: ({ a, b }) => [a("boss"), monday(9), [{ employeeId: a("person"), day: inDays(9).slice(0, 10), was: `2:${a("shift2")}:0`, to: { work: 1, shiftId: b("shift") } }]] },
+    { name: "publishRoster", by: "interviewer", page: "/my/roster/team", args: ({ b }) => [b("boss"), monday(15)] },
   ],
   "src/app/my/joining-actions.ts": [
     { name: "saveMyDetails", by: "student", page: "/me/offer", args: ({ b, t }) => form({ id: b("offer3"), address: t }) },
@@ -706,7 +726,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "moveAttendanceRule", args: ({ b }) => [b("attendance2"), -1] },
     { name: "dropAttendanceRule", args: ({ b }) => [b("attendance2")] },
     { name: "saveWorkShift", args: ({ b, t }) => form({ id: b("shift"), name: t, startsAt: "09:00", endsAt: "18:00", breakMinutes: 60, grace: 10 }) },
-    { name: "dropShift", args: ({ b }) => [b("shift2")] },
+    { name: "dropShift", args: ({ b }) => [b("shift3")] },
     { name: "saveWorkSite", args: ({ b, t }) => form({ id: b("site"), name: t, place: "18.52, 73.85", metres: 250 }) },
     { name: "dropSite", args: ({ b }) => [b("site2")] },
     { name: "uploadMarks", args: ({ b, t }) => form({ file: new File([`Employee Number,Punch Time\n${b("trial3")},2026-07-05 09:00`], `${t}.csv`) }) },
@@ -858,16 +878,17 @@ test("a manager sees the dates of private leave, not the kind, the note or the d
 });
 
 test("days, places and months reach HR and managers only, and location is allowed on one page (time-and-exit release 14, AC-C5)", opts, async () => {
-  const closed = ["/console/attendance?on=2026-06-02", "/console/attendance?tab=settle", "/console/attendance?tab=months&entity=home-entity&month=2026-05", "/console/attendance/home-person?month=2026-06", "/console/attendance/setup", "/console/attendance/files"];
+  const closed = ["/console/attendance?on=2026-06-02", "/console/attendance?tab=settle", "/console/attendance?tab=months&entity=home-entity&month=2026-05", "/console/attendance/home-person?month=2026-06", "/console/attendance/setup", "/console/attendance/files", "/console/attendance?tab=hours&on=2026-06-03", `/console/attendance/roster?team=home-boss&week=${inDays(8).slice(0, 10)}`];
   for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) {
     for (const url of closed) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|shift|site|floor|marks|fix)/, `${w} ${url}`);
     assert.equal((await ask("/api/export/attendance?entity=home-entity&month=2026-05", { as: cookie.home[w] })).status, 404, w);
     if (w !== "interviewer") for (const url of ["/my/attendance/team?on=2026-06-02", "/my/attendance/team?id=home-person&month=2026-06", "/my/approvals"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|fix)/, `${w} ${url}`);
+    if (w !== "interviewer") assert.doesNotMatch((await ask(`/my/roster/team?team=home-boss&week=${inDays(8).slice(0, 10)}`, { as: cookie.home[w] })).text, /HOMEMARK (person|next|shift)/, `${w} the team roster`);
   }
   assert.doesNotMatch((await ask("/my/attendance/team?id=home-person&month=2026-06", { as: cookie.home.interviewer })).text, /HOMEMARK site/, "a manager isn't told where, when it was at a site");
   const allows = async (path: string) => (await fetch(base + path, { redirect: "manual", headers: { cookie: cookie.home.employee } })).headers.get("permissions-policy") ?? "";
   for (const path of ["/my/attendance", "/attendance-offline.html"]) assert.match(await allows(path), /geolocation=\(self\)/, path);
-  for (const path of ["/", "/login", "/my", "/my/attendance/team", "/my/leave", "/console", "/me", "/api/ping"]) assert.match(await allows(path), /geolocation=\(\)/, path);
+  for (const path of ["/", "/login", "/my", "/my/attendance/team", "/my/roster", "/my/leave", "/console", "/me", "/api/ping"]) assert.match(await allows(path), /geolocation=\(\)/, path);
 });
 
 test("the other company's people see their own pages and nothing of ours", opts, async () => {

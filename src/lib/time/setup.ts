@@ -298,7 +298,7 @@ export async function warnings(policyId: string, db: Tx | typeof prisma = prisma
 
 /** People the viewer looks after who work here on that day and have no policy, apart from contractors, who get no leave by default. */
 export async function withoutPolicy(v: Viewer, day: Day): Promise<{ id: string; number: string; name: string }[]> {
-  const { people } = await timelines(prisma, null, v.today);
+  const { people } = await timelines(prisma, null, v.today, { rostersFrom: v.today });
   const none = [...people.values()].filter((p) => p.joinedOn <= day && (!p.lastDay || p.lastDay >= day) && p.at(day).EMPLOYMENT_TYPE !== "CONTRACTOR" && !policyOn(p, day));
   if (!none.length) return [];
   const mine = new Set((await findPeople(v, none.map((p) => p.id), "full")).map((p) => p.id));
@@ -307,7 +307,7 @@ export async function withoutPolicy(v: Viewer, day: Day): Promise<{ id: string; 
 
 /** How many people would get another policy, pattern or way of marking that day if a group had these rules. */
 export async function movedBy(groupId: string, rules: Rules, day: Day): Promise<number> {
-  const [now, then] = await Promise.all([timelines(prisma, null, day), timelines(prisma, null, day, { groupId, rules })]);
+  const [now, then] = await Promise.all([timelines(prisma, null, day, { rostersFrom: day }), timelines(prisma, null, day, { rostersFrom: day, instead: { groupId, rules } })]);
   return [...now.people.values()].filter((p) => {
     const q = then.people.get(p.id)!;
     return (!p.lastDay || p.lastDay >= day) && (policyOn(p, day)?.id !== policyOn(q, day)?.id || p.patternOn(day).days.join() !== q.patternOn(day).days.join() || p.marksBy(day)?.id !== q.marksBy(day)?.id);

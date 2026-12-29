@@ -58,14 +58,14 @@ export async function personMonth(v: Viewer, id: string, month: string, now = ne
 
 /** What closed months say of everyone, a row a person and month, for a company that takes its records along (FR-B24). The caller checks that the viewer sees everyone. */
 export async function attendanceSheet(): Promise<Sheet> {
-  const rows = await prisma.$queryRaw<{ number: string; name: string; entity: string; month: Date; day: Date; late: boolean; days: number; present: number; absent: number; onLeave: number; off: number; holiday: number; minutes: number }[]>`
+  const rows = await prisma.$queryRaw<{ number: string; name: string; entity: string; month: Date; day: Date; late: boolean; days: number; present: number; absent: number; onLeave: number; off: number; holiday: number; minutes: number; overtime: number }[]>`
     SELECT e."number", e."name", o."name" AS entity, s."month", date_trunc('month', d."day")::date AS day, d."day" < s."month" AS late, count(*)::int AS days, sum(d."present")::int AS present, sum(d."absent")::int AS absent,
-      sum(d."onLeave")::int AS "onLeave", sum(d."off")::int AS off, sum(d."holiday")::int AS holiday, COALESCE(sum(d."minutes"), 0)::int AS minutes
+      sum(d."onLeave")::int AS "onLeave", sum(d."off")::int AS off, sum(d."holiday")::int AS holiday, COALESCE(sum(d."minutes"), 0)::int AS minutes, sum(d."overtime")::int AS overtime
     FROM "Sheet" s JOIN "SheetDay" d ON d."sheetId" = s."id" JOIN "Employee" e ON e."id" = d."employeeId" JOIN "OrgItem" o ON o."id" = s."entityId"
     GROUP BY s."id", e."id", o."id", 5, 6 ORDER BY s."month", o."name", e."number", 5`;
-  const n = (x: number) => x / 100;
+  const n = (x: number) => x / 100, hours = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
   return {
-    name: "Attendance", columns: ["Employee number", "Name", "Legal entity", "Sheet", "What", "Days", "Present", "Absent", "On leave", "Days off", "Holidays", "Hours"],
-    rows: rows.map((r) => [r.number, r.name, r.entity, showMonth(toDay(r.month).slice(0, 7)), r.late ? `Corrected days of ${showMonth(toDay(r.day).slice(0, 7))}` : "The month", r.days, n(r.present), n(r.absent), n(r.onLeave), n(r.off), n(r.holiday), Math.round((r.minutes / 60) * 100) / 100]),
+    name: "Attendance", columns: ["Employee number", "Name", "Legal entity", "Sheet", "What", "Days", "Present", "Absent", "On leave", "Days off", "Holidays", "Hours", "Overtime, hours"],
+    rows: rows.map((r) => [r.number, r.name, r.entity, showMonth(toDay(r.month).slice(0, 7)), r.late ? `Corrected days of ${showMonth(toDay(r.day).slice(0, 7))}` : "The month", r.days, n(r.present), n(r.absent), n(r.onLeave), n(r.off), n(r.holiday), hours(r.minutes), hours(r.overtime)]),
   };
 }

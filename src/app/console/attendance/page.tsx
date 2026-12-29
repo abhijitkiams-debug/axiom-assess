@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { STATE_LABEL, STATE_TONE, type State } from "@/lib/attendance/day";
+import { hours, STATE_LABEL, STATE_TONE, type State } from "@/lib/attendance/day";
 import { fixesFor } from "@/lib/attendance/fixes";
+import { weekOf } from "@/lib/attendance/limits";
+import { hoursWeek } from "@/lib/attendance/overtime";
+import { swapsFor } from "@/lib/attendance/rosters";
 import { closable, isMonth, monthsOf, monthView, showMonth, type MonthState, type MonthView } from "@/lib/attendance/sheet";
 import { markedDays } from "@/lib/attendance/views";
 import { PAGE, type Viewer } from "@/lib/people/access";
 import { addDays, isDay, showDay } from "@/lib/people/fields";
 import { requirePeople } from "@/lib/people/guard";
 import { DayBadge, DayFacts, Settle } from "@/components/AttendanceView";
-import FixApprovals from "@/components/FixApprovals";
+import FixApprovals, { OvertimeAnswers, SwapApprovals } from "@/components/FixApprovals";
 import { ActionButton } from "@/components/forms";
 import TickAll from "@/components/TickAll";
 import { Badge, Card, cx, Empty, Field, fmtDate, PageHeader, Pager, pageOf, Search, Tabs } from "@/components/ui";
@@ -17,7 +20,7 @@ import { closeAttendance } from "../attendance-actions";
 export const dynamic = "force-dynamic";
 
 const HERE = "/console/attendance";
-const TABS = { day: "One day", settle: "To settle", months: "Months" } as const;
+const TABS = { day: "One day", settle: "To settle", hours: "Hours", months: "Months" } as const;
 type Tab = keyof typeof TABS;
 type Query = Partial<Record<"tab" | "q" | "on" | "state" | "page" | "entity" | "month", string>>;
 const BACK = 31; // days looked back for what is to settle; months show the rest
@@ -33,9 +36,9 @@ export default async function AttendancePage({ searchParams: s }: { searchParams
   const tab: Tab = s.tab && s.tab in TABS ? (s.tab as Tab) : "day";
   return (
     <>
-      <PageHeader title="Attendance" subtitle="Who is here, what is unclear, and each month for payroll." actions={viewer.scope === "all" && <><Link href={`${HERE}/files`} className="btn-outline">Files from a device</Link><Link href={`${HERE}/setup`} className="btn-outline">Rules, shifts and sites</Link></>} />
+      <PageHeader title="Attendance" subtitle="Who is here, what is unclear, and each month for payroll." actions={<><Link href={`${HERE}/roster`} className="btn-outline">Rosters</Link>{viewer.scope === "all" && <><Link href={`${HERE}/files`} className="btn-outline">Files from a device</Link><Link href={`${HERE}/setup`} className="btn-outline">Rules, shifts and sites</Link></>}</>} />
       <Tabs items={Object.entries(TABS).map(([k, label]) => ({ href: k === "day" ? HERE : `${HERE}?tab=${k}`, label }))} active={TABS[tab]} />
-      {tab === "day" ? <DayTab viewer={viewer} s={s} /> : tab === "settle" ? <SettleTab viewer={viewer} s={s} /> : <MonthsTab viewer={viewer} s={s} />}
+      {tab === "day" ? <DayTab viewer={viewer} s={s} /> : tab === "settle" ? <SettleTab viewer={viewer} s={s} /> : tab === "hours" ? <HoursTab viewer={viewer} s={s} /> : <MonthsTab viewer={viewer} s={s} />}
     </>
   );
 }
@@ -100,11 +103,12 @@ function Ticks({ rows, more }: { rows: Unclear[]; more?: string }) {
 
 async function SettleTab({ viewer, s }: { viewer: Viewer; s: Query }) {
   const q = text(s.q), page = pageOf(s.page);
-  const [fixes, all] = await Promise.all([fixesFor(viewer, true), markedDays(viewer, { from: addDays(viewer.today, -BACK), to: viewer.today, q })]);
+  const [fixes, swaps, all] = await Promise.all([fixesFor(viewer, true), swapsFor(viewer, true), markedDays(viewer, { from: addDays(viewer.today, -BACK), to: viewer.today, q })]);
   const rows = all.filter((r) => r.day.state === "INCOMPLETE" || r.day.state === "ABSENT").sort((a, b) => (a.day.day < b.day.day ? 1 : a.day.day > b.day.day ? -1 : 0));
   const shown = rows.slice((page - 1) * PAGE, page * PAGE);
   return (
     <div className="space-y-6">
+      <SwapApprovals rows={swaps} />
       <FixApprovals rows={fixes} />
       <section>
         <h2 className="mb-1 font-display text-xl font-semibold">Incomplete and absent days</h2>
@@ -114,6 +118,33 @@ async function SettleTab({ viewer, s }: { viewer: Viewer; s: Query }) {
           : <Settle><Ticks rows={shown.map(({ day: d, ...r }) => ({ ...r, day: d.day, why: d.why, badges: [STATE_LABEL[d.state], ...(d.asked ? ["Correction asked"] : [])] }))} /></Settle>}
         <Pager page={page} total={rows.length} size={PAGE} link={(n) => `${HERE}?${new URLSearchParams({ tab: "settle", ...(q && { q }), page: String(n) })}`} />
       </section>
+    </div>
+  );
+}
+
+/** One week: whose hours are too many, and what may count as overtime (FR-C10). */
+async function HoursTab({ viewer, s }: { viewer: Viewer; s: Query }) {
+  const monday = weekOf(isDay(s.on) && s.on <= viewer.today ? s.on : viewer.today), page = pageOf(s.page);
+  const { warnings, extra } = await hoursWeek(viewer, monday), rows = extra.toSorted((a, b) => Number(!!a.day.answered) - Number(!!b.day.answered));
+  const link = (x: Record<string, string>) => `${HERE}?${new URLSearchParams({ tab: "hours", on: monday, ...x })}`;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <form className="flex flex-wrap items-end gap-3"><input type="hidden" name="tab" value="hours" /><Field label="Any day of the week"><input key={monday} type="date" name="on" className="input" defaultValue={monday} max={viewer.today} required /></Field><button className="btn-dark">Show</button></form>
+        <span className="flex gap-2"><Link href={link({ on: addDays(monday, -7) })} className="btn-outline btn-sm">Previous week</Link>{addDays(monday, 7) <= viewer.today && <Link href={link({ on: addDays(monday, 7) })} className="btn-outline btn-sm">Next week</Link>}</span>
+      </div>
+      <h2 className="font-display text-xl font-semibold">{showDay(monday)} to {showDay(addDays(monday, 6))}</h2>
+      {warnings.length + extra.length === 0 && <Empty title="Nothing to look at this week" body="Hours past the shift, and weeks with too many hours or no day off, appear here." />}
+      {warnings.length > 0 && (
+        <Card title={`At the limit: ${count(warnings.length, "person", "people")}`} pad={false}>
+          <ul className="max-h-96 divide-y divide-ink-100 overflow-y-auto" tabIndex={0} aria-label="People at the limit">
+            {warnings.map((w) => <li key={w.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-sm"><span className="min-w-0 flex-1 basis-44 break-words"><Link href={`${HERE}/${w.id}?month=${monday.slice(0, 7)}`} className="font-semibold hover:underline">{w.name}</Link> <span className="text-ink-500">{w.number}</span></span>{w.why.map((x) => <Badge key={x} tone="amber">{x}</Badge>)}</li>)}
+          </ul>
+          <p className="border-t border-ink-100 px-5 py-3 text-sm text-ink-500">You are warned past 48 hours in a week, when a week has no day of rest, and at 144 hours of approved overtime in a quarter. Nothing is blocked.</p>
+        </Card>
+      )}
+      <OvertimeAnswers rows={rows.slice((page - 1) * PAGE, page * PAGE)} />
+      <Pager page={page} total={rows.length} size={PAGE} link={(n) => link({ page: String(n) })} />
     </div>
   );
 }
@@ -163,6 +194,7 @@ function Month({ m, s, link }: { m: MonthView; s: Query; link: (x: Record<string
         </span>
       </div>
       {m.waiting > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{count(m.waiting, "correction still waits", "corrections still wait")} for an answer. <Link href={`${HERE}?tab=settle`} className="font-semibold underline">Answer them first</Link>, or they go into the next month’s sheet.</p>}
+      {m.unanswered > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{count(m.unanswered, "day has", "days have")} hours past the shift that nobody has answered. <Link href={`${HERE}?${new URLSearchParams({ tab: "hours", on: `${m.month}-01` })}`} className="font-semibold underline">Look at them</Link>, or they don’t count as overtime this month.</p>}
       {m.problems.length > 0 && (
         <section>
           <h3 className="mb-3 font-semibold">Unclear: {count(m.problems.length, "day", "days")}</h3>
@@ -193,12 +225,12 @@ function Month({ m, s, link }: { m: MonthView; s: Query; link: (x: Record<string
             <Card pad={false}>
               <div className="md:overflow-x-auto">
                 <table className="table block md:table">
-                  <thead className="sr-only md:not-sr-only md:table-header-group"><tr><th scope="col">Name</th>{["Days", "Present", "Absent", "On leave", "Unpaid", "Days off", "Holidays"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+                  <thead className="sr-only md:not-sr-only md:table-header-group"><tr><th scope="col">Name</th>{["Days", "Present", "Absent", "On leave", "Unpaid", "Days off", "Holidays", "Overtime"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
                   <tbody className="block divide-y divide-ink-100 md:table-row-group md:divide-y-0">
                     {shown.map((p) => (
                       <tr key={p.id} className={ROW}>
                         <td className={CELL}><Link href={`${HERE}/${p.id}?month=${m.month}`} className="break-words font-semibold hover:underline">{p.name}</Link><div className="text-xs text-ink-500">{p.number}</div></td>
-                        {([["Days", String(p.days)], ["Present", days(p.present)], ["Absent", days(p.absent)], ["On leave", days(p.onLeave)], ["Unpaid", days(p.unpaid)], ["Days off", days(p.off)], ["Holidays", days(p.holiday)]] as const).map(([k, x]) => <td key={k} className={cx(CELL, "tabular-nums", x === "0" && "max-md:!hidden")}><span className="mr-2 text-xs text-ink-500 md:hidden">{k}</span>{x}</td>)}
+                        {([["Days", String(p.days)], ["Present", days(p.present)], ["Absent", days(p.absent)], ["On leave", days(p.onLeave)], ["Unpaid", days(p.unpaid)], ["Days off", days(p.off)], ["Holidays", days(p.holiday)], ["Overtime", p.overtime ? hours(p.overtime) : "0"]] as const).map(([k, x]) => <td key={k} className={cx(CELL, "tabular-nums", x === "0" && "max-md:!hidden")}><span className="mr-2 text-xs text-ink-500 md:hidden">{k}</span>{x}</td>)}
                       </tr>
                     ))}
                   </tbody>

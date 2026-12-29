@@ -268,6 +268,17 @@ Migration `9d_attendance`. All eight tables have `companyId` and the lock.
 
 A day's state is worked out each time from marks, shift, leave, holidays and corrections (`src/lib/attendance/day.ts`). Only a sheet stores it. `ImportBatch` also holds device files (`state.kind = "MARKS"`). `LeaveRule.forWorking` marks the kind of leave that gives a day back for working on a day off.
 
+### Rosters (time-and-exit release 15)
+Migration `9e_rosters`. All three tables have `companyId` and the lock.
+
+| Table | Holds |
+|---|---|
+| `RosterDay` | One person's planned day: off, half or whole, and the shift. A draft until `publishedAt`; then it replaces the work pattern's day. `changedAt` when it was changed after that |
+| `Swap` | Two people changing a day with each other: `ASKED`, `AGREED` by the colleague, `APPROVED` or `DECLINED`, `CANCELLED` |
+| `Overtime` | The answer about a day's minutes past the shift. No row: not answered, so it doesn't count |
+
+`SheetDay.overtime` holds the approved minutes of a closed month.
+
 ## 3. Relationships Overview
 Subject 1-n Question (no cascade; a subject is deactivated, not deleted). Assessment.subjectMix refers to subjects by id inside JSON (no foreign key). Assessment n-n User through AssessmentMember (team). User 1-1 CandidateProfile and 1-1 ResumeFile. User (candidate) 1-n Comment; User (author) 1-n Comment; Attempt 1-n Comment. Other relationships unchanged.
 

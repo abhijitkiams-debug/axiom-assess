@@ -72,6 +72,7 @@ export async function askLieu(v: Viewer, { day, amount, typeId }: { day: Day; am
   if (amount !== 50 && amount !== 100) throw new Refused("Ask for a whole day or half a day.");
   return asking(v, day, reason, now, { kind: "LIEU", amount, typeId }, async (tx, d) => {
     if (d.kind.work) throw new Refused("That was a working day.");
+    if (d.overtime) throw new Refused("That day already counts as overtime, so it can’t give a day back too.");
     if (!d.marks.length && !d.corrected) throw new Refused("There are no marks on that day. Ask to correct its times first.");
     if (await tx.dayFix.count({ where: { employeeId: v.employeeId!, day: new Date(day), kind: "LIEU", state: "APPROVED" } })) throw new Refused("You already have a day back for that day.");
   });

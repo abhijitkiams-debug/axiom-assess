@@ -21,10 +21,11 @@ export function workOn(p: Pattern, day: Day): number {
   return p.days[((daysBetween(p.startsOn, day) % n) + n) % n];
 }
 
-export const calendar = (patternOn: (day: Day) => Pattern, holidayOn: (day: Day) => string | undefined, from: Day, to: Day): DayKind[] =>
+/** `rosteredOn`: the halves a published roster gives a day, instead of the pattern's. A holiday stays one. */
+export const calendar = (patternOn: (day: Day) => Pattern, holidayOn: (day: Day) => string | undefined, from: Day, to: Day, rosteredOn: (day: Day) => number | undefined = () => undefined): DayKind[] =>
   eachDay(from, to).map((day) => {
     const holiday = holidayOn(day);
-    return holiday === undefined ? { day, work: workOn(patternOn(day), day) } : { day, work: 0, holiday };
+    return holiday === undefined ? { day, work: rosteredOn(day) ?? workOn(patternOn(day), day) } : { day, work: 0, holiday };
   });
 
 /** Half a working day counts as one: somebody is there to pay. */

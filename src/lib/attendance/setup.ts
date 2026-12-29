@@ -30,7 +30,8 @@ export const saveShift = (actor: Actor, id: string | null, x: ShiftOf & { name: 
       if (!now) throw gone();
       const times = (s: ShiftOf) => [s.startsAt, s.endsAt, s.breakMinutes, s.grace].join();
       // Days that have passed would read differently.
-      if (times(now) !== times(x) && (await tx.attendanceRule.count({ where: { shiftId: id, startsOn: { lte: new Date(actor.today) } } }))) throw new Refused("This shift is being used, so its times stay. Add another shift, and a rule for it from the day it changes.");
+      const used = async () => (await tx.attendanceRule.count({ where: { shiftId: id, startsOn: { lte: new Date(actor.today) } } })) || (await tx.rosterDay.count({ where: { shiftId: id, publishedAt: { not: null } } }));
+      if (times(now) !== times(x) && (await used())) throw new Refused("This shift is being used, so its times stay. Add another shift, and use that from the day it changes.");
       await tx.shift.update({ where: { id }, data, select: { id: true } });
     }
     const at = id ?? (await tx.shift.create({ data, select: { id: true } })).id;
@@ -40,9 +41,11 @@ export const saveShift = (actor: Actor, id: string | null, x: ShiftOf & { name: 
 
 export const removeShift = (actor: Actor, id: string) =>
   peopleWrite(async (tx) => {
-    const s = await tx.shift.findUnique({ where: { id }, select: { name: true, _count: { select: { rules: true } } } });
+    // A draft nobody published and whose day has passed plans nothing any more.
+    await tx.rosterDay.deleteMany({ where: { shiftId: id, publishedAt: null, day: { lt: new Date(actor.today) } } });
+    const s = await tx.shift.findUnique({ where: { id }, select: { name: true, _count: { select: { rules: true, roster: true } } } });
     if (!s) throw gone();
-    if (s._count.rules) throw new Refused("This shift is being used by a rule, now or in the past.");
+    if (s._count.rules || s._count.roster) throw new Refused("This shift is being used by a rule or a roster, now or in the past.");
     await tx.shift.delete({ where: { id }, select: { id: true } });
     await log(tx, actor, "shift.remove", id, { name: s.name });
   });

@@ -5,7 +5,8 @@ import { waitingFor } from "@/lib/leave/requests";
 import { showDay } from "@/lib/people/fields";
 import { requireEmployee } from "@/lib/people/guard";
 import { fixesFor } from "@/lib/attendance/fixes";
-import FixApprovals from "@/components/FixApprovals";
+import { swapsFor } from "@/lib/attendance/rosters";
+import FixApprovals, { SwapApprovals } from "@/components/FixApprovals";
 import { ActionForm, Submit } from "@/components/forms";
 import LeaveApprovals from "@/components/LeaveApprovals";
 import { Badge, Card, Field, PageHeader } from "@/components/ui";
@@ -16,7 +17,7 @@ export const metadata = { title: "Approvals" };
 
 export default async function Approvals({ searchParams: s }: { searchParams: { saved?: string } }) {
   const { viewer } = await requireEmployee();
-  const [leave, views, exits, fixes] = await Promise.all([waitingFor(viewer), viewsWanted(viewer), teamExits(viewer), fixesFor(viewer)]);
+  const [leave, views, exits, fixes, swaps] = await Promise.all([waitingFor(viewer), viewsWanted(viewer), teamExits(viewer), fixesFor(viewer), swapsFor(viewer)]);
   return (
     <>
       <PageHeader title="Approvals" subtitle="What waits for your answer, and who in your team is leaving." />
@@ -59,8 +60,9 @@ export default async function Approvals({ searchParams: s }: { searchParams: { s
             {exits.some((e) => !e.lastDay) && <p className="border-t border-ink-100 px-5 py-3 text-sm text-ink-500">HR confirms the last day. Until then, keep a resignation between you, them and HR.</p>}
           </Card>
         )}
+        <SwapApprovals rows={swaps} />
         <FixApprovals rows={fixes} />
-        {(leave.length > 0 || views.length + exits.length + fixes.length === 0) &&<LeaveApprovals rows={leave} />}
+        {(leave.length > 0 || views.length + exits.length + fixes.length + swaps.length === 0) && <LeaveApprovals rows={leave} />}
       </div>
     </>
   );

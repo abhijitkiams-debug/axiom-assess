@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { TEAM_PAGE, teamAway, type TeamRow } from "@/lib/leave/requests";
-import { isDay, showDay } from "@/lib/people/fields";
+import { isDay, showDay, weekday } from "@/lib/people/fields";
 import { requireEmployee } from "@/lib/people/guard";
 import { Card, cx, Empty, PageHeader, pageOf, Pager, Tabs } from "@/components/ui";
 
@@ -13,7 +13,6 @@ const MARK: Record<Is, [mark: string, label: string, look: string]> = {
   holiday: ["H", "Holiday", "bg-emerald-50 font-semibold text-emerald-700"], off: ["–", "Day off", "bg-ink-50 text-ink-500"], work: ["", "Working", ""],
 };
 const by = (month: string, n: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + n, 1)).toISOString().slice(0, 7);
-const weekday = (day: string) => new Date(day).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" });
 
 /** Who in the team is away, and never why. */
 export default async function TeamCalendar({ searchParams: s }: { searchParams: { month?: string; who?: string; page?: string } }) {

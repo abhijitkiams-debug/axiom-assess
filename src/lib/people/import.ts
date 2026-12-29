@@ -317,7 +317,7 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
     // What Axiom gave them by policy goes with them; what a person did does not.
     if ((await tx.leaveRequest.count({ where: { employeeId: { in: u.created } } })) || (await tx.leaveEntry.count({ where: { employeeId: { in: u.created }, OR: [{ createdById: { not: null } }, { importId: { not: null } }] } }))) throw new Refused("This import can no longer be undone: someone it added has leave recorded.");
     const marked = { where: { employeeId: { in: u.created } } };
-    if ((await tx.mark.count(marked)) || (await tx.dayFix.count(marked)) || (await tx.sheetDay.count(marked))) throw new Refused("This import can no longer be undone: someone it added has attendance recorded.");
+    if ((await tx.mark.count(marked)) || (await tx.dayFix.count(marked)) || (await tx.sheetDay.count(marked)) || (await tx.rosterDay.count(marked)) || (await tx.overtime.count(marked))) throw new Refused("This import can no longer be undone: someone it added has attendance recorded.");
 
     // A corrected row cannot be switched on again, so it is written back as it was, after the ones it corrected itself.
     await tx.employmentChange.deleteMany({ where: { OR: [{ id: { in: u.rows } }, { employeeId: { in: u.created } }] } });

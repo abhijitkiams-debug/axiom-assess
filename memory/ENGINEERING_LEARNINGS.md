@@ -31,3 +31,6 @@ Lessons learned the hard way, so they aren't learned twice.
 | 2026-12-29 | `navigator.geolocation` time limits | The browser's own limit doesn't run while its permission question is open. Race it against a timer of your own | Anything that waits for a permission |
 | 2026-12-29 | Days worked out from settings each time | Every setting they read can rewrite the past: shifts, rules, their order, groups. Ask of each: what if it changes tomorrow? | Attendance, rosters, leave |
 | 2026-12-29 | Repeatable read and "only one at a time" | A lock taken inside doesn't refresh what was read. Write to a shared row first: the second one fails cleanly | Closing months, year end |
+| 2026-12-29 | Requests that several people pass along | What was true when it was asked may not be when it is approved: they left, moved, took leave, got a holiday. Ask everything again at each step | Swaps, approvals, offers |
+| 2026-12-29 | An approval of a number | Keep the number that was seen. When the real one grows, the rest hasn't been approved | Overtime, claims, corrections |
+| 2026-12-29 | `beforeunload` in Next.js | Links inside the app don't unload the page, so it doesn't fire. Catch the click as well | Any page with unsaved changes |

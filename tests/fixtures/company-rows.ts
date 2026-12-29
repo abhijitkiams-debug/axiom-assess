@@ -126,6 +126,10 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
       INSERT INTO "Sheet"(id, "entityId", month, "closedById", "companyId") VALUES (${id("sheet")}, ${id("entity")}, '2026-05-01', ${id("hr")}, '${c}');
       INSERT INTO "SheetDay"("sheetId", "employeeId", day, state, present, why, "companyId") VALUES (${id("sheet")}, ${id("person")}, '2026-05-04', 'PRESENT', 100, '${m} sheet day', '${c}');
     END $$`,
+    // Rosters: that day as published, a swap its boss asked for, and time past the shift that counts.
+    `INSERT INTO "RosterDay"("employeeId", day, work, "shiftId", "publishedAt", "companyId") VALUES (${id("person")}, '2026-06-02', 2, ${id("shift")}, now(), '${c}')`,
+    `INSERT INTO "Swap"(id, "fromId", "toId", day, state, answer, "answeredById", "answeredAt", "companyId") VALUES (${id("swap")}, ${id("boss")}, ${id("person")}, '2026-06-02', 'DECLINED', '${m} swap answer', ${id("hr")}, now(), '${c}')`,
+    `INSERT INTO "Overtime"("employeeId", day, minutes, state, "answeredById", "companyId") VALUES (${id("person")}, '2026-06-02', 60, 'APPROVED', ${id("hr")}, '${c}')`,
     // Probation and exit: the person asked to leave and HR hasn't answered, with a task of the boss's; a probation that ends soon; a letter they can see.
     `INSERT INTO "Probation"(id, "periodId", "endsOn", view, "viewNote", "viewById", "viewAt", "companyId") VALUES (${id("probation")}, ${id("person-period")}, current_date + 10, 'EXTEND', '${m} view note', ${id("interviewer")}, now(), '${c}')`,
     `INSERT INTO "Exit"(id, "periodId", kind, "askedLastDay", reason, note, "createdById", "companyId") VALUES (${id("exit")}, ${id("person-period")}, 'RESIGNED', current_date + 60, 'STUDY', '${m} exit note', ${id("admin")}, '${c}')`,

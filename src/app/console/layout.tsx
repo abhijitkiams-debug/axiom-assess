@@ -1,5 +1,6 @@
 import Sidebar, { MobileNav, type NavItem } from "@/components/Sidebar";
 import { fixesFor } from "@/lib/attendance/fixes";
+import { swapsFor } from "@/lib/attendance/rosters";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { waitingFor as leaveWaiting } from "@/lib/leave/requests";
@@ -21,7 +22,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   // HR has employee pages only once Company Admin gives access.
   const employees = isSuperAdmin(user) || (user.role === "HR" && (await prisma.employeeAccess.count({ where: { userId: user.id } })) > 0);
   const viewer = employees ? await viewerFor(user) : null;
-  const [waiting, leave, resigned, fixes] = viewer ? await Promise.all([waitingFor(viewer), leaveWaiting(viewer), resignationsWaiting(viewer), fixesFor(viewer)]) : [0, [], 0, []];
+  const [waiting, leave, resigned, corrections, swaps] = viewer ? await Promise.all([waitingFor(viewer), leaveWaiting(viewer), resignationsWaiting(viewer), fixesFor(viewer), swapsFor(viewer)]) : [0, [], 0, [], []];
+  const fixes = [...corrections, ...swaps];
   const interviews = hiring || user.role === "INTERVIEWER";
   const linked = await prisma.employee.count({ where: { userId: user.id } });
   const myInterviews: NavItem[] = [

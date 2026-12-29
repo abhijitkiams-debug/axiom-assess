@@ -435,6 +435,8 @@ Change: eight new tables under the company lock, a route that takes marks, a ser
 | Marking for someone else | The person comes from the session. A mark names whose phone it was pressed on, and is refused for anyone else; on a shared phone it waits, unseen, for its owner |
 | Approving or settling your own days | `mayAnswer` and `settleDays` leave out every record that is the viewer's own; a device's file too |
 | Following people by their location | Asked only when the button is pressed, only of groups that need it, and only on that page. Kept on the server only for those groups. Managers get it only for a mark outside every site. Gone after 90 days |
+| A swap agreed under other circumstances | Same manager, still here that day, no holiday, no leave: asked again when they agree and when it is approved |
+| Asking for swaps again and again | 30 an hour for each person |
 | Changing the past | The database refuses to change or remove a mark, a sheet or its days. What started rules, their shifts and groups say stays |
 | Filling the system with marks | 30 requests a minute; 40 marks within a day either way; 7 days back at most |
 | Reading private leave through attendance | Managers read "Leave"; the kind is for HR and the person |
@@ -443,3 +445,22 @@ Change: eight new tables under the company lock, a route that takes marks, a ser
 | Another company | Every new table is locked, and its links are checked by the database |
 
 Accepted: a phone can lie about its place and time (late marks say so); whoever holds a signed-in person's phone can mark as them. Status: findings of two independent reviews fixed; the fixes themselves weren't reviewed by anyone else. Details: specs/features/time-and-exit/REVIEW.md.
+
+## 2026-12-29: Time and exit, release 15: rosters
+
+Change: three new tables under the company lock, eight actions, three pages. Colleagues with the same manager see a little of each other's roster.
+
+| Threat | Mitigation |
+|---|---|
+| Making a roster for someone else's team | Each call finds the team anew: the manager, those above them, or HR in scope. A change names people of that team only |
+| Deciding on your own hours or swap | Overtime and swaps leave out every record that is the viewer's own |
+| Hours that aren't there | The minutes sent must be those the marks show at that moment; otherwise the answer is refused. The same goes for an answer someone else gave meanwhile |
+| Learning about a colleague's leave or plans | A colleague's published shift is shown only for a day that could be swapped. Leave nobody has approved yet is not given away: the list doesn't change, and a refusal doesn't say why. A draft is seen only by whoever may make it |
+| Two people changing one day | A change says what the page saw, and is refused when that is no longer so |
+| Changing the past | Only today and later can change. A closed month stays; a later answer about overtime comes in the next sheet |
+| Another company | Every new table is locked, and its links are checked by the database |
+
+Accepted: colleagues with the same manager can see that someone's shift differs from theirs on a day they could swap.
+Accepted: a refusal alone still tells that something about that day has changed for a colleague.
+
+Status: findings of two independent reviews (code, security) fixed; see REVIEW.md. Nobody but the author has reviewed the fixes. No critical finding.

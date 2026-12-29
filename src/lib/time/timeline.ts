@@ -35,13 +35,14 @@ export const fits = (rules: Rules, at: At, above: (department: string) => string
 
 /** The company's lists, in their order. */
 async function lists(db: Db) {
-  const [groups, patterns, policies, holidays, departments, attendance] = await Promise.all([
+  const [groups, patterns, policies, holidays, departments, attendance, shifts] = await Promise.all([
     db.peopleGroup.findMany({ select: { id: true, rules: true } }),
     db.workPattern.findMany({ where: { OR: [{ groupId: { not: null } }, { forAll: true }, { people: { some: {} } }] }, orderBy: [{ forAll: "asc" }, { position: "asc" }, { id: "asc" }] }),
     db.leavePolicy.findMany({ where: { startsOn: { not: null } }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { rules: true } }),
     db.holiday.findMany({ select: { id: true, locationId: true, day: true, name: true, optional: true } }),
     db.orgItem.findMany({ where: { kind: "DEPARTMENT" }, select: { id: true, parentId: true } }),
     db.attendanceRule.findMany({ orderBy: [{ position: "asc" }, { id: "asc" }], include: { shift: true } }),
+    db.shift.findMany(),
   ]);
   const parent = new Map(departments.map((d) => [d.id, d.parentId]));
   const above = (id: string) => {
@@ -55,7 +56,7 @@ async function lists(db: Db) {
     places.get(h.locationId)!.set(toDay(h.day), h);
   }
   return {
-    rules: new Map(groups.map((g) => [g.id, readRules(g.rules)])), above, places,
+    rules: new Map(groups.map((g) => [g.id, readRules(g.rules)])), above, places, shifts: new Map(shifts.map((s) => [s.id, s])),
     attendance: attendance.map((a) => ({ groupId: a.groupId, startsOn: toDay(a.startsOn), endsOn: a.endsOn && toDay(a.endsOn), is: { id: a.id, way: a.way as RuleWay, shift: a.shift } })),
     patterns: patterns.map((p) => ({ id: p.id, groupId: p.groupId, forAll: p.forAll, startsOn: toDay(p.startsOn), days: p.days })),
     policies: policies.map((p) => ({
@@ -65,8 +66,13 @@ async function lists(db: Db) {
   };
 }
 
-/** These people's timelines, or everyone's. `instead` answers "what if this group had other rules". */
-export async function timelines(db: Db, ids: string[] | null, today: Day, instead?: { groupId: string; rules: Rules }) {
+const ROSTERS_BACK = 400; // days
+
+/**
+ * These people's timelines, or everyone's. `instead` answers "what if this group had other rules". `rostersFrom`: the first day whose roster
+ * matters to the caller; by default the last 400 days, or all of them when a policy gives leave by days worked.
+ */
+export async function timelines(db: Db, ids: string[] | null, today: Day, { instead, rostersFrom }: { instead?: { groupId: string; rules: Rules }; rostersFrom?: Day } = {}) {
   const who = ids && { employeeId: { in: ids } };
   const [l, people, changes, own, picks] = await Promise.all([
     lists(db),
@@ -77,10 +83,13 @@ export async function timelines(db: Db, ids: string[] | null, today: Day, instea
   ]);
   if (instead) l.rules.set(instead.groupId, instead.rules);
   // Unpaid days don't count as worked. Read only when a policy gives leave by days worked.
-  const unpaid = l.policies.some((p) => p.rules.some((r) => r.give === "WORKED"))
-    ? await db.leaveDay.findMany({ where: { ...who, type: { paid: false } }, select: { employeeId: true, day: true } }) : [];
+  const byWorked = l.policies.some((p) => p.rules.some((r) => r.give === "WORKED")), since = rostersFrom ?? (byWorked ? null : addDays(today, -ROSTERS_BACK));
+  const [unpaid, roster] = await Promise.all([
+    byWorked ? db.leaveDay.findMany({ where: { ...who, type: { paid: false } }, select: { employeeId: true, day: true } }) : [],
+    db.rosterDay.findMany({ where: { ...who, publishedAt: { not: null }, ...(since && { day: { gte: new Date(since) } }) }, select: { employeeId: true, day: true, work: true, shiftId: true } }),
+  ]);
   const of = <T extends { employeeId: string }>(rows: T[]) => Map.groupBy(rows, (r) => r.employeeId);
-  const [changesOf, ownOf, picksOf, unpaidOf] = [of(changes), of(own), of(picks), of(unpaid)];
+  const [changesOf, ownOf, picksOf, unpaidOf, rosterOf] = [of(changes), of(own), of(picks), of(unpaid), of(roster)];
 
   const one = (p: (typeof people)[number]): [string, Timeline] => {
     const n = Math.max(0, p.periods.findLastIndex((x) => toDay(x.joinedOn) <= today));
@@ -118,16 +127,20 @@ export async function timelines(db: Db, ids: string[] | null, today: Day, instea
       return h && (!h.optional || picked.has(h.id)) ? h.name : undefined;
     };
     const off = Map.groupBy(unpaidOf.get(p.id) ?? [], (x) => toDay(x.day));
+    const rostered = new Map((rosterOf.get(p.id) ?? []).map((r) => [toDay(r.day), r]));
     const known = new Map<string, number>();
     return [p.id, {
       id: p.id, number: p.number, name: p.name, joinedOn: joined, lastDay: lastDay && toDay(lastDay), spell: n + 1, at, patternOn, holidayOn,
       spans: policies.filter((x, i) => x.is !== policies[i - 1]?.is).map((x) => ({ from: x.from, policy: x.is })),
-      days: (from, to) => calendar(patternOn, holidayOn, from, to),
+      days: (from, to) => calendar(patternOn, holidayOn, from, to, (day) => rostered.get(day)?.work),
       here: (day) => p.periods.some((x) => toDay(x.joinedOn) <= day && (!x.lastDay || toDay(x.lastDay) >= day)),
-      marksBy: (day) => marks.findLast((x) => x.from <= day)?.is ?? null,
+      marksBy: (day) => {
+        const rule = marks.findLast((x) => x.from <= day)?.is ?? null, shift = l.shifts.get(rostered.get(day)?.shiftId ?? "");
+        return rule && shift ? { ...rule, shift } : rule;
+      },
       worked: (from, to) => {
         const [a, key] = [from > joined ? from : joined, `${from} ${to}`];
-        if (!known.has(key)) known.set(key, eachDay(a, to).reduce((sum, d) => sum + (holidayOn(d) === undefined ? Math.max(0, workOn(patternOn(d), d) - (off.get(d)?.length ?? 0)) : 0), 0));
+        if (!known.has(key)) known.set(key, eachDay(a, to).reduce((sum, d) => sum + (holidayOn(d) === undefined ? Math.max(0, (rostered.get(d)?.work ?? workOn(patternOn(d), d)) - (off.get(d)?.length ?? 0)) : 0), 0));
         return known.get(key)!;
       },
     }];

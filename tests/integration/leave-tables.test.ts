@@ -65,7 +65,7 @@ test("undo is refused while there is leave, then takes only what this release ad
   const sql = (file: string) => prismaCli(["db", "execute", "--file", `prisma/migrations/9b_leave/${file}.sql`, "--url", d.url], d.url);
   assert.match(sql("undo").out, /leave has been recorded/);
   await d.query(EMPTY_ATTENDANCE);
-  assert.equal(prismaCli(["db", "execute", "--file", "prisma/migrations/9d_attendance/undo.sql", "--url", d.url], d.url).code, 0, "attendance (9d) goes first");
+  for (const later of ["9e_rosters", "9d_attendance"]) assert.equal(prismaCli(["db", "execute", "--file", `prisma/migrations/${later}/undo.sql`, "--url", d.url], d.url).code, 0, `${later} goes first`);
   await d.query(`DELETE FROM "Employee" WHERE id IN ('home-person', 'other-person')`); // takes their leave along
   assert.deepEqual(await d.query(`SELECT 1 FROM "LeaveEntry"`), []);
   const people = await d.query(`SELECT count(*)::int AS n FROM "Employee"`);

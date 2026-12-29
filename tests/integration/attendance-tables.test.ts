@@ -80,9 +80,10 @@ test("links stay inside the company, and the other company's attendance is not t
 });
 
 test("undo is refused while there are marks or closed months, then takes only what this release added, and it can be run again", opts, async () => {
-  const undo = () => prismaCli(["db", "execute", "--file", "prisma/migrations/9d_attendance/undo.sql", "--url", d.url], d.url);
+  const undo = (name = "9d_attendance") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/undo.sql`, "--url", d.url], d.url);
   assert.match(undo().out, /marks, corrections or closed months exist/);
   await d.query(EMPTY_ATTENDANCE);
+  assert.equal(undo("9e_rosters").code, 0, "rosters (9e) go first");
   const u = undo();
   assert.equal(u.code, 0, u.out);
   assert.deepEqual(await d.query(`SELECT tablename::text AS t FROM pg_tables WHERE tablename IN ('Mark', 'Shift', 'SheetDay')`), []);

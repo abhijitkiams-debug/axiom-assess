@@ -250,7 +250,7 @@ type Counted = { r: Request; back: Request["days"]; more: number };
 async function count(db: Db, today: Day, where: Prisma.LeaveRequestWhereInput): Promise<Counted[]> {
   const ahead = await db.leaveRequest.findMany({ where: { ...where, state: { in: ["WAITING", "APPROVED"] }, toDay: { gt: new Date(today) } }, include: { days: true, rule: { select: { countsOff: true } } } });
   if (!ahead.length) return [];
-  const { people } = await timelines(db, [...new Set(ahead.map((r) => r.employeeId))], today);
+  const { people } = await timelines(db, [...new Set(ahead.map((r) => r.employeeId))], today, { rostersFrom: ahead.map((r) => toDay(r.fromDay)).sort()[0] });
   return ahead.flatMap((r) => {
     const now = cost(people.get(r.employeeId)!.days(toDay(r.fromDay), toDay(r.toDay)), r, r.rule?.countsOff ?? false).half.filter((h) => h.day > today);
     const need = new Set(now.map((h) => `${h.day} ${h.part}`)), have = r.days.filter((d) => toDay(d.day) > today);

@@ -244,6 +244,15 @@ In `src/app/console/attendance-actions.ts`:
 | `saveWorkShift`, `dropShift`, `saveWorkSite`, `dropSite` | Shifts and work sites |
 | `uploadMarks`, `matchMarks`, `confirmMarks`, `cancelMarks` | A device's file: upload, match its columns, see what it adds, save |
 
+Rosters (release 15), all in `src/app/my/attendance-actions.ts`:
+
+| Action | Does |
+|---|---|
+| `fillRoster`, `saveRoster`, `publishRoster` | A team's week. The manager, those above them, HR in scope. A change says what the page saw, so nobody overwrites another's |
+| `askToSwap`, `agreeToSwap`, `dropSwap` | The two people themselves |
+| `answerSwapped` | Whoever may answer for both; never for a swap of one's own |
+| `answerExtra` | Approves or turns down hours past the shift. The minutes must be those of the day now |
+
 `next.config.mjs` allows geolocation on `/my/attendance` and `/attendance-offline.html` only.
 
 ## Events / Webhooks / Jobs

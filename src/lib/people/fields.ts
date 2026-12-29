@@ -44,5 +44,6 @@ export function hasLeft(periods: { joinedOn: Date; lastDay: Date | null }[], tod
   const p = inOrder.filter((x) => toDay(x.joinedOn) <= today).at(-1) ?? inOrder[0];
   return !!p && toDay(p.joinedOn) <= today && !!p.lastDay && toDay(p.lastDay) < today;
 }
+export const weekday = (day: Day) => new Date(day).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" });
 export const showDay = (day: Day | null | undefined) =>
   day ? new Date(day).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—";

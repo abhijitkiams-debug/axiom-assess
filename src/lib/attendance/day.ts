@@ -25,6 +25,7 @@ export const PLACES = { SITE: "At a site", OUTSIDE: "Outside every site", KEPT: 
 
 const [BEFORE, AFTER, MIDNIGHT] = [4 * 60, 8 * 60, 1440];
 const SAME = 5; // minutes: pressed twice at the door, not a day of work
+const PAST_LEAST = 30; // minutes past a shift worth asking a manager about
 
 const dayNumber = (day: Day) => Date.parse(day) / 60_000;
 const dayOf = (at: number): Day => toDay(new Date(Math.floor(at / MIDNIGHT) * MIDNIGHT * 60_000));
@@ -33,6 +34,14 @@ export const hours = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${
 /** Times as a correction holds them: minutes after midnight, an Out past 1440 on the next day. */
 export const saysTimes = (t: { inAt: number; outAt: number }) => `In ${clock(t.inAt)}, out ${clock(t.outAt)}${t.outAt >= MIDNIGHT ? " the next day" : ""}`;
 const length = (s: ShiftOf) => (s.endsAt - s.startsAt + MIDNIGHT) % MIDNIGHT;
+export const saysShift = (s: ShiftOf) => `${clock(s.startsAt)} to ${clock(s.endsAt)}`;
+
+/** Minutes past what the shift asks of a day with `work` halves; none on a day off, so all of them. */
+export function pastShift(minutes: number | null, work: number, shift: ShiftOf | null): number {
+  const past = minutes === null || !shift ? 0 : minutes - Math.round(((length(shift) - shift.breakMinutes) * work) / 2);
+  return past >= PAST_LEAST ? past : 0;
+}
+export const saysExtra = (d: { extra: number; minutes: number | null }) => `${hours(d.extra)} ${d.extra === d.minutes ? "on a day off" : "past the shift"}`;
 
 /** Turns a moment into minutes on a zone's clock. Offsets change at most every quarter of an hour, so each is looked up once. */
 export function wallClock(zone: string): (d: Date) => number {

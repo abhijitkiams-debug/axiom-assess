@@ -860,6 +860,10 @@ model Employee {
   marks       Mark[]
   fixes       DayFix[]
   sheetDays   SheetDay[]
+  roster      RosterDay[]
+  swapsAsked  Swap[]             @relation("SwapFrom")
+  swapsFor    Swap[]             @relation("SwapTo")
+  overtime    Overtime[]
   companyId  String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -1461,6 +1465,7 @@ model Shift {
   breakMinutes Int              @default(0)
   grace        Int              @default(0)
   rules        AttendanceRule[]
+  roster       RosterDay[]
   companyId    String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, name])
@@ -1584,12 +1589,65 @@ model SheetDay {
   holiday    Int      @default(0)
   leave      Json     @default("[]") // [{ typeId, name, paid, days }]
   minutes    Int?
+  overtime   Int      @default(0) // approved minutes past the shift
   why        String   @default("")
   was        Json? // what the earlier sheet said
   companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@id([sheetId, employeeId, day])
   @@index([employeeId, day])
+}
+
+/// Rosters (specs/features/time-and-exit, release 15). Once published, a day here replaces the pattern's day.
+model RosterDay {
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  day         DateTime  @db.Date
+  work        Int // 0 off, 1 half, 2 working
+  shiftId     String? // none on a working day: their attendance rule's
+  shift       Shift?    @relation(fields: [shiftId], references: [id], onDelete: NoAction)
+  publishedAt DateTime? // empty: a draft, seen only by whoever makes rosters for them
+  changedAt   DateTime? // after it was published
+  companyId   String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@id([employeeId, day])
+  @@index([day])
+  @@index([shiftId])
+}
+
+/// Two people change a day with each other. One waits per person and day (a partial index in 9e_rosters).
+model Swap {
+  id           String    @id @default(cuid())
+  fromId       String
+  from         Employee  @relation("SwapFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId         String
+  to           Employee  @relation("SwapTo", fields: [toId], references: [id], onDelete: Cascade)
+  day          DateTime  @db.Date
+  state        String    @default("ASKED") // ASKED: waits for the colleague | AGREED: waits for the manager | APPROVED | DECLINED | CANCELLED
+  createdAt    DateTime  @default(now())
+  answeredById String?
+  answeredAt   DateTime?
+  answer       String?
+  companyId    String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([fromId, day])
+  @@index([toId, day])
+  @@index([state])
+}
+
+/// The answer about a day's time past the shift. No row: not answered, so it doesn't count.
+model Overtime {
+  employeeId   String
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  day          DateTime @db.Date
+  minutes      Int
+  state        String // APPROVED | DECLINED
+  answeredById String
+  answeredAt   DateTime @default(now())
+  companyId    String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@id([employeeId, day])
+  @@index([day])
 }
 
 model Retest {

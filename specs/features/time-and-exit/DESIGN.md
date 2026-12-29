@@ -192,6 +192,16 @@ Exit:  asked --HR confirms the last day--> confirmed --last day passes--> left
 - Without signal the phone shows a page of its own, with no names. It knows only whose phone it is, until someone opens the sign-in page. Waiting marks go when their owner opens the page again with signal and signed in; phones don't allow it in the background.
 - Location is allowed by address, and a browser goes by the address it loaded, so links to and from Attendance load the page anew.
 
+**Settled while building (release 15)**
+- A team is the people who report directly to one manager, as of today. Managers also make the rosters of managers below them; HR makes those of everyone in their scope, including people with no manager.
+- Only today and later can change, up to 26 weeks ahead. A holiday stays a holiday on a published day.
+- Filling takes each person's usual day and shift, and stores them. Publishing covers the whole team's week; leave is recounted then.
+- A change to a published day counts at once and is marked "Changed". A published day can't go back to a draft.
+- A swap is for one same day, after today, between two people with the same manager whose published days differ. Neither may be on leave, or asking for it, that day. Either can take it back until it is approved, and it can be approved up to that day. Changing one of the two days in the roster cancels it. All of this is checked again when they agree and when it is approved.
+- Overtime is not asked for. It is read from the marks: 30 minutes or more past the shift, or all the hours of a day off. It counts once a manager or HR approves; there is no part approval. The answer can change while a sheet can still show it. A day is either overtime or a day in lieu, never both. With approved leave, hours count from what is still owed that day. Hours that grow after an answer wait again; those approved go on counting.
+- HR is warned when a week has more than 48 hours, or work on all seven days, and when approved overtime reaches 144 hours in a calendar quarter. Whoever makes a roster sees the first two for the planned week.
+- Hours past the shift wait on Team attendance and on HR's Hours tab. The menu doesn't count them: that would read everyone's days on each page.
+
 ## 8. Who sees what
 
 | Person | Leave | Exit | Attendance |
@@ -202,7 +212,7 @@ Exit:  asked --HR confirms the last day--> confirmed --last day passes--> left
 | Employee | Own; the team's "Away" | Own | Own, with their place |
 | Interviewer, Viewer, College Admin, candidate | Nothing | Own tasks only | Nothing |
 
-The rules use `viewerFor`, `peopleWhere` and `mayManage`, which exist and are tested. Outside them: "not found". One exception: a legal entity's month shows whoever worked there then, also after they moved.
+The rules use `viewerFor`, `peopleWhere` and `mayManage`, which exist and are tested. Outside them: "not found". A draft roster is seen only by whoever may make it. Colleagues with the same manager see each other's published shift for a day they could swap, and nothing else about it. One exception: a legal entity's month shows whoever worked there then, also after they moved.
 
 ## 9. Screens
 
@@ -217,6 +227,9 @@ The rules use `viewerFor`, `peopleWhere` and `mayManage`, which exist and are te
 | Policies, types, patterns, holidays | `/console/leave/setup` |
 | Probation and exits; one exit | `/console/exits`, `/console/exits/[id]` |
 | Attendance: today, odd days, months | `/console/attendance` |
+| My roster and swaps | `/my/roster` |
+| Rosters of a team | `/my/roster/team`, `/console/attendance/roster` |
+| Hours past the shift, warnings | `/console/attendance?tab=hours` |
 
 ```
 My leave

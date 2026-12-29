@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { clock, hours, PLACES, STATE_LABEL, STATE_TONE } from "@/lib/attendance/day";
+import { clock, hours, PLACES, saysExtra, STATE_LABEL, STATE_TONE } from "@/lib/attendance/day";
 import type { DayRow, MarkRow } from "@/lib/attendance/days";
 import type { Fixed } from "@/lib/attendance/views";
 import { showDay } from "@/lib/people/fields";
@@ -22,7 +22,8 @@ export function DayFacts({ d, places = {} }: { d: DayRow; places?: Record<string
     <>
       <p className="break-words">{d.why}{d.minutes !== null && `. ${hours(d.minutes)}`}</p>
       {more && <p className="flex flex-wrap gap-x-4 gap-y-1 text-ink-500">{d.marks.map((m) => <Mark key={m.id} m={m} place={places[m.id]} />)}</p>}
-      {(d.odd.length > 0 || d.asked) && <p className="flex flex-wrap gap-2">{d.odd.map((o) => <Badge key={o} tone="amber">{o}</Badge>)}{d.asked && <Badge tone="brand">Correction asked</Badge>}</p>}
+      {d.extra > 0 && <p className="text-ink-700">{saysExtra(d)}{d.overtime > 0 ? `, ${d.overtime === d.extra ? "" : `${hours(d.overtime)} `}approved as overtime` : d.answered ? ", not counted as overtime" : ""}.</p>}
+      {(d.odd.length > 0 || d.asked) &&<p className="flex flex-wrap gap-2">{d.odd.map((o) => <Badge key={o} tone="amber">{o}</Badge>)}{d.asked && <Badge tone="brand">Correction asked</Badge>}</p>}
     </>
   );
 }

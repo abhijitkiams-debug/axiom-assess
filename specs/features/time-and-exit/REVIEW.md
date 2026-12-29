@@ -1,5 +1,39 @@
 # REVIEW: Time and exit
 
+## Release 15: rosters (2026-12-29)
+Two independent reviews: code and security. They read the code before the fixes below; nobody but the author has reviewed the fixes. No critical finding. No way was found to make a roster for another team, to approve one's own swap or hours, or to see a draft.
+
+Proof: **failed first** = its test was seen to fail before the fix. **Seen** = in the browser. **Read** = no test shows it.
+
+| # | Finding | Outcome | Proof |
+|---|---|---|---|
+| 1 | Half a day's leave and a long other half: the extra hours were measured against the whole shift | Fixed: against what is still owed that day | Failed first |
+| 2 | Hours that grew after an answer still read "Approved", and nobody was asked about the rest | Fixed: the day waits again; the minutes approved go on counting | Failed first |
+| 3 | A manager's answer about hours could be replaced unseen by HR's, or the other way round | Fixed: refused when the answer on the page is no longer the one stored; the log says what was there before | Failed first |
+| 4 | A swap could be approved after one of the two had left, moved to another manager, or got a holiday that day | Fixed: all of it is asked again at each step | Failed first |
+| 5 | A former colleague's shift went on showing on a swap | Fixed | Failed first |
+| 6 | Leave a colleague had asked for, not yet approved, could be read from who can be asked to swap | Fixed: the list leaves out approved leave only, and the refusal doesn't say why | Failed first |
+| 7 | A week over the end of a quarter warned only about the new quarter | Fixed | Failed first |
+| 8 | A day without an Out counted as a day of rest | Fixed | Failed first |
+| 9 | Once someone else had changed a day being edited, every later save was refused, and their change stayed out of sight | Fixed: theirs shows, the cell says so, the rest can be saved | Seen |
+| 10 | Links inside Axiom dropped unsaved changes without a word | Fixed: it asks first | Seen |
+| 11 | Taking work off a day someone has leave on gives the leave back for good, without warning | Fixed: it asks before saving, and says so before publishing | Seen |
+| 12 | A draft nobody published, long past, kept a shift from being removed | Fixed | Failed first |
+| 13 | Swaps ended by a change to the roster were not in the log | Fixed | Failed first |
+| 14 | Asking and cancelling swaps had no limit | Fixed: 30 an hour | Read |
+| 15 | Counting leave again read 400 days of rosters | Fixed: only from the first day of the leave | Read |
+| 16 | A screen reader read a day's list without its notes | Fixed | Read |
+
+Found by the author in the browser, and fixed: days in a row of the roster didn't line up when one had a longer note (seen).
+
+**Rulings**
+- With a whole day's approved leave, all hours worked that day are past the shift. A manager can approve them; the leave stays unless it is cancelled.
+- Leave given back by a roster change isn't booked again when the day changes back: the person may have made other plans. They ask again.
+- The log of publishing says the week and how many days. The values are on the roster itself, and each later change is logged with what was there before.
+
+**Left as they are**
+- Saving takes one lock for each person in the team. Postgres here has room for about 6,400 at once, so one team of 1,000 is fine, six at the same moment are not.
+
 ## Release 14: attendance (2026-12-29)
 Two independent reviews: code and security. They read the code before the fixes below; nobody but the author has reviewed the fixes. No critical finding. No way was found to read or change another company's data, or to answer one's own correction.
 

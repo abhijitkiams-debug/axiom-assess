@@ -60,3 +60,8 @@ regressions. Remove an entry when it is fixed.
 - See specs/features/time-and-exit/REVIEW.md, "Left as they are".
 - Not tried on a real phone, nor with a real device's file.
 - Undoing release 14's database change is refused while there are marks or closed months.
+
+## Rosters (release 15)
+- Leave given back by a roster change isn't booked again when the day changes back.
+- Six teams of 1,000 saved in the same moment would use up Postgres's room for locks.
+- Undoing release 15's database change is refused while there are rosters, swaps or overtime answers.
