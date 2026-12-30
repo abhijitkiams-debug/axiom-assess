@@ -10,12 +10,12 @@ import { addDays, toDay, type Day } from "../people/fields";
 import { writeBook, type Sheet } from "../sheets";
 import { EXIT_KINDS, EXIT_STATES, REASONS, type ExitKind, type ExitState, type Reason } from "./words";
 
-export type MovesQuery = { from: Day; to: Day } & Partial<Record<"month" | "entity" | "department" | "why", string>>;
-export type Move = { periodId: string; employeeId: string; exitId: string | null; name: string; number: string; day: Day; month: string; entity: string; department: string; why: string };
+export type MovesQuery = { from: Day; to: Day } & Partial<Record<"month" | "entity" | "location" | "department" | "why", string>>;
+export type Move= { periodId: string; employeeId: string; exitId: string | null; name: string; number: string; day: Day; month: string; entity: string; department: string; why: string };
 export type Group = { key: string; label: string; joined: number; left: number };
 
 const whyLabel = (key: string) => { const [kind, reason] = key.split(" "); return kind === "none" ? "No exit recorded" : `${EXIT_KINDS[kind as ExitKind]}${reason ? `: ${REASONS[reason as Reason]}` : ""}`; };
-const monthLabel = (m: string) => new Date(`${m}-01`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+export const monthName = (m: string) => new Date(`${m}-01`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 /** Only through HR's scope: a manager's own team, or oneself, is not a number here. */
 const scoped = (v: Viewer) => (v.scope ? peopleWhere({ ...v, reports: [], employeeId: null }, "full") : Prisma.sql`false`);
 
@@ -28,12 +28,12 @@ export async function moves(v: Viewer, x: MovesQuery) {
     FROM employees_as_of(${v.today}::date) t JOIN "EmploymentPeriod" p ON p."employeeId" = t."id" LEFT JOIN "Exit" e ON e."periodId" = p."id" AND e."state" = 'CONFIRMED'
     WHERE ${scoped(v)} AND p."joinedOn" <= ${to}::date AND (p."lastDay" IS NULL OR p."lastDay" >= ${x.from}::date) ORDER BY t."name", p."id"`;
   const [changes, items] = await Promise.all([
-    prisma.employmentChange.findMany({ where: { employeeId: { in: [...new Set(rows.map((r) => r.employeeId))] }, field: { in: ["LEGAL_ENTITY", "DEPARTMENT"] }, current: true, startsOn: { lte: new Date(to) } }, orderBy: { startsOn: "desc" }, select: { employeeId: true, field: true, startsOn: true, itemId: true } }),
+    prisma.employmentChange.findMany({ where: { employeeId: { in: [...new Set(rows.map((r) => r.employeeId))] }, field: { in: ["LEGAL_ENTITY", "DEPARTMENT", ...(x.location ? ["LOCATION" as const] : [])] }, current: true, startsOn: { lte: new Date(to) } }, orderBy: { startsOn: "desc" }, select: { employeeId: true, field: true, startsOn: true, itemId: true } }),
     prisma.orgItem.findMany({ where: { kind: { in: ["LEGAL_ENTITY", "DEPARTMENT"] } }, select: { id: true, name: true } }),
   ]);
   const of = Map.groupBy(changes, (c) => c.employeeId), names = new Map(items.map((i) => [i.id, i.name]));
-  const where = (id: string, field: "LEGAL_ENTITY" | "DEPARTMENT", on: Day) => of.get(id)?.find((c) => c.field === field && toDay(c.startsOn) <= on)?.itemId ?? "none";
-  const fits = (id: string, on: Day) => (!x.entity || where(id, "LEGAL_ENTITY", on) === x.entity) && (!x.department || where(id, "DEPARTMENT", on) === x.department);
+  const where = (id: string, field: "LEGAL_ENTITY" | "LOCATION" | "DEPARTMENT", on: Day) => of.get(id)?.find((c) => c.field === field && toDay(c.startsOn) <= on)?.itemId ?? "none";
+  const fits = (id: string, on: Day) => (!x.entity || where(id, "LEGAL_ENTITY", on) === x.entity) && (!x.location || where(id, "LOCATION", on) === x.location) && (!x.department || where(id, "DEPARTMENT", on) === x.department);
   const move = (r: (typeof rows)[number], on: Day): Move => ({ periodId: r.periodId, employeeId: r.employeeId, exitId: r.exitId, name: r.name, number: r.number, day: on, month: on.slice(0, 7), entity: where(r.employeeId, "LEGAL_ENTITY", on), department: where(r.employeeId, "DEPARTMENT", on), why: !r.kind ? "none" : r.reason ? `${r.kind} ${r.reason}` : r.kind });
 
   const inMonth = (m: Move) => !x.month || m.month === x.month, byDay = (a: Move, b: Move) => a.day.localeCompare(b.day);
@@ -56,7 +56,7 @@ export async function moves(v: Viewer, x: MovesQuery) {
   return {
     joined, left, atStart, atEnd, start, end, place,
     share: start + end ? Math.round((left.length / ((start + end) / 2)) * 1000) / 10 : null,
-    by: { month: group("month", months, monthLabel), entity: most("entity", place), department: most("department", place), why: most("why", whyLabel) },
+    by: { month: group("month", months, monthName), entity: most("entity", place), department: most("department", place), why: most("why", whyLabel) },
   };
 }
 export type Moves = Awaited<ReturnType<typeof moves>>;

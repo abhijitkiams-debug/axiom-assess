@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import bcrypt from "bcryptjs";
 import JSZip from "jszip";
 import { weekOf } from "../../src/lib/attendance/limits";
+import { LIMITS } from "../../src/lib/home/limits";
 import { matchColumns, type Target } from "../../src/lib/people/import-read";
 import { makeLetter } from "../../src/lib/offers/pdf";
 import { seal, sealBytes } from "../../src/lib/secrets";
@@ -342,6 +343,30 @@ type Id = (thing: string) => string;
 /** `see` must appear for `by` with our own ids (the menu shows a name on every page, so it names something in the page itself). */
 type Page = { url: (b: Id, a: Id) => string; by: Who | null; see: string | RegExp };
 const H = MARK.home;
+/** What each list of the dashboard names. */
+const WAITS: Record<string, string> = {
+  applicants: `${H} applicant`,
+  jobs: `${H} job`,
+  approvals: `${H} student2`,
+  unanswered: `${H} title3`,
+  documents: `${H} student7`,
+  joining: `${H} task6`,
+  leave: `${H} person`,
+  fixes: `${H} next`,
+  probation: `${H} trial2`,
+  letters: `${H} proof of employment`,
+  policies: `${H} handbook`,
+  items: `${H} laptop`,
+  questions: `${H} pay question`,
+  resignations: `${H} person`,
+  exits: `${H} exit-task2`,
+  open: `${H} job`,
+  hired: `${H} title8`,
+  accepted: `${H} title2`,
+  headcount: `${H} person`,
+  joined: `${H} trial`,
+  scorecards: "Nothing is waiting", holds: "Nothing is waiting", signins: "Nothing is waiting", days: "Nothing to count", left: "Nothing to count", attrition: "Nothing to count",
+};
 const PAGES: Record<string, Page[]> = {
   "/": [{ url: () => "/", by: null, see: "pilot" }],
   "/login": [{ url: () => "/login", by: null, see: "Sign in" }],
@@ -359,7 +384,16 @@ const PAGES: Record<string, Page[]> = {
   "/me/attempt/[id]": [{ url: (b) => `/me/attempt/${b("live")}`, by: "student", see: `${H} stem` }],
   "/me/results/[id]": [{ url: (b) => `/me/results/${b("attempt")}`, by: "student", see: `${H} test` }],
   "/me/certificate/[id]": [{ url: (b) => `/me/certificate/${b("attempt")}`, by: "student", see: `${H} test` }],
-  "/console": [{ url: () => "/console", by: "admin", see: /HOMEMARK (test|student|flag|college)/ }],
+  "/console": [
+    { url: () => "/console", by: "admin", see: "/console/waiting/" }, { url: (b) => `/console?entity=${b("entity")}&location=${b("location")}&department=${b("department")}`, by: "hr", see: "Attrition" },
+    { url: (b) => `/console?job=${b("opening")}&source=LinkedIn&createdBy=${b("hr")}`, by: "hr", see: `${H} job</option>` }, { url: () => "/console", by: "college-admin", see: `${H} test` },
+  ],
+  "/console/waiting/[line]": ["applicants", "scorecards", "jobs", "approvals", "unanswered", "documents", "joining", "holds", "leave", "fixes", "probation", "letters", "policies", "items", "questions", "resignations", "exits", "signins"]
+    .flatMap((line) => [{ url: () => `/console/waiting/${line}`, by: "hr" as const, see: WAITS[line] }, { url: (b: Id) => `/console/waiting/${line}?entity=${b("entity")}`, by: "admin" as const, see: "Clear" }]),
+  "/console/figures/[figure]": [
+    ...["open", "hired", "days", "accepted", "headcount", "joined", "left", "attrition"].flatMap((f) => [{ url: () => `/console/figures/${f}`, by: "hr" as const, see: WAITS[f] }, { url: (b: Id) => `/console/figures/${f}?entity=${b("entity")}&department=${b("department")}`, by: "admin" as const, see: "Clear" }]),
+    { url: (b) => `/console/figures/funnel?job=${b("opening")}`, by: "hr", see: `${H} applicant` },
+  ],
   "/console/admins": [{ url: () => "/console/admins", by: "admin", see: `${H} viewer` }],
   "/console/analytics": [{ url: (b) => `/console/analytics?college=${b("college")}`, by: "admin", see: `${H} college` }, { url: () => "/console/analytics", by: "admin", see: `${H} college` }],
   "/console/assessments": [{ url: () => "/console/assessments", by: "admin", see: `${H} test2` }, { url: () => "/console/assessments?archived=1", by: "admin", see: /archived/i }],
@@ -434,8 +468,9 @@ const PAGES: Record<string, Page[]> = {
     { url: (b) => `/console/employees/${b("settled")}?do=letter`, by: "hr", see: `${H} draft-letter.pdf` },
     { url: (b) => `/console/employees/${b("settled")}?do=write`, by: "hr", see: `<option value="home-general-template2">${H} address letter` }, { url: (b) => `/console/employees/${b("settled")}`, by: "hr", see: `${H} general-draft.pdf` },
   ],
+  "/console/probation": [{ url: () => "/console/probation", by: "hr", see: `${H} trial2` }],
   "/console/exits": [
-    { url: () => "/console/exits", by: "hr", see: `${H} person` }, { url: (b) => `/console/exits?tab=open&q=${b("leaver")}`, by: "admin", see: `${H} leaver` }, { url: () => "/console/exits?tab=probation", by: "hr", see: `${H} trial2` },
+    { url: () => "/console/exits", by: "hr", see: `${H} person` }, { url: (b) => `/console/exits?tab=open&q=${b("leaver")}`, by: "admin", see: `${H} leaver` },
     { url: () => "/console/exits?tab=left", by: "admin", see: "Left" }, { url: () => "/console/exits?tab=none", by: "admin", see: "No exit started" },
     { url: (b) => `/console/exits?tab=numbers&list=joined&entity=${b("entity")}`, by: "hr", see: `${H} trial` }, { url: (b) => `/console/exits?tab=numbers&list=end&department=${b("department")}`, by: "admin", see: "Here at the end" },
   ],
@@ -577,6 +612,7 @@ const ROUTES: Record<string, Route[]> = {
   "/api/export/questions": [{ url: () => "/api/export/questions", by: "hr", status: 200, see: `${H} pay question` }],
   "/api/export/assets": [{ url: () => "/api/export/assets", by: "hr", status: 200, see: `${H} person` }, { url: () => "/api/export/assets?mine=1", by: "interviewer", status: 200, see: `${H}-SN1` }],
   "/api/employee-files/[id]": [{ url: (b) => `/api/employee-files/${b("leaving-letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/employee-files/${b("own-letter")}`, by: "employee", status: 200, see: "%PDF" }],
+  "/api/export/home": [{ url: () => "/api/export/home", by: "hr", status: 200, see: `${H} person` }, { url: (b) => `/api/export/home?entity=${b("entity")}&job=${b("opening")}`, by: "admin", status: 200, see: "Open items" }],
   "/api/export/exits": [{ url: () => "/api/export/exits?from=2026-01-01&to=2026-12-31", by: "hr", status: 200, see: `${H} leaver` }],
   "/api/attendance/mark": [{ method: "POST", url: () => "/api/attendance/mark", body: (b) => json({ marks: [{ who: b("next"), key: "isolation-1", way: "IN", waitedSince: null, place: { lat: 18.5201, lng: 73.8501, accuracy: 10 } }] }), by: "employee", status: 200, see: /"ok":true/ }],
   "/api/export/attendance": [{ url: (b) => `/api/export/attendance?entity=${b("entity")}&month=2026-05`, by: "hr", status: 200, see: `${H} person` }],
@@ -952,6 +988,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "saveAiSettings", args: ({ t }) => form({ provider: "selfhosted", apiKey: "", model: t, baseUrl: "http://127.0.0.1:1" }) },
     { name: "testAiConnection", args: () => [], want: /"ok":false/ },
     { name: "saveHelp", args: ({ t }) => form({ contact: t, months: 12 }), want: /"ok":true/ },
+    { name: "saveLimits", args: () => form(Object.fromEntries(Object.keys(LIMITS).map((k) => [k, 4]))), want: /"ok":true/ },
     { name: "saveRetention", args: () => form({ days: 30 }), want: /"ok":true/ },
     { name: "purgeNow", args: () => [], want: /Deleted proctoring data/ },
     { name: "addAssessmentCandidate", args: ({ a, b }) => form({ assessmentId: a("test3"), who: `${b("student2")}@example.test` }) },
@@ -1134,7 +1171,7 @@ test("a suspended company's people are signed out at once (AC-A6)", opts, async 
 });
 
 test("employee pages exist for Company Admin and allowed HR only, and access ends with the HR role", opts, async () => {
-  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/attendance", "/console/attendance/home-person", "/console/attendance/setup", "/console/attendance/files", "/console/exits", "/console/exits/home-exit", "/console/exits/setup", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5", "/console/joining", "/console/joining/setup", "/console/policies", "/console/policies/new", "/console/policies/home-company-policy", "/console/letters", "/console/letters?tab=several", "/console/assets", "/console/assets/home-asset", "/console/assets/import", "/console/desks", "/console/letters?tab=check&number=2026-00001"];
+  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/attendance", "/console/attendance/home-person", "/console/attendance/setup", "/console/attendance/files", "/console/exits", "/console/exits/home-exit", "/console/exits/setup", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5", "/console/joining", "/console/joining/setup", "/console/policies", "/console/policies/new", "/console/policies/home-company-policy", "/console/letters", "/console/letters?tab=several", "/console/assets", "/console/assets/home-asset", "/console/assets/import", "/console/desks", "/console/letters?tab=check&number=2026-00001", "/console/probation", "/console/waiting/leave", "/console/waiting/unanswered", "/console/figures/headcount", "/console/figures/hired"];
   const reply = async (w: Who) => Promise.all(pages.map((u) => ask(u, { as: cookie.home[w] })));
   const closed = async (w: Who, status = false) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import|fresh|group|title|ask|company policy|bank|proof|desk|laptop|assets)/.test(r.text)) failures.push(`${w} saw an employee page`);
     // Nothing says that there is an offer, and its letter doesn't open (BR-10). HR who only run tests see its status, and no way in (D6).

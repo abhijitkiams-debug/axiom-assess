@@ -18,6 +18,7 @@ import { readSheet, SheetError } from "@/lib/sheets";
 import { candidateWhere, collegeCodeOk, collegeRollKey, generatePassword, ID_IN_USE, isRolesOnlySheet, isUniqueViolation, looksLikeUrl, makeLoginId, splitResetEligible, tokenCounterKey, validateRoleRows, validateStudentRows } from "@/lib/students";
 import { saveCompany } from "@/lib/company";
 import { setHelp } from "@/lib/desks/help-setup";
+import { LIMITS, setLimits, type Limits } from "@/lib/home/limits";
 import { signInsKept } from "@/lib/offers/access";
 import { whyNotYours, yours } from "@/lib/openings/referrals";
 import { Refused } from "@/lib/people/changes";
@@ -1129,6 +1130,19 @@ export async function saveHelp(_: ActionResult, f: FormData): Promise<ActionResu
   revalidatePath("/console/settings");
   revalidatePath("/my", "layout");
   return { ok: true, message: "Help saved." };
+}
+
+/** After how many working days the dashboard calls something late (hr-home FR-B2). */
+export async function saveLimits(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await superOnly();
+  try {
+    await setLimits(u, Object.fromEntries(Object.keys(LIMITS).map((k) => [k, str(f, k) === "" ? NaN : Number(str(f, k))])) as Limits);
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    return { error: e.message };
+  }
+  revalidatePath("/console", "layout");
+  return { ok: true, message: "Days saved." };
 }
 
 export async function purgeNow(): Promise<ActionResult> {

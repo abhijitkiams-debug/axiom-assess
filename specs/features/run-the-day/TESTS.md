@@ -80,7 +80,7 @@ Not tested: a screen reader; a real phone; a real asset sheet.
 
 Live, 2026-12-29 (fa657c6, Railway deploy 28922499): GitHub's run passed; the same rows in all existing tables before and after (53,305); five new tables, empty and locked; sign-in answered all 9 checks during the switch; the new pages and the download refuse strangers. Not signed in to on live.
 
-## Release 18: helpdesk (built 2026-12-29, not live)
+## Release 18: helpdesk (live 2026-12-30)
 
 `clock` = `tests/unit/help-clock.test.ts`; `tables`, `setup`, `questions` = `tests/integration/help-tables.test.ts`, `help-setup.test.ts`, `help-questions.test.ts`.
 
@@ -116,3 +116,5 @@ Live, 2026-12-29 (fa657c6, Railway deploy 28922499): GitHub's run passed; the sa
 | Rehearsal on a copy of live (backup of 2026-12-29 18:25) | 17 → 18 → 17 on the new database → undo → 17 → 18. Same rows in all 84 existing tables at each step (53,305 rows). Four new tables, empty and locked |
 
 Not tested: a screen reader; a real phone; several thousand open questions (TECH_DEBT 19).
+
+Live, 2026-12-30 (bb5daee, Railway deploy 55496840): GitHub's run passed; the same rows in all 84 existing tables before and after (53,306), apart from one person's sign-in during the deploy (a log line and their last sign-in time); four new tables, empty and locked; sign-in answered all 42 checks during the switch; the new pages and downloads refuse strangers. Not signed in to on live.

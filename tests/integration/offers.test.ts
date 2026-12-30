@@ -221,7 +221,7 @@ test("HR is told when nobody else could approve", opts, async () => {
 test("every opened letter is logged with who and whose; a file already cleared is not found (BR-7, AC-B8)", opts, async () => {
   const { id, to } = await sent();
   const file = (await version(id)).letterId;
-  const count = async () => (await d.query<{ actorId: string; meta: { of: string } }>(`SELECT "actorId", meta FROM "AuditLog" WHERE action = 'offer.open' AND "entityId" = '${id}'`));
+  const count = async () => (await d.query<{ actorId: string; meta: { of: string } }>(`SELECT "actorId", meta FROM "AuditLog" WHERE action = 'offer.open' AND "entityId" = '${id}' ORDER BY "actorId" DESC`));
   await asHome(() => openFile(omar, file));
   await asHome(() => openFile(self(to), file));
   assert.deepEqual((await count()).map((l) => [l.actorId, l.meta.of]), [["omar", to], [to, to]]);

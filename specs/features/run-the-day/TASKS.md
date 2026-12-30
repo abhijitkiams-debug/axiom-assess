@@ -34,7 +34,7 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 16 | Asking, who gets it, who reads it; files; policies that match | FR-C2, FR-C3, FR-C7, D8, AC-C1, AC-C3; asker on the desk; asker is the lead; answerer away or gone; Ask pressed twice | [x] |
 | 17 | Replies, desk notes, handing on, closing, opening again; counts | FR-C4 to FR-C6, AC-C4; two answers at once; private to another desk; seven days | [x] |
 | 18 | The lead's figures; clearing old ones; the harassment contact on Help | FR-C8, FR-C9, D9 | [x] |
-| 19 | Two-company test; roles; the marker word looked for everywhere; 20,000 questions; browser check; reviews; rehearse; documents; then release 18 (with your OK) | AC-1 to AC-4, BR-2, BR-6; every AC-C in TESTS.md | [ ] Built and rehearsed 2026-12-29; not live |
+| 19 | Two-company test; roles; the marker word looked for everywhere; 20,000 questions; browser check; reviews; rehearse; documents; then release 18 (with your OK) | AC-1 to AC-4, BR-2, BR-6; every AC-C in TESTS.md | [x] Live 2026-12-30 |
 
 ## Release 19: reports
 

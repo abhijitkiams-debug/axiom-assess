@@ -1,14 +1,15 @@
 # Session handoff
 
 Where the last session stopped. Overwritten at the end of every session.
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 ## Was working on
-- Planning what follows time and exit: `run-the-day` spec approved 2026-12-29; plan approved the same day. Release 16 (policies and letters) and release 17 (assets) are live since 2026-12-29. Then 18 (helpdesk), 19 (reports). `harassment-cases` is a draft.
+- Planning what follows time and exit: `run-the-day` spec approved 2026-12-29; plan approved the same day. Release 16 (policies and letters) and release 17 (assets) are live since 2026-12-29, release 18 (helpdesk) since 2026-12-30. Then 19 (reports). `harassment-cases` is a draft.
 - Time and exit, release 15 (rosters). Live since 2026-12-29.
+- Three specs approved by the owner 2026-12-30, in this order: hr-home, hiring-plan, field-hiring; no code yet; hr-home design and plan approved 2026-12-30, release 19 (menu and dashboard) built, tested and rehearsed, OK to release given 2026-12-30; no migration: `hiring-plan` (a role's rounds, automatic moves, interviews both sides confirm; replaces two earlier rules, see its section 5), `hr-home` (menu in sections, dashboard, organisation chart; proposed as releases 19 and 20, with reports moving to 21) and `field-hiring` (the owner's field officer document, checked point by point in its COVERAGE.md; the owner's answers are in).
 
 ## State
-- Release 18 (helpdesk) is built, reviewed and rehearsed 2026-12-29, pushed but not deployed. Going live waits for the go-ahead. Take care: saving a Railway variable deploys `main`. Once live, Company Admin fills in who to contact about harassment (Settings, Help) and HR adds kinds of question to desks; until a desk has one, Help says there is no helpdesk yet.
+- Release 18 (helpdesk) is live: bb5daee, Railway deploy 55496840, 2026-12-30. Take care: saving a Railway variable deploys `main`. Next: Company Admin fills in who to contact about harassment (Settings, Help) and HR adds kinds of question to desks; until a desk has one, Help says there is no helpdesk yet. Way back: deploy fa657c6.
 - Release 17 (assets) is live: fa657c6, Railway deploy 28922499, 2026-12-29. No desk is set up yet. Next: HR sets up desks and kinds, then brings in the asset sheet. The exit checklist's own task "Collect the laptop, ID card and keys" then says the same as the desks' lines; HR can remove it. Way back: give desk tasks to HR first, then deploy b17cb66.
 - Release 16 (policies and letters) is live: b17cb66, Railway deploy 901b690f, 2026-12-29. No policy is published yet, and no letter can be asked for until HR opens a template for it.
 - Release 15 (rosters) is live: 1d49bed, Railway deploy ed0e7ca6, 2026-12-29. No roster is published yet.

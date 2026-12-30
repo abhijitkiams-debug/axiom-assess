@@ -35,10 +35,11 @@ Axiom Assess (iq-platform): a proctored IQ and aptitude assessment platform exte
 - 2026-12-04: One upload goes to one college (chosen in the dropdown, "+ Add college" last) and auto-adds new branches and batches to it; College Admins keep their own college.
 - 2026-12-04: Branch and batch matching ignores case (first spelling kept).
 - 2026-12-04: No student email yet; the next feature is an HR "Notify students" button.
+- 2026-12-30: Field hiring (owner): people are on-role or off-role (contractual, on an agency's payroll). Jatayu and Aastra are our own systems; automatic access is the goal but may be skipped if complex. Salary and tax belong to payroll; PAN, Aadhaar and optional police verification to joining. WhatsApp and email are the next phase.
 
 ## Next steps
 0. User reviews and commits the staged group-results change; then build the HR "Notify students" button (SPEC first).
 1. Go-live on Railway per docs/DEPLOYMENT.md section 8 (Oracle VM is the fallback); rebuild the local stack (`docker compose up -d --build`) to run the new code.
 2. Decide on the known limits in REVIEW.md (redirect loop for deactivated sessions, demo-accounts list hidden in Docker, `collegeScope` sentinel, resume worker memory cap).
 3. Hand-check AI suggestions once an AI key is configured.
-4. Phase 3 (openings, pipeline, interviews, decisions) is done; the next HRMS part is `run-the-day` (releases 16 to 19): spec approved 2026-12-29, design and plan approved, release 16 (policies and letters) live 2026-12-29, commit b17cb66; release 17 (assets) live 2026-12-29, commit fa657c6; release 18 (helpdesk) is built and rehearsed, not live. `harassment-cases` (release 20) is a draft spec that waits for a lawyer. Then payroll, then goals and reviews.
+4. Phase 3 (openings, pipeline, interviews, decisions) is done; the next HRMS part is `run-the-day` (releases 16 to 19): spec approved 2026-12-29, design and plan approved, release 16 (policies and letters) live 2026-12-29, commit b17cb66; release 17 (assets) live 2026-12-29, commit fa657c6; release 18 (helpdesk) live 2026-12-30, commit bb5daee; release 19 is `hr-home` (menu and dashboard), built 2026-12-30, not live yet; 20 is its organisation chart; reports become 21. `harassment-cases` is a draft spec that waits for a lawyer. Then payroll, then goals and reviews.

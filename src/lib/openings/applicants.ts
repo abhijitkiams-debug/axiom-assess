@@ -56,11 +56,12 @@ const [A, B] = [Prisma.sql`a`, Prisma.sql`b`];
 const alike = Prisma.sql`(lower(b."email") = lower(a."email") OR ${phoneOf(B)} = ${phoneOf(A)})`;
 
 const offerWhere = (rule: Prisma.Sql) => Prisma.sql`EXISTS (SELECT 1 FROM "Offer" f JOIN "Opening" p ON p."driveId" = f."driveId" WHERE p."id" = a."openingId" AND f."candidateId" = a."userId" AND ${rule})`;
+/** Whether application `a` passed this round. Turning down a Selected person writes over the last round's decision, so what it was counts too (deciding.ts, `stopAt`). */
+export const passedSql = (round: Prisma.Sql) => Prisma.sql`((a."decisionWas"->>'roundId' = ${round} AND a."decisionWas"->>'passed' = 'true') IS TRUE OR EXISTS (SELECT 1 FROM "RoundDecision" d WHERE d."roundId" = ${round} AND d."userId" = a."userId" AND d."decision" IN ('SHORTLISTED', 'PASS')))`;
 /** Whether application `a` got this far, whatever came of it later: the one rule for a number and the list it opens (AC-B3). */
 export function stepSql(step = ""): Prisma.Sql {
   if (step === "moved") return Prisma.sql`a."movedAt" IS NOT NULL`;
-  // Turning down a Selected person writes over the last round's decision, so what it was counts too (deciding.ts, `stopAt`).
-  if (step.startsWith("round:")) return Prisma.sql`((a."decisionWas"->>'roundId' = ${step.slice(6)} AND a."decisionWas"->>'passed' = 'true') IS TRUE OR EXISTS (SELECT 1 FROM "RoundDecision" d WHERE d."roundId" = ${step.slice(6)} AND d."userId" = a."userId" AND d."decision" IN ('SHORTLISTED', 'PASS')))`;
+  if (step.startsWith("round:")) return passedSql(Prisma.sql`${step.slice(6)}`);
   if (step === "offered") return offerWhere(Prisma.sql`EXISTS (SELECT 1 FROM "OfferVersion" v WHERE v."offerId" = f."id" AND v."approvedAt" IS NOT NULL)`);
   if (step === "accepted") return offerWhere(Prisma.sql`EXISTS (SELECT 1 FROM "OfferVersion" v WHERE v."offerId" = f."id" AND v."answer" IN ('ACCEPTED', 'PAPER'))`);
   if (step === "joined") return offerWhere(Prisma.sql`f."state" = 'JOINED'`);

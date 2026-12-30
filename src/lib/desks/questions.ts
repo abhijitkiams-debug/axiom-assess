@@ -335,6 +335,9 @@ export async function deskQuestions(v: Viewer, x: { show: Show; q: string; kindI
   })) };
 }
 
+/** For the dashboard: every open question this viewer reads for a desk, never what it is about. */
+export const openQuestions = async (v: Viewer) => (await openOnes(v, await mine(v))).map((q) => ({ id: q.id, askerId: q.askerId, private: q.private, kind: q.kind.name, desk: q.kind.desk.name, answerer: q.answerer?.name ?? null, askedOn: toDay(q.askedOn), due: q.due, late: q.late }));
+
 /** For the menu of someone on a desk: open with them, and for the lead also what is late or has nobody to answer it. */
 export async function helpMenu(v: Viewer): Promise<number> {
   const m = await mine(v);

@@ -287,6 +287,13 @@ Helpdesk (release 18):
 | `keepHelpKind`, `dropHelpKind` (`console/asset-actions.ts`) | Kinds of question. Only who looks after everyone |
 | `saveHelp` (`console/actions.ts`) | Who to contact about harassment, and how long closed questions are kept. Company Admin |
 
+HR home (release 19):
+
+| Action or route | Does |
+|---|---|
+| `GET /api/export/home?entity=&location=&department=&job=&source=&createdBy=` | A spreadsheet of what waits, the figures and the funnel, as the reader sees them on the dashboard. Private questions only as a number. Company Admin and HR. Logged |
+| `saveLimits` (`console/actions.ts`) | After how many working days each kind of thing is late, 0 to 60. Company Admin. Logged |
+
 ## Events / Webhooks / Jobs
 The hourly job in `src/lib/retention-server.ts` also deletes questions closed longer ago than the company keeps them. It also starts probations for those who have joined, writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.
 

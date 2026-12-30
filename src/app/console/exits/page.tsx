@@ -1,34 +1,35 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { listExits, type ExitQuery } from "@/lib/exit/exits";
-import { probationsDue } from "@/lib/exit/probation";
-import { EXIT_KINDS, VIEWS } from "@/lib/exit/words";
-import { PAGE, type Viewer } from "@/lib/people/access";
+import { EXIT_KINDS } from "@/lib/exit/words";
+import { PAGE } from "@/lib/people/access";
 import { showDay } from "@/lib/people/fields";
 import { requirePeople } from "@/lib/people/guard";
-import { Badge, Card, cx, Empty, PageHeader, Pager, pageOf, Search, Tabs } from "@/components/ui";
+import { Card, cx, Empty, PageHeader, Pager, pageOf, Search, Tabs } from "@/components/ui";
 import { ExitState } from "./ExitState";
 import Numbers, { type NumbersQuery } from "./Numbers";
 
 export const dynamic = "force-dynamic";
 
 const HERE = "/console/exits";
-type Tab = ExitQuery["show"] | "probation" | "numbers";
+type Tab = ExitQuery["show"] | "numbers";
 const CELL = "max-md:block max-md:!border-0 max-md:!py-0.5"; // as on the Employees page
 const ROW = "block px-1 py-2.5 md:table-row md:p-0";
 
 export default async function Exits({ searchParams: s }: { searchParams: NumbersQuery & { tab?: string; q?: string } }) {
   const { viewer } = await requirePeople();
   const show = s.tab === "left" || s.tab === "none" ? s.tab : "open";
-  const tab: Tab = s.tab === "probation" || s.tab === "numbers" ? s.tab : show;
+  if (s.tab === "probation") redirect("/console/probation"); // where it was before release 19
+  const tab: Tab = s.tab === "numbers" ? s.tab : show;
   const [q, page] = [typeof s.q === "string" ? s.q.slice(0, 120) : "", pageOf(s.page)];
-  const [list, due] = await Promise.all([listExits(viewer, { q, show, page }), probationsDue(viewer)]);
+  const list = await listExits(viewer, { q, show, page });
   // While searching, the counts are of what matches.
-  const label: Record<Tab, string> = { open: `Leaving (${list.counts.open})`, probation: `Probation (${due.length})`, left: "Left", none: `No exit started (${list.counts.none})`, numbers: "Numbers" };
+  const label: Record<Tab, string> = { open: `Leaving (${list.counts.open})`, left: "Left", none: `No exit started (${list.counts.none})`, numbers: "Numbers" };
   return (
     <>
-      <PageHeader title="Exits" subtitle="Who is leaving, what is still open, and whose probation ends soon." actions={viewer.scope === "all" && <Link href={`${HERE}/setup`} className="btn-outline">Probation, notice and checklist</Link>} />
+      <PageHeader title="Exits" subtitle="Who is leaving, and what is still open." actions={viewer.scope === "all" && <Link href={`${HERE}/setup`} className="btn-outline">Probation, notice and checklist</Link>} />
       <Tabs items={(Object.keys(label) as Tab[]).map((k) => ({ href: k === "open" ? HERE : `${HERE}?tab=${k}`, label: label[k] }))} active={label[tab]} />
-      {tab === "numbers" ? <Numbers viewer={viewer} s={s} /> : tab === "probation" ? <Probations due={due} viewer={viewer} /> : (
+      {tab === "numbers" ? <Numbers viewer={viewer} s={s} /> : (
         <>
           <Search q={q} placeholder="Name or number" tab={tab === "open" ? undefined : tab} />
           {tab === "none" && list.total > 0 && <p className="mb-4 max-w-2xl text-sm text-ink-500">These people have a last day that came with an import or from before exits. Start an exit to get the checklist, letters and wages date.</p>}
@@ -61,26 +62,5 @@ export default async function Exits({ searchParams: s }: { searchParams: Numbers
         </>
       )}
     </>
-  );
-}
-
-function Probations({ due, viewer }: { due: Awaited<ReturnType<typeof probationsDue>>; viewer: Viewer }) {
-  if (!due.length) return <Empty title="No probation ends in the next 30 days" body={viewer.scope === "all" ? "Probation starts by itself for people who join, once it is switched on in setup." : "People appear here 30 days before their probation ends."} />;
-  return (
-    <Card pad={false}>
-      <ul className="divide-y divide-ink-100">
-        {due.map((p) => (
-          <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4 text-sm">
-            <div className="min-w-0 flex-1 basis-60">
-              <p className="break-words"><Link href={`/console/employees/${p.employeeId}`} className="font-semibold hover:underline">{p.name}</Link> <span className="text-ink-500">{p.number}</span></p>
-              <p className="text-ink-700">{p.overdue ? "Ended" : "Ends"} {showDay(p.endsOn)}</p>
-              <p className="break-words text-ink-500">{p.view ? `${p.viewBy ?? "Their manager"} suggests: ${VIEWS[p.view]}.${p.viewNote ? ` “${p.viewNote}”` : ""}` : p.managerName ? `Waiting for ${p.managerName}’s view.` : "They have no manager to ask."}</p>
-            </div>
-            {p.overdue && <Badge tone="red">Overdue</Badge>}
-            <Link href={`/console/employees/${p.employeeId}?do=probation`} className="btn-outline btn-sm">Decide<span className="sr-only"> on {p.name}</span></Link>
-          </li>
-        ))}
-      </ul>
-    </Card>
   );
 }

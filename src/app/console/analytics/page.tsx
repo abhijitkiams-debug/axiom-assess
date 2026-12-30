@@ -6,6 +6,7 @@ import { CATEGORIES, CATEGORY_LABEL } from "@/lib/bank/types";
 import { itemB } from "@/lib/engine/scoring";
 import { candidateWhere, firstParam, NOT_SET, parseGroupFilter } from "@/lib/groups";
 import { groupOptions } from "@/lib/groups-server";
+import TestOverview from "@/components/TestOverview";
 import { Card, Empty, PageHeader, Stat } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -87,10 +88,13 @@ export default async function Analytics({ searchParams }: { searchParams: { coll
       <button type="submit" className="btn-dark btn-sm">Apply</button>
     </form>
   );
+  // HR's front page is the dashboard, so who is testing now stands here; a College Admin has it on Overview.
+  const tests = isHiringAdmin(u) && !filtered && <div className="mb-10"><TestOverview u={u} /></div>;
   if (!attempts.length) {
     return (
       <>
         <PageHeader kicker="Insights" title="Analytics" />
+        {tests}
         {filtered && filters}
         {filtered ? <Empty title="No candidates match these filters" body="Widen the filters to see more." /> : <Empty title="No scored attempts yet" body="Charts appear here once candidates finish assessments." />}
       </>
@@ -128,6 +132,7 @@ export default async function Analytics({ searchParams }: { searchParams: { coll
   return (
     <>
       <PageHeader kicker="Insights" title="Analytics" subtitle={scope ? "Your college's scored attempts." : "All scored attempts across the platform."} />
+      {tests}
       {filters}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Scored attempts" value={attempts.length} />

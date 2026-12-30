@@ -18,7 +18,7 @@ import { holdings, next, STATES, STEPS, type AssetState, type Holding, type Now,
 export const CONDITIONS = { GOOD: "Good", DAMAGED: "Damaged", BROKEN: "Not working" } as const;
 export type Condition = keyof typeof CONDITIONS;
 /** Working days someone has to answer before it shows to the desk (FR-B5). */
-const PATIENCE = 3;
+export const PATIENCE = 3;
 
 const gone = () => new Refused("That item was not found. Reload the page.");
 const log = (tx: Tx | typeof prisma, v: Viewer, what: string, assetId: string | null, meta: Prisma.InputJsonObject) =>
@@ -201,6 +201,12 @@ export async function listItems(v: Viewer, x: ItemQuery): Promise<{ rows: ItemRo
       ${Prisma.join((Object.keys(STATES) as AssetState[]).map((s) => Prisma.sql`count(*) FILTER (WHERE i."state" = ${s})::int AS ${Prisma.raw(`"${s}"`)}`))} FROM ${from} WHERE ${where}`,
   ]);
   return { rows: rows.map(rowOf), total: sums[x.show], counts: sums };
+}
+
+/** For the dashboard: items handed out that nobody has confirmed yet, of the desks the viewer works with. */
+export async function unconfirmed(v: Viewer): Promise<{ id: string; tag: string; kind: string; holderId: string; on: Day; late: boolean }[]> {
+  const desks = await mine(v);
+  return desks.length ? prisma.$queryRaw`SELECT i."id", i."tag", i.kind, i."holderId", i."on", i.late FROM ${await source(v, desks)} WHERE i."step" = 'GIVEN'` : [];
 }
 
 /** For the menu: is the viewer on a desk, and how much of it waits for them. */

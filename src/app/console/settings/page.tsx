@@ -8,9 +8,10 @@ import { Badge, Card, Field, PageHeader, fmtDate } from "@/components/ui";
 import { unnamed } from "@/lib/company";
 import { getAiSettings, getBaseUrl, getEmailSettings } from "@/lib/settings";
 import { redact } from "@/lib/secrets";
-import { saveCompanyName, saveSettings, saveEmailSettings,saveAiSettings, saveHelp, saveRetention, purgeNow } from "../actions";
+import { saveCompanyName, saveSettings, saveEmailSettings, saveAiSettings, saveHelp, saveLimits, saveRetention, purgeNow } from "../actions";
 import { getHelp, KEEP_MONTHS } from "@/lib/desks/help-setup";
 import { hidesAsker } from "@/lib/desks/questions";
+import { homeLimits, LIMITS, MOST_DAYS, type LimitKey } from "@/lib/home/limits";
 import { RETENTION_DAYS } from "@/lib/retention";
 import { getRetention, previewPurge } from "@/lib/retention-server";
 
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function Settings() {
   await requireRole("SUPER_ADMIN");
   const s = (await prisma.setting.findFirst({ where: { key: "platform" } }))?.value as { name?: string; supportEmail?: string; certificateSignatory?: string; baseUrl?: string } | undefined;
-  const [help, smtp, ai, retention, base, company] = await Promise.all([getHelp(),getEmailSettings(), getAiSettings(), getRetention(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } })]);
+  const [limits, help, smtp, ai, retention, base, company] = await Promise.all([homeLimits(), getHelp(), getEmailSettings(), getAiSettings(), getRetention(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } })]);
   const named = !unnamed(company);
   const due = retention.days ? await previewPurge(retention.days) : null;
   const logs = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
@@ -100,6 +101,17 @@ export default async function Settings() {
               <Field label="Who to contact about harassment" hint="Shown on everyone’s Help page, such as the name, phone and email of your committee. No desk ever gets these."><textarea name="contact" className="input min-h-24" maxLength={500} defaultValue={help.contact} /></Field>
               <Field label="Delete closed questions, with their files"><select name="months" className="input" defaultValue={help.months}>{KEEP_MONTHS.map((m) => <option key={m} value={m}>{m} months after they were closed</option>)}</select></Field>
               <Submit>Save help</Submit>
+            </ActionForm>
+          </Card>
+          <Card title="When the dashboard says late">
+            <ActionForm action={saveLimits} className="space-y-3">
+              <p className="text-sm text-ink-500">Working days each thing may wait. Weekends and holidays of the place it belongs to don’t count.</p>
+              <div className="grid grid-cols-2 items-end gap-3">
+                {(Object.keys(LIMITS) as LimitKey[]).map((k) => (
+                  <Field key={k} label={LIMITS[k].label}><input name={k} type="number" inputMode="numeric" min={0} max={MOST_DAYS} step={1} required className="input" defaultValue={limits[k]} /></Field>
+                ))}
+              </div>
+              <Submit>Save days</Submit>
             </ActionForm>
           </Card>
           <Card title="Integrations">

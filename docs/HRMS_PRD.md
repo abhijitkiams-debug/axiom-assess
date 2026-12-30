@@ -306,6 +306,9 @@ Third (approved 2026-12-28): [openings](../specs/features/openings/SPEC.md).
 First spec (approved 2026-12-28, live): [time-and-exit](../specs/features/time-and-exit/SPEC.md).
 Second (approved 2026-12-29): [run-the-day](../specs/features/run-the-day/SPEC.md).
 Third (draft, 2026-12-29): [harassment-cases](../specs/features/harassment-cases/SPEC.md).
+Fourth (approved, 2026-12-30): [hr-home](../specs/features/hr-home/SPEC.md), the menu in sections, a dashboard and the organisation chart.
+Fifth (approved, 2026-12-30): [field-hiring](../specs/features/field-hiring/SPEC.md), from the owner's field officer document.
+Sixth (approved, 2026-12-30): [hiring-plan](../specs/features/hiring-plan/SPEC.md), each role's rounds and moves that happen by themselves. Comes before field-hiring.
 *Done when* a pilot company completes a month without its old attendance sheet and hands payroll a locked input file.
 
 **R3: Pay and settle.** Payroll, statutory files, tax, expenses, full settlement.

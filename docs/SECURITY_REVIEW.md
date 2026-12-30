@@ -531,3 +531,21 @@ Accepted: HR and Company Admin see how many private questions wait at each desk,
 Accepted (low): someone with SQL access to the log can see who asked something private, not what. So can Company Admin if release 17 is put back.
 
 Status: findings of two independent reviews (code, security) fixed but the last one; see specs/features/run-the-day/REVIEW.md. The fixes were reviewed by nobody but the author. No critical or high finding.
+
+## 2026-12-30: HR home, release 19: menu and dashboard
+
+Change: one page that counts what waits in every part of Axiom, a list behind each number, one route, one action. No new table and no new right.
+
+| Threat | Mitigation |
+|---|---|
+| A count or name reaches someone who may not see that person | Each line uses the rule of the page it leads to: employees in the reader's scope, offers they may read. Never themself. HR without employees gets no line about people |
+| A private question shows by its number, name or subject | Counted only for who may read it, never with its subject; in the file only "N private". Private leave shows as leave |
+| An offer or applicant the reader has an interest in | Offers they made, or of people they referred, are not offered to them for approval. The approval itself checks again |
+| The menu hides a page and that is taken for a lock | It isn't one: each page keeps its own check, tested for every role |
+| Changed addresses (filters, line, figure) | Only ids and known names are taken; anything else is no filter or "Page not found" |
+| Formulas in the spreadsheet | Written by the same helper as every other download |
+| Another company | Every page, list, figure and the download are in the two-company test |
+
+Accepted (low): applicants the reader referred count among those to answer; "Days to a yes" names people to all HR, as the job's page does.
+
+Status: findings of two independent reviews in specs/features/hr-home/REVIEW.md. The fixes were reviewed by nobody but the author. No critical security finding.

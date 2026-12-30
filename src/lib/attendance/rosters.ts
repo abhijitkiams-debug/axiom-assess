@@ -10,7 +10,7 @@ import { leaveWrite, why } from "../leave/entries";
 import { answerers, mayAnswer, recount } from "../leave/requests";
 import { inScope, peopleWhere, type Viewer } from "../people/access";
 import { Refused, type Tx } from "../people/changes";
-import { addDays, isDay, toDay, type Day } from "../people/fields";
+import { addDays, isDay, toDay, todayIn, type Day } from "../people/fields";
 import { isUniqueViolation } from "../students";
 import { eachDay, workOn } from "../time/calendar";
 import { timelines, type Db, type Timeline } from "../time/timeline";
@@ -285,18 +285,18 @@ export async function answerSwaps(v: Viewer, ids: string[], yes: boolean, reason
 }
 
 type Side = { id: string; name: string; says: string };
-export type SwapWaiting = { id: string; day: Day; from: Side; to: Side };
+export type SwapWaiting = { id: string; askedOn: Day; day: Day; from: Side; to: Side };
 /** Swaps both agreed to that wait for the viewer, by the same rule as leave. `all`: everything HR may answer. */
 export async function swapsFor(v: Viewer, all = false): Promise<SwapWaiting[]> {
   if (!v.scope && !v.reports.length) return [];
   const rows = await prisma.swap.findMany({ where: { state: "AGREED", day: { gte: new Date(v.today) }, fromId: { notIn: v.selves }, toId: { notIn: v.selves } }, orderBy: [{ day: "asc" }, { id: "asc" }] });
   if (!rows.length) return [];
-  const [{ at, waits }, shifts] = await Promise.all([answerers(v), shiftsOf(prisma)]), shift = new Map(shifts.map((s) => [s.id, s]));
+  const [{ at, zone, waits }, shifts] = await Promise.all([answerers(v), shiftsOf(prisma)]), shift = new Map(shifts.map((s) => [s.id, s]));
   const may = (id: string) => v.reports.includes(id) || inScope(v.scope, at.get(id)!);
   const wait = rows.filter((s) => may(s.fromId) && may(s.toId) && (all ? inScope(v.scope, at.get(s.fromId)!) : waits(s.fromId, s.createdAt)));
   const days = await prisma.rosterDay.findMany({ where: { OR: wait.map((s) => ({ day: s.day, employeeId: { in: [s.fromId, s.toId] } })) } });
   const side = (id: string, day: Date): Side => ({ id, name: at.get(id)!.name, says: says(days.find((r) => r.employeeId === id && +r.day === +day) ?? { work: 0, shiftId: null }, shift) });
-  return wait.map((s) => ({ id: s.id, day: toDay(s.day), from: side(s.fromId, s.day), to: side(s.toId, s.day) }));
+  return wait.map((s) => ({ id: s.id, askedOn: todayIn(zone, s.createdAt), day: toDay(s.day), from: side(s.fromId, s.day), to: side(s.toId, s.day) }));
 }
 
 /* ------------------------------ One's own ------------------------------ */
