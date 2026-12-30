@@ -17,6 +17,7 @@ import { makeLetter } from "../../src/lib/offers/pdf";
 import { seal, sealBytes } from "../../src/lib/secrets";
 import { signSession, type Role } from "../../src/lib/session";
 import { companyRows, MARK, type CompanyKey } from "../fixtures/company-rows";
+import { JPEG } from "../fixtures/photo";
 import { appUrl, hasTestDb, run, testDb, type TestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
@@ -545,7 +546,15 @@ const PAGES: Record<string, Page[]> = {
   "/my/help/[id]": [{ url: (b) => `/my/help/${b("help2")}`, by: "employee", see: `${H} words2` }, { url: (b) => `/my/help/${b("help4")}`, by: "employee", see: "Not solved?" }],
   "/console/desks/questions": [{ url: () => "/console/desks/questions", by: "hr", see: `${H} payslip2` }, { url: () => "/console/desks/questions?show=closed&q=next", by: "admin", see: `${H} payslip4` }],
   "/console/desks/questions/[id]": [{ url: (b) => `/console/desks/questions/${b("help2")}`, by: "hr", see: `${H} words2` }, { url: (b) => `/console/desks/questions/${b("help2")}?do=note`, by: "admin", see: "A note for the desk" }],
+  "/console/chart": [{ url: () => "/console/chart?open=all", by: "hr", see: `${H} person` }, { url: (b) => `/console/chart?who=${b("person")}`, by: "admin", see: `${H} person` }, { url: () => "/console/chart?view=department", by: "admin", see: `${H} boss` }, { url: () => "/console/chart?open=all&on=2024-01-01", by: "hr", see: `${H}` }],
+  "/console/chart/people/[id]": [{ url: (b) => `/console/chart/people/${b("person")}`, by: "hr", see: `${H} boss` }],
+  "/console/chart/departments/[id]": [{ url: (b) => `/console/chart/departments/${b("department")}`, by: "hr", see: `${H} boss` }],
+  "/console/chart/gaps": [{ url: () => "/console/chart/gaps", by: "hr", see: `${H} boss` }, { url: () => "/console/chart/gaps", by: "admin", see: `${H} team` }],
+  "/my/chart": [{ url: () => "/my/chart?open=all", by: "employee", see: `${H} person` }, { url: (b) => `/my/chart?who=${b("person")}`, by: "employee", see: `${H} person` }, { url: () => "/my/chart?view=department", by: "interviewer", see: `${H} boss` }],
+  "/my/chart/people/[id]": [{ url: (b) => `/my/chart/people/${b("person")}`, by: "employee", see: `${H} boss` }],
+  "/my/chart/departments/[id]": [{ url: (b) => `/my/chart/departments/${b("department")}`, by: "employee", see: `${H} boss` }],
   "/console/structure": [
+    { url: (b) => `/console/structure?kind=DEPARTMENT&edit=${b("department")}`, by: "admin", see: `${H} boss` },
     { url: () => "/console/structure?kind=DEPARTMENT", by: "hr", see: `${H} team` },
     { url: (b) => `/console/structure?kind=GRADE&edit=${b("grade")}`, by: "admin", see: `Edit ${H} grade` },
   ],
@@ -593,6 +602,9 @@ const ROUTES: Record<string, Route[]> = {
     { method: "POST", url: () => "/api/questions", body: (b) => parts({ id: b("help4"), seq: 1, text: "Still not there." }), by: "employee", status: 200, see: /"id":"home-help4"/ },
   ],
   "/api/question-files/[id]": [{ url: (b) => `/api/question-files/${b("help-file2")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/question-files/${b("help-file3")}`, by: "interviewer", status: 200, see: "%PDF" }],
+  "/api/photos": [{ method: "POST", url: () => "/api/photos", body: () => parts({ file: new File([new Uint8Array(JPEG)], "me.jpg") }), by: "employee", status: 200, see: /"id":"home-next"/ }],
+  "/api/photos/[id]": [{ url: (b) => `/api/photos/${b("person")}`, by: "employee", status: 200, see: `${H} face` }, { url: (b) => `/api/photos/${b("person")}`, by: "hr", status: 200, see: `${H} face` }],
+  "/api/export/chart": [{ url: () => "/api/export/chart", by: "hr", status: 200, see: `${H} person` }, { url: () => "/api/export/chart?on=2024-01-01", by: "employee", status: 200, see: `${H} person` }],
   "/api/leave-files": [{ method: "POST", url: () => "/api/leave-files", body: (b) => parts({ ask: b("leave3"), file: signedPdf() }), by: "employee", status: 200, see: /"id":/ }],
   "/api/leave-files/[id]": [{ url: (b) => `/api/leave-files/${b("leave-file")}`, by: "hr", status: 200, see: "%PDF" }],
   "/api/export/leave": ["leave", "waiting", "balances", "entries"].map((what) => ({ url: () => `/api/export/leave?what=${what}&from=2025-01-01&to=${what === "balances" ? week(1).toDay : "2099-12-31"}`, by: "hr" as const, status: 200, see: `${H} person` })),
@@ -668,6 +680,7 @@ const ACTIONS: Record<string, Action[]> = {
   "src/app/account/actions.ts": [{ name: "changePassword", by: "viewer", args: ({ t }) => form({ current: t.startsWith("own") ? PASSWORD : "wrong", next: "test-only-pass-2", confirm: "test-only-pass-2" }) }],
   "src/app/my/actions.ts": [
     { name: "showMine", by: "employee", page: "/my", args: () => [], want: /"details":/ },
+    { name: "removeMyPhoto", by: "employee", page: "/my", args: () => [] },
     { name: "saveMine", by: "employee", page: "/my", args: ({ t }) => form({ version: t.startsWith("own") ? 1 : 0, phone: t, birthDate: "1990-01-01" }) },
   ],
   [`${C}offer-actions.ts`]: [ // revisions follow on from the call before; the offer ends, so its drive and person can change again
@@ -903,6 +916,9 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "correctEntry", args: ({ a, b }) => form({ id: a("person"), version: 6, entry: b("person-location"), field: "DEPARTMENT", value: "none", startsOn: "2021-01-01", reason: "x" }), want: /Everyone needs a location/ },
     { name: "undoEntry", args: ({ a, b }) => [a("person"), 6, b("person-location")], want: /already started/ },
     { name: "moveTeam", args: ({ a, b }) => form({ id: a("boss"), person: [`${b("person")} 6`], MANAGER: b("003"), startsOn: "2097-01-01", reason: "x" }) },
+    { name: "saveStructureItem", args: ({ a, b, t }) => form({ kind: "DEPARTMENT", id: a("department"), name: t, head: b("001") }) },
+    { name: "giveNewManager", args: ({ a, b }) => form({ person: [`${a("person")} 7`], MANAGER: b("003"), startsOn: "2095-01-01", reason: "x" }) },
+    { name: "giveNewManager", args: ({ a, b }) => form({ person: [`${b("person")} 8`], MANAGER: a("001"), startsOn: "2096-01-01", reason: "x" }) },
     { name: "rehireEmployee", args: ({ b }) => form({ id: b("boss"), version: 1, joinedOn: "2030-01-01" }), want: /no last day/ },
     { name: "saveHiredFrom", args: ({ a, b }) => form({ id: a("next"), version: 2, who: `${b("student2")}@example.test` }) },
     { name: "clearHiredFrom", args: ({ b }) => [b("next"), 3] },
@@ -1171,7 +1187,7 @@ test("a suspended company's people are signed out at once (AC-A6)", opts, async 
 });
 
 test("employee pages exist for Company Admin and allowed HR only, and access ends with the HR role", opts, async () => {
-  const pages = ["/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/attendance", "/console/attendance/home-person", "/console/attendance/setup", "/console/attendance/files", "/console/exits", "/console/exits/home-exit", "/console/exits/setup", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5", "/console/joining", "/console/joining/setup", "/console/policies", "/console/policies/new", "/console/policies/home-company-policy", "/console/letters", "/console/letters?tab=several", "/console/assets", "/console/assets/home-asset", "/console/assets/import", "/console/desks", "/console/letters?tab=check&number=2026-00001", "/console/probation", "/console/waiting/leave", "/console/waiting/unanswered", "/console/figures/headcount", "/console/figures/hired"];
+  const pages = ["/console/chart?open=all", "/console/chart/people/home-person", "/console/chart/departments/home-department", "/console/chart/gaps", "/console/employees", "/console/employees/home-person", "/console/employees/new", "/console/structure", "/console/employees/import", "/console/employees/sign-ins", "/console/groups", "/console/attendance", "/console/attendance/home-person", "/console/attendance/setup", "/console/attendance/files", "/console/exits", "/console/exits/home-exit", "/console/exits/setup", "/console/offers", "/console/offers/home-offer", "/console/offers/new?candidate=home-student5", "/console/joining", "/console/joining/setup", "/console/policies", "/console/policies/new", "/console/policies/home-company-policy", "/console/letters", "/console/letters?tab=several", "/console/assets", "/console/assets/home-asset", "/console/assets/import", "/console/desks", "/console/letters?tab=check&number=2026-00001", "/console/probation", "/console/waiting/leave", "/console/waiting/unanswered", "/console/figures/headcount", "/console/figures/hired"];
   const reply = async (w: Who) => Promise.all(pages.map((u) => ask(u, { as: cookie.home[w] })));
   const closed = async (w: Who, status = false) => { for (const r of await reply(w)) if (r.status === 200 && /HOMEMARK (person|team|entity|import|fresh|group|title|ask|company policy|bank|proof|desk|laptop|assets)/.test(r.text)) failures.push(`${w} saw an employee page`);
     // Nothing says that there is an offer, and its letter doesn't open (BR-10). HR who only run tests see its status, and no way in (D6).
@@ -1236,10 +1252,10 @@ test("employees and managers see only what is theirs to see (AC-B7, FR-B9 to B12
   const [mine, directory, team] = await Promise.all([ask("/my", { as: cookie.home.employee }), ask("/my/directory", { as: cookie.home.employee }), ask("/my/team", { as: cookie.home.interviewer })]);
   for (const [where, r] of Object.entries({ mine, directory, team })) assert.doesNotMatch(r.text, /home address|why moved|scorecard|HOMEMARK (test|student|comment)/, where);
   assert.match(directory.text, /home-person@example\.test/);
-  assert.doesNotMatch(directory.text, /home-00[123]|Reports to|2021/, "five things about each person, and no more");
+  assert.doesNotMatch(directory.text, /home-00[123]|2021/, "what hr-home D8 lists about each person, and no more");
   assert.doesNotMatch(mine.text, /href="\/my\/team"/, "nobody reports to them");
   assert.match(team.text, /href="\/my\/team"/);
-  for (const w of ["viewer", "college-admin", "student"] as const) for (const url of ["/my", "/my/team", "/my/directory", "/my/refer"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|next|boss|job)/, `${w} ${url}`);
+  for (const w of ["viewer", "college-admin", "student"] as const) for (const url of ["/my", "/my/team", "/my/directory", "/my/refer", "/my/chart?open=all", "/my/chart/people/home-person", "/my/chart/departments/home-department", "/api/photos/home-person", "/api/export/chart"]) assert.doesNotMatch((await ask(url, { as: cookie.home[w] })).text, /HOMEMARK (person|next|boss|job)/, `${w} ${url}`);
   // Nobody opens another's private details but HR, and nobody at all without a record of their own.
   for (const w of ["employee", "interviewer", "viewer", "student"] as const) assert.doesNotMatch((await act("employee-actions.ts", "showPrivate", ["home-person"], w, w === "employee" ? "/my" : undefined)).text, /home address/, w);
   const landed = await ask("/console", { as: cookie.home.employee });

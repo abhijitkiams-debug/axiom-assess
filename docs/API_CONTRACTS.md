@@ -294,6 +294,15 @@ HR home (release 19):
 | `GET /api/export/home?entity=&location=&department=&job=&source=&createdBy=` | A spreadsheet of what waits, the figures and the funnel, as the reader sees them on the dashboard. Private questions only as a number. Company Admin and HR. Logged |
 | `saveLimits` (`console/actions.ts`) | After how many working days each kind of thing is late, 0 to 60. Company Admin. Logged |
 
+Organisation chart (release 20):
+
+| Action or route | Does |
+|---|---|
+| `GET /api/export/chart?on=` | A spreadsheet of the people and managers on the reader's chart. `on` counts for HR only; not a date is 400; more than 10 a minute is 429. Logged |
+| `POST /api/photos` | The signed-in employee's own photo: a JPEG, cleaned and sealed |
+| `GET /api/photos/[id]` | The photo of an employee, for those who may see them on the chart; otherwise 404 |
+| `giveNewManager` (`console/employee-actions.ts`) | Several people, one manager, from a date, with a reason. All or none. HR for each of them, never for themself |
+
 ## Events / Webhooks / Jobs
 The hourly job in `src/lib/retention-server.ts` also deletes questions closed longer ago than the company keeps them. It also starts probations for those who have joined, writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.
 

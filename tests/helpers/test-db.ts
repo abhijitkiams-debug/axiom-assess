@@ -62,5 +62,7 @@ export const EMPTY_ATTENDANCE = `TRUNCATE "Mark", "MarkPlace", "DayFix", "Sheet"
 export const EMPTY_POLICIES = [`TRUNCATE "PolicyAcceptance", "PolicyVersion", "CompanyPolicy", "LetterRequest", "LetterCount"`, `DELETE FROM "EmployeeFile" WHERE purpose = 'GENERAL'`, `UPDATE "EmployeeFile" SET number = NULL`, `DELETE FROM "LetterTemplate" WHERE purpose = 'GENERAL'`];
 /** Empties what a release-18 database refuses to delete while it is open (questions), so that a test can go on to an undo. Test databases only. */
 export const EMPTY_HELP = `TRUNCATE "HelpFile", "HelpEntry", "HelpQuestion"`;
+/** Empties what a release-20 database refuses to lose (photos, heads of departments), so that a test can go on to an undo. Test databases only. */
+export const EMPTY_CHART = [`TRUNCATE "EmployeePhoto"`, `UPDATE "OrgItem" SET "headId" = NULL`];
 /** Empties what a release-17 database refuses to delete row by row (the history of items), so that a test can go on to an undo. */
 export const EMPTY_ASSETS = [`DELETE FROM "JoiningTask" WHERE owner = 'DESK'`, `DELETE FROM "ExitTask" WHERE owner = 'DESK'`, `TRUNCATE "AssetEntry", "Asset"`];

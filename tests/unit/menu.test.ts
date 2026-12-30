@@ -9,9 +9,9 @@ const links = (m: ReturnType<typeof menuFor>) => m.flatMap((s) => s.items.map((i
 const TESTS = ["/", "/assessments", "/candidates", "/drives", "/monitor", "/violations", "/results", "/analytics"];
 const HIRING = [...TESTS, "/questions", "/subjects", "/colleges", "/openings", "/interviews"];
 const PEOPLE = ["/employees", "/leave", "/attendance", "/groups", "/policies", "/letters", "/offers", "/joining", "/exits"];
-const NEW = ["/structure", "/probation"]; // pages that existed without a link of their own
+const NEW = ["/structure", "/probation", "/chart"]; // pages that existed without a link of their own
 
-test("every role keeps the links it had, and gains only Structure and Probation", () => {
+test("every role keeps the links it had, and gains only Structure, Probation and the chart", () => {
   const before: [string, ReturnType<typeof menuFor>, string[]][] = [
     ["Company Admin", who("SUPER_ADMIN", { employees: true, allPeople: true, linked: true }), [...HIRING, ...PEOPLE, "/assets", "/desks", "/admins", "/pilots", "/settings", "/my", ...NEW]],
     ["HR for everyone", who("HR", { employees: true, allPeople: true }), [...HIRING, ...PEOPLE, "/assets", "/desks", ...NEW]],
@@ -30,7 +30,7 @@ test("the sections stand in the order a person goes through them, and an empty o
   assert.deepEqual(names(all), [null, "Hiring", "Tests", "Onboarding", "People", "Time and payroll", "Training and performance", "Exit", "Setup"]);
   assert.deepEqual(all.map((s) => s.items.map((i) => i.label).join(", ")), [
     "Dashboard, My interviews, My record", "Openings, Drives, Candidates, Offers", "Assessments, Question bank, Subjects, Colleges, Live monitor, Proctoring review, Results, Analytics", "Joining",
-    "Employees, Structure, Groups, Policies, Letters, Assets, Desks", "Attendance, Leave", "Probation", "Exits", "Users, Settings, Pilot requests",
+    "Employees, Organisation chart, Structure, Groups, Policies, Letters, Assets, Desks", "Attendance, Leave", "Probation", "Exits", "Users, Settings, Pilot requests",
   ]);
   assert.deepEqual(names(who("HR")), [null, "Hiring", "Tests"]);
   assert.equal(who("COLLEGE_ADMIN")[0].items[0].label, "Overview", "colleges keep theirs");

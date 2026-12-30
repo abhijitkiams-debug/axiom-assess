@@ -549,3 +549,24 @@ Change: one page that counts what waits in every part of Axiom, a list behind ea
 Accepted (low): applicants the reader referred count among those to answer; "Days to a yes" names people to all HR, as the job's page does.
 
 Status: findings of two independent reviews in specs/features/hr-home/REVIEW.md. The fixes were reviewed by nobody but the author. No critical security finding.
+
+## 2026-12-30: HR home, release 20: organisation chart, profiles, photos
+
+Change: everyone who works here now sees who reports to whom, today, and each other's photo (owner's approval: D8 and D9 in the design). Before, the directory showed no manager. New: `OrgItem.headId`, table `EmployeePhoto`, three routes.
+
+| Threat | Mitigation |
+|---|---|
+| An employee sees more of a colleague than D8 lists, by page or direct request | One function reads the chart and one the profile; the joining date goes only to the person, those above them and HR for their place. Employees get today only, whatever date they ask for |
+| HR for some places learns of others | They see whom they look after, and the managers above by name and job. On another day a manager outside their places is a name only: no job, no manager of their own, so a planned promotion or move stays unseen. Counts are of the people on their chart |
+| A resignation shows before it is told | In Gaps only to HR who look after the one resigning. The chart never shows it |
+| A photo carries a location, or isn't a photo | The browser redraws it; the server rebuilds the file from the picture parts alone and refuses the rest, over 1,024 pixels a side, or over 20 scans. Sealed like every other file (ADR-008), served as an image and nothing else |
+| Photos of people who left | Only while they work here; the hourly job deletes them afterwards |
+| A photo changed for someone else | Only the person, from their own page; whose photo it is comes from the session, not the form (D9). HR can neither add nor remove one |
+| A head of another company, or of a location | Refused by the database |
+| HR giving themself a new manager, or making a loop | Refused, as for every other change of manager, on every later date too |
+| Formulas in the sheet; many downloads | Same helper as every other download; logged first; 10 a minute |
+| Another company | Every page, route and action is in the two-company test |
+
+Accepted (low): opening a photo isn't logged. Each photo checks the reader again, so a page of 50 photos asks 50 times: 0.3 s.
+
+Status: findings of two independent reviews in specs/features/hr-home/REVIEW.md. The fixes were reviewed by nobody but the author. No critical finding.

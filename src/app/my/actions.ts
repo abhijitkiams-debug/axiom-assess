@@ -6,6 +6,7 @@ import type { ActionResult } from "@/app/console/actions";
 import { openPrivate, Refused, savePrivate, Stale, type Private } from "@/lib/people/changes";
 import { contact, version } from "@/lib/people/form";
 import { requireEmployee } from "@/lib/people/guard";
+import { removePhoto } from "@/lib/people/photo";
 
 /* Whose record it is comes from the session, never from the page. */
 
@@ -13,6 +14,11 @@ import { requireEmployee } from "@/lib/people/guard";
 export async function showMine(): Promise<{ details: Private | null }> {
   const { actor, id } = await requireEmployee();
   return { details: await openPrivate(actor, id) };
+}
+
+export async function removeMyPhoto(): Promise<void> {
+  await removePhoto((await requireEmployee()).viewer);
+  revalidatePath("/my");
 }
 
 /** Only these contact details are the person's own to change (AC-B7). */

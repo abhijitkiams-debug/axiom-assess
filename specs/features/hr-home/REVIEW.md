@@ -1,6 +1,6 @@
 # REVIEW: HR home
 
-## Release 19: menu and dashboard (2026-12-30)
+## Release 19: menu and dashboard (live 2026-12-30)
 Two independent reviews of the finished work: code and security. No critical finding, one high. The fixes were reviewed by nobody but the author.
 
 Proof: **failed first** = its test was seen to fail before the fix. **Read** = no test shows it. **Browser** = seen in a browser.
@@ -26,3 +26,35 @@ Proof: **failed first** = its test was seen to fail before the fix. **Read** = n
 - The number beside Offers in the menu still counts an offer of someone the reader referred. Older than this change; follow-up.
 - HR for some places still sees every job, as on the Openings page.
 - Past months of "Places open" are approximate, and the page says so: Axiom doesn't keep each pause or change of places.
+
+## Release 20: organisation chart (not live yet)
+Two independent reviews of the finished work: code and security. No critical finding, three important. The fixes were reviewed by nobody but the author.
+
+Proof as above.
+
+| # | Finding | Outcome | Proof |
+|---|---|---|---|
+| 1 | Important, security: on another date, HR for one place saw the job and manager that day of managers outside it, so also a planned promotion or move | Fixed: on another date such a manager is a name only, and the way up ends there | Failed first |
+| 2 | Important: a manager who had left once and come back counted as leaving | Fixed: only an exit from their present time here counts | Failed first |
+| 3 | Important: someone whose next manager is already planned stayed in Gaps | Fixed: not a gap | Failed first |
+| 4 | Space did nothing on the button that opens a team | Fixed: it is a link, and says so | Browser |
+| 5 | The directory named a manager who has left | Fixed | Failed first |
+| 6 | The answer vanished when the last gap was closed | Fixed | Browser |
+| 7 | "3 people have a new manager" also counted those who had that manager already | Fixed: says how many moved, from when, and how many already did | Failed first |
+| 8 | Structure showed a head who has left | Fixed: same source as the chart | Read |
+| 9 | A manager on notice without a last day yet wasn't in Gaps | Fixed | Failed first |
+| 10 | "Move the whole team" led nowhere for HR who is that manager | Fixed: not offered | Failed first |
+| 11 | Security, low: no limit on downloads | Fixed: 10 a minute | Browser |
+| 12 | Security, low: a photo could be made to keep every screen that shows it busy | Fixed: at most 20 scans | Failed first |
+| 13 | The author: the chart stayed closed when one person without a manager stood beside the top person | Fixed: opens at whoever has the most people | Failed first |
+
+**Left as they are**
+- Every photo checks its reader again (security, low): 50 at once take 0.3 s.
+- Who heads a department shows also to HR who don't look after that person: whom to go to is for everyone (D10).
+- After a photo is changed, a page already open shows the old one until it is loaded again.
+- On a phone a green answer can break inside a date ("2 | 027"). The shared message box breaks anywhere, for long links; older than this change, follow-up.
+
+**Decided while building**
+- Heads have no history, so they show for today only.
+- "Joined on" shows to the person, those above them and HR for their place, not to every colleague.
+- The sheet has no employee number. Employees may download too, for today only.

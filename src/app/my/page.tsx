@@ -6,6 +6,7 @@ import { filesOf, missingOf, myJoining } from "@/lib/offers/joining";
 import MyItems from "@/components/MyItems";
 import MyJoining from "@/components/MyJoining";
 import Papers from "@/components/Papers";
+import PhotoForm from "@/components/PhotoForm";
 import PrivateDetails from "@/components/PrivateDetails";
 import { Card, Facts, PageHeader } from "@/components/ui";
 
@@ -15,11 +16,12 @@ export const dynamic = "force-dynamic";
 export default async function MyRecord({ searchParams: s }: { searchParams: { saved?: string } }) {
   const { viewer, id } = await requireEmployee();
   const p = await personOn(id, viewer.today);
-  const [joining, papers, held, items, manager, { version }] = await Promise.all([
+  const [joining, papers, held, items, manager, { version }, photo] = await Promise.all([
     myJoining(viewer), filesOf(id), myItems(id),
     prisma.orgItem.findMany({ where: { id: { in: FIELDS.map((f) => p[COLUMN[f]]).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
     p.managerId ? prisma.employee.findUnique({ where: { id: p.managerId }, select: { name: true } }) : null,
     prisma.employee.findUniqueOrThrow({ where: { id }, select: { version: true } }),
+    prisma.employeePhoto.count({ where: { employeeId: id } }),
   ]);
   const value = (f: (typeof FIELDS)[number]) =>
     f === "MANAGER" ? manager?.name : f === "EMPLOYMENT_TYPE" ? p.employmentType && TYPE_LABEL[p.employmentType] : items.find((i) => i.id === p[COLUMN[f]])?.name;
@@ -34,6 +36,7 @@ export default async function MyRecord({ searchParams: s }: { searchParams: { sa
           <Facts rows={[...FIELDS.map((f): [string, string | null | undefined] => [FIELD_LABEL[f], value(f)]), ["Work email", p.workEmail], ["Joined", showDay(toDay(p.joinedOn))]]} />
           <p className="mt-5 text-sm text-ink-500">Something wrong here? Tell HR.</p>
         </Card>
+        <Card title="Your photo"><PhotoForm id={id} name={p.name} photo={photo > 0} /></Card>
         <MyItems items={held} />
         <Papers papers={papers} />
         <Card title="Private details"><PrivateDetails key={version} own version={version} canEdit /></Card>

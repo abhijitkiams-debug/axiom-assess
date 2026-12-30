@@ -147,15 +147,15 @@ export async function listPeople(v: Viewer, x: ListQuery): Promise<{ rows: ListR
   return { rows, total: n };
 }
 
-export type Listed = { name: string; workEmail: string | null; designation: string | null; department: string | null; location: string | null };
-/** The directory (FR-B9): these five details of everyone working here, for everyone working here. Nothing else is read, so nothing else can slip out. */
+export type Listed = { id: string; name: string; workEmail: string | null; designation: string | null; department: string | null; location: string | null; manager: string | null };
+/** The directory (FR-B9, hr-home FR-C7): these details of everyone working here, for everyone working here. Nothing else is read, so nothing else can slip out. */
 export async function listDirectory(v: Viewer, q: string, page: number): Promise<{ rows: Listed[]; total: number }> {
   if (!v.employed) return { rows: [], total: 0 };
   const like = contains(q);
   const from = Prisma.sql`FROM employees_as_of(${v.today}::date) t LEFT JOIN "OrgItem" g ON g."id" = t."designationId" LEFT JOIN "OrgItem" d ON d."id" = t."departmentId" LEFT JOIN "OrgItem" l ON l."id" = t."locationId"
     WHERE t."status" IN ('active', 'notice') AND (t."name" ILIKE ${like} OR t."workEmail" ILIKE ${like} OR g."name" ILIKE ${like} OR d."name" ILIKE ${like} OR l."name" ILIKE ${like})`;
   const [rows, [{ n }]] = await Promise.all([
-    prisma.$queryRaw<Listed[]>`SELECT t."name", t."workEmail", g."name" AS designation, d."name" AS department, l."name" AS location ${from} ORDER BY t."name", t."id" LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`,
+    prisma.$queryRaw<Listed[]>`SELECT t."id", t."name", t."workEmail", g."name" AS designation, d."name" AS department, l."name" AS location, (SELECT m."name" FROM "Employee" m WHERE m."id" = t."managerId" AND EXISTS (SELECT 1 FROM "EmploymentPeriod" e WHERE e."employeeId" = m."id" AND e."joinedOn" <= ${v.today}::date AND (e."lastDay" IS NULL OR e."lastDay" >= ${v.today}::date))) AS manager ${from} ORDER BY t."name", t."id" LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`,
     prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${from}`,
   ]);
   return { rows, total: n };

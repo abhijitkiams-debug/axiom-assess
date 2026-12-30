@@ -31,12 +31,16 @@ before(async () => {
 });
 after(async () => { await d?.close(); });
 
-test("the directory: five details of everyone working here, and nothing else (FR-B9)", opts, async () => {
+test("the directory: what hr-home D8 lists of everyone working here, and nothing else (FR-B9, FR-C7)", opts, async () => {
   const look = async (v: Viewer, q = "") => asHome(() => listDirectory(v, q, 1));
   const all = await look(await view("lee", "EMPLOYEE"));
   assert.deepEqual(all.rows.map((r) => r.name), ["Bo Boss", "Lee Lead", "Ola Other", "Ray Rep"], "nobody who left or has not joined");
   assert.equal(all.total, 4);
-  assert.deepEqual(all.rows[0], { name: "Bo Boss", workEmail: "bo@example.test", designation: "Lead", department: "Risk", location: "Bengaluru" });
+  assert.deepEqual(all.rows[0], { id: p.boss, name: "Bo Boss", workEmail: "bo@example.test", designation: "Lead", department: "Risk", location: "Bengaluru", manager: null });
+  assert.equal(all.rows[1].manager, "Bo Boss");
+  await d.query(`UPDATE "EmploymentPeriod" SET "lastDay" = '2026-12-01' WHERE "employeeId" = '${p.boss}'`);
+  assert.equal((await look(await view("lee", "EMPLOYEE"))).rows[0].manager, null, "a manager who has left is nobody to go to");
+  await d.query(`UPDATE "EmploymentPeriod" SET "lastDay" = NULL WHERE "employeeId" = '${p.boss}'`);
   for (const [q, names] of [["cards", ["Ray Rep"]], ["PUNE", ["Ray Rep"]], ["bo@", ["Bo Boss"]], ["100%", []]] as const) assert.deepEqual((await look(await view("lee", "EMPLOYEE"), q)).rows.map((r) => r.name), names, q);
   assert.equal((await look(await view("jo", "EMPLOYEE"))).total, 0, "not before they join");
 });

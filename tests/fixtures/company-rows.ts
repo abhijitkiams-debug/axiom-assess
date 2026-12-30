@@ -160,6 +160,9 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     ...[["asked", 1, "ASKED", "NULL"], ["note", 2, "NOTE", id("desk")], ["wait", 3, "WAIT", "NULL"]].map(([k, n, step, desk]) =>
       `INSERT INTO "HelpEntry"(id, "questionId", seq, step, text, "deskId", "on", "createdById", "companyId") VALUES (${id(`help-${k}`)}, ${id("help")}, ${n}, '${step}', ${sealed(`${m} secret ${k}`, `help-entry:${c}-help-${k}`)}, ${desk}, '2026-03-02', ${id("hr")}, '${c}')`),
     `INSERT INTO "HelpFile"(id, "entryId", n, name, type, size, data, "companyId") VALUES (${id("help-file")}, ${id("help-asked")}, 1, ${sealed(`${m} secret.pdf`, `help-file-name:${c}-help-file`)}, 'pdf', 10, ${sealed(`${m} secret file`, `help-file:${c}-help-file`)}, '${c}')`,
+    // The organisation chart: the person has a photo, and the boss heads the department.
+    `INSERT INTO "EmployeePhoto"("employeeId", type, size, data, "companyId") VALUES (${id("person")}, 'jpg', 10, ${sealed(`${m} face`, `employee-photo:${c}-person`)}, '${c}')`,
+    `UPDATE "OrgItem" SET "headId" = ${id("boss")} WHERE id = ${id("department")}`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

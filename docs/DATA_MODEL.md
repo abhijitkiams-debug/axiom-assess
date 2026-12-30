@@ -305,6 +305,13 @@ Migration `9h_helpdesk`. All four tables have `companyId` and the lock.
 | `HelpEntry` | One line: its number (unique in the question), step, sealed text, day, by whom; the desk a note belongs to, or where it was handed. Never edited, by the database; goes only with its question |
 | `HelpFile` | A sealed file of a line, its name sealed too |
 
+Organisation chart (hr-home release 20, migration `9i_org_chart`):
+
+| Table or column | Holds |
+|---|---|
+| `EmployeePhoto` | One photo per employee, sealed with `SETTINGS_KEY`. Deleted when they have left |
+| `OrgItem.headId` | Who heads a department. Only on a department, only someone of the same company. No history: shown for today only |
+
 When an answer is due is stored nowhere: `src/lib/desks/clock.ts` works it out. The database refuses to delete a question that isn't closed. Who asked or answered one can't be deleted. The setting `helpdesk` holds who to contact about harassment and the months closed questions are kept.
 
 ### Rosters (time-and-exit release 15)

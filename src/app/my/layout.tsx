@@ -37,7 +37,7 @@ export default async function MyLayout({ children }: { children: React.ReactNode
     { href: "/my/help", label: replies ? `Help (${replies})` : "Help" },
     ...(desk.on ? [{ href: "/my/desk", label: desk.waiting + questions ? `My desk (${desk.waiting + questions})` : "My desk" }] : []),
     ...(viewer.reports.length ? [{ href: "/my/team", label: "My team" }, ...(rules ? [{ href: "/my/attendance/team", label: "Team attendance" }] : []), ...(shifts ? [{ href: "/my/roster/team", label: "Team roster" }] : [])] : []),
-    ...(viewer.employed ? [{ href: "/my/directory", label: "Directory" }, { href: "/my/refer", label: "Refer someone" }, { href: "/my/leaving", label: "Leaving" }] : []),
+    ...(viewer.employed ? [{ href: "/my/directory", label: "Directory" }, { href: "/my/chart", label: "Organisation" }, { href: "/my/refer", label: "Refer someone" }, { href: "/my/leaving", label: "Leaving" }] : []),
   ];
   return (
     <div className="min-h-screen">

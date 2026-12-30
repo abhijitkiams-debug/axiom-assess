@@ -808,9 +808,11 @@ model OrgItem {
   children  OrgItem[]          @relation("OrgParent")
   past      Json               @default("[]") // where it sat before, each { parentId, until }, since release 16
   retiredOn DateTime?          @db.Date
+  headId    String? // departments only: who to go to
+  head      Employee?          @relation("DepartmentHead", fields: [headId], references: [id], onDelete: SetNull)
   createdAt DateTime           @default(now())
   changes   EmploymentChange[]
-  offerEntity      OfferVersion[] @relation("OfferEntity")
+  offerEntity     OfferVersion[] @relation("OfferEntity")
   offerLocation    OfferVersion[] @relation("OfferLocation")
   offerDepartment  OfferVersion[] @relation("OfferDepartment")
   offerGrade       OfferVersion[] @relation("OfferGrade")
@@ -826,6 +828,7 @@ model OrgItem {
   companyId String            @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, kind, name])
+  @@index([headId])
 }
 
 model Employee {
@@ -875,6 +878,8 @@ model Employee {
   asked       HelpQuestion[]     @relation("HelpAsked")
   answers     HelpQuestion[]     @relation("HelpAnswers")
   handedTo    HelpEntry[]        @relation("HelpTo")
+  heads       OrgItem[]          @relation("DepartmentHead")
+  photo       EmployeePhoto?
   companyId  String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -1947,6 +1952,16 @@ model HelpFile {
   companyId String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([entryId, n])
+}
+
+/// Sealed for "employee-photo:<employeeId>" (ADR-008). Gone once its person has left.
+model EmployeePhoto {
+  employeeId String   @id
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type       String // jpg
+  size       Int
+  data       Bytes
+  companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 model Retest {

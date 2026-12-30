@@ -10,6 +10,7 @@ import { purgeOffers } from "./offers/offers";
 import { purgeOpenings } from "./openings/cleanup";
 import { companyToday } from "./people/access";
 import { purgeImports } from "./people/import";
+import { purgePhotos } from "./people/photo";
 import { purgeCutoff } from "./retention";
 import { dbStore } from "./settings";
 
@@ -88,6 +89,7 @@ export async function purgeEveryCompany() {
     await runAs(id, async () => purgeOffers(await companyToday())).catch((e) => console.error(`[retention] old offers were not cleared for ${id}`, e));
     await runAs(id, async () => purgeLeaveFiles(await companyToday())).catch((e) => console.error(`[retention] old leave documents were not cleared for ${id}`, e));
     await runAs(id, async () => purgeQuestions(await companyToday())).catch((e) => console.error(`[retention] old questions for a desk were not cleared for ${id}`, e));
+    await runAs(id, async () => purgePhotos(await companyToday())).catch((e) => console.error(`[retention] photos of people who left were not cleared for ${id}`, e));
     await runAs(id, () => purgePlaces()).catch((e) => console.error(`[retention] old places of attendance were not cleared for ${id}`, e));
     await runAs(id, async () => purgeOpenings(await companyToday())).catch((e) => console.error(`[retention] old applications were not cleared for ${id}`, e));
   }

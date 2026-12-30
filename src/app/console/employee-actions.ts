@@ -6,10 +6,10 @@ import { isId } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { companyToday, findPeople, findPerson, managerFrom, mayManage, pickLabel, setEmployeeAccess, type Person, type Viewer } from "@/lib/people/access";
 import {
-  addEmployee, changeValues, correctChange, editDetails, moveReports, openPrivate, Refused, rehire, retireItem, saveItem, savePrivate, Stale, undoChange,
+  addEmployee, changeValues, correctChange, editDetails, giveManager, moveReports, openPrivate, Refused, rehire, retireItem, saveItem, savePrivate, Stale, undoChange,
   type Private, type Values,
 } from "@/lib/people/changes";
-import { ALWAYS, FIELD_LABEL, FIELDS, isKind, NUMBER_RULE, type Field } from "@/lib/people/fields";
+import { ALWAYS, FIELD_LABEL, FIELDS, isKind, NUMBER_RULE, showDay, type Field } from "@/lib/people/fields";
 import { contact, day, email, need, optionalDay, refuse, text, version } from "@/lib/people/form";
 import { recount } from "@/lib/leave/requests";
 import { deleteGroup, groupUses, leaveByDepartment, membersOf, readRules, RULES, saveGroup } from "@/lib/people/groups";
@@ -146,14 +146,30 @@ export async function moveTeam(_: ActionResult, f: FormData): Promise<ActionResu
   return answer(v, async () => {
     const boss = await findPerson(v, text(f, "id", 64));
     if (!boss) throw new Refused("Employee not found.");
-    // Each box carries the person and the version it was shown with.
-    const chosen = new Map(f.getAll("person").map((x) => String(x).split(" ")).map(([id, at]) => [id, Number(at) || 0] as const).filter(([id]) => isId(id)));
-    if (!chosen.size) throw new Refused("Choose who moves.");
-    const people = (await findPeople(v, [...chosen.keys()])).filter((p) => mayManage(v, p));
-    if (people.length !== chosen.size) throw new Refused("Some of these people can’t be moved by you. Reload the page.");
-    const managerId = await managerFrom(v, need(f, "MANAGER", 200, "Choose the new manager."));
-    await moveReports(actor, boss.id, people.map((p) => ({ id: p.id, version: chosen.get(p.id)! })), { managerId, startsOn: day(f, "startsOn", "the date it starts"), reason: reason(f) });
+    await moveReports(actor, boss.id, await ticked(v, f), await newManager(v, f));
     return done(v, boss.id);
+  });
+}
+
+/** Each box carries the person and the version it was shown with. */
+async function ticked(v: Viewer, f: FormData) {
+  const chosen = new Map(f.getAll("person").map((x) => String(x).split(" ")).map(([id, at]) => [id, Number(at) || 0] as const).filter(([id]) => isId(id)));
+  if (!chosen.size) throw new Refused("Choose who moves.");
+  const people = (await findPeople(v, [...chosen.keys()])).filter((p) => mayManage(v, p));
+  if (people.length !== chosen.size) throw new Refused("Some of these people can’t be moved by you. Reload the page.");
+  return people.map((p) => ({ id: p.id, version: chosen.get(p.id)! }));
+}
+const newManager = async (v: Viewer, f: FormData) =>
+  ({ managerId: await managerFrom(v, need(f, "MANAGER", 200, "Choose the new manager.")), startsOn: day(f, "startsOn", "the date it starts"), reason: reason(f) });
+
+/** From the chart's gaps: whoever is ticked, whoever they report to now (hr-home FR-C9). */
+export async function giveNewManager(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const { viewer: v, actor } = await requirePeople();
+  return answer(v, async () => {
+    const people = await ticked(v, f);
+    const x = await newManager(v, f), moved = await giveManager(actor, people, x), same = people.length - moved;
+    revalidatePath("/console", "layout");
+    return { ok: true, message: `${moved} ${moved === 1 ? "person has" : "people have"} a new manager from ${showDay(x.startsOn)}. It is in their history.${same ? ` ${same} already reported to them.` : ""}` };
   });
 }
 
@@ -288,7 +304,9 @@ export async function saveStructureItem(_: ActionResult, f: FormData): Promise<A
     if (!isKind(kind)) throw new Refused("That list was not found. Reload the page.");
     const moved = id && kind === "DEPARTMENT" ? await leaveByDepartment() : false;
     // A department's place decides who is in a group, and so whose leave policy is whose.
-    await saveItem(actor, id ? { id } : { kind }, { name: need(f, "name", 80, "Enter a name."), code: text(f, "code", 20) || null, parentId: text(f, "parentId", 64) || null }, moved && v.scope !== "all");
+    const head = text(f, "head", 200);
+    const headId = !f.has("head") ? undefined : head ? await managerFrom(v, head, "Choose the head from the list.") : null;
+    await saveItem(actor, id ? { id } : { kind }, { name: need(f, "name", 80, "Enter a name."), code: text(f, "code", 20) || null, parentId: text(f, "parentId", 64) || null, headId }, moved && v.scope !== "all");
     if (moved) await recount(v.today);
     revalidatePath("/console/structure");
     if (id) redirect(`/console/structure?kind=${kind}`);

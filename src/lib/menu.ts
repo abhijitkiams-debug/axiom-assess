@@ -32,7 +32,7 @@ export function menuFor(x: MenuFor): MenuSection[] {
     ] },
     { name: "Onboarding", items: item("/joining", "Joining", "⇥", x.employees) },
     { name: "People", items: [
-      ...item("/employees", "Employees", "❖", x.employees), ...item("/structure", "Structure", "⊞", x.employees), ...item("/groups", "Groups", "◍", x.employees), ...item("/policies", "Policies", "§", x.employees),
+      ...item("/employees", "Employees", "❖", x.employees), ...item("/chart", "Organisation chart", "⑃", x.employees), ...item("/structure", "Structure", "⊞", x.employees), ...item("/groups", "Groups", "◍", x.employees), ...item("/policies", "Policies", "§", x.employees),
       ...item("/letters", "Letters", "¶", x.employees, { n: x.counts.letters, waits: "to answer" }), ...item("/assets", "Assets", "▣", x.allPeople), ...item("/desks", "Desks", "◫", x.allPeople),
     ] },
     { name: "Time and payroll", items: [

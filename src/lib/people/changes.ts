@@ -336,11 +336,12 @@ export async function rehireIn(tx: Tx, actor: Actor, id: string, version: number
   await log(tx, actor, "rehire", id, { joinedOn: x.joinedOn });
 }
 
-/**
- * Everyone who reports to `from` on a date or later reports to someone else instead, all or none.
- * A planned change that leads to `from` is corrected on its own date; what leads elsewhere is left alone.
- */
-export function moveReports(actor: Actor, from: string, people: { id: string; version: number }[], x: { managerId: string; startsOn: Day; reason: string }) {
+type Moved = { id: string; version: number }[];
+type NewManager = { managerId: string; startsOn: Day; reason: string };
+type Line = { id: string; startsOn: Date; managerId: string | null }[];
+
+/** A new manager for several people, all or none; how many moved. `rowsFor` says what changes on one person's line; empty leaves them as they are. */
+function moveAll(actor: Actor, people: Moved, x: NewManager, nobody: string, rowsFor: (line: Line, here: boolean, then: Line[number] | undefined) => NewRow[], everyoneHere = false): Promise<number> {
   return peopleWrite(async (tx) => {
     const ids = people.map((p) => p.id);
     if (ids.includes(x.managerId)) {
@@ -349,22 +350,40 @@ export function moveReports(actor: Actor, from: string, people: { id: string; ve
     }
     const lines = Map.groupBy(await tx.employmentChange.findMany({ where: { employeeId: { in: ids }, field: "MANAGER", current: true }, orderBy: { startsOn: "asc" } }), (r) => r.employeeId);
     const here = new Set((await tx.employmentPeriod.findMany({ where: { employeeId: { in: ids }, joinedOn: { lte: new Date(x.startsOn) }, OR: [{ lastDay: null }, { lastDay: { gte: new Date(x.startsOn) } }] } })).map((p) => p.employeeId));
+    const away = ids.filter((id) => !here.has(id));
+    if (everyoneHere && away.length) throw new Refused(`Some of them don’t work here on ${showDay(x.startsOn)}. Untick them, or choose another day:`, away);
     let moved = 0;
     for (const { id, version } of people) {
-      const line = lines.get(id) ?? [];
-      const then = line.findLast((r) => toDay(r.startsOn) <= x.startsOn);
-      const rows: NewRow[] = line.filter((r) => toDay(r.startsOn) >= x.startsOn && r.managerId === from).map((r) => ({ field: "MANAGER", value: x.managerId, startsOn: toDay(r.startsOn), reason: x.reason, correctsId: r.id }));
-      if (then && then.managerId === from && toDay(then.startsOn) < x.startsOn && here.has(id)) rows.push({ field: "MANAGER", value: x.managerId, startsOn: x.startsOn, reason: x.reason });
+      const line = lines.get(id) ?? [], rows = rowsFor(line, here.has(id), line.findLast((r) => toDay(r.startsOn) <= x.startsOn));
       await claim(tx, id, version);
-      if (!rows.length) continue; // they leave, or move on, before that date
+      if (!rows.length) continue;
       for (const r of rows) await addRow(tx, actor, id, r);
       await log(tx, actor, "change", id, { fields: ["MANAGER"], startsOn: x.startsOn });
       moved++;
     }
-    if (!moved) throw new Refused("These people do not report to them on that date or after it. Nothing was changed.");
+    if (!moved) throw new Refused(nobody);
     await checkLoops(tx, ids, x.startsOn);
     await checkManagers(tx, ids, x.startsOn);
+    return moved;
   });
+}
+
+/**
+ * Everyone who reports to `from` on a date or later reports to someone else instead.
+ * A planned change that leads to `from` is corrected on its own date; what leads elsewhere is left alone.
+ */
+export const moveReports = (actor: Actor, from: string, people: Moved, x: NewManager) =>
+  moveAll(actor, people, x, "These people do not report to them on that date or after it. Nothing was changed.", (line, here, then) => {
+    const rows: NewRow[] = line.filter((r) => toDay(r.startsOn) >= x.startsOn && r.managerId === from).map((r) => ({ field: "MANAGER", value: x.managerId, startsOn: toDay(r.startsOn), reason: x.reason, correctsId: r.id }));
+    if (then && then.managerId === from && toDay(then.startsOn) < x.startsOn && here) rows.push({ field: "MANAGER", value: x.managerId, startsOn: x.startsOn, reason: x.reason });
+    return rows; // none when they leave, or move on, before that date
+  });
+
+/** These people report to someone from a day on, whoever they had, or nobody, before (hr-home FR-C9). What is planned for later stays. */
+export function giveManager(actor: Actor, people: Moved, x: NewManager): Promise<number> {
+  if (!people.length) return Promise.reject(new Refused("Choose who gets a new manager."));
+  return moveAll(actor, people, x, "They already report to them on that day. Nothing was changed.", (_, __, then) =>
+    then?.managerId === x.managerId ? [] : [{ field: "MANAGER", value: x.managerId, startsOn: x.startsOn, reason: x.reason, correctsId: then && toDay(then.startsOn) === x.startsOn ? then.id : undefined }], true);
 }
 
 /* ------------------------------ Private details ------------------------------ */
@@ -405,7 +424,7 @@ export async function savePrivateIn(tx: Tx, actor: Actor, id: string, x: Partial
 const itemLog = (tx: Tx, actor: Actor, action: string, entityId: string, meta: Prisma.InputJsonObject) =>
   tx.auditLog.create({ data: { actorId: actor.id, action: `structure.${action}`, entity: "structure", entityId, meta } });
 
-export type ItemInput = { name: string; code: string | null; parentId: string | null };
+export type ItemInput = { name: string; code: string | null; parentId: string | null; /** Who heads a department; not given, it stays. */ headId?: string | null };
 
 /** Adds an item, or renames, recodes and moves one. `stay`: a department keeps its place. */
 export function saveItem(actor: Actor, target: { kind: Kind } | { id: string }, x: ItemInput, stay = false): Promise<string> {
@@ -424,10 +443,12 @@ export function saveItem(actor: Actor, target: { kind: Kind } | { id: string }, 
       if (!above || above.kind !== "DEPARTMENT" || (first && above.retiredOn && at !== was?.parentId)) throw new Refused("Choose a department from the list.");
       at = above.parentId;
     }
-    const data = { name, code: x.code?.trim() || null, parentId };
+    const headId = kind !== "DEPARTMENT" ? null : x.headId === undefined ? was?.headId ?? null : x.headId;
+    if (headId && headId !== was?.headId && !(await tx.$queryRaw<unknown[]>`SELECT 1 FROM employees_as_of(${actor.today}::date) WHERE "id" = ${headId} AND "status" IN ('active', 'notice')`).length) throw new Refused("Choose a head who works here today.");
+    const data = { name, code: x.code?.trim() || null, parentId, headId };
     const past = was && was.parentId !== parentId ? ended(was.past as Past<{ parentId: string | null }>, { parentId: was.parentId }, actor.today) : undefined;
     const { id } = was ? await tx.orgItem.update({ where: { id: was.id }, data: { ...data, past }, select: { id: true } }) : await tx.orgItem.create({ data: { kind, ...data }, select: { id: true } });
-    await itemLog(tx, actor, was ? "edit" : "add", id, was ? { from: { name: was.name, code: was.code, parentId: was.parentId }, to: data } : { kind, ...data });
+    await itemLog(tx, actor, was ? "edit" : "add", id, was ? { from: { name: was.name, code: was.code, parentId: was.parentId, headId: was.headId }, to: data } : { kind, ...data });
     return id;
   });
 }
