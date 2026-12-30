@@ -382,3 +382,13 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - Triggers `company_link_*` refuse a link to a record of another company, which a foreign key alone would accept.
 - Unique per company, beside the old unique-everywhere keys (removed in release 4): User email and loginId, College code, Subject name, JobRole name, Question code, Setting key.
 - A new table needs, in its own migration: a `companyId` with the same default, the `company` policy, a grant to `axiom_app` and a `company_link_*` trigger per link. Tests fail, and the app refuses to start, without the lock.
+
+## hiring-plan (release 21, migration `9j_hiring_plan`; ADR-012)
+- `PlanRound { id, roleId, order, title, kind, assessmentId?, criteria, mark?, minutes?, interviewerIds?, proof?, days?, moves? }`, unique (roleId, order): what a job role's openings start with. Copied into `DriveRound`, so a change reaches no opening that exists. Cascades with the role; a deleted test leaves the round without one.
+- `DriveRound` gains the same settings, all empty for older rounds. `moves`: `PLAN` (people move on by themselves) or empty (HR decides). A test that moves people needs a `mark`, on the score HR sees; for reasoning tests that is the IQ number.
+- `RoundDecision.rule Json?`: what the plan went by (`{score, mark}` or `{interview, lowest}`). Empty when a person decided. `decidedById = 'plan'` is the plan; no such user exists.
+- `Drive.movesPausedAt`, `Application.movesPausedAt`: the plan waits for the whole job, or for one person.
+- `Application.keepText`, `keepAt`: the words this person said yes to when asked whether their details may be kept for another job. Both or neither. It changes no deletion date.
+- `Application.linkById`: who in HR made this person's private link. Such a link can never set a password.
+- `InterviewProof { bookingId PK, type jpg, size, data }`: the picture that shows an interview took place, sealed as `interview-proof:<bookingId>` (ADR-008). Goes with the interview, and when the person withdraws.
+- Index `AuditLog(entityId, createdAt)`, for each person's trail.

@@ -9,6 +9,7 @@ import { prisma } from "../db";
 import { yours } from "../openings/referrals";
 import { findPerson, inScope, mayManage, PAGE, peopleWhere, viewerFor, type Viewer } from "../people/access";
 import { showDay, toDay, type Day } from "../people/fields";
+import { PLAN } from "../plan/rules";
 import type { SessionUser } from "../session";
 import { DECLINE_REASONS, LIVE, OFFER_STATES, stateOn, type DeclineReason, type OfferState } from "./terms";
 
@@ -108,7 +109,7 @@ export async function offerHistory(o: Offer): Promise<HistoryLine[]> {
   return log.map((l) => {
     const meta = (l.meta ?? {}) as { version?: number; to?: Day; kind?: string; what?: string };
     const v = o.versions.find((x) => x.number === meta.version);
-    const line = (text: string, note?: string | null) => ({ id: l.id, at: l.createdAt, who: names.get(l.actorId ?? "") ?? "Someone who has left", text, note });
+    const line = (text: string, note?: string | null) => ({ id: l.id, at: l.createdAt, who: l.actorId === PLAN ? "The hiring plan" : (names.get(l.actorId ?? "") ?? "Someone who has left"), text, note });
     switch (l.action) {
       case "offer.create": case "offer.revise": return line(`Started, version ${meta.version}`);
       case "offer.edit": return line("Changed");

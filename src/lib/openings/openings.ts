@@ -9,6 +9,8 @@ import { companyId, prisma } from "../db";
 import { PAGE } from "../people/access";
 import { Refused, type Actor, type Tx } from "../people/changes";
 import { FIELD_LABEL, isDay, toDay, TYPE_LABEL, type Day, type EmploymentType, type Kind } from "../people/fields";
+import { copyPlan } from "../plan/plans";
+import { undecided } from "./applicants";
 import { OPENING_LABEL, type OpeningState } from "./state";
 
 export type OpeningInput = {
@@ -20,8 +22,25 @@ const NEXT: Record<OpeningState, OpeningState[]> = { DRAFT: ["OPEN"], OPEN: ["PA
 const PLACES = [["entityId", "LEGAL_ENTITY"], ["locationId", "LOCATION"], ["departmentId", "DEPARTMENT"]] as const satisfies [keyof OpeningInput, Kind][];
 const UNREADY = "A job needs a description and a location before people can see it.";
 
+/** What `filled` is worked out from, for any query of an opening. */
+export const COUNTS = { select: { offers: { where: { state: "JOINED" } }, rounds: { where: { moves: "PLAN" } } } } as const;
+type Counted = { places: number; drive: { _count: { offers: number; rounds: number } } };
+/** A place is filled once someone has joined. */
+export const placesFilled = (o: Counted) => o.drive._count.offers;
+export const allFilled = (o: Counted) => placesFilled(o) >= o.places;
+export const onPlan = (o: Counted) => o.drive._count.rounds > 0;
+/** On the plan with every place filled: it takes nobody new, sets no interviews and starts no offers (hiring-plan FR-A6). */
+export const filled = (o: Counted) => onPlan(o) && allFilled(o);
+const FILLED = "Every place in this job is filled. If you need one more person, add a place under Details first.";
+export const refuseFilled = (o: Counted) => { if (filled(o)) throw new Refused(FILLED); };
+/** The same for a drive, which may belong to no job. */
+export async function whyFilled(driveId: string): Promise<string | null> {
+  const o = await prisma.opening.findUnique({ where: { driveId }, select: { places: true, drive: { select: { _count: COUNTS } } } });
+  return o && filled(o) ? FILLED : null;
+}
+
 /** Past its last day an open job takes nobody. Worked out from the company's date, never stored. */
-export const takesApplications = (o: { state: string; lastDay: Date | null }, today: Day) => o.state === "OPEN" && (!o.lastDay || toDay(o.lastDay) >= today);
+export const takesApplications = (o: Counted & { state: string; lastDay: Date | null }, today: Day) => o.state === "OPEN" && (!o.lastDay || toDay(o.lastDay) >= today) && !filled(o);
 
 /** How much of the database's disk is used, from 0 to 1. Resumes share it with the tests, so applications stop before it is full. */
 export async function diskUsed(): Promise<number> {
@@ -37,7 +56,7 @@ const log = (tx: Tx, actor: Actor, action: string, id: string, meta: Prisma.Inpu
 /** Holds the opening until the write is saved. */
 export async function holdOpening(tx: Tx, id: string) {
   if (!isId(id) || !(await tx.$queryRaw<unknown[]>`SELECT 1 FROM "Opening" WHERE "id" = ${id} FOR UPDATE`).length) throw new Refused("Opening not found. Reload the page.");
-  return tx.opening.findUniqueOrThrow({ where: { id }, include: { drive: { select: { title: true, roleId: true } } } });
+  return tx.opening.findUniqueOrThrow({ where: { id }, include: { drive: { select: { title: true, roleId: true, _count: COUNTS } } } });
 }
 
 export async function saveOpening(actor: Actor, id: string | null, x: OpeningInput): Promise<string> {
@@ -69,6 +88,7 @@ export async function saveOpening(actor: Actor, id: string | null, x: OpeningInp
     }
     const drive = await tx.drive.create({ data: { title, roleId: x.roleId, createdById: actor.id }, select: { id: true } });
     const made = await tx.opening.create({ data: { ...data, driveId: drive.id, createdById: actor.id }, select: { id: true } });
+    await copyPlan(tx, drive.id, x.roleId);
     await log(tx, actor, "create", made.id);
     return made.id;
   });
@@ -84,6 +104,10 @@ export async function setOpeningState(actor: Actor, id: string, to: OpeningState
       if (!o.description || !o.locationId) throw new Refused(UNREADY);
       if (o.lastDay && toDay(o.lastDay) < actor.today) throw new Refused("Its last day to apply has passed. Change that day first, or clear it.");
       if (unnamed(await tx.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } }))) throw new Refused("People will see your company on this page. A Company Admin sets its name and web address in Settings first.");
+    }
+    if (to === "CLOSED" && onPlan(o)) {
+      const left = (await undecided(id, tx)).length;
+      if (left) throw new Refused(`${left} ${left === 1 ? "person has" : "people have"} no answer yet. Turn them down or keep them for another job, then close it.`);
     }
     const now = new Date();
     if (to === "CLOSED") await closeOpening(tx, id, actor.today);
@@ -101,11 +125,8 @@ export async function closeOpening(tx: Tx, id: string, today: Day) {
 
 const PLACE = { select: { id: true, name: true, retiredOn: true } } as const;
 const WITH = {
-  drive: { select: { title: true, roleId: true, status: true, role: { select: { name: true } }, _count: { select: { offers: { where: { state: "JOINED" } } } } } }, entity: PLACE, location: PLACE, department: PLACE, _count: { select: { applications: { where: { sameAsId: null } } } },
+  drive: { select: { title: true, roleId: true, status: true, role: { select: { name: true } }, _count: COUNTS } }, entity: PLACE, location: PLACE, department: PLACE, _count: { select: { applications: { where: { sameAsId: null } } } },
 } as const;
-/** A place is filled once someone has joined. */
-export const placesFilled = (o: { drive: { _count: { offers: number } } }) => o.drive._count.offers;
-export const allFilled = (o: { places: number; drive: { _count: { offers: number } } }) => placesFilled(o) >= o.places;
 
 /** What an offer to someone selected in this drive starts with; null for a campus drive. */
 export async function offerFrom(driveId: string) {

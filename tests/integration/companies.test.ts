@@ -14,7 +14,7 @@ const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
 const LATER = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "Offer", "OfferVersion", "OfferFile", "LetterTemplate", "Joining", "JoiningTask", "ImportBatch", "Opening", "Application", "ApplicationFile", "Referral",
   "WorkPattern", "PatternFor", "Holiday", "HolidayPick", "LeavePolicy", "LeaveType", "LeaveRule", "LeaveRequest", "LeaveDay", "LeaveEntry", "LeaveFile", "Probation", "Exit", "ExitTask", "EmployeeFile",
   "Shift", "AttendanceRule", "Site", "Mark", "MarkPlace", "DayFix", "Sheet", "SheetDay", "RosterDay", "Swap", "Overtime",
-  "LetterCount", "CompanyPolicy", "PolicyVersion", "PolicyAcceptance", "LetterRequest", "Desk", "DeskMember", "AssetKind", "Asset", "AssetEntry", "HelpKind", "HelpQuestion", "HelpEntry", "HelpFile", "EmployeePhoto"];
+  "LetterCount", "CompanyPolicy", "PolicyVersion", "PolicyAcceptance", "LetterRequest", "Desk", "DeskMember", "AssetKind", "Asset", "AssetEntry", "HelpKind", "HelpQuestion", "HelpEntry", "HelpFile", "EmployeePhoto", "PlanRound", "InterviewProof"];
 const numbers = async (d: TestDb) => (await d.query<{ table: string; rows: number; elsewhere: number; hash: string }>(NUMBERS)).filter((t) => !LATER.includes(t.table) || t.rows > 0);
 
 /** Release 1's files: its schema, and only its migrations. */
@@ -105,6 +105,7 @@ test("undo restores release 1 exactly, and it can be applied again", opts, async
   assert.equal(migrate(d.url).code, 0);
   assert.notEqual(undo(d).code, 0, "the lock (3) has to be undone first");
   assert.notEqual(undo(d, "3_lock").code, 0, "and the employee tables (4) before it");
+  assert.equal(undo(d, "9j_hiring_plan").code, 0);
   assert.equal(undo(d, "9i_org_chart").code, 0);
   assert.equal(undo(d, "9h_helpdesk").code, 0);
   assert.equal(undo(d, "9g_assets").code, 0);

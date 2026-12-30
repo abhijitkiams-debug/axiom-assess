@@ -7,7 +7,7 @@ import { retestEndsAt } from "../retest";
 import { rateLimit } from "../ratelimit";
 import { candidateWhere, sameText, type GroupFilter } from "../groups";
 import { assemblePaper, toClientPaper, type AttemptItem } from "./select";
-import { cohortPercentile, combinedScore, overallSubjectPct, rankRows, scorePaper, subjectRulesFor, type SubjectRule, type SubjectScores } from "./subjects";
+import { cohortPercentile, combinedOf, combinedScore, isMixed, overallSubjectPct, rankRows, scorePaper, subjectRulesFor, type SubjectRule } from "./subjects";
 import { assembleDsaPaper, ensureVariant } from "./dsa-server";
 import { dsaSubjects, finishDsaScores } from "./dsa";
 import { EVENT_RULES, ONCE_PER_ATTEMPT, STRIKE_TYPES, TAB_SWITCH_LIMIT, parseProctoring, shouldRecordEvent, tabSwitchOutcome } from "./config";
@@ -287,11 +287,8 @@ export async function rankings(assessmentId: string, filter: GroupFilter = {}, m
     orderBy: [{ ability: "desc" }, { correctCount: "desc" }, { submittedAt: "asc" }],
   });
   const a = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, iqWeight: true, kind: true } });
-  const dsa = a?.kind === "DSA_LLD";
-  const mixed = dsa || Object.keys((a?.subjectMix ?? {}) as object).length > 0;
-  // FR-031a: recomputed from stored parts so a later iqWeight edit re-ranks old attempts. Old attempts without subjectScores fall back to IQ.
-  // DSA + LLD: the stored total out of 100 (dsa-lld FR-6).
-  const withCombined = rows.map((r) => ({ ...r, combined: dsa ? r.combinedScore : mixed ? combinedScore(r.normPercentile, overallSubjectPct(r.subjectScores as SubjectScores | null), a?.iqWeight ?? 50) : null }));
+  const mixed = !!a && isMixed(a);
+  const withCombined = rows.map((r) => ({ ...r, combined: a ? combinedOf(r, a) : null }));
   if (mixed) withCombined.sort((x, y) => (y.combined ?? -1) - (x.combined ?? -1)); // stable: ties keep the DB order
   return rankRows(withCombined, (r) => (mixed ? Math.round((r.combined ?? -1) * 10) : Math.round((r.ability ?? -9) * 1000))).map((r) => {
     return { ...r, cohortPercentile: cohortPercentile(r.rank, rows.length), cohortSize: rows.length };

@@ -57,8 +57,9 @@ export function estimateAbility(items: ScoredItem[]): { theta: number; se: numbe
   return { theta, se: Math.sqrt(varr) };
 }
 
+export const IQ_MIN = 55, IQ_MAX = 160;
 export function thetaToIq(theta: number) {
-  return Math.max(55, Math.min(160, Math.round(100 + 15 * theta)));
+  return Math.max(IQ_MIN, Math.min(IQ_MAX, Math.round(100 + 15 * theta)));
 }
 
 /** Standard normal CDF (Abramowitz–Stegun 7.1.26). */

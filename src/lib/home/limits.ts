@@ -4,6 +4,7 @@ import { peopleWrite, Refused, type Tx } from "../people/changes";
 
 export const LIMITS = {
   applicants: { label: "Applicants to answer", days: 5 },
+  rounds: { label: "People waiting for HR in the rounds", days: 2 },
   scorecards: { label: "Scorecards missing", days: 2 },
   approvals: { label: "Offers to approve", days: 2 },
   documents: { label: "Documents missing, before joining", days: 3 },

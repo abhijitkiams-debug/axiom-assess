@@ -75,6 +75,7 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
       {s.saved && !panel && !joining &&<p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {o.state === "DRAFT" && v.returnReason && <p className={NOTE}>Sent back: {v.returnReason}</p>}
       {o.state === "DRAFT" && v.letterInput && !v.letterId && <p className={NOTE}>The letter isn’t made yet, because something it asks for is empty. <Link href={`${base}?do=edit`} className="font-semibold underline">Edit the offer</Link> to fill it in.</p>}
+      {o.state === "DRAFT" && !v.editorIds.length && <p className={NOTE}>The hiring plan started this draft from the job. Check it, then add the joining date, the last day to answer and the letter with the salary.</p>}
       {o.state === "WAITING" && prepared && <p className={NOTE}>You prepared or changed this offer, so someone else has to approve it.{others === 0 && " Nobody else can yet: a second Company Admin can, or an HR user given access to this place."}</p>}
       {o.state === "EXPIRED" && o.endedAt && <p className={NOTE}>This offer expired over 30 days ago, so its letter is cleared. To offer again, withdraw it and make a new one.</p>}
       {panel && <Panel key={panel}panel={panel} o={o} base={base} who={who} viewer={viewer} />}

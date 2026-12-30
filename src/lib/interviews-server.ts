@@ -5,6 +5,7 @@ import { prisma } from "./db";
 import { loadBoard } from "./drives-server";
 import { claimBooking } from "./interview-claim";
 import { meetingLink, overlaps, parseSlot } from "./interviews";
+import { whyFilled } from "./openings/openings";
 import { Refused } from "./people/changes";
 
 /** Everyone who can be given an interview, and whether their Google Calendar can be booked. */
@@ -53,6 +54,8 @@ export async function setInterview(actorId: string, x: { roundId: string; studen
     if (moved && had.eventId) throw new Refused("This interview is in Google Calendar. Cancel it first to set it yourself.");
     if (moved) await tx.interviewBooking.update({ where: { id: had.id }, data: { ...slot, meetUrl: link }, select: { id: true } });
     else {
+      const full = await whyFilled(round.driveId);
+      if (full) throw new Refused(full);
       const claim = await claimBooking(tx, { roundId, studentId }, { ...slot, createdById: actorId });
       if ("error" in claim) throw new Refused(claim.error);
       await tx.interviewBooking.update({ where: { id: claim.id }, data: { meetUrl: link }, select: { id: true } });

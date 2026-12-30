@@ -33,7 +33,7 @@
 
 Not tested: a real phone or tablet, a screen reader, many people opening the dashboard at once.
 
-## Release 20: organisation chart (not live yet)
+## Release 20: organisation chart (live 2026-12-30)
 
 `chart`, `gaps`, `photos`, `tables` = `tests/integration/chart.test.ts`, `chart-gaps.test.ts`, `photos.test.ts`, `chart-tables.test.ts`; `view`, `photo` = `tests/unit/chart-view.test.ts`, `photo.test.ts`.
 
@@ -57,5 +57,6 @@ Not tested: a real phone or tablet, a screen reader, many people opening the das
 | Browser, 1360 and 375 px | Nothing scrolls sideways. A team opens by keyboard and keeps focus and place. Finding one, many, nobody; by department; a past day; a day before the records; profile, department, gaps. New manager for two, for nobody (refused), and for the last gap. Photo added, refused, removed. 1,010 names on paper. The eleventh download in a minute is refused |
 | A team of 303 | Seven pages, all 303 people found by following Next |
 | Rehearsal on a copy of live (backup of 2026-12-30, 88 tables, 53,331 rows, no way to the internet) | One new table, no old row changed. Chart pages and download answer. Release 19 starts on the new database; undo, release 19, and release 20 again all work. Live has no employees yet, so the chart there is empty |
+| Live | Deploy 39cf7e12. The sign-in page answered all 39 checks during the change. One new table, 53,331 rows before and after, the same. The new pages, the download and photos ask for a sign-in. Not looked at signed in |
 
 Not tested: a real phone, a screen reader, a printer, many people at once.

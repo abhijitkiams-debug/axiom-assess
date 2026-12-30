@@ -7,7 +7,7 @@ import { OfferUpload } from "@/components/OfferForm";
 import { Badge, Card, cx, Facts, Field, fmtDate } from "@/components/ui";
 import { deskChoices } from "@/lib/desks/desks";
 import type { Offer } from "@/lib/offers/access";
-import { CHECKS, missingOf, staleTerms, suggestRehire, type Joining } from "@/lib/offers/joining";
+import { CHECKS, missingOf, readyToJoin, staleTerms, suggestRehire, type Joining } from "@/lib/offers/joining";
 import { listTemplates } from "@/lib/offers/templates";
 import { managerChoices, pickLabel, structureChoices, type Viewer } from "@/lib/people/access";
 import { showDay, toDay } from "@/lib/people/fields";
@@ -19,8 +19,9 @@ const REVIEW = { WAITING: ["To check", "amber"], ACCEPTED: ["Accepted", "green"]
 const LINK = "font-semibold text-brand-700 hover:underline";
 type Props = { o: Offer; j: Joining; base: string; viewer: Viewer };
 
-export function JoiningCards({ o, j, base, viewer }: Props) {
+export async function JoiningCards({ o, j, base, viewer }: Props) {
   const before = o.state === "ACCEPTED";
+  const ready = readyToJoin(j) && !(await staleTerms(o, j.joinOn)).length;
   const missing = missingOf(j);
   const open = (to: string, label: string) => <Link href={`${base}?do=${to}`} scroll={false} className="btn-outline btn-sm">{label}</Link>;
   const late = j.tasks.filter((t) => !t.done && t.due < viewer.today).length;
@@ -28,7 +29,7 @@ export function JoiningCards({ o, j, base, viewer }: Props) {
     <div className="mb-6 grid items-start gap-6 lg:grid-cols-2">
       <div className="space-y-6">
         {before ? (
-          <Card title="Joining">
+          <Card title="Joining" action={ready && <Badge tone="green">Ready to join</Badge>}>
             <Facts rows={[
               ["Joining date", <>{showDay(j.joinOn)}{j.moveReason && <span className="block font-normal text-ink-500">Moved: {j.moveReason}</span>}</>],
               ["Still needed", missing.length ? missing.join(", ") : "Nothing. They have sent everything."],

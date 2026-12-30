@@ -4,18 +4,22 @@ import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
 import { audit, requireRole } from "@/lib/auth";
 import { isUniqueViolation } from "@/lib/students";
-import { advances, decisionsFor, unready, type Decision } from "@/lib/drives";
+import { advances, DECISION_LABEL, decisionsFor, unready, type Decision } from "@/lib/drives";
 import { finished, loadBoard } from "@/lib/drives-server";
 import { LIVE } from "@/lib/offers/terms";
+import { UNTOUCHED } from "@/lib/plan/drafts";
 import { decideInOpening } from "@/lib/openings/deciding";
 import { holdOpening } from "@/lib/openings/openings";
 import { whyNotYours } from "@/lib/openings/referrals";
 import { companyToday } from "@/lib/people/access";
 import { Refused } from "@/lib/people/changes";
+import { staysMoved } from "@/lib/plan/pause";
+import { PLAN } from "@/lib/plan/rules";
 import type { ActionResult } from "./actions";
 
 // hiring-drives Parts 2-3: Super Admin and HR run drives; College Admins only read (pages).
@@ -180,15 +184,17 @@ export async function decideRound(input: unknown): Promise<ActionResult> {
   const next = b.rounds[i + 1];
   const byId = new Map(b.students.map((s) => [s.userId, s]));
   const ok: string[] = [];
-  // Someone with a live offer from this drive stays Selected (offer-and-join BR-5).
-  const offered = new Set(next || advances(decision as Decision) ? [] : (await prisma.offer.findMany({ where: { driveId: round.driveId, state: { in: LIVE } }, select: { candidateId: true } })).map((o) => o.candidateId));
+  // Someone with a live offer from this drive stays Selected (offer-and-join BR-5), unless it is a draft of the plan's that HR hasn't touched.
+  const offered = new Set(next || advances(decision as Decision) ? [] : (await prisma.offer.findMany({ where: { driveId: round.driveId, state: { in: LIVE }, NOT: UNTOUCHED }, select: { candidateId: true } })).map((o) => o.candidateId));
+  // HR may put their own name to what the plan decided, also later on: that is how a changed result stops holding someone (hiring-plan FR-A5).
+  const plans = new Set(!advances(decision as Decision) ? [] : (await prisma.roundDecision.findMany({ where: { roundId, userId: { in: userIds }, decision: decision as Decision, decidedById: PLAN }, select: { userId: true } })).map((x) => x.userId));
   const skipped = { notInRound: 0, didNotTake: 0, startedNext: 0, offered: 0 };
   for (const id of new Set(userIds)) {
     const s = byId.get(id);
     if (!s || !s.cells[i]?.admitted) { skipped.notInRound++; continue; }
     if (r.kind === "TEST" && decision === "SHORTLISTED" && !finished(s.cells[i].status)) { skipped.didNotTake++; continue; }
     // Locked once the student has a decision in the next round or has started its test.
-    if (next && (s.cells[i + 1]?.decision || (next.kind === "TEST" && s.cells[i + 1]?.status))) { skipped.startedNext++; continue; }
+    if (next && !plans.has(id) && (s.cells[i + 1]?.decision || (next.kind === "TEST" && s.cells[i + 1]?.status))) { skipped.startedNext++; continue; }
     if (offered.has(id)) { skipped.offered++; continue; }
     ok.push(id);
   }
@@ -206,12 +212,13 @@ export async function decideRound(input: unknown): Promise<ActionResult> {
     }
     revalidatePath("/console/openings", "layout");
   } else if (ok.length) {
+    if (decision === "PENDING" && (await staysMoved(roundId, ok))) return { error: `This drive moves people on by itself, so without a decision they could move on within a minute. Choose “${DECISION_LABEL[r.kind === "TEST" ? "NOT_SHORTLISTED" : "FAIL"]}” to keep them out, or pause the plan first.` };
     if (decision === "PENDING") await prisma.roundDecision.deleteMany({ where: { roundId, userId: { in: ok } } });
     else {
       await prisma.$transaction(ok.map((userId) => prisma.roundDecision.upsert({
         where: { roundId_userId: { roundId, userId } },
         create: { roundId, userId, decision: decision as Decision, note: note ?? "", decidedById: u.id },
-        update: { decision: decision as Decision, ...(note !== undefined && { note }), decidedById: u.id, decidedAt: new Date() },
+        update: { decision: decision as Decision, ...(note !== undefined && { note }), decidedById: u.id, decidedAt: new Date(), rule: Prisma.DbNull },
       })));
     }
   }
@@ -220,6 +227,7 @@ export async function decideRound(input: unknown): Promise<ActionResult> {
   revalidatePath(`/console/drives/${round.driveId}/rounds/${roundId}`);
   const parts = [`Updated ${updated} ${round.drive.opening ? (updated === 1 ? "person" : "people") : "student(s)"}.`];
   if (updated < ok.length) parts.push(`${ok.length - updated} withdrew, or were turned down before this job closed.`);
+  if (updated && decision === "PENDING" && round.drive.opening && b.drive.rounds[i].moves) parts.push("The plan leaves them there until you let it go on, on their page.");
   if (skipped.didNotTake) parts.push(`${skipped.didNotTake} did not take this round.`);
   if (skipped.startedNext) parts.push(`${skipped.startedNext} already moved on in the next round (change that round first).`);
   if (skipped.offered) parts.push(`${skipped.offered} have an offer, so their result stays until it has ended.`);

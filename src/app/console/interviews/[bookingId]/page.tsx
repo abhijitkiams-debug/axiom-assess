@@ -6,6 +6,8 @@ import { isHiringAdmin, isId } from "@/lib/access";
 import { CALENDAR_ROLES } from "@/lib/calendar-server";
 import { REC_LABEL, canEditScorecard, canSeeScorecard, fmtIST, type Recommendation } from "@/lib/interviews";
 import { DECISION_LABEL } from "@/lib/drives";
+import { PLAN } from "@/lib/plan/rules";
+import InterviewPicture from "@/components/InterviewPicture";
 import { ScorecardForm } from "@/components/ScorecardForm";
 import { Badge, Card, PageHeader } from "@/components/ui";
 
@@ -39,8 +41,9 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
     include: {
       student: { select: { name: true, rollNumber: true, college: { select: { name: true } } } },
       interviewer: { select: { name: true } },
-      round: { select: { order: true, title: true, criteria: true, driveId: true, drive: { select: { title: true } } } },
+      round: { select: { order: true, title: true, criteria: true, proof: true, driveId: true, drive: { select: { title: true } } } },
       scorecard: { include: { author: { select: { name: true } } } },
+      proof: { select: { createdAt: true } },
     },
   });
   if (!bk || (!isHiringAdmin(u) && bk.interviewerId !== u.id)) notFound();
@@ -53,7 +56,7 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
   });
   // A cancelled interviewer still sees their own (cancelled) booking, but no longer the earlier rounds.
   const earlier = canSeeScorecard(u, all) ? all.filter((x) => x.round.order < bk.round.order && x.scorecard) : [];
-  const decision = await prisma.roundDecision.findUnique({ where: { roundId_userId: { roundId: bk.roundId, userId: bk.studentId } }, select: { decision: true } });
+  const decision = await prisma.roundDecision.findUnique({ where: { roundId_userId: { roundId: bk.roundId, userId: bk.studentId } }, select: { decision: true, decidedById: true } });
   const editable = canEditScorecard(u, bk, !!decision);
   // openings BR-10: what they sent for this job, while the interviewer holds the interview. openResume checks again and logs it.
   const applied = bk.status === "CANCELLED" ? null : await prisma.application.findFirst({ where: { userId: bk.studentId, opening: { driveId: bk.round.driveId } }, select: { id: true, link: true, file: { select: { name: true } } } });
@@ -70,16 +73,19 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
         <Card title="Your scorecard">
           <p className="mb-4 text-xs text-ink-500">
             {bk.status === "CANCELLED" ? "This interview was cancelled." : `${fmtIST(bk.startsAt)} · ${bk.minutes} minutes with ${bk.interviewer.name}.`}
-            {decision && <> HR decided: <span className="font-semibold">{DECISION_LABEL[decision.decision]}</span>.</>}
+            {decision && <> {decision.decidedById === PLAN ? "The hiring plan" : "HR"} decided: <span className="font-semibold">{DECISION_LABEL[decision.decision]}</span>.</>}
           </p>
           {editable
             ? <ScorecardForm bookingId={bk.id} criteria={bk.round.criteria} initial={bk.scorecard ? { ratings: bk.scorecard.ratings as Ratings, recommendation: bk.scorecard.recommendation, notes: bk.scorecard.notes } : null} />
             : bk.scorecard ? <ScorecardView x={bk} />
             : bk.status === "BOOKED" && bk.startsAt > new Date() ? <p className="text-sm text-ink-500">The scorecard opens when the interview starts, {fmtIST(bk.startsAt)}.</p>
             : <p className="text-sm text-ink-500">No scorecard was sent.</p>}
-          {!editable && bk.scorecard && decision && <p className="mt-4 text-xs text-ink-400">Locked: HR has decided this round.</p>}
+          {!editable && bk.scorecard && decision && <p className="mt-4 text-xs text-ink-400">Locked: this round is decided.</p>}
         </Card>
         <div className="space-y-6">
+        {(bk.round.proof || bk.proof) && (bk.startsAt <= new Date() || bk.proof) && (isHiringAdmin(u) || bk.status !== "CANCELLED") && (
+          <Card title={bk.round.proof ? "Picture, needed before the scorecard" : "Picture"}><InterviewPicture bookingId={bk.id} version={bk.proof?.createdAt.getTime() ?? null} editable={editable} /></Card>
+        )}
         {applied && (applied.file || applied.link) && (
           <Card title="Application">
             <ul className="space-y-2 text-sm">

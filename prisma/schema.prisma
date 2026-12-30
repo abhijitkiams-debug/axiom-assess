@@ -244,6 +244,7 @@ model Assessment {
   members     AssessmentMember[]
   candidates  AssessmentCandidate[]
   driveRounds DriveRound[]
+  planRounds  PlanRound[]
   retests     Retest[]
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
@@ -345,6 +346,7 @@ model AuditLog {
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([createdAt])
+  @@index([entityId, createdAt])
 }
 
 model RateLimit {
@@ -509,8 +511,32 @@ model JobRole {
   createdAt DateTime         @default(now())
   students  StudentJobRole[]
   drives    Drive[]
+  plan      PlanRound[]
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
   @@unique([companyId, name])
+}
+
+// hiring-plan: a role's rounds. An opening copies them when it is made; changing them changes no opening.
+model PlanRound {
+  id             String      @id @default(cuid())
+  roleId         String
+  role           JobRole     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  order          Int // 1..n
+  title          String
+  kind           RoundKind
+  assessmentId   String?
+  assessment     Assessment? @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  criteria       String[]    @default([])
+  mark           Int? // on the score HR sees
+  minutes        Int?
+  interviewerIds String[]
+  proof          Boolean? // the interview needs a picture
+  days           Int? // working days it may take before HR is told
+  moves          String? // PLAN: people move on by themselves; empty: HR decides
+  companyId      String      @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([roleId, order])
+  @@index([assessmentId])
 }
 
 model StudentJobRole {
@@ -554,6 +580,7 @@ model Drive {
   colleges    DriveCollege[]
   rounds      DriveRound[]
   offers      Offer[]
+  movesPausedAt DateTime? // since then the plan moves nobody here
   opening     Opening?
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
@@ -624,6 +651,10 @@ model Application {
   referredBy  Employee?        @relation(fields: [referredById], references: [id], onDelete: SetNull)
   file        ApplicationFile?
   comments    Comment[] // until they are moved in
+  movesPausedAt DateTime? // since then the plan leaves them alone, until HR says so
+  keepText    String? // the words they said yes to when asked to be kept for another job
+  keepAt      DateTime?
+  linkById    String? // who in HR made the present private link; such a link may not set a password
   companyId  String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([openingId, formKey])
@@ -685,6 +716,12 @@ model DriveRound {
   shareToken   String?         @unique
   decisions    RoundDecision[]
   criteria     String[]           @default([]) // interview rounds: scorecard criteria (interview-scheduling)
+  mark           Int? // the plan's settings, as in PlanRound
+  minutes        Int?
+  interviewerIds String[]
+  proof          Boolean?
+  days           Int?
+  moves          String?
   bookings     InterviewBooking[]
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
@@ -700,8 +737,9 @@ model RoundDecision {
   user        User              @relation("RoundDecisions", fields: [userId], references: [id], onDelete: Cascade)
   decision    RoundDecisionKind
   note        String            @default("")
-  decidedById String
+  decidedById String // "plan" when the plan did
   decidedAt   DateTime          @default(now())
+  rule        Json? // what the plan went by, e.g. { score, mark }; empty when a person decided
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@id([roundId, userId])
@@ -747,11 +785,23 @@ model InterviewBooking {
   createdById   String
   createdAt     DateTime      @default(now())
   scorecard     Scorecard?
+  proof         InterviewProof?
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([roundId, studentId]) // one row per student per round; cancel and rebook reuse it
   @@index([interviewerId, startsAt])
   @@index([studentId])
+}
+
+// hiring-plan: the picture that shows an interview was held, sealed. A table of its own, so that no list loads it.
+model InterviewProof {
+  bookingId String           @id
+  booking   InterviewBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  type      String // jpg
+  size      Int
+  data      Bytes
+  createdAt DateTime         @default(now())
+  companyId String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 model Scorecard {

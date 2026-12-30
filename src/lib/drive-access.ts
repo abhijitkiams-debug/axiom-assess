@@ -10,7 +10,10 @@ export type Entry = { roleId: string; colleges: { collegeId: string }[]; opening
 export const inRound1Where = (d: Entry): Prisma.UserWhereInput => d.opening
   ? { applications: { some: { openingId: d.opening.id, withdrawnAt: null } } } // only moving in puts an account on an application
   : { collegeId: { in: d.colleges.map((c) => c.collegeId) }, jobRoles: { some: { roleId: d.roleId } } };
-export const drivesOpenTo = (u: { id: string; collegeId: string | null }): Prisma.DriveWhereInput => ({
+/** The same for a campus drive "Drive" d, of the person with this id. */
+export const inCampusRound1 = (userId: Prisma.Sql) => Prisma.sql`EXISTS (SELECT 1 FROM "User" cu JOIN "DriveCollege" cc ON cc."collegeId" = cu."collegeId" AND cc."driveId" = d."id"
+  JOIN "StudentJobRole" cj ON cj."userId" = cu."id" AND cj."roleId" = d."roleId" WHERE cu."id" = ${userId})`;
+export const drivesOpenTo =(u: { id: string; collegeId: string | null }): Prisma.DriveWhereInput => ({
   OR: [
     { opening: { applications: { some: { userId: u.id, withdrawnAt: null } } } },
     ...(u.collegeId ? [{ opening: null, colleges: { some: { collegeId: u.collegeId } }, role: { students: { some: { userId: u.id } } } }] : []),

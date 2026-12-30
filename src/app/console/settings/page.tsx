@@ -12,6 +12,7 @@ import { saveCompanyName, saveSettings, saveEmailSettings, saveAiSettings, saveH
 import { getHelp, KEEP_MONTHS } from "@/lib/desks/help-setup";
 import { hidesAsker } from "@/lib/desks/questions";
 import { homeLimits, LIMITS, MOST_DAYS, type LimitKey } from "@/lib/home/limits";
+import { PLAN } from "@/lib/plan/rules";
 import { RETENTION_DAYS } from "@/lib/retention";
 import { getRetention, previewPurge } from "@/lib/retention-server";
 
@@ -127,7 +128,7 @@ export default async function Settings() {
               {logs.map((l) => (
                 <tr key={l.id}>
                   <td className="whitespace-nowrap text-xs text-ink-500">{fmtDate(l.createdAt)}</td>
-                  <td className="text-xs">{hidesAsker(l) ? "Someone, privately" : (l.actorId && actors.get(l.actorId)) ?? "system"}</td>
+                  <td className="text-xs">{hidesAsker(l) ? "Someone, privately" : l.actorId === PLAN ? "The hiring plan" : (l.actorId && actors.get(l.actorId)) ?? "system"}</td>
                   <td><Badge>{l.action}</Badge></td>
                   <td className="text-xs text-ink-500">{l.entity} <span className="font-mono text-ink-400">{l.entityId?.slice(-8)}</span></td>
                 </tr>

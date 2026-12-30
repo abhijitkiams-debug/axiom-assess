@@ -5,6 +5,7 @@ import { isId } from "../access";
 import { companyId, prisma } from "../db";
 import { Refused, type Actor, type Tx } from "../people/changes";
 import { todayIn, type Day } from "../people/fields";
+import { PLAN } from "../plan/rules";
 import { writeSheet } from "../sheets";
 import { holdOpening } from "./openings";
 import { creditFor, notYours } from "./referrals";
@@ -34,6 +35,10 @@ export async function stagesOf(ids: string[], db: Pick<typeof prisma, "$queryRaw
   const rows = await db.$queryRaw<{ id: string; stage: Stage }[]>`SELECT a."id", ${stageSql} AS stage FROM "Application" a WHERE a."id" = ANY(${ids})`;
   return new Map(rows.map((r) => [r.id, r.stage]));
 }
+
+/** Everyone in a job who has had no answer, those selected but without an approved offer included, longest waiting first (hiring-plan AC-8). */
+export const undecided = (openingId: string, db: Pick<typeof prisma, "$queryRaw"> = prisma) => db.$queryRaw<{ id: string }[]>`
+  SELECT a."id" FROM "Application" a WHERE a."openingId" = ${openingId} AND a."sameAsId" IS NULL AND ${stageSql} IN ('RECEIVED', 'IN_PROGRESS') ORDER BY a."createdAt", a."id"`;
 
 /* The list */
 
@@ -117,7 +122,7 @@ export async function exportApplicants(actor: Actor, x: Filter): Promise<Buffer>
 export async function applicantFor(id: string, today: Day) {
   const a = isId(id) ? await prisma.application.findUnique({
     where: { id },
-    include: { opening: { select: { state: true, driveId: true, drive: { select: { title: true } } } }, file: { select: { name: true, size: true } }, sameAs: { select: { id: true, name: true } }, user: { select: { name: true, loginId: true, email: true } } },
+    include: { opening: { select: { state: true, driveId: true, drive: { select: { title: true, movesPausedAt: true } } } }, file: { select: { name: true, size: true } }, sameAs: { select: { id: true, name: true } }, user: { select: { name: true, loginId: true, email: true } } },
   }) : null;
   if (!a) return null;
   const [referrer, stages, others, works, staff] = await Promise.all([
@@ -131,7 +136,7 @@ export async function applicantFor(id: string, today: Day) {
       WHERE e."status" <> 'left' AND (lower(e."workEmail") = lower(${a.email}) OR lower(p."personalEmail") = lower(${a.email})) LIMIT 1` : [],
     prisma.user.findMany({ where: { id: { in: [a.addedById, a.movedById, a.stoppedById].flatMap((x) => x ?? []) } }, select: { id: true, name: true } }),
   ]);
-  return { ...a, referrer, reason: a.reason as Reason | null, stage: stages.get(a.id)!, alike: others, worksHere: works.length > 0, by: (who: string | null) => staff.find((u) => u.id === who)?.name ?? "someone who has left" };
+  return { ...a, referrer, reason: a.reason as Reason | null, stage: stages.get(a.id)!, alike: others, worksHere: works.length > 0, by: (who: string | null) => who === PLAN ? "the hiring plan" : staff.find((u) => u.id === who)?.name ?? "someone who has left" };
 }
 export type Applicant = NonNullable<Awaited<ReturnType<typeof applicantFor>>>;
 
@@ -194,7 +199,7 @@ export async function newStatusLink(actor: Actor, id: string): Promise<string> {
   const code = randomBytes(32).toString("base64url");
   await prisma.$transaction(async (tx) => {
     await notYours(actor.id, { applications: [id] }, tx); // whoever holds it can withdraw for them
-    const { count } = await tx.application.updateMany({ where: { id }, data: { statusHash: fingerprint(code) } });
+    const { count } = await tx.application.updateMany({ where: { id }, data: { statusHash: fingerprint(code), linkById: actor.id } }); // so it can't choose a password: HR has seen it
     if (!count) throw new Refused("Application not found. Reload the page.");
     await tx.auditLog.create({ data: { actorId: actor.id, action: "application.link", entity: "application", entityId: id } });
   });

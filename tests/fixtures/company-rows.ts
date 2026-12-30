@@ -163,6 +163,9 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     // The organisation chart: the person has a photo, and the boss heads the department.
     `INSERT INTO "EmployeePhoto"("employeeId", type, size, data, "companyId") VALUES (${id("person")}, 'jpg', 10, ${sealed(`${m} face`, `employee-photo:${c}-person`)}, '${c}')`,
     `UPDATE "OrgItem" SET "headId" = ${id("boss")} WHERE id = ${id("department")}`,
+    // The hiring plan: what a role's openings start with, and the picture of the interview that was held.
+    `INSERT INTO "PlanRound"(id, "roleId", "order", title, kind, "assessmentId", mark, "interviewerIds", days, moves, "companyId") VALUES (${id("plan-round")}, ${id("role")}, 1, '${m} plan round', 'TEST', ${id("test")}, 60, '{}', 3, 'PLAN', '${c}')`,
+    `INSERT INTO "InterviewProof"("bookingId", type, size, data, "companyId") VALUES (${id("booking")}, 'jpg', 10, ${sealed(`${m} proof`, `interview-proof:${c}-booking`)}, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

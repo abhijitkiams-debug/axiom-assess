@@ -8,6 +8,7 @@ import { requireRole } from "@/lib/auth";
 import { companyId, prisma } from "@/lib/db";
 import { AT_ONCE, deleteApplicants, newStatusLink, notSamePerson, samePerson, setEmail } from "@/lib/openings/applicants";
 import { addByHand } from "@/lib/openings/apply";
+import { addKept } from "@/lib/openings/closing";
 import { moveIn, turnDown, unanswered, undoTurnDown } from "@/lib/openings/deciding";
 import { saveOpening, setOpeningState } from "@/lib/openings/openings";
 import { correctReferrer, yours } from "@/lib/openings/referrals";
@@ -91,6 +92,14 @@ export async function answerEveryone(_: ActionResult, f: FormData): Promise<Acti
     const mine = new Set((await yours(actor.id, { applications: waiting })).map((a) => a.id)); // left out, since nobody can untick them here
     const { done } = await turnDown(actor, id, waiting.filter((a) => !mine.has(a)), "FILLED", "", true);
     return { ok: true, message: `${people(done)} turned down.${mine.size ? ` ${people(mine.size)} left for someone else in HR, because you referred them or it’s your own application.` : ""}` };
+  });
+}
+
+/** Someone who said yes to being kept goes into another job (hiring-plan FR-A6). */
+export async function addKeptPerson(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return change(async (actor) => {
+    const to = text(f, "openingId", 64) || refuse("Choose a job.");
+    return `/console/openings/${encodeURIComponent(to)}/${await addKept(actor, text(f, "id", 64), to)}`;
   });
 }
 

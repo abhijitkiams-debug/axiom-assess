@@ -1,5 +1,5 @@
 import type { AttemptItem } from "./select";
-import { categoryBreakdown, estimateAbility, normCdf, thetaToIq, type ScoredItem } from "./scoring";
+import { categoryBreakdown, estimateAbility, IQ_MAX, IQ_MIN, normCdf, thetaToIq, type ScoredItem } from "./scoring";
 
 export interface SubjectResult {
   correct: number;
@@ -37,6 +37,19 @@ export function combinedScore(iqPct: number | null, subjectPct: number | null, i
   const v = iqPct === null ? subjectPct : subjectPct === null ? iqPct : (iqWeight / 100) * iqPct + ((100 - iqWeight) / 100) * subjectPct;
   return v === null ? null : Math.round(v * 10) / 10;
 }
+
+type Scored = { iq: number | null; normPercentile: number | null; combinedScore: number | null; subjectScores: unknown };
+type ScoredBy = { kind: string; subjectMix: unknown; iqWeight: number };
+/** A test scored out of 100: coding, or one with subjects. Any other shows the IQ number. */
+export const isMixed = (a: Pick<ScoredBy, "kind" | "subjectMix">) => a.kind === "DSA_LLD" || Object.keys((a.subjectMix ?? {}) as object).length > 0;
+
+/** The score out of 100, from the stored parts, so a later change of iqWeight counts for old attempts too (FR-031a). Coding tests: the stored total (dsa-lld FR-6). */
+export const combinedOf = (r: Scored, a: ScoredBy): number | null =>
+  a.kind === "DSA_LLD" ? r.combinedScore : isMixed(a) ? combinedScore(r.normPercentile, overallSubjectPct(r.subjectScores as SubjectScores | null), a.iqWeight) : null;
+
+/** The one number HR sees for a test, and a hiring plan's mark is compared with (hiring-plan D3). */
+export const scoreOf = (r: Scored, a: ScoredBy): number | null => combinedOf(r, a) ?? r.iq;
+export const rangeOf = (a: Pick<ScoredBy, "kind" | "subjectMix">) => (isMixed(a) ? { iq: false, min: 0, max: 100 } : { iq: true, min: IQ_MIN, max: IQ_MAX });
 
 /** Ties share a rank; rows must already be sorted best-first. */
 export function rankRows<T>(rows: T[], key: (r: T) => number): (T & { rank: number })[] {

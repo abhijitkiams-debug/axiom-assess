@@ -570,3 +570,23 @@ Change: everyone who works here now sees who reports to whom, today, and each ot
 Accepted (low): opening a photo isn't logged. Each photo checks the reader again, so a page of 50 photos asks 50 times: 0.3 s.
 
 Status: findings of two independent reviews in specs/features/hr-home/REVIEW.md. The fixes were reviewed by nobody but the author. No critical finding.
+
+## 2026-12-30: Hiring plan, release 21: the plan at work
+
+Change: people move from round to round, into round 1 and to a draft offer without a press of HR's. An applicant may choose the password of the account made for them, on their private status page. An interview can ask for a picture. Someone turned down because the job is filled can agree to be kept for another. Approved by the owner on 2026-12-30.
+
+| Threat | Mitigation |
+|---|---|
+| The plan decides against someone, or undoes HR | It writes only steps forward, only where nobody has decided; the database allows its name on no other kind of decision. Each move holds the job's row and asks again whether it still applies |
+| Someone moves on by cheating | A medium or high warning, confirmed or not yet looked at, stops the move. So does a test that ended, or a result that changed afterwards |
+| Someone in the company favours a person they referred | HR can't decide, pause or keep them; an interviewer's Hire for them waits for HR |
+| A stranger applies with another person's email | Existing accounts are never entered without HR. A password can be set only from the applicant's own link, only on the account that very application made, only until the first sign-in, never once an offer was sent. If HR later puts another application on such an account, the password is replaced, sessions end and earlier links set none |
+| HR signs in or agrees as an applicant | A link HR made sets no password and can't say yes; who made it is on record |
+| Guessing on the public page | Tries counted per link and per address; the same answer for every link that may not |
+| The interview's picture | Drawn again without place or camera data, sealed like a resume; only that interviewer and HR; goes with the resume |
+| Kept longer than agreed | The words agreed to are stored; taking the yes back empties the other jobs too; otherwise it goes within 12 months of each closing |
+| One company sees another | Every new table is under the company lock; the two-company test covers the new pages, actions and files |
+
+Accepted: **nobody proves that an email is theirs**, because email is on hold. Until then a stranger can sit a test under someone else's address; HR sees this in the interview at the latest. Close it when email starts: a code to the address before a password can be chosen. Strangers can reach a test before HR has looked, which costs test questions; the owner chose this.
+
+Status: 7 findings of the independent review fixed (specs/features/hiring-plan/REVIEW.md), 1 older one left as decided.

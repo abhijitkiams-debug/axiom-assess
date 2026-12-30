@@ -106,7 +106,7 @@ export default function Applicants({ openingId, closed, rows }: { openingId: str
 }
 
 /** Ticked people are moved. One who already has an account starts unticked: ticking says it is the same person (BR-3). */
-export function MoveIn({ openingId, ended, people }: { openingId: string; ended: string | null; people: { id: string; name: string; email: string; account: { id: string; who: string } | null }[] }) {
+export function MoveIn({ openingId, ended, people }: { openingId: string; ended: string | null; people: { id: string; name: string; email: string; account: { id: string; who: string; unproven?: boolean } | null }[] }) {
   return (
     <ActionForm action={moveApplicants} className="flex flex-col-reverse" render={(s) => <Passwords state={s} />}>
       {people.length === 0 ? <p className="text-sm text-ink-500">Nobody here is left to move.</p> : (
@@ -118,7 +118,7 @@ export function MoveIn({ openingId, ended, people }: { openingId: string; ended:
                 <label className="flex items-start gap-3 py-3 text-sm">
                   <input type="checkbox" name="person" value={p.account ? `${p.id} ${p.account.id}` : p.id} defaultChecked={!p.account} className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600" />
                   <span className="min-w-0"><span className="block break-words font-semibold">{p.name}</span><span className="block break-all text-ink-500">{p.email}</span>
-                    {p.account && <span className="mt-1 block text-ink-700">This email already has an account: <b>{p.account.who}</b>. Tick if it’s the same person. They keep their password.</span>}
+                    {p.account && <span className="mt-1 block text-ink-700">This email already has an account: <b>{p.account.who}</b>. Tick if it’s the same person. {p.account.unproven ? "It was made from an application, and nobody has checked the email is theirs. They get a new password from you." : "They keep their password."}</span>}
                   </span>
                 </label>
               </li>

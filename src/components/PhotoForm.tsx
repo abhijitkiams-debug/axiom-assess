@@ -4,24 +4,7 @@ import { useRouter } from "next/navigation";
 import { removeMyPhoto } from "@/app/my/actions";
 import Face from "./Face";
 import { ActionButton } from "./forms";
-
-const SIDE = 512, MOST_BYTES = 300 * 1024; // the server checks again
-
-/** The middle of the picture, square, as a new JPEG. Drawing it again leaves out where it was taken. */
-async function square(file: File): Promise<Blob> {
-  const img = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const canvas = document.createElement("canvas"), g = canvas.getContext("2d")!, side = Math.min(img.width, img.height);
-  canvas.width = canvas.height = SIDE;
-  g.fillStyle = "#fff"; // behind a see-through picture
-  g.fillRect(0, 0, SIDE, SIDE);
-  g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, SIDE, SIDE);
-  img.close();
-  for (const quality of [0.85, 0.6, 0.3]) {
-    const made = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", quality));
-    if (made && made.size <= MOST_BYTES) return made;
-  }
-  throw new Error("too large");
-}
+import { redraw } from "./redraw";
 
 /** One's own photo: added, changed, removed (D9). */
 export default function PhotoForm({ id, name, photo }: { id: string; name: string; photo: boolean }) {
@@ -36,7 +19,7 @@ export default function PhotoForm({ id, name, photo }: { id: string; name: strin
     if (!file) return;
     setBusy(true); setError(""); setSaid("");
     try {
-      const made = await square(file).catch(() => null);
+      const made = await redraw(file, 512, true).catch(() => null);
       if (!made) setError("This file can’t be opened as a photo. Choose a JPEG or PNG.");
       else {
         const body = new FormData();

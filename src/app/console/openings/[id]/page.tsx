@@ -7,7 +7,7 @@ import { AT_ONCE, filterFrom, listApplicants, type Filter } from "@/lib/openings
 import { closesOn } from "@/lib/openings/cleanup";
 import { unanswered } from "@/lib/openings/deciding";
 import { numbersFor, stepsOf } from "@/lib/openings/numbers";
-import { allFilled, openingFor, placesFilled, takesApplications } from "@/lib/openings/openings";
+import { allFilled, filled, onPlan, openingFor, placesFilled, takesApplications } from "@/lib/openings/openings";
 import { OPENING_LABEL, OPENING_TONE, REASONS, SOURCES, STAGE_LABEL, STAGES, type OpeningState } from "@/lib/openings/state";
 import { companyToday } from "@/lib/people/access";
 import { addDays, showDay } from "@/lib/people/fields";
@@ -48,15 +48,15 @@ export default async function Opening({ params, searchParams: s }: { params: { i
           <>
             <Link href="/console/openings" className="btn-ghost">Openings</Link>
             {state === "OPEN" && move("PAUSED", "Pause", "btn-outline")}
-            {(state === "OPEN" || state === "PAUSED") && move("CLOSED", "Close", "btn-outline", "Close this job? Nobody else can apply. Applications that lead nowhere are deleted 12 months from today.")}
+            {(state === "OPEN" || state === "PAUSED") && (onPlan(o) ? <Link href={`${here}/close`} className="btn-outline">Close</Link> : move("CLOSED", "Close", "btn-outline", "Close this job? Nobody else can apply. Applications that lead nowhere are deleted 12 months from today."))}
             {state !== "OPEN" && move("OPEN", state === "DRAFT" ? "Open to applicants" : "Open again", "btn-primary")}
           </>
         }
       />
       {s.saved && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
-      {state === "OPEN" && !takesApplications(o, today) && <p className={NOTE}>The last day to apply has passed, so nobody can apply. Move that day to take more applications, or close the job.</p>}
+      {state === "OPEN" && !filled(o) && !takesApplications(o, today) && <p className={NOTE}>The last day to apply has passed, so nobody can apply. Move that day to take more applications, or close the job.</p>}
       {state !== "CLOSED" && o.retired.length > 0 && <p className={NOTE}>Retired in Structure: {o.retired.join(", ")}. The job still shows it. Choose another under Details if that’s wrong.</p>}
-      {(state === "OPEN" || state === "PAUSED") && allFilled(o) && <p className={NOTE}>Everyone you were hiring has joined. Close the job if you’re done.</p>}
+      {(state === "OPEN" || state === "PAUSED") && allFilled(o) && <p className={NOTE}>{filled(o) ? <>Every place is filled, so nobody can apply, and no new interview or offer starts. <Link href={`${here}/close`} className="font-semibold underline">Close the job</Link>, or add a place under Details.</> : "Everyone you were hiring has joined. Close the job if you’re done."}</p>}
       {(state === "OPEN" || state === "PAUSED") && closesOn(o) <= addDays(today, 30) && <p className={NOTE}>Nothing has happened here for 11 months, so this job closes by itself on {showDay(closesOn(o))}. To keep it, save its details again.</p>}
       {silent.length > 0 && (
         <div className={NOTE}>

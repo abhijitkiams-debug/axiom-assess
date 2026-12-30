@@ -101,7 +101,10 @@ test("so does having joined, or being an employee another way", opts, async () =
 test("an offer that came to nothing keeps only the name until it goes too; the resume goes on the day", opts, async () => {
   const id = await applicant();
   await offer(id, "DECLINED");
+  await d.query(`INSERT INTO "InterviewBooking"(id, "roundId", "studentId", "interviewerId", "startsAt", minutes, "createdById") VALUES ('b-${id}', '${drive}-1', '${id}', 'admin', now(), 30, 'admin')`);
+  await d.query(`INSERT INTO "InterviewProof"("bookingId", data, size, type) VALUES ('b-${id}', '\\x00', 1, 'jpg')`);
   await close(); await purge();
+  assert.equal(await one(`SELECT count(*)::int AS n FROM "InterviewProof" WHERE "bookingId" = 'b-${id}'`), 0, "nor the picture of their interview");
   assert.equal(await one(`SELECT count(*)::int AS n FROM "ApplicationFile" WHERE "applicationId" = 'app-${id}'`), 0);
   assert.equal(await one(`SELECT count(*)::int AS n FROM "Application" WHERE id = 'app-${id}' AND phone IS NULL`), 1);
   assert.ok(await has("User", id) && await has("Offer", `of-${id}`));

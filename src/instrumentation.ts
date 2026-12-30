@@ -12,5 +12,8 @@ export async function register() {
     };
     setTimeout(tick, 60_000);
     setInterval(tick, 3_600_000);
+    // The hiring plan moves people on (hiring-plan FR-A3).
+    const { everyCompanysPlans } = await import("./lib/plan/run");
+    setInterval(() => void everyCompanysPlans().catch((e) => console.error("[plan] the companies were not read", e instanceof Error ? e.name : "unknown")), 30_000);
   }
 }

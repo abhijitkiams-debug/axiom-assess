@@ -13,6 +13,7 @@ import { notWithdrawn } from "../drive-access";
 import { progress, type Decision } from "../drives";
 import { sameText } from "../groups";
 import { parseIdentifier } from "../identifier";
+import { whyFilled } from "../openings/openings";
 import { notYours } from "../openings/referrals";
 import { samePerson } from "../password";
 import { inScope, type Person, type Viewer } from "../people/access";
@@ -203,6 +204,8 @@ export async function createOffer(v: Viewer, actor: Actor, to: { candidateId: st
   if (!c.active) throw new Refused("This person’s account is switched off, so they couldn’t read an offer. Switch it on under Candidates first.");
   if ([c.employee, ...c.hiredAs, ...c.offers.map((o) => o.employee)].some((e) => e && !hasLeft(e.periods, actor.today))) throw new Refused("This person already works here.");
   if (to.driveId && !(await selectedIn(to.candidateId, to.driveId))) throw new Refused("This person isn't selected in that drive.");
+  const full = to.driveId && (await whyFilled(to.driveId));
+  if (full) throw new Refused(full);
   const p = await prepare(v, actor, x);
   const [id, versionId] = [randomUUID(), randomUUID()];
   try {
@@ -233,6 +236,8 @@ export async function saveDraft(v: Viewer, actor: Actor, id: string, revision: n
 async function check(v: Viewer, actor: Actor, o: Offer) {
   const n = o.now;
   if (o.driveId && (await withdrew(o.candidateId, o.driveId))) throw new Refused("They withdrew their application, so this offer can't go to them.");
+  const full = o.driveId && (await whyFilled(o.driveId));
+  if (full) throw new Refused(full);
   if (n.letterInput && !n.letterId) {
     const { empty } = await prepare(v, actor, inputOf(o), n);
     if (empty?.length) throw new Refused(`The letter still needs: ${empty.join(", ")}.`);

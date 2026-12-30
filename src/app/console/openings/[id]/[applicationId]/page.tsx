@@ -3,11 +3,15 @@ import { notFound } from "next/navigation";
 import { HIRING_ROLES } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { loadComments } from "@/lib/comments-server";
+import { prisma } from "@/lib/db";
 import { applicantFor } from "@/lib/openings/applicants";
+import { otherJobs } from "@/lib/openings/closing";
 import { yours } from "@/lib/openings/referrals";
 import { REASONS, STAGE_LABEL, STAGE_TONE } from "@/lib/openings/state";
 import { companyToday } from "@/lib/people/access";
-import { addApplicantEmail, markSame, saveReferrer } from "../../../opening-actions";
+import { trailOf } from "@/lib/plan/trail";
+import { addApplicantEmail, addKeptPerson, markSame, saveReferrer } from "../../../opening-actions";
+import { pausePlanFor } from "../../../plan-actions";
 import { Decide, StatusLink } from "@/components/Applicants";
 import { CommentThread } from "@/components/CommentThread";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
@@ -20,7 +24,11 @@ export default async function ApplicantPage({ params }: { params: { id: string; 
   const u = await requireRole(...HIRING_ROLES);
   const a = await applicantFor(params.applicationId, await companyToday());
   if (!a || a.openingId !== params.id) notFound();
-  const [thread, [mine]] = await Promise.all([loadComments(u, a.userId ? { candidateId: a.userId } : { applicationId: a.id }), yours(u.id, { applications: [a.id] })]);
+  const [jobs, thread, [mine], trail, onPlan] = await Promise.all([
+    a.keepAt ? otherJobs(a.id) : [],
+    loadComments(u, a.userId ? { candidateId: a.userId } : { applicationId: a.id }), yours(u.id, { applications: [a.id] }), trailOf(a.id),
+    prisma.driveRound.count({ where: { driveId: a.opening.driveId, moves: { not: null } } }),
+  ]);
   const closed = a.opening.state === "CLOSED";
   const lead = !a.sameAsId && !a.withdrawnAt;
   const row = { id: a.id, name: a.name, contact: "", on: "", source: a.source, stage: a.stage, reason: null, stopped: !!a.stoppedAt && lead, moved: !!a.movedAt, applied: 1, twin: null };
@@ -58,6 +66,18 @@ export default async function ApplicantPage({ params }: { params: { id: string; 
               </ActionForm>
             )}
           </Card>
+          {trail.length > 0 && (
+            <Card title="Their way through">
+              <ol className="divide-y divide-ink-100 text-sm">
+                {trail.map((t) => (
+                  <li key={t.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0"><p className="break-words font-semibold text-ink-900">{t.what}</p><p className="break-words text-ink-500">{t.by}</p></div>
+                    <time dateTime={t.at.toISOString()} className="shrink-0 text-ink-500">{fmtDate(t.at)}</time>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          )}
           <Card title="Comments" pad={false}><CommentThread {...(a.userId ? { candidateId: a.userId } : { applicationId: a.id })} comments={thread.rows} /></Card>
         </div>
         <div className="min-w-0 space-y-6">
@@ -67,6 +87,28 @@ export default async function ApplicantPage({ params }: { params: { id: string; 
               {!mine && <div className="mt-3"><ActionButton action={markSame.bind(null, a.id, null)}>Not the same person</ActionButton></div>}
             </Card>
           ) : lead && !mine && <Card title="Decide"><Decide openingId={a.openingId} closed={closed} chosen={[row]} /></Card>}
+          {onPlan > 0 && lead && !a.stoppedAt && !closed && !mine && (
+            <Card title="Hiring plan">
+              <p className="mb-3 text-sm text-ink-700">{a.movesPausedAt ? `Paused for them since ${fmtDate(a.movesPausedAt)}. They keep their place.` : a.opening.drive.movesPausedAt ? "The plan is paused for the whole job, so nobody moves on by themselves." : "They move on by themselves when nothing stands in the way."}</p>
+              <ActionButton action={pausePlanFor.bind(null, a.id, !a.movesPausedAt)}>{a.movesPausedAt ? "Let the plan go on" : "Pause for them"}</ActionButton>
+            </Card>
+          )}
+          {onPlan > 0 && lead && !mine && a.reason === "FILLED" && (
+            <Card title="Keep for another job">
+              {!a.keepAt ? <p className="text-sm text-ink-700">{a.linkById && !a.userId ? "Someone in HR made their private link, so a yes through it wouldn’t count as theirs. You can’t add them to another job." : a.linkById ? "They’re asked when they sign in, not through the link HR made. They haven’t said yes, so you can’t add them to another job." : "Their page asks whether you may keep their details. They haven’t said yes, so you can’t add them to another job."}</p> : (
+                <>
+                  <p className="text-sm text-ink-700">They said yes on {fmtDate(a.keepAt, false)}.</p>
+                  {jobs.length === 0 ? <p className="mt-2 text-sm text-ink-500">No other job is open.</p> : (
+                    <ActionForm action={addKeptPerson} className="mt-3 space-y-3">
+                      <input type="hidden" name="id" value={a.id} />
+                      <Field label="Job"><select name="openingId" className="input" defaultValue="" required><option value="">Choose a job</option>{jobs.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}</select></Field>
+                      <Submit className="btn-outline btn-sm" pending="Adding…">Add to this job</Submit>
+                    </ActionForm>
+                  )}
+                </>
+              )}
+            </Card>
+          )}
           {mine && <Card title="Someone else decides"><p className="text-sm text-ink-700">{mine.own ? "This is your own application" : "You referred this person"}, so someone else in HR has to decide.</p></Card>}
           <Card title="Referred by">
             <p className="break-words text-sm font-semibold text-ink-900">{a.referrer?.name ?? "Nobody"}</p>

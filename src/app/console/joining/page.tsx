@@ -46,7 +46,7 @@ export default async function JoiningPage({ searchParams: s }: { searchParams: {
                 <Fragment key={r.id}>
                   {due && (i === 0 || group(rows[i - 1].joinOn) !== group(r.joinOn)) && <tr className="block md:table-row"><th scope="rowgroup" colSpan={5} className="block bg-ink-50 !py-2 text-left text-xs font-semibold text-ink-700 md:table-cell">{group(r.joinOn)}</th></tr>}
                   <tr className="block px-1 py-2.5 md:table-row md:p-0">
-                    <td className={CELL}><Link href={`/console/offers/${r.id}`} className="break-words font-semibold hover:underline">{r.name}</Link>{due && r.hold && <Badge tone="red" className="ml-2">On hold</Badge>}<div className="break-words text-xs text-ink-500">{r.title}</div></td>
+                    <td className={CELL}><Link href={`/console/offers/${r.id}`} className="break-words font-semibold hover:underline">{r.name}</Link>{due && r.hold && <Badge tone="red" className="ml-2">On hold</Badge>}{due && r.ready && <Badge tone="green" className="ml-2">Ready to join</Badge>}<div className="break-words text-xs text-ink-500">{r.title}</div></td>
                     {[["Where", r.location], [due ? "Joins" : "Joined", showDay(r.joinOn)], ...(due ? [["Needed from them", needed(r) || "Nothing"]] : []), ["For HR", todo(due ? r : { ...r, stale: false })]].map(([k, v]) => <td key={k} className={CELL}><span className="mr-2 text-xs text-ink-500 md:hidden">{k}</span>{v}</td>)}
                     {!due && <td className={cx(CELL, "max-md:!pt-1.5")}><Badge tone={LETTER[r.letter][1]}>{LETTER[r.letter][0]}</Badge></td>}
                   </tr>

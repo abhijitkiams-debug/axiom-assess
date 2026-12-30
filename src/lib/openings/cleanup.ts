@@ -7,6 +7,7 @@ import { prisma } from "../db";
 import { givenOtherwise } from "../drive-access";
 import type { Tx } from "../people/changes";
 import { toDay, type Day } from "../people/fields";
+import { dropDrafts, UNTOUCHED } from "../plan/drafts";
 import { closeOpening, holdOpening } from "./openings";
 
 /** The day a job closes by itself if nothing happens before. */
@@ -30,6 +31,8 @@ export async function purgeOpenings(today: Day): Promise<void> {
   for (const { id } of open.filter((o) => closesOn(o) <= today)) await alone(id, async (tx) => {
     const o = await holdOpening(tx, id);
     if ((o.state !== "OPEN" && o.state !== "PAUSED") || closesOn(o) > today) return; // something happened since
+    // The plan's own drafts, which nobody has looked at for a year, would keep those people's details for good.
+    await dropDrafts(tx, null, o.driveId, (await tx.offer.findMany({ where: { driveId: o.driveId, ...UNTOUCHED }, select: { candidateId: true } })).map((x) => x.candidateId));
     await closeOpening(tx, id, today);
     await tx.auditLog.create({ data: { action: "opening.state", entity: "opening", entityId: id, meta: { from: o.state, to: "CLOSED", idle: true } } });
   });
@@ -51,6 +54,7 @@ async function purgeOne(tx: Tx, id: string, openingId: string, today: Day) {
   if (userId && (await tx.offer.count({ where: { candidateId: userId } }))) {
     // The offer is kept for its own time, and it needs the account. This row stays to say the account goes with it.
     await tx.applicationFile.deleteMany({ where: { applicationId: id } });
+    await tx.interviewProof.deleteMany({ where: { booking: { studentId: userId, round: { driveId } } } });
     await tx.$executeRaw`UPDATE "Application" SET "link" = NULL, "note" = NULL, "phone" = CASE WHEN "email" IS NULL THEN "phone" END WHERE "id" = ${id}`;
     await log({ offerKept: true });
     return;

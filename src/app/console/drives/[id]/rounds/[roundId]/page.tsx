@@ -7,6 +7,10 @@ import { Card, PageHeader } from "@/components/ui";
 import { loadBoard } from "@/lib/drives-server";
 import { RoundDecisions, RoundShareLink, type InterviewCell } from "@/components/RoundDecisions";
 import { RoundCriteria } from "@/components/RoundCriteria";
+import { RoundPlanForm } from "@/components/HiringPlan";
+import { rangeOf } from "@/lib/engine/subjects";
+import { someoneIn } from "@/lib/plan/plans";
+import { whoEnters } from "@/lib/plan/run";
 import { prisma } from "@/lib/db";
 import { googleConfigured } from "@/lib/google-calendar";
 import { interviewers } from "@/lib/interviews-server";
@@ -46,6 +50,8 @@ export default async function RoundPage({ params }: { params: { id: string; roun
   const r = b.rounds[i];
   // interview-scheduling: bookings, criteria and interviewers, for HR on interview rounds only (College Admins never see scorecards).
   const iv = hr && r.kind === "INTERVIEW";
+  const own = b.drive.rounds[i];
+  const [fixed, test] = hr ? await Promise.all([someoneIn(prisma, b.drive), r.assessmentId ? prisma.assessment.findUnique({ where: { id: r.assessmentId }, select: { kind: true, subjectMix: true } }) : null]) : [true, null];
   const [bookings, staff, crit] = iv
     ? await Promise.all([
         prisma.interviewBooking.findMany({ where: { roundId: r.id }, include: { interviewer: { select: { name: true, calendar: { select: { revokedAt: true } } } }, scorecard: { select: { recommendation: true } } } }),
@@ -90,6 +96,14 @@ export default async function RoundPage({ params }: { params: { id: string; roun
         </Card>
         {hr && (
           <div className="space-y-6">
+          <Card title="How people move on">
+            <RoundPlanForm
+              key={JSON.stringify([own.mark, own.moves, own.minutes, own.interviewerIds, own.proof, own.days, fixed])}
+              roundId={r.id} kind={r.kind} range={test ? rangeOf(test) : undefined} staff={staff.map((s) => ({ id: s.id, name: s.name }))} first={i === 0 && !!b.drive.opening} last={i === b.rounds.length - 1} fixed={fixed}
+              waiting={i === 0 && !own.moves && b.drive.opening ? await whoEnters(b.drive.opening.id) : 0}
+              settings={{ mark: own.mark, minutes: own.minutes, interviewerIds: own.interviewerIds.filter((x) => staff.some((s) => s.id === x)), proof: !!own.proof, days: own.days, moves: own.moves ? "PLAN" : null }}
+            />
+          </Card>
           {iv && (
             <Card title="Scorecard criteria">
               <RoundCriteria roundId={r.id} criteria={crit?.criteria ?? []} />

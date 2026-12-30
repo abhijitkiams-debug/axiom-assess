@@ -19,9 +19,12 @@ const GUARDED: Record<string, string> = {
   "app/console/actions.ts resettable": "signInsKept", // applyResets only ever gets what resettable let through
   "app/console/actions.ts applyResets": "signInsKept", // asked again, since hashing takes minutes
   "lib/people/signins.ts giveSignIns": "behindOffer",
+  "lib/openings/deciding.ts moveOne": "behindOffer",
   "lib/people/signins.ts linkSignIn": "behindOffer",
 };
 const OTHERWISE: Record<string, string> = {
+  "lib/openings/password.ts choosePassword": "one's own: only an account this application made, never signed in to, and through reaches, which asks behindOffer",
+  "lib/plan/run.ts enter": "a new account, with a password that opens nothing",
   "lib/offers/offers.ts approve": "makes a temporary password stop working, and gives nobody a new one",
   "app/console/actions.ts updateRolesOnly": "roles only",
   "app/account/actions.ts changePassword": "one's own",
@@ -32,6 +35,11 @@ const OTHERWISE: Record<string, string> = {
   "lib/exit/access.ts shut": "switches a leaver's account off and gives nobody a way in; HR who manage the leaver, a Company Admin's only by a Company Admin",
   "lib/people/signins.ts stopSignIn": "switches off accounts of role EMPLOYEE only",
 };
+
+test("a private link sets no password once an offer is there", () => {
+  const src = readFileSync("src/lib/openings/password.ts", "utf8");
+  assert.match(src.slice(src.indexOf("async function reaches"), src.indexOf("\n}\n", src.indexOf("async function reaches"))), /behindOffer/);
+});
 
 test("every place that can change a sign-in is known and guarded", () => {
   assert.deepEqual([...new Set(found)].filter((x) => !(x in GUARDED) && !(x in OTHERWISE)), []);

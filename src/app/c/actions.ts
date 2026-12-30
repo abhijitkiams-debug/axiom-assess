@@ -1,10 +1,34 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "../console/actions";
 import { clientIp } from "@/lib/client-ip";
 import { withdraw } from "@/lib/openings/apply";
+import { answerKeep, byLink } from "@/lib/openings/closing";
+import { choosePassword } from "@/lib/openings/password";
 import { rateLimit } from "@/lib/ratelimit";
+
+/** Public: whoever applied chooses the password for the account the hiring plan made them (hiring-plan, DESIGN section 7). */
+export async function setApplicantPassword(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const [slug, code, next] = [String(f.get("slug") ?? ""), String(f.get("code") ?? "").slice(0, 100), String(f.get("next") ?? "")];
+  const busy = { error: "Too many tries. Wait an hour, then try again." };
+  if (!(await rateLimit(`choose-ip:${clientIp(headers()) || "unknown"}`, 30, 60 * 60_000))) return busy;
+  if (next !== String(f.get("confirm") ?? "")) return { error: "The passwords don’t match." };
+  const said = await choosePassword(slug, code, next);
+  if (said === "set") return { ok: true, message: "Password saved. Now sign in with the email you applied with." };
+  if (said === "busy") return busy;
+  return { error: said === "no" ? "This link can’t be used to choose a password. Reload the page to see where you stand." : said };
+}
+
+/** Public: whoever holds the status link says whether their details may be kept for another job (hiring-plan FR-A6). */
+export async function keepMyDetails(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const [slug, code, yes] = [String(f.get("slug") ?? ""), String(f.get("code") ?? "").slice(0, 100), f.get("answer") === "yes"];
+  if (!(await rateLimit(`status:${clientIp(headers()) || "unknown"}`, 60, 60_000))) return { error: "Too many tries. Wait a minute, then try again." };
+  if (!(await byLink(slug, code, (w) => answerKeep(w, yes)))) return { error: "That can't be done any more. Reload the page to see where you stand." };
+  revalidatePath("/c", "layout");
+  return { ok: true, message: yes ? "Thank you. We’ll keep your details." : "Taken back." };
+}
 
 /** Public: whoever holds the status link may withdraw that application (openings FR-A7). */
 export async function withdrawApplication(_: ActionResult, f: FormData): Promise<ActionResult> {

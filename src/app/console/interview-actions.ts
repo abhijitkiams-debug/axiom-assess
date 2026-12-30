@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
 import { audit, requireRole } from "@/lib/auth";
 import { interviewRound, setInterview } from "@/lib/interviews-server";
+import { needsProof } from "@/lib/interview-proof";
+import { whyFilled } from "@/lib/openings/openings";
 import { notYours, whyNotYours, yours } from "@/lib/openings/referrals";
 import { Refused } from "@/lib/people/changes";
 import { open } from "@/lib/secrets";
@@ -78,7 +80,8 @@ export async function bookInterview(input: unknown): Promise<ActionResult> {
   if ("error" in win) return win;
   const round = await interviewRound(roundId, studentId);
   if ("error" in round) return round;
-  const no = await whyNotYours(u.id, { users: [studentId] }); // who interviews them, and whether, is part of the decision (openings BR-5)
+  // Who interviews them, and whether, is part of the decision (openings BR-5).
+  const no = (await whyNotYours(u.id, { users: [studentId] })) ?? (await whyFilled(round.driveId));
   if (no) return { error: no };
   const student = await prisma.user.findUnique({ where: { id: studentId }, select: { name: true, email: true } });
   if (!student) return { error: "This candidate isn’t in this round. Reload the page." };
@@ -222,6 +225,7 @@ export async function submitScorecard(input: unknown): Promise<ActionResult> {
   if (mine?.own || (mine && u.role !== "INTERVIEWER")) return { error: "You referred this person, or it’s your own interview. Someone else has to send the scorecard." };
   const sc = parseScorecard(p.data, bk.round.criteria);
   if ("error" in sc) return sc;
+  if (await needsProof(bk.id)) return { error: "This round needs a picture of the interview. Add it on this page, then send the scorecard." };
   const data = { ...sc, authorId: u.id };
   await prisma.$transaction([
     prisma.scorecard.upsert({ where: { bookingId: bk.id }, create: { bookingId: bk.id, ...data }, update: data }),

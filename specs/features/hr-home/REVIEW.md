@@ -27,7 +27,7 @@ Proof: **failed first** = its test was seen to fail before the fix. **Read** = n
 - HR for some places still sees every job, as on the Openings page.
 - Past months of "Places open" are approximate, and the page says so: Axiom doesn't keep each pause or change of places.
 
-## Release 20: organisation chart (not live yet)
+## Release 20: organisation chart (live 2026-12-30)
 Two independent reviews of the finished work: code and security. No critical finding, three important. The fixes were reviewed by nobody but the author.
 
 Proof as above.

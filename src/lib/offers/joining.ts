@@ -55,6 +55,10 @@ export const missingOf = (j: Pick<Joining, "state" | "details" | "documents" | "
   ...j.documents.filter((d) => d.required && !j.files.some((f) => f.documentId === d.id && f.review !== "AGAIN")).map((d) => d.name),
 ];
 
+/** Nothing missing, unchecked or open, up to and on the first day. Later tasks don't count. As `ready` in listJoining, which also looks at the terms. */
+export const readyToJoin = (j: Joining): boolean =>
+  j.state === "ACCEPTED" && !j.hold && (j.check === "NOT_NEEDED" || j.check === "CLEAR") && !missingOf(j).length && !j.files.some((f) => f.review === "WAITING") && !j.tasks.some((t) => !t.done && t.days <= 0);
+
 /** The viewer's own joining, with only what is theirs to know. */
 export async function myJoining(v: Viewer) {
   const o = await prisma.offer.findFirst({
@@ -94,7 +98,7 @@ export const leaver = async (number: string): Promise<string> => (await prisma.e
 
 export type JoiningQuery = { q: string; show: "due" | "letters"; page: number };
 export type JoiningRow = {
-  id: string; name: string; title: string; location: string; joinOn: Day; details: boolean; documents: number; toCheck: number; late: number; hold: boolean; stale: boolean; letter: "none" | "sent" | "signed";
+  id: string; name: string; title: string; location: string; joinOn: Day; details: boolean; documents: number; toCheck: number; late: number; hold: boolean; stale: boolean; ready: boolean; letter: "none" | "sent" | "signed";
 };
 /**
  * "due": who accepted and hasn't joined yet, soonest first, with what is in the way. "letters": who joined, first those without a signed
@@ -106,13 +110,14 @@ export async function listJoining(v: Viewer, x: JoiningQuery): Promise<{ rows: J
     WHERE ${offerWhere(v)} AND (v."name" ILIKE ${like} OR e."name" ILIKE ${like} OR v."title" ILIKE ${like})`;
   const due = x.show === "due";
   const [rows, sums] = await Promise.all([
-    prisma.$queryRaw<JoiningRow[]>`SELECT * FROM (SELECT o."id", COALESCE(e."name", v."name") AS name, v."title", l."name" AS location, j."joinOn"::text AS "joinOn",
+    prisma.$queryRaw<JoiningRow[]>`SELECT r.*, r."clear" AND NOT (r."details" OR r."hold" OR r."stale") AND r."documents" + r."toCheck" = 0 AS ready FROM (SELECT o."id", COALESCE(e."name", v."name") AS name, v."title", l."name" AS location, j."joinOn"::text AS "joinOn",
         num_nulls(j."personalEmail", j."phone", j."birthDate", j."address", j."emergencyName", j."emergencyPhone") > 0 AS details,
         (SELECT count(*)::int FROM jsonb_array_elements(j."documents") a WHERE (a->>'required')::boolean
           AND NOT EXISTS (SELECT 1 FROM "OfferFile" f WHERE f."offerId" = o."id" AND f."kind" = 'DOCUMENT' AND f."documentId" = a->>'id' AND f."review" <> 'AGAIN')) AS documents,
         (SELECT count(*)::int FROM "OfferFile" f WHERE f."offerId" = o."id" AND f."review" = 'WAITING') AS "toCheck",
         (SELECT count(*)::int FROM "JoiningTask" k WHERE k."joiningId" = j."id" AND k."doneAt" IS NULL AND j."joinOn" + k."days" < ${v.today}::date) AS late,
         j."hold" IS NOT NULL AS hold,
+        j."check" IN ('NOT_NEEDED', 'CLEAR') AND NOT EXISTS (SELECT 1 FROM "JoiningTask" k WHERE k."joiningId" = j."id" AND k."doneAt" IS NULL AND k."days" <= 0) AS clear,
         (EXISTS (SELECT 1 FROM "OrgItem" i WHERE i."id" IN (v."entityId", v."locationId", v."departmentId", v."gradeId", v."designationId", v."costCentreId") AND i."retiredOn" IS NOT NULL)
           OR (v."managerId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "EmploymentPeriod" p WHERE p."employeeId" = v."managerId" AND p."lastDay" IS NULL AND p."joinedOn" <= j."joinOn"))) AS stale,
         CASE WHEN j."signedId" IS NOT NULL THEN 'signed' WHEN j."letterId" IS NOT NULL THEN 'sent' ELSE 'none' END AS letter

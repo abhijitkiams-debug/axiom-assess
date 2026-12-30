@@ -1,5 +1,6 @@
 /** The public door: the jobs anyone may see, applying, and where you stand (openings, DESIGN section 4). Nobody here is signed in. */
 import { createHash, randomUUID } from "node:crypto";
+import type { Application } from "@prisma/client";
 import { isId } from "../access";
 import { clientIp } from "../client-ip";
 import { companyOfSlug, type PublicCompany } from "../company";
@@ -11,11 +12,12 @@ import { companyToday } from "../people/access";
 import { Refused, type Actor, type Tx } from "../people/changes";
 import { toDay, todayIn, TYPE_LABEL, type Day, type EmploymentType } from "../people/fields";
 import { email, need, refuse, text } from "../people/form";
+import { dropDrafts } from "../plan/drafts";
 import { rateLimit } from "../ratelimit";
 import { safeFileName, sniffResume, withExtension, type ResumeKind } from "../resume";
 import { sealBytes } from "../secrets";
 import { fingerprint, stagesOf } from "./applicants";
-import { databaseFull, holdOpening, takesApplications } from "./openings";
+import { COUNTS, databaseFull, holdOpening, refuseFilled, takesApplications } from "./openings";
 import { creditFor, referrerOf } from "./referrals";
 import { OWN_SITE, REFERRED, SOURCES, type Stage } from "./state";
 
@@ -26,7 +28,7 @@ export const APPLY_LIMIT = { address: 20, company: 300 }; // an hour
 
 export type PublicJob = { id: string; title: string; location: string | null; department: string | null; type: string | null; description: string; lastDay: Day | null };
 const JOB = {
-  id: true, description: true, employmentType: true, lastDay: true, state: true, drive: { select: { title: true } }, location: { select: { name: true } }, department: { select: { name: true } },
+  id: true, description: true, employmentType: true, lastDay: true, state: true, places: true, drive: { select: { title: true, _count: COUNTS } }, location: { select: { name: true } }, department: { select: { name: true } },
 } as const;
 type Row = { id: string; description: string; employmentType: string | null; lastDay: Date | null; drive: { title: string }; location: { name: string } | null; department: { name: string } | null };
 const shown = (o: Row): PublicJob => ({
@@ -147,7 +149,7 @@ async function take(company: PublicCompany, openingId: string, f: FormData): Pro
   const sent = (tx: Pick<Tx, "application"> = prisma) => tx.application.count({ where: { openingId, formKey } });
   if (await sent()) return code;
 
-  if (!takesApplications(await prisma.opening.findUniqueOrThrow({ where: { id: openingId }, select: { state: true, lastDay: true } }), await companyToday())) return refuse(SHUT);
+  if (!takesApplications(await prisma.opening.findUniqueOrThrow({ where: { id: openingId }, select: { state: true, lastDay: true, places: true, drive: { select: { _count: COUNTS } } } }), await companyToday())) return refuse(SHUT);
   if (!text(f, "consent", 10)) return refuse("Tick the box to agree, then apply.");
   const id = randomUUID();
   const typed = {
@@ -190,6 +192,7 @@ export async function addByHand(actor: Actor, openingId: string, f: FormData): P
   await prisma.$transaction(async (tx) => {
     const o = await holdOpening(tx, openingId);
     if (o.state !== "OPEN" && o.state !== "PAUSED") throw new Refused(o.state === "CLOSED" ? "This job is closed. Open it again first." : "Open this job first.");
+    refuseFilled(o);
     await tx.application.create({ data: { ...data, ...(file && { file: { create: file } }) }, select: { id: true } });
     await tx.opening.update({ where: { id: openingId }, data: { activeAt: new Date() }, select: { id: true } });
     await tx.auditLog.create({ data: { actorId: actor.id, action: "application.create", entity: "application", entityId: id, meta: { openingId, byHand: true } } });
@@ -233,17 +236,24 @@ export async function withdraw(slug: string, code: string): Promise<boolean> {
     return prisma.$transaction(async (tx) => {
       await holdOpening(tx, found.openingId); // moving in, turning down and closing hold it too
       const a = await mine(code, tx);
-      if (!a || !mayWithdraw(await stageFor(a, tx))) return false;
-      const { id, movedAt } = a;
-      if (movedAt) {
-        if (a.userId && a.accountMade) await tx.candidateProfile.updateMany({ where: { userId: a.userId }, data: { phone: null } }); // copied there from here
-        await tx.applicationFile.deleteMany({ where: { applicationId: id } });
-        // Their other applications go below, and a referral may be on one of those.
-        await tx.application.update({ where: { id }, data: { withdrawnAt: new Date(), phone: null, link: null, note: null, referredById: (await creditFor(id, tx))?.id ?? null }, select: { id: true } });
-      }
-      await tx.application.deleteMany({ where: movedAt ? { sameAsId: id } : { OR: [{ id }, { sameAsId: id }] } });
-      await tx.auditLog.create({ data: { action: "application.withdraw", entity: "application", entityId: id, meta: { openingId: a.openingId, inRounds: !!movedAt } } });
-      return true;
+      return !!a && leave(tx, a);
     });
   });
+}
+
+/** The withdrawing itself, with the opening held. False: too late for it. `turnedDown`: also for someone HR turned down, who would otherwise stay until their day. */
+export async function leave(tx: Tx, a: Application, turnedDown = false): Promise<boolean> {
+  if (!mayWithdraw(await stageFor(a, tx)) && !(turnedDown && a.stoppedAt && !a.withdrawnAt)) return false;
+  const { id, movedAt } = a;
+  if (movedAt) {
+    if (a.userId) await dropDrafts(tx, null, (await tx.opening.findUniqueOrThrow({ where: { id: a.openingId }, select: { driveId: true } })).driveId, [a.userId]);
+    if (a.userId && a.accountMade) await tx.candidateProfile.updateMany({ where: { userId: a.userId }, data: { phone: null } }); // copied there from here
+    await tx.applicationFile.deleteMany({ where: { applicationId: id } });
+    if (a.userId) await tx.interviewProof.deleteMany({ where: { booking: { studentId: a.userId, round: { drive: { opening: { id: a.openingId } } } } } });
+    // Their other applications go below, and a referral may be on one of those.
+    await tx.application.update({ where: { id }, data: { withdrawnAt: new Date(), phone: null, link: null, note: null, referredById: (await creditFor(id, tx))?.id ?? null }, select: { id: true } });
+  }
+  await tx.application.deleteMany({ where: movedAt ? { sameAsId: id } : { OR: [{ id }, { sameAsId: id }] } });
+  await tx.auditLog.create({ data: { action: "application.withdraw", entity: "application", entityId: id, meta: { openingId: a.openingId, inRounds: !!movedAt } } });
+  return true;
 }

@@ -14,7 +14,9 @@ import { viewerFor } from "@/lib/people/access";
 import { getBaseUrl } from "@/lib/settings";
 import { RoundShareLink } from "@/components/RoundDecisions";
 import { comparison, leaderboard, loadBoard, type Board } from "@/lib/drives-server";
+import { willHappen } from "@/lib/plan/rules";
 import { addRound, moveRound, removeRound, setDriveStatus, updateDrive } from "../../drive-actions";
+import { pauseMoves, takeRolePlan } from "../../plan-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -61,11 +63,20 @@ export default async function DrivePage({ params, searchParams }: { params: { id
 
 async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
   const { drive, rounds, students } = b;
-  const tests = hr ? await prisma.assessment.findMany({ where: { archived: false }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, published: true } }) : [];
+  const [tests, plan] = hr ? await Promise.all([
+    prisma.assessment.findMany({ where: { archived: false }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, published: true } }),
+    rounds.length ? 0 : prisma.planRound.count({ where: { roleId: drive.roleId } }),
+  ]) : [[], 0];
+  const onPlan = hr && drive.rounds.some((r) => r.moves);
   return (
     <div className={hr ? "grid gap-6 xl:grid-cols-[1fr_360px]" : ""}>
-      {rounds.length === 0 ? <Empty title="No rounds yet" body={hr ? "Add round 1, usually the aptitude test." : "Rounds appear here once HR adds them."} /> : (
-        <Card pad={false} className="min-w-0">
+      {rounds.length === 0 ? (
+        <Empty title="No rounds yet" body={plan ? `Start with the hiring plan for ${drive.role.name}, or add round 1 yourself.` : hr ? "Add round 1, usually the aptitude test." : "Rounds appear here once HR adds them."}
+          action={plan ? <ActionForm action={takeRolePlan} className="[&>div:last-child:empty]:hidden"><input type="hidden" name="driveId" value={drive.id} /><Submit confirm={drive.opening ? "Use the role’s plan? If round 1 moves by itself, people who applied enter it within a minute." : undefined}>Use the role’s plan</Submit></ActionForm> : undefined} />
+      ) : (
+        <Card pad={false} className="min-w-0"
+          title={onPlan ? (drive.movesPausedAt ? `The plan is paused since ${fmtDate(drive.movesPausedAt)}` : "People move on by themselves") : undefined}
+          action={onPlan ? <ActionButton className={drive.movesPausedAt ? "btn-primary btn-sm" : undefined} action={pauseMoves.bind(null, drive.id, !drive.movesPausedAt)}>{drive.movesPausedAt ? "Let the plan go on" : "Pause the plan"}</ActionButton> : undefined}>
           <div className="relative overflow-x-auto">
             <table className="table">
               <thead><tr><th>#</th><th>Round</th><th>Test window</th><th className="text-right">In round</th><th className="text-right">Cleared</th><th className="text-right">Pending</th>{hr && <th><span className="sr-only">Actions</span></th>}</tr></thead>
@@ -80,6 +91,7 @@ async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
                       <td>
                         <Link href={`/console/drives/${drive.id}/rounds/${r.id}`} className="font-semibold hover:underline">{r.title}</Link>
                         <div className="text-xs text-ink-500">{r.kind === "INTERVIEW" ? "Interview · Pass / Fail" : r.assessment ? <>Test: {r.assessment.title}{!r.assessment.published && " (not published)"}</> : <span className="text-rose-700">Test removed. Remove this round and add another.</span>}</div>
+                        {onPlan && <div className="mt-1 text-xs text-ink-700">{willHappen(drive.rounds[i], i === rounds.length - 1, i === 0 && !!drive.opening)}</div>}
                       </td>
                       <td className="text-xs">{r.assessment ? `${fmtDate(r.assessment.startsAt)} – ${fmtDate(r.assessment.endsAt)}` : "—"}</td>
                       <td className="text-right tabular-nums">{inRound.length}</td>

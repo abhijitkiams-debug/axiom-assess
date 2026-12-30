@@ -18,6 +18,7 @@ import { OWNERS } from "../offers/setup";
 import { yours } from "../openings/referrals";
 import { companyZone, peopleWhere, type Viewer } from "../people/access";
 import { addDays, showDay, todayIn, toDay, type Day } from "../people/fields";
+import { waitingInRounds, WHY, type Waiting } from "../plan/waiting";
 import { acceptances } from "../policies/policies";
 import type { DayKind } from "../time/calendar";
 import { placeDays } from "../time/place";
@@ -29,7 +30,7 @@ export type Row = { id: string; what: string; detail: string | null; who: string
 export type Places = { entity?: string; location?: string; department?: string };
 export type Section = "Hiring" | "Onboarding" | "Time and payroll" | "Training and performance" | "People" | "Exit";
 export type Line = { key: LineKey; section: Section; one: string; many: string; about: string; limit: LimitKey | null; people: boolean; rows: (c: Context) => Promise<Row[]> };
-export type LineKey = "applicants" | "scorecards" | "jobs" | "approvals" | "unanswered" | "documents" | "joining" | "holds" | "leave" | "fixes" | "probation" | "letters" | "policies" | "items" | "questions" | "resignations" | "exits" | "signins";
+export type LineKey = "applicants" | "rounds" |"scorecards" | "jobs" | "approvals" | "unanswered" | "documents" | "joining" | "holds" | "leave" | "fixes" | "probation" | "letters" | "policies" | "items" | "questions" | "resignations" | "exits" | "signins";
 
 type Looked = { id: string; name: string; locationId: string | null; manager: string | null; userId: string | null; workEmail: string | null; lastDay: Day | null; status: string };
 /** What several lines of one page need, asked for once. */
@@ -64,7 +65,7 @@ export const PLACES = { entity: "Legal entity", location: "Location", department
 export const placesFrom = (s: Record<string, unknown>): Places => Object.fromEntries((Object.keys(PLACES) as (keyof Places)[]).flatMap((k) => (isId(s[k]) ? [[k, s[k]]] : [])));
 
 /** The filters, for a table that holds the three places. */
-export const at = (table: "t" | "o" | "v", f: Places): Prisma.Sql => Prisma.join([Prisma.sql`true`, ...([["entityId", f.entity], ["locationId", f.location], ["departmentId", f.department]] as const)
+export const at = (table: "t" | "o" | "p" | "v", f: Places): Prisma.Sql => Prisma.join([Prisma.sql`true`, ...([["entityId", f.entity], ["locationId", f.location], ["departmentId", f.department]] as const)
   .flatMap(([column, id]) => (id ? [Prisma.sql`${Prisma.raw(`${table}."${column}"`)} = ${id}`] : []))], " AND ");
 
 type Bare = Omit<Row, "late" | "lateBy" | "word">;
@@ -101,6 +102,23 @@ const LINES: Line[] = [
       SELECT a."id", a."name" AS what, d."title" AS detail, u."name" AS who, ${inZone(Prisma.sql`a."createdAt"`, c)} AS since, o."locationId" AS place, o."id" AS job
       FROM "Application" a JOIN "Opening" o ON o."id" = a."openingId" JOIN "Drive" d ON d."id" = o."driveId" LEFT JOIN "User" u ON u."id" = o."createdById"
       WHERE a."sameAsId" IS NULL AND a."movedAt" IS NULL AND a."stoppedAt" IS NULL AND a."withdrawnAt" IS NULL AND ${at("o", c.f)}`).map(({ job, ...r }) => ({ ...r, href: `/console/openings/${job}/${r.id}` }))),
+  },
+  {
+    key: "rounds", section: "Hiring", one: "person waiting for HR in the rounds", many: "people waiting for HR in the rounds", limit: "rounds", people: false,
+    about: "The hiring plan leaves these to you. A filled job counts once, until you close it.",
+    rows: async (c) => {
+      const { people, filled } = await waitingInRounds(c.v.today, at("p", c.f)), on = (d: Date) => todayIn(c.zone, d);
+      const row = ({ id, name, job, round, place, since, href }: Waiting, why: string) => ({ id, what: name, detail: `${job}, ${round}: ${why}`, who: "HR", place, since: on(since), href });
+      const past = await Promise.all(people.map(async (p) => {
+        if ("why" in p) return [];
+        const { place, ...r } = row(p, `past the ${many(p.allowed, "day")} allowed`), n = lateBy(await c.days(place, r.since), r.since, p.allowed, c.v.today);
+        return n ? [{ ...r, word: "Since", late: true, lateBy: n }] : [];
+      }));
+      return [...past.flat(), ...(await timed(c, c.limits.rounds, [
+        ...people.flatMap((p) => ("why" in p ? [row(p, WHY[p.why])] : [])),
+        ...filled.map((j) => ({ id: j.id, what: j.title, detail: "Every place is filled. Close the job", who: "HR", place: j.place, since: on(j.since), href: `/console/openings/${j.id}/close` })),
+      ]))];
+    },
   },
   {
     key: "scorecards", section: "Hiring", one: "scorecard missing", many: "scorecards missing", limit: "scorecards", people: false,

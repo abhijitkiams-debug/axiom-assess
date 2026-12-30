@@ -348,6 +348,7 @@ const H = MARK.home;
 const WAITS: Record<string, string> = {
   applicants: `${H} applicant`,
   jobs: `${H} job`,
+  rounds: `${H} drive, ${H} interview: an interview to decide`,
   approvals: `${H} student2`,
   unanswered: `${H} title3`,
   documents: `${H} student7`,
@@ -389,7 +390,7 @@ const PAGES: Record<string, Page[]> = {
     { url: () => "/console", by: "admin", see: "/console/waiting/" }, { url: (b) => `/console?entity=${b("entity")}&location=${b("location")}&department=${b("department")}`, by: "hr", see: "Attrition" },
     { url: (b) => `/console?job=${b("opening")}&source=LinkedIn&createdBy=${b("hr")}`, by: "hr", see: `${H} job</option>` }, { url: () => "/console", by: "college-admin", see: `${H} test` },
   ],
-  "/console/waiting/[line]": ["applicants", "scorecards", "jobs", "approvals", "unanswered", "documents", "joining", "holds", "leave", "fixes", "probation", "letters", "policies", "items", "questions", "resignations", "exits", "signins"]
+  "/console/waiting/[line]": ["applicants", "rounds", "scorecards", "jobs", "approvals", "unanswered", "documents", "joining", "holds", "leave", "fixes", "probation", "letters", "policies", "items", "questions", "resignations", "exits", "signins"]
     .flatMap((line) => [{ url: () => `/console/waiting/${line}`, by: "hr" as const, see: WAITS[line] }, { url: (b: Id) => `/console/waiting/${line}?entity=${b("entity")}`, by: "admin" as const, see: "Clear" }]),
   "/console/figures/[figure]": [
     ...["open", "hired", "days", "accepted", "headcount", "joined", "left", "attrition"].flatMap((f) => [{ url: () => `/console/figures/${f}`, by: "hr" as const, see: WAITS[f] }, { url: (b: Id) => `/console/figures/${f}?entity=${b("entity")}&department=${b("department")}`, by: "admin" as const, see: "Clear" }]),
@@ -404,6 +405,7 @@ const PAGES: Record<string, Page[]> = {
   "/console/candidates": [{ url: () => "/console/candidates", by: "admin", see: `${H} student2` }, { url: (b) => `/console/candidates?q=${b("student2")}`, by: "admin", see: `${H} student2` }, { url: (b) => `/console/candidates?college=${b("college")}&role=${b("role")}`, by: "admin", see: `${H} student` }],
   "/console/candidates/[id]": [{ url: (b) => `/console/candidates/${b("student")}`, by: "admin", see: `${H} comment` }],
   "/console/candidates/roles": [{ url: () => "/console/candidates/roles", by: "admin", see: `${H} role` }],
+  "/console/candidates/roles/[id]": [{ url: (b) => `/console/candidates/roles/${b("role")}`, by: "hr", see: `${H} plan round` }],
   "/console/colleges": [{ url: () => "/console/colleges", by: "admin", see: `${H} college` }],
   "/console/drives": [{ url: () => "/console/drives", by: "admin", see: `${H} drive` }],
   "/console/drives/[id]": [{ url: (b) => `/console/drives/${b("drive")}`, by: "admin", see: `${H} round` }, { url: (b, a) => `/console/drives/${a("drive")}?tab=leaderboard&college=${b("college")}`, by: "admin", see: `${H} student` }, { url: (b) => `/console/drives/${b("drive")}?tab=colleges`, by: "admin", see: `${H} college` }],
@@ -415,6 +417,7 @@ const PAGES: Record<string, Page[]> = {
     { url: (b) => `/console/openings/${b("opening")}?q=caller&stage=RECEIVED&source=${H}%20source`, by: "hr", see: `${H} caller` },
   ],
   "/console/openings/[id]/add": [{ url: (b) => `/console/openings/${b("opening")}/add`, by: "hr", see: `${H} job` }],
+  "/console/openings/[id]/close": [{ url: (b) => `/console/openings/${b("opening")}/close`, by: "hr", see: `${H} applicant` }],
   "/console/openings/[id]/move": [{ url: (b, a) => `/console/openings/${a("opening")}/move?a=${b("application")}&a=${b("application2")}`, by: "hr", see: `${H} applicant` }],
   "/console/openings/[id]/[applicationId]": [{ url: (b, a) => `/console/openings/${a("opening")}/${b("application")}`, by: "hr", see: `${H} remark` }, { url: (b) => `/console/openings/${b("opening")}/${b("application3")}`, by: "admin", see: "Same person: keep this one" }],
   "/console/offers": [{ url: () => "/console/offers", by: "hr", see: `${H} title2` }, { url: () => "/console/offers?state=WAITING&q=title", by: "admin", see: `${H} title` }],
@@ -604,6 +607,10 @@ const ROUTES: Record<string, Route[]> = {
   "/api/question-files/[id]": [{ url: (b) => `/api/question-files/${b("help-file2")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/question-files/${b("help-file3")}`, by: "interviewer", status: 200, see: "%PDF" }],
   "/api/photos": [{ method: "POST", url: () => "/api/photos", body: () => parts({ file: new File([new Uint8Array(JPEG)], "me.jpg") }), by: "employee", status: 200, see: /"id":"home-next"/ }],
   "/api/photos/[id]": [{ url: (b) => `/api/photos/${b("person")}`, by: "employee", status: 200, see: `${H} face` }, { url: (b) => `/api/photos/${b("person")}`, by: "hr", status: 200, see: `${H} face` }],
+  "/api/interview-proof/[id]": [
+    { url: (b) => `/api/interview-proof/${b("booking")}`, by: "interviewer", status: 200, see: `${H} proof` }, { url: (b) => `/api/interview-proof/${b("booking")}`, by: "hr", status: 200, see: `${H} proof` },
+    { method: "POST", url: (b) => `/api/interview-proof/${b("booking")}`, body: () => parts({ file: new File([new Uint8Array(JPEG)], "x.jpg") }), by: "interviewer", status: 200, see: /"id":"home-booking"/ },
+  ],
   "/api/export/chart": [{ url: () => "/api/export/chart", by: "hr", status: 200, see: `${H} person` }, { url: () => "/api/export/chart?on=2024-01-01", by: "employee", status: 200, see: `${H} person` }],
   "/api/leave-files": [{ method: "POST", url: () => "/api/leave-files", body: (b) => parts({ ask: b("leave3"), file: signedPdf() }), by: "employee", status: 200, see: /"id":/ }],
   "/api/leave-files/[id]": [{ url: (b) => `/api/leave-files/${b("leave-file")}`, by: "hr", status: 200, see: "%PDF" }],
@@ -675,7 +682,12 @@ const C = "src/app/console/";
 /** In the order the working calls run: what uses a thing comes before what removes it. */
 const ACTIONS: Record<string, Action[]> = {
   "src/app/pilot-actions.ts": [{ name: "submitPilotRequest", args: ({ t }) => form({ name: t, email: "p@example.test", organisation: t, orgType: "COMPANY" }), want: /"ok":true/ }],
-  "src/app/c/actions.ts": [{ name: "withdrawApplication", args: ({ b }) => form({ slug: "home-co", code: `${b("x").replace("-x", "")}-status-link` }) }],
+  "src/app/c/actions.ts": [
+    { name: "setApplicantPassword", args: ({ b }) => form({ slug: "home-co", code: `${b("x").replace("-x", "")}-status-link`, next: "a password 9", confirm: "a password 9" }), want: /can.t be used/ },
+    { name: "keepMyDetails", args: ({ b }) => form({ slug: "home-co", code: `${b("x").replace("-x", "")}-status-link`, answer: "yes" }), want: /can.t be done/ },
+    { name: "withdrawApplication", args: ({ b }) => form({ slug: "home-co", code: `${b("x").replace("-x", "")}-status-link` }) },
+  ],
+  "src/app/me/actions.ts": [{ name: "answerKept", by: "student", args: ({ b }) => form({ id: b("application"), answer: "yes" }), want: /has changed since/ }],
   "src/app/me/profile/actions.ts": [{ name: "saveProfile", by: "student", args: ({ t }) => form({ profile: json({ phone: "", links: [], education: [], experience: [], skills: [], summary: t }) }) }],
   "src/app/account/actions.ts": [{ name: "changePassword", by: "viewer", args: ({ t }) => form({ current: t.startsWith("own") ? PASSWORD : "wrong", next: "test-only-pass-2", confirm: "test-only-pass-2" }) }],
   "src/app/my/actions.ts": [
@@ -758,6 +770,15 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "moveRound", args: ({ b }) => [b("round2"), "down"] },
     { name: "setDriveStatus", args: ({ b }) => [b("drive"), "CLOSED"] },
     { name: "removeRound", args: ({ b }) => [b("round2")] },
+  ],
+  [`${C}plan-actions.ts`]: [
+    { name: "saveHiringPlan", by: "hr", args: ({ a, b, t }) => [{ roleId: a("role"), rounds: [{ kind: "TEST", title: t, assessmentId: b("test4"), criteria: [], mark: null, minutes: null, interviewerIds: [], proof: false, days: null, moves: null }] }] },
+    { name: "takeRolePlan", by: "hr", args: ({ b }) => form({ driveId: b("job-drive") }), want: /already has rounds/ },
+    { name: "pauseMoves", by: "hr", args: ({ b }) => [b("job-drive"), true] },
+    { name: "pauseMoves", by: "hr", args: ({ b }) => [b("job-drive"), false] },
+    { name: "pausePlanFor", by: "hr", args: ({ b }) => [b("application3"), true] },
+    { name: "pausePlanFor", by: "hr", args: ({ b }) => [b("application3"), false] },
+    { name: "saveRoundSettings", by: "hr", args: ({ b }) => [{ roundId: b("round"), mark: null, minutes: null, interviewerIds: [], proof: false, days: 4, moves: null }], want: /"ok":true/ },
   ],
   [`${C}people-actions.ts`]: [
     { name: "createStaffUser", args: ({ b, t }) => form({ email: `${t}@example.test`, name: t, role: "COLLEGE_ADMIN", collegeId: b("college") }) },
@@ -965,6 +986,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "saveReferrer", args: ({ b, t }) => form({ id: b("application4"), who: "home-001", reason: t }) },
     { name: "saveReferrer", args: ({ a, b, t }) => form({ id: a("application4"), who: b("002"), reason: t }) },
     { name: "giveStatusLink", args: ({ b }) => form({ id: b("application4") }) },
+    { name: "addKeptPerson", by: "hr", args: ({ a, b }) => form({ id: b("application4"), openingId: a("opening") }), want: /said yes/ },
     { name: "decideApplicants", args: ({ a, b }) => [{ openingId: a("opening"), ids: [b("application4")], to: "delete" }] },
     { name: "moveOpening", args: ({ b }) => form({ id: b("opening"), to: "CLOSED" }) },
     { name: "answerEveryone", args: ({ b }) => form({ id: b("opening") }) },
@@ -1059,7 +1081,14 @@ test("every page, route and action in the build is listed here", opts, () => {
   assert.deepEqual(Object.keys(m.edge), []);
 });
 
+/** The interview and the job on a plan, for the pages that only then show something. The job is paused, so nobody moves meanwhile. */
+const plans = async (on: boolean) => {
+  await d.query(`UPDATE "Drive" SET "movesPausedAt" = ${on ? "now()" : "NULL"} WHERE id LIKE '%-job-drive'`);
+  await d.query(`UPDATE "DriveRound" SET moves = ${on ? "'PLAN'" : "NULL"} WHERE id LIKE '%-round2' OR id LIKE '%-job-round'`);
+};
+
 test("pages show nothing of the other company, to any role", opts, async () => {
+  await plans(true);
   const was = await rowsOf("other");
   for (const p of Object.values(PAGES).flat()) {
     await Promise.all(EVERYONE.map(async (w) => {
@@ -1080,6 +1109,7 @@ test("the same pages work with our own ids", opts, async () => {
     const broken = /E\{\\?"digest/.test(r.text); // a part that failed after the page had started still answers 200
     if (r.status !== 200 || !seen || broken) failures.push(`${p.by} ${p.url(home, home)} → ${r.status} ${r.location}${seen ? "" : ` without ${p.see}`}${broken ? " with a broken part" : ""}`);
   }
+  await plans(false);
   report("own pages");
 });
 
@@ -1375,6 +1405,21 @@ test("while an offer is live its candidate stays selected, can't be deleted, and
   assert.deepEqual(await rowsOf("home", ["AuditLog", "RateLimit"]), was);
   await d.query(`UPDATE "Offer" SET "driveId" = NULL WHERE id = 'home-offer3'`);
   await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "grantedById", "updatedAt", "companyId") VALUES ('home-hr', true, 'home-admin', now(), 'home')`);
+});
+
+test("what the plan decided can be confirmed by HR also once the next round has begun; anything else there stays locked (hiring-plan FR-A5)", opts, async () => {
+  const at = `"roundId" = 'home-round' AND "userId" = 'home-student'`, by = async () => (await d.query<{ by: string; d: string }>(`SELECT "decidedById" AS by, decision AS d FROM "RoundDecision" WHERE ${at}`))[0];
+  const was = await by();
+  await d.query(`INSERT INTO "RoundDecision"("roundId", "userId", decision, "decidedById", "companyId") VALUES ('home-round2', 'home-student', 'FAIL', 'home-admin', 'home') ON CONFLICT DO NOTHING`);
+  const press = (decision: string) => act("drive-actions.ts", "decideRound", [{ roundId: "home-round", userIds: ["home-student"], decision }], "admin");
+  await d.query(`UPDATE "RoundDecision" SET decision = 'SHORTLISTED', "decidedById" = 'home-hr' WHERE ${at}`);
+  assert.match((await press("SHORTLISTED")).text, /1 already moved on/, "a person's decision");
+  await d.query(`UPDATE "RoundDecision" SET "decidedById" = 'plan' WHERE ${at}`);
+  assert.match((await press("NOT_SHORTLISTED")).text, /1 already moved on/, "another decision");
+  assert.equal((await by()).by, "plan");
+  assert.match((await press("SHORTLISTED")).text, /Updated 1/);
+  assert.equal((await by()).by, "home-admin");
+  await d.query(`UPDATE "RoundDecision" SET decision = '${was.d}', "decidedById" = '${was.by}' WHERE ${at}`);
 });
 
 test("deleting a candidate takes their applications and resumes along", opts, async () => {

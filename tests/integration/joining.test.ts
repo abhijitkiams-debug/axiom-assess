@@ -9,7 +9,7 @@ import { behindOffer, findOffer, listOffers, mayChangeSignIn, offerHistory, offe
 import { accept, approve, candidateOffer, createOffer, openFile, purgeOffers, recordPaper, revise, submit, withdraw, type OfferInput } from "../../src/lib/offers/offers";
 import { joiningSetup, removeAsk, saveDocumentAsk, saveTaskAsk } from "../../src/lib/offers/setup";
 import {
-  addDocument, didNotJoin, filesOf, joined, joiningOf, listJoining, missingOf, moveDate, myJoining, myTasks, recordAppointment, removeDocument, removeTask, review, leaver, saveDetails, saveTask, setAppointment, setCheck, setHold,
+  addDocument, didNotJoin, filesOf, joined, joiningOf, listJoining, missingOf, moveDate, myJoining, myTasks, readyToJoin, recordAppointment, removeDocument, removeTask, review, leaver, saveDetails, saveTask, setAppointment, setCheck, setHold,
   signAppointment, staleTerms, suggestRehire, tickTask,
 } from "../../src/lib/offers/joining";
 import { checked } from "../../src/lib/offers/files";
@@ -333,6 +333,28 @@ test("the Joining page says who is due, what is missing and what is late, for th
   await join(o.id, {}, on(omar, "2027-03-01"));
   assert.equal((await rows(on(pune, "2027-03-01"))).length, 0);
   assert.equal((await rows(on(pune, "2027-03-01"), "zoya", "letters"))[0].letter, "none");
+});
+
+test("ready to join: only once nothing before or on the first day is missing, unchecked, held or late (hiring-plan FR-A6)", opts, async () => {
+  const o = await accepted({ name: "Uma Ready", joinOn: "2027-04-01", answerBy: "2027-01-05" });
+  const ready = async () => { const [r] = (await asHome(() => listJoining(on(omar), { q: "uma ready", show: "due", page: 1 }))).rows; const { o: x, j } = await of(o.id); assert.equal(readyToJoin(j) && !(await asHome(() => staleTerms(x, j.joinOn))).length, r.ready, "the list and the page agree"); return r.ready; };
+  assert.equal(await ready(), false);
+  await asHome(() => saveDetails(o.me, o.id, DETAILS));
+  assert.equal(await ready(), false, "documents are missing");
+  for (const ask of (await of(o.id)).j.documents) await asHome(() => addDocument(o.me, o.id, ask.id, pdf()));
+  assert.equal(await ready(), false, "nobody has looked at them");
+  for (const f of (await of(o.id)).j.files) await asHome(async () => review(omar, o.id, await at(o.id), f.id, null));
+  for (const t of (await of(o.id)).j.tasks) await asHome(async () => removeTask(omar, o.id, await at(o.id), t.id));
+  await asHome(async () => saveTask(omar, o.id, await at(o.id), null, { name: "After a week", owner: "HR", ownerId: null, days: 7 }));
+  assert.equal(await ready(), true, "a task for later is not in the way");
+  await asHome(async () => saveTask(omar, o.id, await at(o.id), null, { name: "Seat", owner: "HR", ownerId: null, days: 0 }));
+  assert.equal(await ready(), false);
+  const seat = (await of(o.id)).j.tasks.find((t) => t.name === "Seat")!;
+  await asHome(() => tickTask(omar, seat.id, true));
+  assert.equal(await ready(), true);
+  for (const [check, is] of [["IN_PROGRESS", false], ["CONCERN", false], ["CLEAR", true]] as const) { await asHome(async () => setCheck(omar, o.id, await at(o.id), { check, note: "" })); assert.equal(await ready(), is, check); }
+  await asHome(async () => setHold(omar, o.id, await at(o.id), "Wait"));
+  assert.equal(await ready(), false);
 });
 
 test("a new version accepted later starts from its own date, and what was already sent stays", opts, async () => {

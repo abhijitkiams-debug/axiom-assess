@@ -37,7 +37,7 @@ export default async function Move({ params, searchParams }: { params: { id: str
           <div className="space-y-6">
             <Card title={`Into ${first.title}`}>
               <MoveIn openingId={o.id} ended={first.ended && `${first.title} closed on ${fmtDate(first.ended)}, so nobody could take it. Give it a later end first.`}
-                people={found.flatMap((m) => ((m.found === "new" || m.found === "candidate") && m.email ? [{ id: m.id, name: m.name, email: m.email, account: m.accountId ? { id: m.accountId, who: m.who! } : null }] : []))} />
+                people={found.flatMap((m) => ((m.found === "new" || m.found === "candidate") && m.email ? [{ id: m.id, name: m.name, email: m.email, account: m.accountId ? { id: m.accountId, who: m.who!, unproven: m.unproven } : null }] : []))} />
             </Card>
             {stuck.length > 0 && (
               <Card title="Can’t be moved yet">
