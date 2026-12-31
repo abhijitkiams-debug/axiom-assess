@@ -28,7 +28,7 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 14 | First visit, filled, backed out, replace | FR-A13, BR-1, AC-3: day 29, 30 and 31; before the first visit; never joined; replaced twice; filled mandate opens again; a sheet worked out by hand for a made-up year | [x] |
 | 15 | Figures | FR-A12: each number against its list; by recruiter, agency, lender and state; a recruiter sees only their own | [x] |
 | 16 | Screens for all of it | Loading, empty, error, done; HR finds the rest of the offer from the mandate | [x] |
-| 17 | Role and two-company tests; speed again with a year of data; browser and keyboard; security and code review; rehearse on a live copy; documents; then release 25 (with your OK) | AC-1, AC-3, AC-8, AC-10; every criterion of Part A in TESTS.md | [ ] everything but the release itself, 2026-12-31 |
+| 17 | Role and two-company tests; speed again with a year of data; browser and keyboard; security and code review; rehearse on a live copy; documents; then release 25 (with your OK) | AC-1, AC-3, AC-8, AC-10; every criterion of Part A in TESTS.md | [x] |
 
 ## Later releases
 Each gets its numbered tasks here before it begins. What must hold for each:

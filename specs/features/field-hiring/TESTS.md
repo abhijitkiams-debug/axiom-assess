@@ -70,3 +70,5 @@ Tests of before that had to change, each by design: a mandate offer now needs a 
 | Rehearsal on a copy of live (backup of 2026-12-31 15:50, no way to the internet) | Three new tables, all locked; 53,339 rows, none changed. Undone and run again while unused; the undo is refused once used. Old and new pages answer for HR and a recruiter, who is turned away from offers. Release 24 runs on the new database, used. At start-up it gave the three made-up candidates a login ID, as every start does; nothing else changed |
 
 Not tested: a real phone, a screen reader.
+
+Live, release 25, 2026-12-31: backup of 99 tables first. The migration ran, the three new tables are locked and empty; 53,339 rows, none changed. The sign-in page answered 200 in all 45 tries during the deploy; every page tried asks for a sign-in. Not tried signed in on live.

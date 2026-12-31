@@ -24,7 +24,7 @@ Two independent reviews of the finished work: code and security. No critical fin
 - Turning someone down runs in a second step after the check of whose mandate it is. Reassigned within those milliseconds, the turn-down still counts; it is logged, and HR can bring them back.
 - A recruiter can sign in as the person before they do and give the consent for them. The log shows who was given the password. This stays until email can prove whose address it is.
 
-## Release 25: offers and the end (not released yet)
+## Release 25: offers and the end (live 2026-12-31, 1a5a283)
 Two independent reviews of the finished work: code and security. No critical finding, four important ones. The fixes were reviewed by nobody but the author.
 
 | # | Finding | Outcome | Proof |
