@@ -29,7 +29,7 @@ Proof: **failed first** = its test was seen to fail without the fix. **Read** = 
 - The address of whoever signs in is read from a header Railway sets (security, low, suspected). Older than this change and decided then.
 - Moving 200 people into one job takes about 5 seconds, once, in the background.
 
-## Release 22: interviews that arrange themselves (not live yet)
+## Release 22: interviews that arrange themselves (live 2026-12-31, f094cc3)
 Two independent reviews of the finished work: code and security. One critical finding, two high. The fixes were reviewed by nobody but the author.
 
 | # | Finding | Outcome | Proof |

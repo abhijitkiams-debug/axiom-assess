@@ -27,7 +27,7 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 14 | Silence, giving back, didn't come | FR-B6, FR-B8, section 9: one and two working days over a weekend; the time comes first; interviewer leaves, on leave, switched off; candidate withdraws, turned down; every way out ends somewhere | [x] |
 | 15 | HR by hand; the plan and HR at once | FR-B9, BR-2, AC-4: by hand over a held time; both at once for one interviewer | [x] |
 | 16 | Screens: My interviews, status page, home page; menu count; message to copy; two dashboard lines | FR-B3, FR-B8, FR-B10, BR-6, AC-9: exact fields by page and direct request; empty, late and ended; scorecard late after one day | [x] |
-| 17 | 100 people entering an interview round in a minute; two-company test; browser and keyboard; security and code review; rehearse on a live copy and look for old overlaps; documents; then release 22 (with your OK) | AC-3, AC-10, section 13; every Part B criterion in TESTS.md | [ ] built, waits for the OK |
+| 17 | 100 people entering an interview round in a minute; two-company test; browser and keyboard; security and code review; rehearse on a live copy and look for old overlaps; documents; then release 22 (with your OK) | AC-3, AC-10, section 13; every Part B criterion in TESTS.md | [x] live 2026-12-31 |
 
 ## Release 23: Google Calendar (waits for you)
 

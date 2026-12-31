@@ -74,4 +74,6 @@ AC-3's second half (each is offered a time) and AC-4, AC-5 are tested in release
 | All tests, on the final code | 1,362 of 1,362 pass |
 | Rehearsal on a copy of live (backup of 2026-12-30 17:25, 91 tables, 53,331 rows, no way to the internet) | One new table, no old row changed, the pages answer. No interview on it, so no old overlap can stop the change. Held times given back, release 21 on the new database, undo, and release 22 again all work |
 
-Not tested: a real phone, a screen reader, booking through Google (not connected), and release 22 on live.
+Not tested: a real phone, a screen reader, and booking through Google (not connected).
+
+Live, 2026-12-31: backup of 94 tables first; no interview on live, so no overlap. The migration ran, `InterviewHours` is locked, both overlap rules stand; 53,338 rows, none changed. The sign-in page answered 200 in all 45 tries during the deploy. Not tried signed in on live.
