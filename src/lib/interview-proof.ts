@@ -2,7 +2,7 @@
 import type { Role } from "@prisma/client";
 import { isHiringAdmin, isId } from "./access";
 import { prisma } from "./db";
-import { canEditScorecard, fmtIST } from "./interviews";
+import { agreed, canEditScorecard, fmtIST } from "./interviews";
 import { yours } from "./openings/referrals";
 import { Refused } from "./people/changes";
 import { cleanJpeg } from "./people/photo-clean";
@@ -15,7 +15,7 @@ const booking = async (id: string) => (isId(id) ? prisma.interviewBooking.findUn
 /** Whoever may write the scorecard adds it, for as long as they may; the next one replaces it. */
 export async function saveProof(u: Who, bookingId: string, bytes: Uint8Array): Promise<string> {
   const b = await booking(bookingId);
-  if (!b || b.status === "CANCELLED" || !(isHiringAdmin(u) || b.interviewerId === u.id)) throw new Refused("Interview not found.");
+  if (!b || !agreed(b.status) || !(isHiringAdmin(u) || b.interviewerId === u.id)) throw new Refused("Interview not found.");
   if (await prisma.roundDecision.count({ where: { roundId: b.roundId, userId: b.studentId } })) throw new Refused("This round is already decided, so the picture can’t be changed.");
   if (!canEditScorecard(u, b, false)) throw new Refused(`You can add the picture when the interview starts, ${fmtIST(b.startsAt)}.`);
   const [mine] = await yours(u.id, { users: [b.studentId] });
@@ -33,7 +33,7 @@ export async function saveProof(u: Who, bookingId: string, bytes: Uint8Array): P
 /** For HR, and for that interviewer while the interview is theirs; null to anyone else. */
 export async function proofFor(u: Who, bookingId: string): Promise<Uint8Array | null> {
   const b = await booking(bookingId);
-  if (!b?.proof || !(isHiringAdmin(u) || (b.interviewerId === u.id && b.status !== "CANCELLED"))) return null;
+  if (!b?.proof || !(isHiringAdmin(u) || (b.interviewerId === u.id && agreed(b.status)))) return null;
   const row = await prisma.interviewProof.findUnique({ where: { bookingId: b.id }, select: { data: true } });
   return row && openBytes(row.data, purpose(b.id));
 }

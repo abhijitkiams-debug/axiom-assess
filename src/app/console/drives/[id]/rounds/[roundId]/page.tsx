@@ -14,13 +14,15 @@ import { whoEnters } from "@/lib/plan/run";
 import { prisma } from "@/lib/db";
 import { googleConfigured } from "@/lib/google-calendar";
 import { interviewers } from "@/lib/interviews-server";
-import { REC_LABEL, fmtIST, interviewMessage, istParts } from "@/lib/interviews";
+import { REC_LABEL, askMessage, fmtIST, interviewMessage, istParts } from "@/lib/interviews";
 import { ENTRY } from "@/lib/drive-access";
 import { roundStudentWhere } from "@/lib/notify-server";
 import { notifyNextRound } from "@/app/console/notify-actions";
 import NotifyButton from "@/components/NotifyButton";
 
 const BOOKING_LABEL = { BOOKED: "Booked", DONE: "Done", CANCELLED: "Cancelled" } as const;
+/** Why the plan has no time for them. */
+const NO_TIME = { AGAIN: "Finding a time", SILENT: "No answer from the candidate", CHANGES: "No time suited", GONE: "Interviewer not available", MISSED: "Didn’t come" } as const;
 
 export const dynamic = "force-dynamic";
 
@@ -59,17 +61,18 @@ export default async function RoundPage({ params }: { params: { id: string; roun
         prisma.driveRound.findUnique({ where: { id: r.id }, select: { criteria: true } }),
       ])
     : [[], [], null];
+  const signIn = `${await getBaseUrl()}/login`;
   const byStudent = new Map(bookings.map((x) => [x.studentId, x]));
   const cell = (userId: string, name: string, admitted: boolean): InterviewCell => {
     const x = byStudent.get(userId);
     if (!x) return { booking: null, interviewer: null, when: null, status: "Not booked", disconnected: false, rec: null };
-    const byHand = x.eventId ? null : { link: x.meetUrl ?? "", message: interviewMessage({ name, title: b.drive.title, startsAt: x.startsAt, minutes: x.minutes, link: x.meetUrl }, x.status === "CANCELLED") };
+    const byHand = x.eventId || x.why ? null : { link: x.meetUrl ?? "", message: x.status === "HELD" ? askMessage({ name, title: b.drive.title, url: signIn }) : interviewMessage({ name, title: b.drive.title, startsAt: x.startsAt, minutes: x.minutes, link: x.meetUrl }, x.status === "CANCELLED") };
     return {
       booking: { id: x.id, interviewerId: x.interviewerId, ...istParts(x.startsAt), minutes: x.minutes, status: x.status, byHand },
       interviewer: x.interviewer.name,
       when: x.status === "CANCELLED" ? null : fmtIST(x.startsAt),
       // A student taken out of the round keeps the booking until HR cancels it (spec edge case).
-      status: admitted || x.status !== "BOOKED" ? BOOKING_LABEL[x.status] : "Booked · no longer in this round",
+      status: admitted || x.status !== "BOOKED" ? x.why ? NO_TIME[x.why as keyof typeof NO_TIME] ?? BOOKING_LABEL.CANCELLED : x.status === "HELD" ? `Waiting for ${[!x.interviewerYesAt && "the interviewer", !x.studentYesAt && "the candidate"].filter(Boolean).join(" and ")}` : BOOKING_LABEL[x.status] : "Booked · no longer in this round",
       disconnected: !byHand && x.status === "BOOKED" && (!x.interviewer.calendar || !!x.interviewer.calendar.revokedAt),
       rec: x.scorecard ? REC_LABEL[x.scorecard.recommendation] : null,
     };
@@ -99,7 +102,7 @@ export default async function RoundPage({ params }: { params: { id: string; roun
           <Card title="How people move on">
             <RoundPlanForm
               key={JSON.stringify([own.mark, own.moves, own.minutes, own.interviewerIds, own.proof, own.days, fixed])}
-              roundId={r.id} kind={r.kind} range={test ? rangeOf(test) : undefined} staff={staff.map((s) => ({ id: s.id, name: s.name }))} first={i === 0 && !!b.drive.opening} last={i === b.rounds.length - 1} fixed={fixed}
+              roundId={r.id} kind={r.kind} range={test ? rangeOf(test) : undefined} staff={staff.map((s) => ({ id: s.id, name: s.name, hours: s.hours }))} planned={b.drive.rounds.some((x) => x.moves)} first={i === 0 && !!b.drive.opening} last={i === b.rounds.length - 1} fixed={fixed}
               waiting={i === 0 && !own.moves && b.drive.opening ? await whoEnters(b.drive.opening.id) : 0}
               settings={{ mark: own.mark, minutes: own.minutes, interviewerIds: own.interviewerIds.filter((x) => staff.some((s) => s.id === x)), proof: !!own.proof, days: own.days, moves: own.moves ? "PLAN" : null }}
             />

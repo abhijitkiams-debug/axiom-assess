@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { keepMyDetails, setApplicantPassword, withdrawApplication } from "../../../actions";
+import { answerByLink, keepMyDetails, setApplicantPassword, timesByLink, withdrawApplication } from "../../../actions";
+import YourInterviews from "@/components/YourInterviews";
+import { mine, throughLink } from "@/lib/interview-times/mine";
 import { ActionForm, Submit } from "@/components/forms";
 import KeepAsk from "@/components/KeepAsk";
 import { CompanyPage } from "@/components/PublicJobs";
@@ -34,6 +36,7 @@ export default async function Status({ params }: { params: { slug: string; code:
   const [company, a] = await Promise.all([companyOfSlug(params.slug), statusOf(params.slug, params.code)]);
   if (!company || !a) notFound();
   const choose = a.stage === "IN_PROGRESS" && (await mayChoose(params.slug, params.code));
+  const interviews = a.stage === "IN_PROGRESS" ? await throughLink(params.slug, params.code, mine) : null;
   const asks = a.stage === "NOT_GOING_AHEAD" ? await byLink(params.slug, params.code, keepAsks) : null;
   return (
     <CompanyPage company={company}>
@@ -56,6 +59,7 @@ export default async function Status({ params }: { params: { slug: string; code:
           </ActionForm>
         </section>
       )}
+      {!!interviews?.length && <div className="mt-6"><YourInterviews list={interviews} answer={(id) => answerByLink.bind(null, company.slug, params.code, id)} times={(id) => timesByLink.bind(null, company.slug, params.code, id)} /></div>}
       {asks?.map((ask) => <div key={ask.id} className="mt-6"><KeepAsk ask={ask} action={keepMyDetails} who={{ slug: company.slug, code: params.code }} /></div>)}
       {a.canWithdraw && (
         <ActionForm action={withdrawApplication} className="mt-8 space-y-3">

@@ -5,7 +5,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
 import { audit, requireRole } from "@/lib/auth";
-import { interviewRound, setInterview } from "@/lib/interviews-server";
+import { saveHours } from "@/lib/interview-times/hours";
+import { choices, tell, type Choices } from "@/lib/interview-times/mine";
+import { missed, taking } from "@/lib/interview-times/times";
+import { busyThen, interviewRound, setInterview } from "@/lib/interviews-server";
 import { needsProof } from "@/lib/interview-proof";
 import { whyFilled } from "@/lib/openings/openings";
 import { notYours, whyNotYours, yours } from "@/lib/openings/referrals";
@@ -14,7 +17,7 @@ import { open } from "@/lib/secrets";
 import { CalendarDisconnected, createEvent, deleteEvent, googleConfigured, isFree, isFreeExcept, moveEvent, revoke } from "@/lib/google-calendar";
 import { claimBooking, releaseClaim } from "@/lib/interview-claim";
 import { CALENDAR_ROLES, accessFor } from "@/lib/calendar-server";
-import { canEditScorecard, eventBody, fmtIST, overlaps, parseCriteria, parseScorecard, parseSlot } from "@/lib/interviews";
+import { canEditScorecard, eventBody, fmtIST, parseCriteria, parseScorecard, parseSlot } from "@/lib/interviews";
 import { emailInterview } from "@/lib/notify-server";
 import type { ActionResult } from "./actions";
 
@@ -31,20 +34,24 @@ function refresh(driveId: string, roundId: string) {
   revalidatePath("/console/interviews");
 }
 
+/** The database lets neither of the two have two interviews at once, whoever sets them and whenever. */
+function clash(e: unknown): { error: string } {
+  if (taking(e)) return { error: "The interviewer or the candidate has another interview then. Pick another time." };
+  throw e;
+}
+
 /** Checks the interviewer can take this slot: connected, free in the app and on Google. Returns their access token.
  *  ignoreEventId: the booking's own Google event when it is being moved on the same calendar. */
-async function claimSlot(interviewerId: string, win: { start: Date; end: Date }, ignoreBookingId?: string, ignoreEventId?: string | null): Promise<{ access: string; name: string; email: string } | { error: string }> {
+async function claimSlot(x: { roundId: string; studentId: string; interviewerId: string }, win: { start: Date; end: Date }, ignoreEventId?: string | null): Promise<{ access: string; name: string; email: string } | { error: string }> {
+  const { interviewerId } = x;
   const who = await prisma.user.findUnique({ where: { id: interviewerId }, select: { name: true, active: true, role: true, calendar: true } });
   if (!who || !who.active || !(CALENDAR_ROLES as readonly string[]).includes(who.role)) return { error: "Pick an interviewer." };
   if (!who.calendar) return { error: `${who.name} hasn't connected Google Calendar.` };
   const disconnected = { error: `${who.name}'s Google Calendar is disconnected. Ask them to reconnect, or pick someone else.` };
   if (who.calendar.revokedAt) return disconnected;
   const busy = { error: `That time is busy on ${who.name}'s calendar. Pick another.` };
-  const nearby = await prisma.interviewBooking.findMany({
-    where: { interviewerId, status: "BOOKED", ...(ignoreBookingId && { id: { not: ignoreBookingId } }), startsAt: { lt: win.end, gt: new Date(win.start.getTime() - 2 * 3600_000) } },
-    select: { startsAt: true, minutes: true },
-  });
-  if (nearby.some((c) => overlaps(win, { start: c.startsAt, end: new Date(c.startsAt.getTime() + c.minutes * 60_000) }))) return busy;
+  const no = await busyThen(prisma, x, win, who.name);
+  if (no) return { error: no };
   try {
     const access = await accessFor(interviewerId);
     const free = ignoreEventId ? await isFreeExcept(access, win.start, win.end, ignoreEventId) : await isFree(access, win.start, win.end);
@@ -87,13 +94,12 @@ export async function bookInterview(input: unknown): Promise<ActionResult> {
   if (!student) return { error: "This candidate isn’t in this round. Reload the page." };
 
   // Claim the row first: a second HR user booking this student now is refused before anything reaches Google.
-  const claim = await claimBooking(prisma, { roundId, studentId }, { interviewerId, startsAt: win.start, minutes, createdById: u.id });
+  const claim = await claimBooking(prisma, { roundId, studentId }, { interviewerId, startsAt: win.start, minutes, createdById: u.id }).catch(clash);
   if ("error" in claim) return claim;
   let made: { access: string; eventId: string } | null = null;
   let who: string;
   try {
-    // The claimed row is visible to a racing booking for the same interviewer, so at worst both are refused.
-    const slot = await claimSlot(interviewerId, win, claim.id);
+    const slot = await claimSlot({ roundId, studentId, interviewerId }, win);
     if ("error" in slot) { await releaseClaim(prisma, claim); return slot; }
     who = slot.name;
     let ev: { eventId: string; meetUrl: string | null };
@@ -128,8 +134,7 @@ export async function setInterviewByHand(input: unknown): Promise<ActionResult> 
     refresh(driveId, p.data.roundId);
     return { ok: true, message: `Set with ${who}. Send the candidate the message.` };
   } catch (e) {
-    if (!(e instanceof Refused)) throw e;
-    return { error: e.message };
+    return e instanceof Refused ? { error: e.message } : clash(e);
   }
 }
 
@@ -154,7 +159,7 @@ export async function rescheduleInterview(input: unknown): Promise<ActionResult>
   if (bk.scorecard) return { error: "The interviewer has already sent a scorecard, so this interview can't be moved." };
   const same = interviewerId === bk.interviewerId;
   // Same calendar: the booking's own event must not count as busy (freeBusy can't leave it out).
-  const slot = await claimSlot(interviewerId, win, bk.id, same ? bk.eventId : null);
+  const slot = await claimSlot({ roundId: bk.roundId, studentId: bk.studentId, interviewerId }, win, same ? bk.eventId : null);
   if ("error" in slot) return slot;
 
   let next = { eventId: bk.eventId, meetUrl: bk.meetUrl };
@@ -174,7 +179,7 @@ export async function rescheduleInterview(input: unknown): Promise<ActionResult>
     // Put Google back the way the app still records it.
     const undo = created ? deleteEvent(slot.access, next.eventId!) : moveEvent(slot.access, bk.eventId!, bk.startsAt, new Date(bk.startsAt.getTime() + bk.minutes * 60_000));
     await undo.catch(() => console.error("interview reschedule: Google left out of step after a failed save", { bookingId }));
-    throw e;
+    return clash(e);
   }
   // Only once saved: take the old event off the previous interviewer's calendar (best effort).
   const old = bk.eventId;
@@ -200,7 +205,7 @@ export async function cancelInterview(bookingId: string, notify = true): Promise
       if (!(e instanceof CalendarDisconnected)) return { error: "Couldn't reach Google Calendar. The interview is still booked. Try again." };
     }
   }
-  await prisma.interviewBooking.update({ where: { id: bk.id }, data: { status: "CANCELLED" } });
+  await prisma.interviewBooking.update({ where: { id: bk.id }, data: { status: "CANCELLED", why: null, askedAt: new Date() } });
   await audit(u.id, "interview.cancel", "drive", bk.round.driveId, { bookingId });
   refresh(bk.round.driveId, bk.roundId);
   const note = notify === false || !bk.eventId ? "" : await emailInterview(u.id, bk.id, "cancelled");
@@ -235,6 +240,45 @@ export async function submitScorecard(input: unknown): Promise<ActionResult> {
   refresh(bk.round.driveId, bk.roundId);
   revalidatePath(`/console/interviews/${bk.id}`);
   return { ok: true, message: "Scorecard saved." };
+}
+
+/** hiring-plan FR-B1: the signed-in interviewer's own hours, never another's. */
+export async function saveInterviewHours(input: { hours: unknown; most: unknown; link: unknown }): Promise<ActionResult> {
+  const u = await requireRole(...CALENDAR_ROLES);
+  try {
+    await saveHours(u.id, { hours: input?.hours, most: input?.most, link: input?.link });
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    return { error: e.message };
+  }
+  revalidatePath("/console", "layout");
+  return { ok: true, message: "Saved. New interviews go into these hours. Those you already have stay." };
+}
+
+/** hiring-plan FR-B3, FR-B4, FR-B7: yes, another time, or none, for the interview's own interviewer. */
+export async function answerInterview(bookingId: string, input: unknown): Promise<ActionResult> {
+  const u = await requireRole(...CALENDAR_ROLES);
+  const done = await tell({ interviewer: u.id }, bookingId, input);
+  revalidatePath("/console", "layout");
+  return done;
+}
+
+export async function otherTimes(bookingId: string): Promise<Choices> {
+  const u = await requireRole(...CALENDAR_ROLES);
+  return choices({ interviewer: u.id }, bookingId);
+}
+
+/** hiring-plan FR-B8. */
+export async function interviewMissed(bookingId: string): Promise<ActionResult> {
+  const u = await requireRole(...CALENDAR_ROLES);
+  try {
+    await missed(u, bookingId);
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    return { error: e.message };
+  }
+  revalidatePath("/console", "layout");
+  return { ok: true };
 }
 
 export async function disconnectCalendar(): Promise<ActionResult> {

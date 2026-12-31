@@ -26,8 +26,8 @@ export class BusyError extends Error {}
 
 function connect(company: string | null, pool: number) {
   const u = new URL(process.env.DATABASE_URL!);
-  u.searchParams.delete("options");
-  if (company) u.searchParams.set("options", `-c app.company=${company}`);
+  // jit: our queries are small, and Postgres spent half a second compiling one that takes 5 ms.
+  u.searchParams.set("options", `-c jit=off${company ? ` -c app.company=${company}` : ""}`);
   u.searchParams.set("connection_limit", String(pool));
   return new PrismaClient({ datasourceUrl: u.toString() });
 }

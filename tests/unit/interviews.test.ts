@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { avgRating, canEditScorecard, canSeeScorecard, eventBody, fmtIST, interviewMessage, istParts, meetingLink, overlaps, parseCriteria, parseScorecard, parseSlot } from "../../src/lib/interviews";
+import { askMessage, fmtSlot, avgRating, canEditScorecard, canSeeScorecard, eventBody, fmtIST, interviewMessage, istParts, meetingLink, overlaps, parseCriteria, parseScorecard, parseSlot } from "../../src/lib/interviews";
 
 const now = new Date("2026-12-12T06:00:00Z"); // 11:30 am IST
 const at = (iso: string) => new Date(iso);
@@ -124,3 +124,9 @@ test("the message HR copies says when, for how long and where, or that it is off
   assert.match(off, /cancelled/);
   assert.ok(!off.includes("http"));
 });
+
+test("what HR sends while a time waits for a yes: where to answer, and no private link", () => {
+  assert.equal(askMessage({ name: "Asha", title: "Field officer", url: "https://x.test/login" }), "Hi Asha, we have a time for your Field officer interview. Please say if it suits you: sign in at https://x.test/login, or open the page you got when you applied.");
+});
+
+test("a time to choose from says its weekday", () => { assert.match(fmtSlot(new Date("2030-01-08T08:30:00Z")), /^Tue, 8 Jan.*2:00 pm$/); });

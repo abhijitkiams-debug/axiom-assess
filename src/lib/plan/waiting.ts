@@ -5,22 +5,25 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import type { RoundKind } from "../drives";
-import type { Recommendation } from "../interviews";
+import type { BookingStatus, Recommendation } from "../interviews";
 import type { Day } from "../people/fields";
 import { withoutOffer } from "./drafts";
+import { going, NO_ROOM, ROOM, ROUNDS, standing } from "./inround";
 import { interviewSays, verdict } from "./rules";
-import { byReferrer, heldBack, inRound, NO_ROOM, PROVEN, ROUNDS, SAT, satOf, type SatRow } from "./run";
+import { byReferrer, heldBack, PROVEN, SAT, satOf, type SatRow } from "./run";
 
 export const WHY = {
   below: "below the mark", warning: "a warning to look at", ended: "the test ended without a result", changed: "a result changed",
-  test: "a finished test to decide", interview: "an interview to decide", picture: "the interview’s picture is missing", offer: "no draft offer could be made", draft: "a draft offer to finish",
+  test: "a finished test to decide", interview: "an interview to decide", picture: "the interview’s picture is missing",
+  SILENT: "no answer about an interview time", CHANGES: "no interview time suited them", GONE: "the interviewer isn’t available any more", MISSED: "didn’t come to the interview", cancelled: "the interview was cancelled", link: "the interview has no link yet", offer: "no draft offer could be made", draft: "a draft offer to finish",
 } as const;
 type Person = { id: string; name: string; job: string; round: string; place: string | null; since: Date; href: string };
 /** `allowed`: they are past nothing yet; the caller, who has the working days of the place, says whether more than these have gone by. */
 export type Waiting = Person & ({ why: keyof typeof WHY } | { allowed: number });
 export type Filled = { id: string; title: string; place: string | null; since: Date };
 
-type InRound = Partial<SatRow> & { roundId: string; userId: string; driveId: string; openingId: string | null; applicationId: string | null; name: string; job: string; round: string; place: string | null; kind: RoundKind; mark: number | null; days: number | null; plan: boolean; onPlan: boolean; authorId: string | null; entered: Date | null; satAt: Date | null; scoredAt: Date | null; recommendation: Recommendation | null; ratings: Record<string, number> | null; proven: boolean };
+type InRound = Partial<SatRow> & { roundId: string; userId: string; driveId: string; openingId: string | null; applicationId: string | null; name: string; job: string; round: string; place: string | null; kind: RoundKind; mark: number | null; days: number | null; plan: boolean; onPlan: boolean; authorId: string | null; entered: Date | null; satAt: Date | null; scoredAt: Date | null; recommendation: Recommendation | null; ratings: Record<string, number> | null; proven: boolean;
+  booking: BookingStatus | null; gone: "AGAIN" | "SILENT" | "CHANGES" | "GONE" | "MISSED" | null; askedAt: Date | null; linkless: boolean };
 
 /** `where` narrows by the job's place, on table p. */
 export async function waitingInRounds(today: Day, where: Prisma.Sql): Promise<{ people: Waiting[]; filled: Filled[] }> {
@@ -39,11 +42,13 @@ export async function waitingInRounds(today: Day, where: Prisma.Sql): Promise<{ 
       SELECT r."id" AS "roundId", ${who}, r."driveId", p."id" AS "openingId", w."applicationId", u."name", d."title" AS job, r."title" AS round, p."locationId" AS place, r."kind"::text AS kind, r."mark", r."days", r."moves" IS NOT NULL AS plan, EXISTS (SELECT 1 FROM "DriveRound" z WHERE z."driveId" = r."driveId" AND z."moves" = 'PLAN') AS "onPlan", c."authorId",
         GREATEST(COALESCE((SELECT max(x."decidedAt") FROM "RoundDecision" x JOIN "DriveRound" q ON q."id" = x."roundId" WHERE q."driveId" = r."driveId" AND q."order" < r."order" AND x."userId" = ${who}), w.entered),
           (SELECT max(o."replacedAt") FROM "Attempt" o WHERE o."assessmentId" = r."assessmentId" AND o."candidateId" = ${who})) AS entered,
-        ${SAT}, COALESCE(t."submittedAt", t."startedAt") AS "satAt", c."submittedAt" AS "scoredAt", c."recommendation"::text AS recommendation, c."ratings", ${PROVEN} AS proven
+        ${SAT}, COALESCE(t."submittedAt", t."startedAt") AS "satAt", c."submittedAt" AS "scoredAt", c."recommendation"::text AS recommendation, c."ratings", ${PROVEN} AS proven, b."status"::text AS booking, b."why" AS gone, b."askedAt", b."eventId" IS NULL AND b."meetUrl" IS NULL AS linkless
       FROM w JOIN (${ROUNDS}) ON r."id" = w."roundId" JOIN "User" u ON u."id" = ${who}
         LEFT JOIN "Assessment" a ON r."kind" = 'TEST' AND a."id" = r."assessmentId" LEFT JOIN "Attempt" t ON t."assessmentId" = a."id" AND t."candidateId" = ${who} AND t."replacedAt" IS NULL
-        LEFT JOIN "InterviewBooking" b ON r."kind" = 'INTERVIEW' AND b."roundId" = r."id" AND b."studentId" = ${who} AND b."status" <> 'CANCELLED' LEFT JOIN "Scorecard" c ON c."bookingId" = b."id"
-      WHERE ${inRound(who)} AND ${where}`,
+        LEFT JOIN "InterviewBooking" b ON r."kind" = 'INTERVIEW' AND b."roundId" = r."id" AND b."studentId" = ${who} LEFT JOIN "Scorecard" c ON c."bookingId" = b."id" AND b."status" <> 'CANCELLED'
+      WHERE ${standing(who)} AND (p."id" IS NULL OR ${ROOM}) AND ${where}
+        -- Paused or not: these were told that HR arranges their interview, or have no link to one they agreed to.
+        AND (${going(who)} OR (b."status" = 'CANCELLED' AND b."why" IS DISTINCT FROM 'AGAIN') OR (b."status" = 'BOOKED' AND b."askedAt" IS NOT NULL AND b."eventId" IS NULL AND b."meetUrl" IS NULL))`,
     withoutOffer(today),
     // Drafted or waiting for approval: there is still time to look again. `fresh`: the plan's own draft, which HR has yet to fill in.
     prisma.$queryRaw<{ driveId: string; userId: string; fresh: boolean }[]>`SELECT o."driveId", o."candidateId" AS "userId", o."state" = 'DRAFT' AND o."revision" = 1 AND EXISTS (SELECT 1 FROM "OfferVersion" v WHERE v."offerId" = o."id" AND cardinality(v."editorIds") = 0) AS fresh FROM "Offer" o JOIN "Opening" p ON p."driveId" = o."driveId" WHERE o."state" IN ('DRAFT', 'WAITING')`,
@@ -57,7 +62,7 @@ export async function waitingInRounds(today: Day, where: Prisma.Sql): Promise<{ 
   const people = rows.flatMap((r): Waiting[] => {
     const at = (since: Date) => ({ id: `${r.roundId} ${r.userId}`, name: r.name, job: r.job, round: r.round, place: r.place, since, href: r.openingId ? `/console/openings/${r.openingId}/${r.applicationId}` : `/console/drives/${r.driveId}/rounds/${r.roundId}` });
     const why = held(r) ? "changed" as const : r.onPlan ? reason(r) : null;
-    if (why) return [{ ...at((why === "changed" ? r.entered : null) ?? r.scoredAt ?? r.satAt ?? r.entered ?? new Date()), why }];
+    if (why) return [{ ...at((why === "changed" ? r.entered : null) ?? r.scoredAt ?? r.satAt ?? r.askedAt ?? r.entered ?? new Date()), why }];
     // Whoever the plan is about to move isn't late. In round 1 of a campus drive nobody can say when they entered.
     return r.days !== null && r.entered && !(r.plan && moving(r)) ? [{ ...at(r.entered), allowed: r.days }] : [];
   });
@@ -69,6 +74,8 @@ const sat = (r: InRound) => (r.status ? satOf(r as SatRow) : null);
 const moving = (r: InRound) => (r.kind === "TEST" ? r.mark !== null && verdict(sat(r), r.mark) === "move" : r.proven && interviewSays(r.recommendation && { recommendation: r.recommendation, ratings: r.ratings ?? {} }) === "move");
 function reason(r: InRound): keyof typeof WHY | null {
   if (r.kind === "INTERVIEW") {
+    if (r.booking === "CANCELLED") return r.gone === "AGAIN" ? null : r.gone ?? "cancelled"; // AGAIN: the plan is looking, or nobody is free, which has its own line
+    if (r.booking === "BOOKED" && r.askedAt && r.linkless) return "link";
     if (!r.recommendation || (r.plan && moving(r))) return null;
     return r.plan && interviewSays({ recommendation: r.recommendation, ratings: r.ratings ?? {} }) === "move" ? "picture" : "interview";
   }

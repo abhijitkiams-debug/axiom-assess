@@ -2,7 +2,9 @@
 import type { Role } from "./session";
 
 export type Recommendation = "HIRE" | "NO_HIRE" | "HOLD";
-export type BookingStatus = "BOOKED" | "CANCELLED" | "DONE";
+/** HELD: a time the hiring plan proposed and both have yet to agree to. It takes up the time, and nothing else. */
+export type BookingStatus = "HELD" | "BOOKED" | "CANCELLED" | "DONE";
+export const agreed = (s: BookingStatus) => s === "BOOKED" || s === "DONE";
 
 export const LENGTHS = [30, 45, 60, 90] as const;
 export const REC_LABEL: Record<Recommendation, string> = { HIRE: "Hire", NO_HIRE: "No hire", HOLD: "Hold" };
@@ -51,11 +53,11 @@ const hiring = (role: Role) => role === "SUPER_ADMIN" || role === "HR";
 
 /** HR and Super Admin see all scorecards; an interviewer only while they hold a live (not cancelled) interview with the student in this drive. */
 export const canSeeScorecard = (viewer: { id: string; role: Role }, bookings: { interviewerId: string; status: BookingStatus }[]) =>
-  hiring(viewer.role) || (viewer.role === "INTERVIEWER" && bookings.some((b) => b.interviewerId === viewer.id && b.status !== "CANCELLED"));
+  hiring(viewer.role) || (viewer.role === "INTERVIEWER" && bookings.some((b) => b.interviewerId === viewer.id && agreed(b.status)));
 
 /** The assigned interviewer (or HR / Super Admin) may write from the interview's start until HR decides the round. */
 export const canEditScorecard = (viewer: { id: string; role: Role }, booking: { interviewerId: string; status: BookingStatus; startsAt: Date }, decided: boolean, now = new Date()) =>
-  !decided && booking.status !== "CANCELLED" && booking.startsAt <= now && (hiring(viewer.role) || booking.interviewerId === viewer.id);
+  !decided && agreed(booking.status) &&booking.startsAt <= now && (hiring(viewer.role) || booking.interviewerId === viewer.id);
 
 /** Mean of a scorecard's 1-5 ratings to one decimal; null when it has none. */
 export function avgRating(ratings: unknown): number | null {
@@ -87,10 +89,17 @@ export const interviewMessage = (b: { name: string; title: string; startsAt: Dat
     ? `Hi ${b.name}, your interview for ${b.title} on ${fmtIST(b.startsAt)} (IST) is cancelled.`
     : `Hi ${b.name}, your interview for ${b.title} is on ${fmtIST(b.startsAt)} (IST), for ${b.minutes} minutes.${b.link ? ` Join here: ${b.link}` : ""}`;
 
+/** While a time waits for their yes. Axiom keeps no copy of a private link, so this leads to the sign-in page. */
+export const askMessage = (b: { name: string; title: string; url: string }) =>
+  `Hi ${b.name}, we have a time for your ${b.title} interview. Please say if it suits you: sign in at ${b.url}, or open the page you got when you applied.`;
+
 /** The IST `date` (YYYY-MM-DD) and `time` (HH:MM) of an instant: the inverse of parseSlot, for pre-filling a form. */
 export function istParts(d: Date): { date: string; time: string } {
   const ist = new Date(d.getTime() + IST_OFFSET_MIN * 60_000).toISOString();
   return { date: ist.slice(0, 10), time: ist.slice(11, 16) };
 }
 
+/** With its weekday, for choosing between times in the next two weeks. The same on the server and in every browser, which write am and pm differently. */
+export const fmtSlot = (d: Date) => d.toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" })
+  .replace(/\s([ap])m$/i, (_, x: string) => ` ${x.toLowerCase()}m`);
 export const fmtIST =(d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });

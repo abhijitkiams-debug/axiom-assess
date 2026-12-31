@@ -53,3 +53,8 @@ test("one link is lit, on its page and the pages under it", () => {
   assert.ok(isHere("/console", "/console") && !isHere("/console/offers", "/console"));
   assert.ok(isHere("/console/waiting/offers", "/console") && isHere("/console/figures/left", "/console"), "the lists behind the dashboard belong to it");
 });
+
+test("an interviewer sees how many times wait for their yes", () => {
+  const [mine] = who("INTERVIEWER", { counts: { interviews: 2 } }).flatMap((s) => s.items).filter((i) => i.href === "/console/interviews");
+  assert.deepEqual([mine.count, mine.waits], [2, "to answer"]);
+});

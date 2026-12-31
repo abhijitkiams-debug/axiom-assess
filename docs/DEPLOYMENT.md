@@ -171,6 +171,11 @@ throwaway project before the first drive.
   `CREATE ROLE axiom_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT;`
   The site sets its password from `APP_DB_PASSWORD` when it starts.
 
+- **From release 22 (interview times) back to 21:** run
+  `prisma/migrations/9k_interview_times/release-held.sql` first, since release 21
+  can't open a page with a held time; redeploy release 21; run the script once
+  more. Booked interviews stay. The new database otherwise suits release 21.
+
 ## 7. Go-live code changes
 Spec: [specs/features/production-deploy/SPEC.md](../specs/features/production-deploy/SPEC.md) (Done 2026-12-04).
 Built and verified: `SEED_DEMO=0` + bootstrap admin, `docker-compose.prod.yml`,

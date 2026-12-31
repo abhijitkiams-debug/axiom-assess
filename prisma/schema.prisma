@@ -162,6 +162,7 @@ model User {
   dsaVariant          CandidateVariant? @relation("CandidateVariant")
   namedOn             AssessmentCandidate[] @relation("NamedOnAssessment")
   calendar              CalendarConnection?
+  interviewHours        InterviewHours?
   bookingsAsStudent     InterviewBooking[] @relation("BookingStudent")
   bookingsAsInterviewer InterviewBooking[] @relation("BookingInterviewer")
   scorecardsWritten     Scorecard[]        @relation("ScorecardAuthor")
@@ -761,6 +762,7 @@ enum BookingStatus {
   BOOKED
   CANCELLED
   DONE
+  HELD // proposed by the hiring plan, waiting for both to say yes
 }
 
 enum Recommendation {
@@ -786,11 +788,30 @@ model InterviewBooking {
   createdAt     DateTime      @default(now())
   scorecard     Scorecard?
   proof         InterviewProof?
+  askedAt          DateTime? // when the present time was put to both; empty: a person set it, and nobody is asked
+  interviewerYesAt DateTime?
+  studentYesAt     DateTime?
+  interviewerSince DateTime? // since when each has been asked without an answer; a new time proposed the same day doesn't start it afresh
+  studentSince     DateTime?
+  changes         Int?
+  tried            String[] // interviewers who didn't answer
+  why              String? // of a cancelled one: src/lib/interview-times/times.ts
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
+  // Two rules Prisma can't express (9k_interview_times): neither of the two has overlapping interviews, held ones included.
   @@unique([roundId, studentId]) // one row per student per round; cancel and rebook reuse it
   @@index([interviewerId, startsAt])
   @@index([studentId])
+}
+
+// hiring-plan: when an interviewer takes interviews, how many a day at most, and their own meeting link.
+model InterviewHours {
+  userId    String  @id
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hours     Json // [{ day: 1 Monday to 7, from, to: minutes after midnight, Indian time }]
+  most      Int
+  link      String?
+  companyId String  @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 // hiring-plan: the picture that shows an interview was held, sealed. A table of its own, so that no list loads it.

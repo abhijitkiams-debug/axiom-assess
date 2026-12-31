@@ -34,7 +34,7 @@ export default async function RolePlan({ params }: { params: { id: string } }) {
         // A test that was archived and people who left are not on offer, so they drop out here.
         rounds={plan.map((r) => ({ title: r.title, kind: r.kind, assessmentId: r.assessmentId && here.has(r.assessmentId) ? r.assessmentId : null, criteria: r.criteria, mark: r.mark, minutes: r.minutes, interviewerIds: r.interviewerIds.filter((i) => able.has(i)), proof: !!r.proof, days: r.days, moves: r.moves ? "PLAN" : null }))}
         tests={tests.map((t) => ({ id: t.id, title: t.title, published: t.published, range: rangeOf(t) }))}
-        staff={staff.map((s) => ({ id: s.id, name: s.name }))}
+        staff={staff.map((s) => ({ id: s.id, name: s.name, hours: s.hours }))}
       />
     </>
   );

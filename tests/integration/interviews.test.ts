@@ -57,7 +57,7 @@ before(async () => {
 after(async () => { globalThis.fetch = realFetch; await d?.close(); });
 
 test("HR sets, moves and sets again an interview without Google; clashes and unfit choices are refused", opts, async () => {
-  assert.deepEqual((await asHome(() => interviewers())).filter((x) => ["int", "int2", "gone", "viewer"].includes(x.id)), [{ id: "int", name: "The int", connected: false }, { id: "int2", name: "The int2", connected: false }]);
+  assert.deepEqual((await asHome(() => interviewers())).filter((x) => ["int", "int2", "gone", "viewer"].includes(x.id)), [{ id: "int", name: "The int", connected: false, hours: false }, { id: "int2", name: "The int2", connected: false, hours: false }]);
   for (const [x, why] of [
     [{ link: "http://meet.example.com" }, /https/], [{ date: "2020-01-01" }, /future/], [{ minutes: 7 }, /length/],
     [{ interviewerId: "gone" }, /interviewer/], [{ interviewerId: "viewer" }, /interviewer/], [{ studentId: "admin" }, /isn’t in this round/], [{ roundId: "none" }, /not found/i],

@@ -266,6 +266,12 @@ const extras = (c: CompanyKey) => {
     `INSERT INTO "AssessmentCandidate"(id, "assessmentId", "userId", "companyId") VALUES ('${c}-named3', '${c}-test3', '${c}-student', '${c}')`,
     `INSERT INTO "ProctorEvent"(id, "attemptId", type, severity, message, "companyId") VALUES ('${c}-old-event', '${c}-old', 'TAB', 'HIGH', '${m} old flag', '${c}')`,
     `INSERT INTO "InterviewBooking"(id, "roundId", "studentId", "interviewerId", "startsAt", minutes, "createdById", "eventId", "companyId") VALUES ('${c}-booking2', '${c}-round2', '${c}-student2', '${c}-interviewer', now(), 30, '${c}-hr', 'ev', '${c}')`,
+    // A time the hiring plan holds for the student, who also has the link from applying.
+    `INSERT INTO "Drive"(id, title, "roleId", status, "createdById", "movesPausedAt", "companyId") VALUES ('${c}-talk-drive', '${m} talk job', '${c}-role', 'RUNNING', '${c}-hr', now(), '${c}')`,
+    `INSERT INTO "Opening"(id, "driveId", description, "entityId", "locationId", "departmentId", "employmentType", places, state, "openedAt", "createdById", "companyId") VALUES ('${c}-talk-opening', '${c}-talk-drive', 'x', '${c}-entity', '${c}-location', '${c}-department', 'PERMANENT', 2, 'PAUSED', now(), '${c}-hr', '${c}')`,
+    `INSERT INTO "DriveRound"(id, "driveId", "order", title, kind, moves, "interviewerIds", minutes, "companyId") VALUES ('${c}-talk-round', '${c}-talk-drive', 1, '${m} held talk', 'INTERVIEW', 'PLAN', ARRAY['${c}-interviewer'], 30, '${c}')`,
+    `INSERT INTO "Application"(id, "openingId", name, email, source, "consentText", "consentAt", "movedAt", "movedById", "userId", "statusHash", "accountMade", "createdAt", "companyId") VALUES ('${c}-talk-application', '${c}-talk-opening', '${m} student', '${c}-talk@example.test', 'x', 'x', now(), now(), '${c}-hr', '${c}-student', encode(sha256('${c}-talk-link'::bytea), 'hex'), true, '2000-01-01', '${c}')`,
+    `INSERT INTO "InterviewBooking"(id, "roundId", "studentId", "interviewerId", "startsAt", minutes, status, "askedAt", changes, "createdById", "companyId") VALUES ('${c}-talk', '${c}-talk-round', '${c}-student', '${c}-interviewer', now() + interval '5 days', 30, 'HELD', now(), 0, 'plan', '${c}')`,
   ];
 };
 
@@ -348,6 +354,8 @@ const H = MARK.home;
 const WAITS: Record<string, string> = {
   applicants: `${H} applicant`,
   jobs: `${H} job`,
+  times: `${H} talk job`,
+  nobody: "Nothing is waiting",
   rounds: `${H} drive, ${H} interview: an interview to decide`,
   approvals: `${H} student2`,
   unanswered: `${H} title3`,
@@ -375,11 +383,11 @@ const PAGES: Record<string, Page[]> = {
   "/verify/[code]": [{ url: (b) => `/verify/${b("x") === "home-x" ? "AAAA1111" : "NOPE0000"}`, by: null, see: `${H} student` }],
   "/c/[slug]/jobs": [{ url: (b) => `/c/${b("x") === "home-x" ? "home-co" : "nobody"}/jobs`, by: null, see: `${H} job` }],
   "/c/[slug]/jobs/[id]": [{ url: (b) => `/c/home-co/jobs/${b("opening")}`, by: null, see: `${H} description` }, { url: (b) => `/c/home-co/jobs/home-opening?ref=${b("referral-code").padEnd(22, "0")}`, by: null, see: /HOMEMARK boss(<!-- -->)? referred you/ }],
-  "/c/[slug]/application/[code]": [{ url: (b) => `/c/home-co/application/${b("x").replace("-x", "")}-status-link`, by: null, see: `${H} job` }],
+  "/c/[slug]/application/[code]": [{ url: (b) => `/c/home-co/application/${b("x").replace("-x", "")}-status-link`, by: null, see: `${H} job` }, { url: (b) => `/c/home-co/application/${b("x").replace("-x", "")}-talk-link`, by: null, see: "Your interview" }],
   "/s/[token]": [{ url: (b) => `/s/${b("x") === "home-x" ? "home" : "nope"}-share-token-000000000000`, by: null, see: `${H} student` }],
   "/account/password": [{ url: () => "/account/password", by: "admin", see: /password/i }],
   "/account/calendar": [{ url: () => "/account/calendar", by: "interviewer", see: "is disconnected" }],
-  "/me": [{ url: () => "/me", by: "student", see: `${H} test2` }],
+  "/me": [{ url: () => "/me", by: "student", see: `${H} test2` }, { url: () => "/me", by: "student", see: `${H} talk job` }],
   "/me/offer": [{ url: () => "/me/offer", by: "student", see: `${H} title3` }],
   "/me/profile": [{ url: () => "/me/profile", by: "student", see: `${H} summary` }],
   "/me/assessments/[id]": [{ url: (b) => `/me/assessments/${b("test3")}`, by: "student", see: /home-test3|HOMEMARK test3/ }],
@@ -390,7 +398,7 @@ const PAGES: Record<string, Page[]> = {
     { url: () => "/console", by: "admin", see: "/console/waiting/" }, { url: (b) => `/console?entity=${b("entity")}&location=${b("location")}&department=${b("department")}`, by: "hr", see: "Attrition" },
     { url: (b) => `/console?job=${b("opening")}&source=LinkedIn&createdBy=${b("hr")}`, by: "hr", see: `${H} job</option>` }, { url: () => "/console", by: "college-admin", see: `${H} test` },
   ],
-  "/console/waiting/[line]": ["applicants", "rounds", "scorecards", "jobs", "approvals", "unanswered", "documents", "joining", "holds", "leave", "fixes", "probation", "letters", "policies", "items", "questions", "resignations", "exits", "signins"]
+  "/console/waiting/[line]": ["applicants", "rounds", "nobody", "times", "scorecards", "jobs", "approvals", "unanswered", "documents", "joining", "holds", "leave", "fixes", "probation", "letters", "policies", "items", "questions", "resignations", "exits", "signins"]
     .flatMap((line) => [{ url: () => `/console/waiting/${line}`, by: "hr" as const, see: WAITS[line] }, { url: (b: Id) => `/console/waiting/${line}?entity=${b("entity")}`, by: "admin" as const, see: "Clear" }]),
   "/console/figures/[figure]": [
     ...["open", "hired", "days", "accepted", "headcount", "joined", "left", "attrition"].flatMap((f) => [{ url: () => `/console/figures/${f}`, by: "hr" as const, see: WAITS[f] }, { url: (b: Id) => `/console/figures/${f}?entity=${b("entity")}&department=${b("department")}`, by: "admin" as const, see: "Clear" }]),
@@ -561,7 +569,7 @@ const PAGES: Record<string, Page[]> = {
     { url: () => "/console/structure?kind=DEPARTMENT", by: "hr", see: `${H} team` },
     { url: (b) => `/console/structure?kind=GRADE&edit=${b("grade")}`, by: "admin", see: `Edit ${H} grade` },
   ],
-  "/console/interviews": [{ url: () => "/console/interviews", by: "interviewer", see: `${H} student` }],
+  "/console/interviews": [{ url: () => "/console/interviews", by: "interviewer", see: `${H} student` }, { url: () => "/console/interviews", by: "interviewer", see: `${H} held talk` }],
   "/console/interviews/[bookingId]": [{ url: (b) => `/console/interviews/${b("booking")}`, by: "interviewer", see: `${H} scorecard` }],
   "/console/monitor": [{ url: () => "/console/monitor", by: "admin", see: `${H} student` }],
   "/console/pilots": [{ url: () => "/console/pilots", by: "admin", see: /pilot/i }],
@@ -680,14 +688,19 @@ const week = (n: number) => ({ fromDay: inDays(n).slice(0, 10), toDay: inDays(n 
 const draft = { stem: "Which letter comes first in the alphabet?", options: ["A", "B", "C", "D"], correctIndex: 0, explanation: "A is first." };
 const C = "src/app/console/";
 /** In the order the working calls run: what uses a thing comes before what removes it. */
+/** An answer for a time that isn't the one held: it finds the interview, and saves nothing. */
+const OLD = { say: "yes", startsAt: "2020-01-01T00:00:00.000Z", asked: "" };
 const ACTIONS: Record<string, Action[]> = {
   "src/app/pilot-actions.ts": [{ name: "submitPilotRequest", args: ({ t }) => form({ name: t, email: "p@example.test", organisation: t, orgType: "COMPANY" }), want: /"ok":true/ }],
   "src/app/c/actions.ts": [
     { name: "setApplicantPassword", args: ({ b }) => form({ slug: "home-co", code: `${b("x").replace("-x", "")}-status-link`, next: "a password 9", confirm: "a password 9" }), want: /can.t be used/ },
     { name: "keepMyDetails", args: ({ b }) => form({ slug: "home-co", code: `${b("x").replace("-x", "")}-status-link`, answer: "yes" }), want: /can.t be done/ },
+    { name: "timesByLink", args: ({ b }) => ["home-co", `${b("x").replace("-x", "")}-talk-link`, b("talk")], want: /"times":\[/ },
+    { name: "answerByLink", args: ({ b }) => ["home-co", `${b("x").replace("-x", "")}-talk-link`, b("talk"), OLD], want: /has changed since/ },
     { name: "withdrawApplication", args: ({ b }) => form({ slug: "home-co", code: `${b("x").replace("-x", "")}-status-link` }) },
   ],
-  "src/app/me/actions.ts": [{ name: "answerKept", by: "student", args: ({ b }) => form({ id: b("application"), answer: "yes" }), want: /has changed since/ }],
+  "src/app/me/actions.ts": [{ name: "answerKept", by: "student", args: ({ b }) => form({ id: b("application"), answer: "yes" }), want: /has changed since/ },
+    { name: "myOtherTimes", by: "student", args: ({ b }) => [b("talk")], want: /"times":\[/ }, { name: "answerMyInterview", by: "student", args: ({ b }) => [b("talk"), OLD], want: /has changed since/ }],
   "src/app/me/profile/actions.ts": [{ name: "saveProfile", by: "student", args: ({ t }) => form({ profile: json({ phone: "", links: [], education: [], experience: [], skills: [], summary: t }) }) }],
   "src/app/account/actions.ts": [{ name: "changePassword", by: "viewer", args: ({ t }) => form({ current: t.startsWith("own") ? PASSWORD : "wrong", next: "test-only-pass-2", confirm: "test-only-pass-2" }) }],
   "src/app/my/actions.ts": [
@@ -752,6 +765,10 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "submitScorecard", by: "interviewer", args: ({ b, t }) => [{ bookingId: b("booking"), ratings: { Clarity: 5 }, recommendation: "HOLD", notes: t }] },
     { name: "rescheduleInterview", args: ({ a, b }) => [{ bookingId: a("booking2"), interviewerId: b("interviewer"), date: inDays(3).slice(0, 10), time: "11:00", minutes: 30, notify: false }], want: /disconnected|connected Google/ },
     { name: "cancelInterview", args: ({ b }) => [b("booking2"), false] },
+    { name: "saveInterviewHours", by: "interviewer", args: () => [{ hours: [{ day: 2, from: "14:00", to: "17:00" }], most: 2, link: "" }], want: /"ok":true/ },
+    { name: "otherTimes", by: "interviewer", args: ({ b }) => [b("talk")], want: /"times":\[/ },
+    { name: "answerInterview", by: "interviewer", args: ({ b }) => [b("talk"), OLD], want: /has changed since/ },
+    { name: "interviewMissed", by: "interviewer", args: ({ b }) => [b("talk")], want: /not found/ },
     { name: "disconnectCalendar", by: "interviewer", args: () => [], want: /"ok":true/ },
   ],
   [`${C}notify-actions.ts`]: [

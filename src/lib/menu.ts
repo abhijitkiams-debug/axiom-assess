@@ -9,7 +9,7 @@ export type MenuFor = {
   employees: boolean; // may open employee pages
   allPeople: boolean; // looks after every employee
   linked: boolean; // has a record of their own
-  counts: Partial<Record<"offers" | "exits" | "leave" | "attendance" | "letters", number>>;
+  counts: Partial<Record<"interviews" | "offers" | "exits" | "leave" | "attendance" | "letters", number>>;
 };
 
 export function menuFor(x: MenuFor): MenuSection[] {
@@ -19,7 +19,7 @@ export function menuFor(x: MenuFor): MenuSection[] {
   const setup = (path: string, label: string, icon: string) => item(path, label, icon, admin && (SUPER_ONLY_PAGES as readonly string[]).includes(`/console${path}`));
   const sections: MenuSection[] = [
     { name: null, items: [
-      ...item("", hiring ? "Dashboard" : "Overview", "◎"), ...item("/interviews", "My interviews", "◷", hiring || x.role === "INTERVIEWER"),
+      ...item("", hiring ? "Dashboard" : "Overview", "◎"), ...item("/interviews", "My interviews", "◷", hiring || x.role === "INTERVIEWER", { n: x.counts.interviews, waits: "to answer" }),
       ...(x.linked ? [{ href: "/my", label: "My record", icon: "☺" }] : []),
     ] },
     { name: "Hiring", items: [

@@ -23,6 +23,7 @@ per module. Last updated: 2026-12-12
 | `src/app/console/interviews` | Interviewer's interview list and one interview's scorecard page (interview-scheduling) | `page.tsx`, `[bookingId]/page.tsx`, `../interview-actions.ts` |
 | `src/app/account/calendar`, `src/app/api/google/oauth` | Connect / disconnect Google Calendar (per-user OAuth, ADR-005) | `page.tsx`, `start/route.ts`, `callback/route.ts` |
 | `src/lib/interviews.ts`, `google-calendar.ts`, `calendar-server.ts` | Interview rules (pure), Google Calendar client over fetch, token access | |
+| `src/lib/interview-times/` | Interviews that arrange themselves (hiring-plan): `free.ts` free times and whom to pick (pure), `hours.ts` an interviewer's hours, `times.ts` hold, answer, give back, `mine.ts` what a candidate sees and the private link | `src/lib/plan/run.ts` calls `arrange` every half minute |
 | `src/app/console/employees`, `structure` | Employee list, record and its panels, structure lists (hrms-foundation release 5) | `[id]/page.tsx`, `[id]/Panel.tsx`, `../employee-actions.ts` |
 | `src/app/console/employees/import` | Moving in: upload, match, preview, check sheet, undo (hrms-foundation release 6) | `page.tsx`, `../../import-actions.ts` |
 | `src/lib/people/import*.ts`, `export.ts` | `import-read.ts` (columns and values), `import-plan.ts` (what would change; no database), `import.ts` (save, undo, clear away), `export.ts` | `previewImport`, `confirmImport` |

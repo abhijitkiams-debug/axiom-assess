@@ -28,3 +28,23 @@ Proof: **failed first** = its test was seen to fail without the fix. **Read** = 
 **Left as they are**
 - The address of whoever signs in is read from a header Railway sets (security, low, suspected). Older than this change and decided then.
 - Moving 200 people into one job takes about 5 seconds, once, in the background.
+
+## Release 22: interviews that arrange themselves (not live yet)
+Two independent reviews of the finished work: code and security. One critical finding, two high. The fixes were reviewed by nobody but the author.
+
+| # | Finding | Outcome | Proof |
+|---|---|---|---|
+| 1 | Critical: an interviewer or candidate who never answers was not noticed where the interviewer takes interviews every day. The time came before "one working day without an answer" was over, a new time started the wait afresh, and after three such times HR read "no interview time suited them" | Fixed: how long each has been silent is kept apart from the time proposed. The next interviewer is asked after one working day, HR is told after two | Failed first |
+| 2 | High, security: someone who applied with another person's email held a link that could see and answer that person's interview, once HR had put the real account in | Fixed: the link answers only for an account made for that very application, by a candidate who is still active. Everyone else answers signed in | Failed first |
+| 3 | High: with the job or person paused, whoever had been told "HR will arrange a time" was on no list of HR's | Fixed: they are listed, paused or not | Failed first |
+| 4 | A candidate could ask for any minute, cut up an interviewer's hours and feel their way through their calendar | Fixed: only the times there are, and 60 tries a minute | Failed first; the limit: read |
+| 5 | A booking that failed at Google threw the held time and its answers away | Fixed: it is put back as it was; if someone else got the time, the plan proposes another | Failed first |
+| 6 | A referral noted after a time was held didn't stop the interview | Fixed: neither yes books it, and someone else is asked | Failed first |
+| 7 | A yes on an old page could go to a different interviewer at the same time | Fixed: an answer names when it was asked | Failed first |
+| 8 | "Fewest interviews that week" didn't count those already done | Fixed | Failed first |
+| 9 | "Nobody is free", where the only one named hadn't answered | Fixed: says so | Failed first |
+| 10 | A list of times closed while loading came back | Fixed | Read |
+
+**Left as they are**
+- HR can't simply cancel a held time. They set another one, decide, or pause the person. A button for it is a new wish, not in the spec.
+- While a job is paused, a candidate whose time ran out reads "We're looking for a time". It goes on when HR lets the plan go on.

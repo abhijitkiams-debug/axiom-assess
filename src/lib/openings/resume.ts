@@ -8,7 +8,7 @@ import type { SessionUser } from "../session";
 
 /** Booked to interview them for this job, or on the team of a test they took for it. A test they could take, or another job's, says nothing about this one. */
 const inThisJob = async (u: SessionUser, studentId: string, openingId: string) =>
-  isTeamRole(u) && ((u.role === "INTERVIEWER" && (await prisma.interviewBooking.count({ where: { interviewerId: u.id, studentId, status: { not: "CANCELLED" }, round: { drive: { opening: { id: openingId } } } } })) > 0)
+  isTeamRole(u) && ((u.role === "INTERVIEWER" && (await prisma.interviewBooking.count({ where: { interviewerId: u.id, studentId, status: { in: ["BOOKED", "DONE"] }, round: { drive: { opening: { id: openingId } } } } })) > 0)
     || (await prisma.attempt.count({ where: { candidateId: studentId, assessment: { members: { some: { userId: u.id } }, driveRounds: { some: { drive: { opening: { id: openingId } } } } } } })) > 0);
 
 /** The jobs on a candidate's page, for HR and whoever takes part in them. A College Admin never learns of any. */

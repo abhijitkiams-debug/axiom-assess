@@ -4,7 +4,9 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { isHiringAdmin, isId } from "@/lib/access";
 import { CALENDAR_ROLES } from "@/lib/calendar-server";
-import { REC_LABEL, canEditScorecard, canSeeScorecard, fmtIST, type Recommendation } from "@/lib/interviews";
+import { ActionButton } from "@/components/forms";
+import { interviewMissed } from "@/app/console/interview-actions";
+import { REC_LABEL, agreed, canEditScorecard, canSeeScorecard, fmtIST, type Recommendation } from "@/lib/interviews";
 import { DECISION_LABEL } from "@/lib/drives";
 import { PLAN } from "@/lib/plan/rules";
 import InterviewPicture from "@/components/InterviewPicture";
@@ -59,7 +61,7 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
   const decision = await prisma.roundDecision.findUnique({ where: { roundId_userId: { roundId: bk.roundId, userId: bk.studentId } }, select: { decision: true, decidedById: true } });
   const editable = canEditScorecard(u, bk, !!decision);
   // openings BR-10: what they sent for this job, while the interviewer holds the interview. openResume checks again and logs it.
-  const applied = bk.status === "CANCELLED" ? null : await prisma.application.findFirst({ where: { userId: bk.studentId, opening: { driveId: bk.round.driveId } }, select: { id: true, link: true, file: { select: { name: true } } } });
+  const applied = !agreed(bk.status) ? null : await prisma.application.findFirst({ where: { userId: bk.studentId, opening: { driveId: bk.round.driveId } }, select: { id: true, link: true, file: { select: { name: true } } } });
 
   return (
     <>
@@ -72,18 +74,25 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Card title="Your scorecard">
           <p className="mb-4 text-xs text-ink-500">
-            {bk.status === "CANCELLED" ? "This interview was cancelled." : `${fmtIST(bk.startsAt)} · ${bk.minutes} minutes with ${bk.interviewer.name}.`}
+            {bk.why === "MISSED" ? "The candidate didn’t come. HR decides what happens next." : bk.status === "CANCELLED" ? "This interview was cancelled." : `${fmtIST(bk.startsAt)} · ${bk.minutes} minutes with ${bk.interviewer.name}.`}
             {decision && <> {decision.decidedById === PLAN ? "The hiring plan" : "HR"} decided: <span className="font-semibold">{DECISION_LABEL[decision.decision]}</span>.</>}
           </p>
           {editable
             ? <ScorecardForm bookingId={bk.id} criteria={bk.round.criteria} initial={bk.scorecard ? { ratings: bk.scorecard.ratings as Ratings, recommendation: bk.scorecard.recommendation, notes: bk.scorecard.notes } : null} />
             : bk.scorecard ? <ScorecardView x={bk} />
+            : bk.status === "HELD" ? <p className="text-sm text-ink-500">It isn’t booked until both have said yes.{bk.interviewerId === u.id && <> Answer on <Link href="/console/interviews" className="font-semibold underline">My interviews</Link>.</>}</p>
             : bk.status === "BOOKED" && bk.startsAt > new Date() ? <p className="text-sm text-ink-500">The scorecard opens when the interview starts, {fmtIST(bk.startsAt)}.</p>
             : <p className="text-sm text-ink-500">No scorecard was sent.</p>}
+          {editable && bk.status === "BOOKED" && !bk.scorecard && (
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-ink-100 pt-4 text-sm text-ink-700">
+              <p>Nobody came?</p>
+              <ActionButton action={interviewMissed.bind(null, bk.id)} confirm={`Say that ${bk.student.name} didn’t come? HR then decides what happens. You can’t take it back.`}>The candidate didn’t come</ActionButton>
+            </div>
+          )}
           {!editable && bk.scorecard && decision && <p className="mt-4 text-xs text-ink-400">Locked: this round is decided.</p>}
         </Card>
         <div className="space-y-6">
-        {(bk.round.proof || bk.proof) && (bk.startsAt <= new Date() || bk.proof) && (isHiringAdmin(u) || bk.status !== "CANCELLED") && (
+        {(bk.round.proof || bk.proof) && (bk.startsAt <= new Date() || bk.proof) && (isHiringAdmin(u) || agreed(bk.status)) && (
           <Card title={bk.round.proof ? "Picture, needed before the scorecard" : "Picture"}><InterviewPicture bookingId={bk.id} version={bk.proof?.createdAt.getTime() ?? null} editable={editable} /></Card>
         )}
         {applied && (applied.file || applied.link) && (

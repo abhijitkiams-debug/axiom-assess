@@ -5,10 +5,10 @@
 import { Prisma } from "@prisma/client";
 import { activeCompanies } from "../company";
 import { prisma, runAs } from "../db";
-import { inCampusRound1 } from "../drive-access";
 import type { Decision, RoundKind } from "../drives";
 import { sweepExpired } from "../engine/attempt";
 import { scoreOf } from "../engine/subjects";
+import { arrange } from "../interview-times/times";
 import type { Recommendation } from "../interviews";
 import { decideInOpening, moveOne } from "../openings/deciding";
 import { holdOpening } from "../openings/openings";
@@ -17,6 +17,7 @@ import { companyToday } from "../people/access";
 import type { Actor, Tx } from "../people/changes";
 import { isUniqueViolation } from "../students";
 import { draftOffer, withoutOffer } from "./drafts";
+import { inRound, ROOM, ROUNDS } from "./inround";
 import { held, interviewSays, PLAN, verdict, type Sat } from "./rules";
 
 const AT_ONCE = 200;
@@ -29,20 +30,9 @@ export const SAT = Prisma.sql`t."status"::text AS status, t."iq", t."normPercent
   ARRAY(SELECT e."reviewStatus"::text FROM "ProctorEvent" e WHERE e."attemptId" = t."id" AND e."severity" IN ('MEDIUM', 'HIGH')) AS warnings`;
 export const satOf = (r: SatRow): Sat => ({ status: r.status, score: scoreOf(r, { kind: r.testKind, subjectMix: r.subjectMix, iqWeight: r.iqWeight }), warnings: r.warnings, purged: r.purged });
 
-/** Job p still has a place. Once everyone has joined, nobody enters or moves on until HR adds one (FR-A6). */
-const ROOM = Prisma.sql`(SELECT count(*) FROM "Offer" j WHERE j."driveId" = p."driveId" AND j."state" = 'JOINED') < p."places"`;
-export const NO_ROOM = Prisma.sql`NOT (${ROOM})`;
 /** Interview b has the picture its round r asks for, taken since it began (interview-proof.ts). */
 export const PROVEN = Prisma.sql`(r."proof" IS NOT TRUE OR EXISTS (SELECT 1 FROM "InterviewProof" f WHERE f."bookingId" = b."id" AND f."createdAt" >= b."startsAt"))`;
 const waits = (who: Prisma.Sql) => Prisma.sql`r."moves" = 'PLAN' AND ${inRound(who)}`;
-/** Person `who` is in round r, waiting there for a decision, and nobody has paused the plan for them. */
-export const inRound = (who: Prisma.Sql) => Prisma.sql`d."status" = 'RUNNING' AND d."movesPausedAt" IS NULL
-  AND NOT EXISTS (SELECT 1 FROM "RoundDecision" x WHERE x."roundId" = r."id" AND x."userId" = ${who})
-  AND NOT EXISTS (SELECT 1 FROM "DriveRound" q WHERE q."driveId" = r."driveId" AND q."order" < r."order"
-    AND NOT EXISTS (SELECT 1 FROM "RoundDecision" x WHERE x."roundId" = q."id" AND x."userId" = ${who} AND x."decision" IN ('SHORTLISTED', 'PASS')))
-  AND CASE WHEN p."id" IS NULL THEN r."order" > 1 OR ${inCampusRound1(who)}
-    ELSE p."state" <> 'CLOSED' AND ${ROOM} AND EXISTS (SELECT 1 FROM "Application" y WHERE y."openingId" = p."id" AND y."userId" = ${who} AND y."withdrawnAt" IS NULL AND y."stoppedAt" IS NULL AND y."movesPausedAt" IS NULL) END`;
-export const ROUNDS = Prisma.sql`"DriveRound" r JOIN "Drive" d ON d."id" = r."driveId" LEFT JOIN "Opening" p ON p."driveId" = d."id"`;
 const ROUND = Prisma.sql`r."id" AS "roundId", r."driveId", p."id" AS "openingId", r."kind"::text AS kind, r."mark"`;
 
 /** Whom the plan is sure about now; with `only`, whether it still is about that one. */
@@ -134,7 +124,7 @@ async function enter(tx: Tx, actor: Actor, { id, openingId }: Entry): Promise<bo
 /** One company, inside its lock. */
 export async function runPlans(): Promise<{ moved: number; failed: number }> {
   const done = { moved: 0, failed: 0 };
-  if (!(await prisma.driveRound.count({ where: { moves: "PLAN" } }))) return done;
+  if (!(await prisma.driveRound.count({ where: { moves: "PLAN" } }))) return { moved: 0, failed: await arrange() }; // times held before the plan was taken off
   await sweepExpired().catch((e) => console.error("[plan] tests whose time ran out were not finished", e instanceof Error ? e.name : "unknown"));
   const actor: Actor = { id: PLAN, today: await companyToday() };
   // Each on their own: one that fails is tried again next time, and the others move.
@@ -153,6 +143,7 @@ export async function runPlans(): Promise<{ moved: number; failed: number }> {
     () => prisma.application.updateMany({ where: { id: a.id, movedAt: null }, data: { movesPausedAt: new Date() } }));
   const chosen = (await withoutOffer(actor.today)).filter((x) => x.may), stay = await heldBack(prisma, chosen);
   for (const x of chosen.filter((x) => !stay.has(`${x.driveId} ${x.userId}`)).slice(0, AT_ONCE)) await each((tx) => draftOffer(tx, actor, x), `${x.userId} did not get a draft offer`);
+  done.failed += await arrange();
   return done;
 }
 

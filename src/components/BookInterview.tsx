@@ -2,13 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { bookInterview, cancelInterview, rescheduleInterview, setInterviewByHand } from "@/app/console/interview-actions";
-import { LENGTHS } from "@/lib/interviews";
+import { LENGTHS, type BookingStatus } from "@/lib/interviews";
 import CopyLink from "./CopyLink";
 
 type Res = { ok?: boolean; error?: string; message?: string } | undefined;
 export type Staff = { id: string; name: string; connected: boolean };
 /** `byHand` is there for an interview set without Google Calendar: its link, and the message to send the candidate. */
-export type BookingRef = { id: string; interviewerId: string; date: string; time: string; minutes: number; status: "BOOKED" | "CANCELLED" | "DONE"; byHand: { link: string; message: string } | null };
+export type BookingRef = { id: string; interviewerId: string; date: string; time: string; minutes: number; status: BookingStatus; byHand: { link: string; message: string } | null };
 
 /** interview-scheduling FR-003/FR-005: book, reschedule or cancel one student's interview. openings FR-A19: or set it without Google Calendar. */
 export function BookInterview({ roundId, studentId, studentName, booking, staff, enabled }: { roundId: string; studentId: string; studentName: string; booking: BookingRef | null; staff: Staff[]; enabled: boolean }) {
@@ -47,7 +47,7 @@ export function BookInterview({ roundId, studentId, studentName, booking, staff,
     <div className="min-w-[9rem] space-y-1">
       {!open && (
         <div className="flex gap-1">
-          <button type="button" className="btn-outline btn-sm" disabled={pending} onClick={() => { setOpen(true); setMsg(null); }}>{live ? "Reschedule" : "Book"}</button>
+          <button type="button" className="btn-outline btn-sm" disabled={pending} onClick={() => { setOpen(true); setMsg(null); }}>{live ? "Reschedule" : booking?.status === "HELD" ? "Set another time" : "Book"}</button>
           {live && <button type="button" className="btn-ghost btn-sm" disabled={pending} onClick={cancel}>Cancel</button>}
         </div>
       )}

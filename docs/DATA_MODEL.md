@@ -392,3 +392,11 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `Application.linkById`: who in HR made this person's private link. Such a link can never set a password.
 - `InterviewProof { bookingId PK, type jpg, size, data }`: the picture that shows an interview took place, sealed as `interview-proof:<bookingId>` (ADR-008). Goes with the interview, and when the person withdraws.
 - Index `AuditLog(entityId, createdAt)`, for each person's trail.
+
+## hiring-plan (release 22, migration `9k_interview_times`)
+- `InterviewHours { userId PK, hours [{day 1 Monday to 7, from, to in minutes, Indian time}], most, link? }`: when an interviewer takes interviews, how many a day at most, and their own meeting link. Someone without a row, or with no hours, is never picked by the plan.
+- `BookingStatus` gains `HELD`: a time the plan proposed, waiting for both to say yes. Every reader treats it as not booked (`agreed()` in src/lib/interviews.ts).
+- `InterviewBooking` gains `askedAt` (when the present time was put to both; empty when a person set it), `interviewerYesAt`, `studentYesAt`, `interviewerSince` and `studentSince` (since when each has been silent; a new time the same day doesn't start it afresh), `changes` (three, then HR), `tried` (interviewers who didn't answer) and `why`, of a cancelled one: `AGAIN` (the plan proposes anew), `SILENT`, `CHANGES`, `GONE`, `MISSED` (HR decides), or empty (a person cancelled it).
+- Two exclusion constraints, `InterviewBooking_interviewer_time` and `InterviewBooking_student_time`: neither of the two has overlapping interviews, held ones included, whoever makes them (extension `btree_gist`). Done and cancelled ones take no time.
+- Going back to release 21: run `release-held.sql` first, since release 21 doesn't know `HELD`.
+- The app's connections run with `jit=off` (src/lib/db.ts).

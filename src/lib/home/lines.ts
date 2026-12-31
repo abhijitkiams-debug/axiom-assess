@@ -12,6 +12,7 @@ import { heldBy, PATIENCE, unconfirmed } from "../desks/assets";
 import { openQuestions } from "../desks/questions";
 import { probationsDue } from "../exit/probation";
 import { letterAsks } from "../exit/requests";
+import { withoutTime } from "../interview-times/times";
 import { waitingFor as leaveWaiting } from "../leave/requests";
 import { offerWhere } from "../offers/access";
 import { OWNERS } from "../offers/setup";
@@ -30,7 +31,7 @@ export type Row = { id: string; what: string; detail: string | null; who: string
 export type Places = { entity?: string; location?: string; department?: string };
 export type Section = "Hiring" | "Onboarding" | "Time and payroll" | "Training and performance" | "People" | "Exit";
 export type Line = { key: LineKey; section: Section; one: string; many: string; about: string; limit: LimitKey | null; people: boolean; rows: (c: Context) => Promise<Row[]> };
-export type LineKey = "applicants" | "rounds" |"scorecards" | "jobs" | "approvals" | "unanswered" | "documents" | "joining" | "holds" | "leave" | "fixes" | "probation" | "letters" | "policies" | "items" | "questions" | "resignations" | "exits" | "signins";
+export type LineKey = "applicants" | "rounds" | "nobody" | "times" | "scorecards" | "jobs" | "approvals" | "unanswered" | "documents" | "joining" | "holds" | "leave" | "fixes" | "probation" | "letters" | "policies" | "items" | "questions" | "resignations" | "exits" | "signins";
 
 type Looked = { id: string; name: string; locationId: string | null; manager: string | null; userId: string | null; workEmail: string | null; lastDay: Day | null; status: string };
 /** What several lines of one page need, asked for once. */
@@ -121,13 +122,27 @@ const LINES: Line[] = [
     },
   },
   {
+    key: "nobody", section: "Hiring", one: "person with no interviewer free", many: "people with no interviewer free", limit: "rounds", people: false,
+    about: "The hiring plan keeps looking. Name more interviewers, or set the interview yourself.",
+    rows: async (c) => timed(c, c.limits.rounds, (await withoutTime(at("p", c.f))).map(({ name, job, round, why, since, ...r }) => ({ ...r, what: name, detail: `${job}, ${round}: ${why}`, who: "HR", since: todayIn(c.zone, since) }))),
+  },
+  {
+    key: "times", section: "Hiring", one: "interview time waiting for a yes", many: "interview times waiting for a yes", limit: null, people: false,
+    about: "Held for both. An interviewer has one working day to answer, a candidate two. Then the plan asks someone else, or tells you.",
+    rows: async (c) => (await prisma.$queryRaw<(Bare & { driveId: string; roundId: string; asked: boolean; answered: boolean })[]>`
+      SELECT b."id", s."name" AS what, d."title" || ', ' || r."title" AS detail, i."name" AS who, ${inZone(Prisma.sql`b."askedAt"`, c)} AS since, r."driveId", r."id" AS "roundId", b."interviewerYesAt" IS NULL AS asked, b."studentYesAt" IS NOT NULL AS answered
+      FROM "InterviewBooking" b JOIN "DriveRound" r ON r."id" = b."roundId" JOIN "Drive" d ON d."id" = r."driveId" JOIN "User" s ON s."id" = b."studentId" JOIN "User" i ON i."id" = b."interviewerId"
+        LEFT JOIN "Opening" o ON o."driveId" = d."id" WHERE b."status" = 'HELD' AND ${at("o", c.f)}`).map(({ driveId, roundId, asked, answered, ...r }) => ({
+        ...r, who: !asked ? "The candidate" : answered ? r.who : `${r.who} and the candidate`, word: "Asked on", late: false, lateBy: 0, href: `/console/drives/${driveId}/rounds/${roundId}` })),
+  },
+  {
     key: "scorecards", section: "Hiring", one: "scorecard missing", many: "scorecards missing", limit: "scorecards", people: false,
     about: "The interview is over and its scorecard isn’t there.",
     rows: async (c) => timed(c, c.limits.scorecards, (await prisma.$queryRaw<(Bare & { place: string | null })[]>`
       SELECT b."id", s."name" AS what, d."title" || ', ' || r."title" AS detail, i."name" AS who, ${inZone(Prisma.sql`b."startsAt"`, c)} AS since, o."locationId" AS place
       FROM "InterviewBooking" b JOIN "DriveRound" r ON r."id" = b."roundId" JOIN "Drive" d ON d."id" = r."driveId" JOIN "User" s ON s."id" = b."studentId" JOIN "User" i ON i."id" = b."interviewerId"
         LEFT JOIN "Opening" o ON o."driveId" = d."id" LEFT JOIN "Scorecard" k ON k."bookingId" = b."id"
-      WHERE k."bookingId" IS NULL AND b."status" <> 'CANCELLED' AND b."startsAt" + b."minutes" * interval '1 minute' < (now() AT TIME ZONE 'UTC') AND ${at("o", c.f)}`).map((r) => ({ ...r, href: `/console/interviews/${r.id}` }))),
+      WHERE k."bookingId" IS NULL AND b."status" = 'BOOKED' AND b."startsAt" + b."minutes" * interval '1 minute' < (now() AT TIME ZONE 'UTC') AND ${at("o", c.f)}`).map((r) => ({ ...r, href: `/console/interviews/${r.id}` }))),
   },
   {
     key: "jobs", section: "Hiring", one: "job with places to fill", many: "jobs with places to fill", limit: null, people: false,

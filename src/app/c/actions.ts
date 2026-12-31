@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "../console/actions";
 import { clientIp } from "@/lib/client-ip";
+import { choices, tell, throughLink, type Choices } from "@/lib/interview-times/mine";
 import { withdraw } from "@/lib/openings/apply";
 import { answerKeep, byLink } from "@/lib/openings/closing";
 import { choosePassword } from "@/lib/openings/password";
@@ -28,6 +29,22 @@ export async function keepMyDetails(_: ActionResult, f: FormData): Promise<Actio
   if (!(await byLink(slug, code, (w) => answerKeep(w, yes)))) return { error: "That can't be done any more. Reload the page to see where you stand." };
   revalidatePath("/c", "layout");
   return { ok: true, message: yes ? "Thank you. We’ll keep your details." : "Taken back." };
+}
+
+const tooMany = async () => !(await rateLimit(`status:${clientIp(headers()) || "unknown"}`, 60, 60_000));
+const GONE = { error: "That can't be done any more. Reload the page to see where you stand." };
+
+/** Public: whoever holds the link they got when they applied answers about that job's interview (hiring-plan FR-B3). */
+export async function answerByLink(slug: string, code: string, id: string, input: unknown): Promise<ActionResult> {
+  if (await tooMany()) return { error: "Too many tries. Wait a minute, then try again." };
+  const done = await throughLink(String(slug), String(code).slice(0, 100), (who) => tell(who, String(id), input));
+  revalidatePath("/c", "layout");
+  return done ?? GONE;
+}
+
+export async function timesByLink(slug: string, code: string, id: string): Promise<Choices> {
+  if (await tooMany()) return { error: "Too many tries. Wait a minute, then try again." };
+  return (await throughLink(String(slug), String(code).slice(0, 100), (who) => choices(who, String(id)))) ?? GONE;
 }
 
 /** Public: whoever holds the status link may withdraw that application (openings FR-A7). */

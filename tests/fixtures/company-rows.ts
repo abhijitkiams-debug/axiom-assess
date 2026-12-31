@@ -166,6 +166,8 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     // The hiring plan: what a role's openings start with, and the picture of the interview that was held.
     `INSERT INTO "PlanRound"(id, "roleId", "order", title, kind, "assessmentId", mark, "interviewerIds", days, moves, "companyId") VALUES (${id("plan-round")}, ${id("role")}, 1, '${m} plan round', 'TEST', ${id("test")}, 60, '{}', 3, 'PLAN', '${c}')`,
     `INSERT INTO "InterviewProof"("bookingId", type, size, data, "companyId") VALUES (${id("booking")}, 'jpg', 10, ${sealed(`${m} proof`, `interview-proof:${c}-booking`)}, '${c}')`,
+    // Release 22: when an interviewer takes interviews, with a link of their own.
+    `INSERT INTO "InterviewHours"("userId", hours, most, link, "companyId") VALUES (${id("interviewer")}, '[{"day":2,"from":840,"to":1020}]', 2, 'https://meet.example.test/${c}', '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

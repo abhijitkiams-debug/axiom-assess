@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { waitingFor as leaveWaiting } from "@/lib/leave/requests";
 import { resignationsWaiting } from "@/lib/exit/exits";
 import { letterAsks } from "@/lib/exit/requests";
+import { toAnswer } from "@/lib/interview-times/mine";
 import { menuFor } from "@/lib/menu";
 import { waitingFor } from "@/lib/offers/access";
 import { viewerFor } from "@/lib/people/access";
@@ -19,11 +20,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const viewer = employees ? await viewerFor(user) : null;
   const [offers, leave, exits, corrections, swaps, letters] = viewer ? await Promise.all([waitingFor(viewer), leaveWaiting(viewer), resignationsWaiting(viewer), fixesFor(viewer), swapsFor(viewer), letterAsks(viewer)]) : [0, [], 0, [], [], []];
   const linked = (await prisma.employee.count({ where: { userId: user.id } })) > 0;
+  const calendarLink = isHiringAdmin(user) || user.role === "INTERVIEWER";
   const menu = menuFor({
     role: user.role, employees, allPeople: viewer?.scope === "all", linked,
-    counts: { offers, exits, leave: leave.length, attendance: corrections.length + swaps.length, letters: letters.length },
+    counts: { interviews: calendarLink ? await toAnswer(user.id) : 0, offers, exits, leave: leave.length, attendance: corrections.length + swaps.length, letters: letters.length },
   });
-  const calendarLink = isHiringAdmin(user) || user.role === "INTERVIEWER";
   const roleLabel = {
     SUPER_ADMIN: "Company Admin",
     HR: "HR",

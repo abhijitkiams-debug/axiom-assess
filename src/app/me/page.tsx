@@ -12,7 +12,9 @@ import { showDay } from "@/lib/people/fields";
 import { keepAsks } from "@/lib/openings/closing";
 import KeepAsk from "@/components/KeepAsk";
 import { Badge, Empty, fmtDate, statusTone } from "@/components/ui";
-import { answerKept } from "./actions";
+import YourInterviews from "@/components/YourInterviews";
+import { mine } from "@/lib/interview-times/mine";
+import { answerKept, answerMyInterview, myOtherTimes } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +27,7 @@ function headlinePct(scores: unknown) {
 export default async function CandidateHome() {
   const u = await requireRole("CANDIDATE");
   await sweepExpired();
-  const [list, offer, asks] = await Promise.all([assessmentsForCandidate(u.id), companyToday().then((today) => candidateOffer(u.id, today)), keepAsks({ userId: u.id })]);
+  const [list, offer, asks, interviews] = await Promise.all([assessmentsForCandidate(u.id), companyToday().then((today) => candidateOffer(u.id, today)), keepAsks({ userId: u.id }), mine({ candidate: u.id })]);
   const joining = offer && (offer.state === "ACCEPTED" || offer.state === "JOINED") ? await myJoining(await viewerFor(u)) : null;
   const wanted = joining && (joining.state === "JOINED" && joining.letter && !joining.signedId ? "Your appointment letter is ready to sign."
     : missingOf(joining).length ? `${joining.state === "ACCEPTED" ? `You join on ${showDay(joining.joinOn)}. ` : ""}We still need some details or documents from you.` : null);
@@ -46,6 +48,8 @@ export default async function CandidateHome() {
           <Link href="/me/offer" className={offer.state === "SENT" || wanted ? "btn-primary" : "btn-outline"}>{offer.state === "SENT" ? "Read and answer" : wanted ? "Continue" : "Open offer"}</Link>
         </section>
       )}
+
+      {interviews.length > 0 && <div className="mt-8"><YourInterviews list={interviews} answer={(id) => answerMyInterview.bind(null, id)} times={(id) => myOtherTimes.bind(null, id)} named /></div>}
 
       {asks.map((ask) => <div key={ask.id} className="mt-8"><KeepAsk ask={ask} action={answerKept} who={{ id: ask.id }} named /></div>)}
 

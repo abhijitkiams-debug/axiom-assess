@@ -33,6 +33,8 @@ Define error propagation and recovery.
 ## 9. Scalability
 Define expected workloads and bottlenecks.
 
+The app's database connections run with `jit=off` (`src/lib/db.ts`): Postgres took half a second to compile queries that run in 5 ms.
+
 ## 10. Observability
 - Structured logs
 - Metrics

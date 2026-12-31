@@ -192,6 +192,11 @@ Actions in `src/app/console/opening-actions.ts`, for Company Admin and HR:
 
 In `src/app/console/interview-actions.ts`, an interview can be set by hand, with no Google and no email.
 
+Interviews that arrange themselves (hiring-plan, release 22). An answer is `{ say: "yes" | "none" | "other", startsAt, asked, to? }`: `startsAt` and `asked` as the page showed them, `to` one of the offered times. If either has changed, nothing is saved and the answer says what it is now.
+- Interviewer, HR, Company Admin, each for themselves: `saveInterviewHours({ hours, most, link })`, `otherTimes(bookingId)`, `answerInterview(bookingId, answer)`; `interviewMissed(bookingId)` for the interview's own interviewer, or HR, once it has begun.
+- Candidate, signed in: `myOtherTimes(id)`, `answerMyInterview(id, answer)` (`src/app/me/actions.ts`), 60 a minute for each person.
+- Public, with the applicant's own link: `timesByLink(slug, code, id)`, `answerByLink(slug, code, id, answer)` (`src/app/c/actions.ts`), 60 a minute for each address, for that job alone and only where the account was made for that application.
+
 ## Leave (time-and-exit release 12, live 2026-12-28)
 - `POST /api/leave-files`: `ask` (the request) and `file` (PDF, JPG or PNG up to 5 MB). The person themselves, or HR who manage them.
 - `GET /api/leave-files/[id]`: one document, always as a download, logged first. The person and HR in scope; anyone else, the manager too, gets 404.

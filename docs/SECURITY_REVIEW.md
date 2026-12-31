@@ -590,3 +590,24 @@ Change: people move from round to round, into round 1 and to a draft offer witho
 Accepted: **nobody proves that an email is theirs**, because email is on hold. Until then a stranger can sit a test under someone else's address; HR sees this in the interview at the latest. Close it when email starts: a code to the address before a password can be chosen. Strangers can reach a test before HR has looked, which costs test questions; the owner chose this.
 
 Status: 7 findings of the independent review fixed (specs/features/hiring-plan/REVIEW.md), 1 older one left as decided.
+
+## 2026-12-31: Hiring plan, release 22: interviews that arrange themselves
+
+Change: the plan holds a time and asks an interviewer and a candidate; both answer by themselves, the candidate signed in or through the private link they got when they applied. An interviewer's hours and own meeting link are stored. Design approved by the owner 2026-12-30.
+
+| Threat | Mitigation |
+|---|---|
+| Answering for somebody else | Every answer is checked against the interview's own interviewer or candidate; through a link, for that job alone. A link works only if the applicant got it themselves and the account was made for that very application |
+| A stranger applied with someone's email | Their link shows nothing of the interview and answers nothing; the account's owner answers signed in |
+| A candidate learns what isn't theirs | They get the time, the first name of the interviewer, the link once booked, and nothing else: no score, mark, rating, reason or other person. The fields are listed in a test |
+| An interviewer sees too much too early | Resume, picture and scorecard open only once both have agreed |
+| Someone interviews a person they referred | Not picked, not by hand, and checked again at each answer |
+| Two interviews at one time | The database refuses it for both people, whoever sets them |
+| Yes to something they didn't see | An answer carries the time and when it was asked; anything else is refused and shown anew |
+| Feeling out an interviewer's calendar | Only offered times can be chosen; 60 tries a minute for each person or address; three changes |
+| A harmful meeting link | https only, without a name or password in it |
+| One company sees another | `InterviewHours` is under the company lock; the two-company test covers the new pages and actions |
+
+Also changed: the app's database connections run with `jit=off`, a speed setting. The company lock is untouched.
+
+Status: 4 findings of the independent review fixed (specs/features/hiring-plan/REVIEW.md, 2, 4, 6 and 7).

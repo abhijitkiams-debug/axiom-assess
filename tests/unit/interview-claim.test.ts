@@ -43,7 +43,9 @@ test("claimBooking: rebooking a cancelled row only wins if it is still cancelled
   assert.ok(!("error" in c) && c.id === "b1");
   assert.deepEqual((won.calls.find((x) => x.op === "updateMany")!.arg as { where: unknown }).where, { id: "b1", status: "CANCELLED" });
   await releaseClaim(won.db, c as never);
-  assert.deepEqual(won.calls.at(-1), { op: "update", arg: { where: { id: "b1" }, data: { status: "CANCELLED", interviewerId: "i0", startsAt: old.startsAt, minutes: 30, eventId: "ev0", meetUrl: "m0", createdById: "hr0" } } });
+  const back = won.calls.at(-1) as { op: string; arg: { where: unknown; data: Record<string, unknown> } };
+  assert.deepEqual([back.op, back.arg.where], ["update", { id: "b1" }]);
+  for (const [k, v] of Object.entries(old)) if (k !== "id") assert.deepEqual(back.arg.data[k], v, k);
 
   const lost = fakeDb(old, { updated: 0 });
   const c2 = await claimBooking(lost.db, key, data);

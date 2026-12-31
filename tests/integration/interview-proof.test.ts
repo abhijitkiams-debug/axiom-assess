@@ -32,6 +32,7 @@ async function talk(startsAt = hoursAgo(1)) {
   const k = await job(), who = await person(k, 120);
   await runPlans();
   await prisma.driveRound.update({ where: { id: `${k}r2` }, data: { proof: true } });
+  await prisma.interviewBooking.updateMany({ where: { interviewerId: "neha", status: "BOOKED" }, data: { status: "DONE" } }); // one at a time
   const { id } = await prisma.interviewBooking.create({ data: { roundId: `${k}r2`, studentId: who, interviewerId: "neha", startsAt, minutes: 30, status: "BOOKED", createdById: "admin" } });
   return { k, who, id };
 }

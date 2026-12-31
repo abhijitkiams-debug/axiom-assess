@@ -11,12 +11,13 @@ import { willHappen, type RoundPlan, type RoundSettings } from "@/lib/plan/rules
 /** `iq`: its score is the IQ number, not one out of 100. */
 export type Range = { iq: boolean; min: number; max: number };
 export type TestChoice = { id: string; title: string; published: boolean; range: Range };
-export type Who = { id: string; name: string };
+/** `hours`: has said when they take interviews. The plan asks nobody who hasn't. */
+export type Who = { id: string; name: string; hours: boolean };
 
 const numberOr = (s: string) => (s.trim() === "" ? null : Number(s));
 
-/** What a round is set to. `fixed`: people are in, so only who may interview and the days can change. */
-function Settings({ kind, x, set, range, staff, first, last, fixed }: { kind: RoundPlan["kind"]; x: RoundSettings; set: (x: Partial<RoundSettings>) => void; range?: Range; staff: Who[]; first: boolean; last: boolean; fixed?: boolean }) {
+/** What a round is set to. `asks`: the plan moves people somewhere in these rounds, so it arranges the interviews too. `fixed`: people are in, so only who may interview and the days can change. */
+function Settings({ kind, x, set, range, staff, asks, first, last, fixed }: { asks: boolean; kind: RoundPlan["kind"]; x: RoundSettings; set: (x: Partial<RoundSettings>) => void; range?: Range; staff: Who[]; first: boolean; last: boolean; fixed?: boolean }) {
   const name = useId();
   const test = kind === "TEST";
   return (
@@ -49,9 +50,14 @@ function Settings({ kind, x, set, range, staff, first, last, fixed }: { kind: Ro
             <legend className="label">Who may interview</legend>
             {staff.length === 0 ? <p className="text-sm text-ink-500">Nobody can interview yet. Add an interviewer under Users.</p> : (
               <div className="max-h-48 space-y-2 overflow-y-auto rounded-xl border border-ink-200 p-3 text-sm">
-                {staff.map((s) => <label key={s.id} className="flex items-center gap-2"><input type="checkbox" checked={x.interviewerIds.includes(s.id)} onChange={(e) => set({ interviewerIds: e.target.checked ? [...x.interviewerIds, s.id] : x.interviewerIds.filter((i) => i !== s.id) })} /> {s.name}</label>)}
+                {staff.map((s) => <label key={s.id} className="flex items-center gap-2"><input type="checkbox" checked={x.interviewerIds.includes(s.id)} onChange={(e) => set({ interviewerIds: e.target.checked ? [...x.interviewerIds, s.id] : x.interviewerIds.filter((i) => i !== s.id) })} /> {s.name}{asks && !s.hours && <span className="text-xs text-ink-500">no hours yet</span>}</label>)}
               </div>
             )}
+            {asks && staff.length > 0 && <p className="mt-2 text-sm text-ink-700" aria-live="polite">{
+              !x.interviewerIds.length ? "Choose who may interview, and Axiom finds the times. With nobody chosen, HR sets each interview."
+              : staff.some((s) => s.hours && x.interviewerIds.includes(s.id)) ? "Axiom picks one of them and a free time, and asks both. Whoever has no hours yet isn’t asked."
+              : "Nobody chosen has given their hours yet, so nobody can be asked. They do that under My interviews."
+            }</p>}
           </fieldset>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={fixed} checked={x.proof} onChange={(e) => set({ proof: e.target.checked })} /> Ask the interviewer for a picture as proof</label>
         </>
@@ -105,7 +111,7 @@ export function HiringPlan({ roleId, rounds, tests, staff }: { roleId: string; r
                     )}
                     <Field label="Title (optional)"><input className="input" maxLength={120} value={r.title} onChange={(e) => set(i, { title: e.target.value })} placeholder={r.kind === "TEST" ? test?.title ?? "The test’s title" : "Interview"} /></Field>
                   </div>
-                  <Settings kind={r.kind} x={r} set={(x) => set(i, x)} range={test?.range} staff={staff} first={i === 0} last={i === list.length - 1} />
+                  <Settings kind={r.kind} x={r} set={(x) => set(i, x)} range={test?.range} staff={staff} asks={list.some((o) => o.r.moves)} first={i === 0} last={i === list.length - 1} />
                   {r.kind === "INTERVIEW" && <Field label="What they rate" hint="One per line, up to 8. Each gets 1 to 5."><textarea className="input min-h-28" required value={r.criteria.join("\n")} onChange={(e) => set(i, { criteria: e.target.value.split("\n") })} placeholder={"Communication\nExperience"} /></Field>}
                 </div>
               </Card>
@@ -123,13 +129,13 @@ export function HiringPlan({ roleId, rounds, tests, staff }: { roleId: string; r
 }
 
 /** One round of a job or drive. `waiting`: in a job's round 1, how many who applied would enter as soon as it moves by itself. */
-export function RoundPlanForm({ roundId, kind, settings, range, staff, first, last, fixed, waiting }: { roundId: string; kind: RoundPlan["kind"]; settings: RoundSettings; range?: Range; staff: Who[]; first: boolean; last: boolean; fixed: boolean; waiting: number }) {
+export function RoundPlanForm({ roundId, kind, settings, range, staff, planned, first, last, fixed, waiting }: { planned: boolean; roundId: string; kind: RoundPlan["kind"]; settings: RoundSettings; range?: Range; staff: Who[]; first: boolean; last: boolean; fixed: boolean; waiting: number }) {
   const [x, setX] = useState(settings);
   const { state, pending, save, clear } = useSave();
   return (
     <form onSubmit={(e) => { e.preventDefault(); save(() => saveRoundSettings({ roundId, ...x })); }} className="space-y-4">
       {fixed && <p className="text-sm text-ink-500">People are already in these rounds, so only {kind === "TEST" ? "the days allowed" : "who may interview and the days allowed"} can change.</p>}
-      <Settings kind={kind} x={x} set={(y) => { clear(); setX({ ...x, ...y }); }} range={range} staff={staff} first={first} last={last} fixed={fixed} />
+      <Settings kind={kind} x={x} set={(y) => { clear(); setX({ ...x, ...y }); }} range={range} staff={staff} asks={planned || !!x.moves} first={first} last={last} fixed={fixed} />
       {waiting > 0 && x.moves && !settings.moves && <p className="text-sm font-semibold text-ink-900" role="status">{waiting === 1 ? "1 person who applied goes" : `${waiting} people who applied go`} into this round within a minute of saving.</p>}
       <div className="space-y-3"><button className="btn-outline btn-sm" disabled={pending}>{pending ? "Saving…" : "Save"}</button><Notice state={state} /></div>
     </form>
