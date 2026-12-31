@@ -1,6 +1,9 @@
 /** Made-up mandates and people in them. Inside a company's lock (asHome). */
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../src/lib/db";
+import { storePay } from "../../src/lib/field/pay-parts";
+
+process.env.AUTH_SECRET ??= "test-only-secret-0123456789-0123456789"; // what is sealed needs one
 
 let n = 0;
 /** What every mandate needs. */
@@ -25,15 +28,25 @@ export async function someone(k: string, x: { created?: string; moved?: string }
   return id;
 }
 export const passed = (roundId: string, userId: string, at: string) => prisma.roundDecision.create({ data: { roundId, userId, decision: "PASS", decidedById: "hema", decidedAt: new Date(at) } });
-/** An offer to someone in the rounds: a draft, or approved and, with `answered`, accepted on paper that day. */
-export async function offered(k: string, userId: string, answered?: string) {
+/** An offer to someone in the rounds: a draft, or approved and, with `answered`, accepted on paper that day. Its salary is recorded, unless `paid` is false. */
+export async function offered(k: string, userId: string, answered?: string, paid = true) {
   const { id } = await prisma.offer.create({ data: { candidateId: userId, driveId: k, state: "DRAFT", versions: { create: { number: 1, name: userId, title: "Field officer", entityId: "acme", locationId: "pune", employmentType: "PERMANENT", joinOn: new Date("2027-01-04"), editorIds: ["hema"] } } } });
   if (answered) {
+    const { id: version } = await prisma.offerVersion.findFirstOrThrow({ where: { offerId: id } });
+    if (paid) await prisma.$transaction((tx) => storePay(tx, version, { base: 15000, variable: 0, pf: null, tds: null, fee: null }));
     const file = async (kind: string) => (await prisma.offerFile.create({ data: { offerId: id, kind, name: "l.pdf", type: "pdf", size: 1, sha256: "x", data: Buffer.from("x"), createdById: "admin" } })).id;
     await prisma.offerVersion.updateMany({ where: { offerId: id }, data: { letterId: await file("LETTER"), submittedAt: new Date(answered), approvedById: "admin", approvedAt: new Date(answered) } });
     await prisma.offer.update({ where: { id }, data: { state: "SENT", answerBy: new Date("2027-01-31") } });
     await prisma.offerVersion.updateMany({ where: { offerId: id }, data: { answer: "PAPER", answeredAt: new Date(answered), letterSha: "x", signedId: await file("SIGNED"), recordedById: "admin", answerNote: "On paper" } });
     await prisma.offer.update({ where: { id }, data: { state: "ACCEPTED" } });
   }
+  return id;
+}
+/** Accepted, and came that day: a record of their own, with their last day where they left. Returns the offer. */
+export async function came(k: string, userId: string, joinedOn: string, lastDay: string | null = null) {
+  const id = await offered(k, userId, "2026-12-01T06:00:00Z");
+  await prisma.employee.create({ data: { id: `${userId}e`, number: userId, name: userId, candidateId: userId, periods: { create: { joinedOn: new Date(joinedOn), lastDay: lastDay && new Date(lastDay) } }, changes: { create: [{ field: "LEGAL_ENTITY", itemId: "acme" }, { field: "LOCATION", itemId: "pune" }].map((c) => ({ ...c, startsOn: new Date(joinedOn), reason: "Joined", createdById: "admin" }) as never) } } });
+  await prisma.joining.create({ data: { offerId: id, joinOn: new Date(joinedOn) } });
+  await prisma.offer.update({ where: { id }, data: { state: "JOINED", endedAt: new Date(joinedOn), employeeId: `${userId}e` } });
   return id;
 }

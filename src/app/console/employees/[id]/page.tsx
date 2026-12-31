@@ -38,7 +38,9 @@ export default async function Employee({ params, searchParams: s }: { params: { 
     full ? historyOf(now.id, today) : [],
   ]);
   const used = [p, now].flatMap((x) => FIELDS.map((f) => x[COLUMN[f]])).filter((x): x is string => !!x);
-  const [held, had, items, manager] = await Promise.all([
+  const agencyId = periods.find((x) => x.joinedOn.getTime() === p.joinedOn.getTime())?.employerId;
+  const [employer, held, had, items, manager] = await Promise.all([
+    agencyId ? prisma.fieldItem.findUnique({ where: { id: agencyId }, select: { name: true } }).then((x) => x?.name) : null,
     heldBy([now.id]), full ? hadBy([now.id]) : [],
     prisma.orgItem.findMany({ where: { id: { in: used } }, select: { id: true, name: true } }),
     p.managerId ? prisma.employee.findUnique({ where: { id: p.managerId }, select: { name: true } }) : null,
@@ -105,6 +107,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
             {FIELDS.map((f) => <Row key={f} label={FIELD_LABEL[f]}>{value(f) || unknown}</Row>)}
             <Row label="Work email">{now.workEmail ?? "—"}</Row>
             <Row label="Joined">{show(p.joinedOn)}</Row>
+            {employer && <Row label="Employed by">{employer}, an agency (off-role)</Row>}
             {full && p.noticeFrom && <Row label="Notice from">{show(p.noticeFrom)}</Row>}
             {full && p.lastDay && <Row label="Last day">{show(p.lastDay)}</Row>}
             {full && p.lastDay && <Row label="Why">{periods.find((x) => x.joinedOn.getTime() === p.joinedOn.getTime())?.reason ?? "—"}</Row>}
@@ -142,8 +145,9 @@ export default async function Employee({ params, searchParams: s }: { params: { 
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
           <SignInCard person={now} base={base} />
           <HiringCard person={now} candidateId={candidateId} version={version} />
-          <ProbationCard probation={probation} letters={letters.filter((l) => l.purpose === "CONFIRMATION")} leaving={!!latest.lastDay || !!exit} today={today} base={base} />
-          <LettersCard letters={letters.filter((l) => l.purpose === "GENERAL")} works={now.status === "active" || now.status === "notice"} base={base} />
+          {/* An agency's people get their probation and letters from the agency. Whatever we gave them while they were ours stays. */}
+          <ProbationCard probation={probation} letters={letters.filter((l) => l.purpose === "CONFIRMATION")} leaving={!!latest.lastDay || !!exit || !!latest.employerId} today={today} base={base} />
+          <LettersCard letters={letters.filter((l) => l.purpose === "GENERAL")} works={(now.status === "active" || now.status === "notice") && !latest.employerId} base={base} />
           <ExitsCard exits={exits} />
           <Papers papers={await filesOf(now.id)} hr />
         </div>

@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { companyZone, PAGE, peopleWhere, type Viewer } from "../people/access";
 import { Refused } from "../people/changes";
 import { addDays, toDay, todayIn, type Day } from "../people/fields";
+import { OURS } from "../people/ours";
 import { writeBook } from "../sheets";
 import { balanceOn, leaveYears, policyOn, project, ruleOn, yearOf, type Entry, type EntryKind } from "./balance";
 import { leaveOf } from "./entries";
@@ -71,10 +72,10 @@ export async function holidaysFor(v: Viewer) {
 /* ------------------------------ HR's lists ------------------------------ */
 
 type Who = { id: string; number: string; name: string };
-/** Everyone the viewer may see in full on this search, those who left too. */
+/** Everyone the viewer may see in full on this search, those who left too. `current`: only our own people who work here. */
 const mine = (v: Viewer, q: string, current = false) => {
   const like = `%${q.trim().replace(/[\\%_]/g, "\\$&")}%`;
-  return prisma.$queryRaw<Who[]>`SELECT t."id", t."number", t."name" FROM employees_as_of(${v.today}::date) t WHERE ${peopleWhere(v, "full")} AND (t."name" ILIKE ${like} OR t."number" ILIKE ${like}) AND (NOT ${current} OR t."status" IN ('active', 'notice')) ORDER BY t."name", t."id"`;
+  return prisma.$queryRaw<Who[]>`SELECT t."id", t."number", t."name" FROM employees_as_of(${v.today}::date) t WHERE ${peopleWhere(v, "full")} AND (t."name" ILIKE ${like} OR t."number" ILIKE ${like}) AND (NOT ${current} OR (t."status" IN ('active', 'notice') AND ${OURS})) ORDER BY t."name", t."id"`;
 };
 
 export type LeaveQuery = { from: Day; to: Day; q: string; state?: State; page: number | null };

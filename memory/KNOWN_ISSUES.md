@@ -71,3 +71,7 @@ regressions. Remove an entry when it is fixed.
 - After going back to release 22 and forward again, recruiters have to be made recruiters by hand and holds lifted.
 - Undoing release 24's database change is refused once there are lists, mandates or recruiters.
 - `RECRUITER` can't be taken out of the database's list of roles again; unused, it does no harm.
+
+## Field hiring (release 25)
+- Gone back to release 24, off-role people count as ours for leave and attendance until 25 is back (docs/DEPLOYMENT.md lists how to find them).
+- The salary offered is recorded for offers in mandates only. Payroll doesn't read it yet.

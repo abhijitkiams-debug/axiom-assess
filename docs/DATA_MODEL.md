@@ -410,3 +410,11 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - A person's stage is never stored; `src/lib/field/stage.ts` works it out.
 - `AuditLog` action `recruiter-password`: a recruiter was shown this account's password. Approving an offer and matching a later application both look for it.
 - Going back to release 22: `before-release-22.sql` first (DEPLOYMENT section 6).
+
+### Release 25, migration `9m_field_offers`
+- `OfferPay { versionId PK, terms, apart, savedAt }`: the salary offered, in rupees a month, for one version of an offer. Two sealed parts (ADR-008): `terms` (base, variable, PF) as `offer-terms:<versionId>`, `apart` (TDS, the agency's fee in percent) as `offer-apart:<versionId>`. What makes a letter is given the first and has no way to the second. Once approved with it, the database refuses a change.
+- `OfferVersion.employerId?`, `EmploymentPeriod.employerId?` (a `FieldItem` of kind AGENCY): on whose payroll. Empty means ours, as everyone was before. An approved version keeps its employer.
+- `FirstVisit { offerId PK, mandateId, on, caseNumber, recordedById, recordedAt }`: the first visit or call. It is what fills a place in a mandate; elsewhere an accepted offer still does.
+- `Replacement { id, mandateId, offerId? unique, byId, at }`: the place of someone who backed out, opened again. It stays counted when the offer is cleared away.
+- Whether a mandate is filled, how many places are, and who backed out are worked out, never stored.
+- Going back to release 24 needs no script first. It takes off-role people for ours; `off-role-people.sql` lists them.

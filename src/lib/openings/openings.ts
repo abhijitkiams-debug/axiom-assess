@@ -24,12 +24,11 @@ const UNREADY = "A job needs a description and a location before people can see 
 
 /** What `filled` is worked out from, for any query of an opening. */
 export const COUNTS = { select: { offers: { where: { state: "JOINED" } }, rounds: { where: { moves: "PLAN" } } } } as const;
-export const OF_MANDATE = { select: { id: true } } as const;
-type Counted = { places: number; mandate: { id: string } | null; drive: { _count: { offers: number; rounds: number } } };
-/** A place is filled once someone has joined. */
-export const placesFilled = (o: Counted) => o.drive._count.offers;
-/** Not a mandate's: joining doesn't fill it, a first visit does (field-hiring BR-1), and those aren't recorded yet. */
-export const allFilled = (o: Counted) => !o.mandate && placesFilled(o) >= o.places;
+export const OF_MANDATE = { select: { id: true, _count: { select: { visits: { where: { offer: { replaced: null } } } } } } } as const;
+type Counted = { places: number; mandate: { id: string; _count: { visits: number } } | null; drive: { _count: { offers: number; rounds: number } } };
+/** A place is filled once someone has joined; in a mandate by a first visit, until the place is opened again (field-hiring BR-1). ROOM in plan/inround.ts says the same. */
+export const placesFilled = (o: Counted) => (o.mandate ? o.mandate._count.visits : o.drive._count.offers);
+export const allFilled = (o: Counted) => placesFilled(o) >= o.places;
 export const onPlan = (o: Counted) => o.drive._count.rounds > 0;
 /** On the plan with every place filled: it takes nobody new, sets no interviews and starts no offers (hiring-plan FR-A6). */
 export const filled = (o: Counted) => onPlan(o) && allFilled(o);
@@ -127,6 +126,12 @@ export async function setOpeningState(actor: Actor, id: string, to: OpeningState
 const mandateClock = (tx: Tx, openingId: string, today: Day, runs: boolean) => (runs
   ? tx.$executeRaw`UPDATE "Mandate" SET "holds" = jsonb_set("holds", ARRAY[(jsonb_array_length("holds") - 1)::text, 'to'], to_jsonb(${today}::text)), "cancelWhy" = NULL WHERE "openingId" = ${openingId} AND "holds" @> '[{"to": null}]'`
   : tx.$executeRaw`UPDATE "Mandate" SET "holds" = "holds" || jsonb_build_array(jsonb_build_object('from', ${today}::text, 'to', NULL)) WHERE "openingId" = ${openingId} AND NOT "holds" @> '[{"to": null}]'`);
+
+/** A mandate closed with every place filled, one of which is free again. Inside a write that holds it. */
+export async function openAgain(tx: Tx, id: string, today: Day) {
+  await tx.opening.update({ where: { id }, data: { state: "OPEN", activeAt: new Date() }, select: { id: true } });
+  await mandateClock(tx, id, today, true);
+}
 
 /** Fixes the date people were promised. Opening the job again doesn't move it for those who applied before. */
 export async function closeOpening(tx: Tx, id: string, today: Day) {

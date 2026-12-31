@@ -88,3 +88,9 @@ specs, code names and UI text.
 | Sourcing | The first stage: someone is known, but a needed detail is missing or they haven't entered round 1. | `src/lib/field/stage.ts` |
 | Exception | HR lets one person off one rule until one day. | `FieldException` |
 | On hold | A mandate that waits: its days stand still, and nobody is added, moved in or passed. | `Mandate.holds`, opening `PAUSED` |
+| Off-role | Works for us on an agency's payroll. They are on the chart and can be a manager; our leave, attendance, policies, probation and letters don't apply. Only HR who look after them see it. | `EmploymentPeriod.employerId` |
+| First visit | A field officer's first visit, or a calling agent's first call, with its case number. It fills the place. | `FirstVisit` |
+| Filled | As many first visits as places, those opened again not counted. It takes nobody new then, and HR closes it. | `placesFilled` |
+| Backed out | Said yes, and left before 30 days in the job or before the first visit. Leaving on day 30 is not. | `backedOut` in `src/lib/field/visits.ts` |
+| Replaced | The place of someone who backed out, opened again. Not a new request. | `Replacement` |
+| Kept apart | TDS and the agency's fee: recorded with the salary, never in a letter. | `OfferPay.apart` |

@@ -17,7 +17,7 @@ const selected = (today: string, which: Prisma.Sql) => Prisma.sql`SELECT y."user
     AND NOT EXISTS (SELECT 1 FROM "Offer" o WHERE o."candidateId" = u."id" AND o."state" = ANY(${LIVE}))
     AND NOT EXISTS (SELECT 1 FROM "Employee" w JOIN "EmploymentPeriod" m ON m."employeeId" = w."id" AND (m."lastDay" IS NULL OR m."lastDay" >= ${today}::date)
       WHERE w."userId" = u."id" OR w."candidateId" = u."id" OR EXISTS (SELECT 1 FROM "Offer" o WHERE o."employeeId" = w."id" AND o."candidateId" = u."id"))
-    AND (SELECT count(*) FROM "Offer" o WHERE o."driveId" = d."id" AND (o."state" = 'JOINED' OR (o."state" = ANY(${LIVE}) AND NOT (o."state" = 'SENT' AND o."answerBy" < ${today}::date)))) < p."places" AS may
+    AND (SELECT count(*) FROM "Offer" o WHERE o."driveId" = d."id" AND NOT EXISTS (SELECT 1 FROM "Replacement" g WHERE g."offerId" = o."id") AND (o."state" = 'JOINED' OR (o."state" = ANY(${LIVE}) AND NOT (o."state" = 'SENT' AND o."answerBy" < ${today}::date)))) < p."places" AS may
   FROM "Opening" p JOIN "Drive" d ON d."id" = p."driveId" JOIN "Application" y ON y."openingId" = p."id" JOIN "User" u ON u."id" = y."userId"
     LEFT JOIN "OrgItem" e ON e."id" = p."entityId" AND e."retiredOn" IS NULL LEFT JOIN "OrgItem" l ON l."id" = p."locationId" AND l."retiredOn" IS NULL
   WHERE ${which} AND p."state" <> 'CLOSED' AND d."movesPausedAt" IS NULL AND EXISTS (SELECT 1 FROM "DriveRound" r WHERE r."driveId" = d."id" AND r."moves" = 'PLAN')
@@ -45,7 +45,7 @@ export async function draftOffer(tx: Tx, actor: Actor, { userId, openingId, driv
 /** A draft of the plan's that HR hasn't saved. Every save of theirs moves the revision. */
 export const UNTOUCHED = { state: "DRAFT", revision: 1, versions: { some: { editorIds: { isEmpty: true } } } } satisfies Prisma.OfferWhereInput;
 
-/** Removes untouched drafts from this job. Returns who still has an offer under way, so whose result stays. */
+/** Removes untouched drafts from this job. Returns who still has an offer under way or joined on one, so whose result stays. */
 export async function dropDrafts(tx: Tx, actorId: string | null, driveId: string, userIds: string[]): Promise<Set<string>> {
   // In one statement, so a save at the same moment is seen: whoever comes second finds the other's revision, or no draft.
   // Ended before it is deleted, because the database keeps any offer under way (offer_keep_live).
@@ -53,5 +53,5 @@ export async function dropDrafts(tx: Tx, actorId: string | null, driveId: string
     AND EXISTS (SELECT 1 FROM "OfferVersion" v WHERE v."offerId" = o."id" AND cardinality(v."editorIds") = 0) RETURNING o."id", o."candidateId"`;
   await tx.offer.deleteMany({ where: { id: { in: gone.map((o) => o.id) } } });
   await tx.auditLog.createMany({ data: gone.map((o) => ({ actorId, action: "offer.remove", entity: "offer", entityId: o.id, meta: { of: o.candidateId } })) });
-  return new Set((await tx.offer.findMany({ where: { driveId, candidateId: { in: userIds }, state: { in: LIVE } }, select: { candidateId: true } })).map((o) => o.candidateId));
+  return new Set((await tx.offer.findMany({ where: { driveId, candidateId: { in: userIds }, state: { in: [...LIVE, "JOINED"] } }, select: { candidateId: true } })).map((o) => o.candidateId));
 }

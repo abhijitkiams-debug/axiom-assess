@@ -57,12 +57,13 @@ const person = (m: Move, note: string | null = null): FigureRow => ({ id: m.peri
 const FIGURES: Def[] = [
   {
     key: "open", group: "Hiring", label: "Places open", unit: "", people: false,
-    how: "Places less the people who joined, for jobs open or paused. Past months are approximate: Axiom knows when a job first opened and last closed, not each pause or change of places.",
+    how: "Places less the people who joined, or in a mandate made their first visit, for jobs open or paused. Past months are approximate: Axiom knows when a job first opened and last closed, not each pause or change of places.",
     load: async (c) => {
       const jobs = await prisma.$queryRaw<{ id: string; title: string; places: number; opened: Day; closed: Day | null; joined: Day[] }[]>`
         SELECT o."id", d."title", o."places", ${inZone(Prisma.sql`o."openedAt"`, c)}::text AS opened, CASE WHEN o."state" = 'CLOSED' THEN ${inZone(Prisma.sql`o."closedAt"`, c)}::text END AS closed,
-          ARRAY(SELECT COALESCE(j."joinOn", v."joinOn")::text FROM "Offer" f JOIN "OfferVersion" v ON v."offerId" = f."id" AND v."number" = f."live" LEFT JOIN "Joining" j ON j."offerId" = f."id" WHERE f."driveId" = o."driveId" AND f."state" = 'JOINED') AS joined
-        FROM "Opening" o JOIN "Drive" d ON d."id" = o."driveId" WHERE o."openedAt" IS NOT NULL AND o."state" <> 'DRAFT' AND ${at("o", c.f)} ORDER BY o."openedAt", o."id"`;
+          CASE WHEN m."id" IS NOT NULL THEN ARRAY(SELECT i."on"::text FROM "FirstVisit" i WHERE i."mandateId" = m."id" AND NOT EXISTS (SELECT 1 FROM "Replacement" b WHERE b."offerId" = i."offerId"))
+          ELSE ARRAY(SELECT COALESCE(j."joinOn", v."joinOn")::text FROM "Offer" f JOIN "OfferVersion" v ON v."offerId" = f."id" AND v."number" = f."live" LEFT JOIN "Joining" j ON j."offerId" = f."id" WHERE f."driveId" = o."driveId" AND f."state" = 'JOINED') END AS joined
+        FROM "Opening" o JOIN "Drive" d ON d."id" = o."driveId" LEFT JOIN "Mandate" m ON m."openingId" = o."id" WHERE o."openedAt" IS NOT NULL AND o."state" <> 'DRAFT' AND ${at("o", c.f)} ORDER BY o."openedAt", o."id"`;
       return (month) => {
         // Now is now: someone marked joined counts, whatever their date.
         const end = month && month < c.v.today.slice(0, 7) ? monthEnd(month) : null;

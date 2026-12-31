@@ -7,12 +7,13 @@ import { Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { prisma } from "../db";
 import { desksOf } from "../desks/desks";
+import { inLetter } from "../field/pay-parts";
 import { inScope, mayManage, PAGE, personOn, type Person, type Viewer } from "../people/access";
 import { addEmployeeIn, peopleWrite, Refused, rehireIn, savePrivateIn, Stale, type Private, type Tx, type Values } from "../people/changes";
 import { addDays, FIELD_LABEL, isDay, NUMBER_RULE, showDay, toDay, type Day, type Field } from "../people/fields";
 import { findOffer, offerWhere, type Offer } from "./access";
 import type { Checked } from "./files";
-import { isTheirs, ITEMS, log, putFile, reasonFrom, recordLetter, RELOAD, save, signLetter, start, type Signature, type Typed } from "./offers";
+import { isTheirs, ITEMS, log, putFile, reasonFrom, recordLetter, RELOAD, salaryOf, save, signLetter, start, THEIR_LETTER, type Signature, type Typed } from "./offers";
 import { OWNERS, taskFrom, type DocumentAsk, type Owner, type TaskInput } from "./setup";
 import { can, type Action, type OfferState } from "./terms";
 
@@ -321,8 +322,8 @@ export async function joined(v: Viewer, id: string, revision: number, x: FirstDa
     if (x.rehireId) {
       const [was] = await tx.$queryRaw<(Person & { version: number })[]>`SELECT t.*, e."version" FROM employees_as_of(${v.today}::date) t JOIN "Employee" e ON e."id" = t."id" WHERE t."id" = ${x.rehireId}`;
       if (!was || was.status !== "left" || !mayManage(v, was)) throw new Refused("Choose someone who worked here before and has left, from the places you look after.");
-      await rehireIn(tx, by, (employeeId = was.id), was.version, { joinedOn, values });
-    } else employeeId = await addEmployeeIn(tx, by, { number, name: o.now.name, workEmail: x.workEmail, joinedOn, values });
+      await rehireIn(tx, by, (employeeId = was.id), was.version, { joinedOn, values, employerId: o.now.employerId });
+    } else employeeId = await addEmployeeIn(tx, by, { number, name: o.now.name, workEmail: x.workEmail, joinedOn, values, employerId: o.now.employerId });
 
     const told = DETAIL_KEYS.filter((k) => j[k] !== null).map((k) => [k, k === "birthDate" ? toDay(j.birthDate!) : j[k]]);
     if (told.length) await savePrivateIn(tx, by, employeeId, Object.fromEntries(told) as Partial<Private>);
@@ -351,9 +352,10 @@ export async function setAppointment(v: Viewer, id: string, revision: number, x:
   const o = await start(v, actor(v), id, revision, "appoint");
   let file: Checked;
   if ("file" in x) file = x.file;
+  else if (o.now.employerId) throw new Refused(THEIR_LETTER);
   else {
-    const p = await personOn(o.employeeId!, v.today);
-    file = await recordLetter(x, p, v.today, `Appointment letter ${p.name}`, "OFFER", { "job title": o.now.title });
+    const p = await personOn(o.employeeId!, v.today), salary = await salaryOf(o);
+    file = await recordLetter(x, p, v.today, `Appointment letter ${p.name}`, "OFFER", { "job title": o.now.title, ...(salary !== undefined && inLetter(salary)) });
   }
   await save(actor(v), o, "appointment", {}, async (tx) => {
     const letterId = await putFile(tx, o.id, "APPOINTMENT", file, v.userId);

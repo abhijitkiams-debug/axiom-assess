@@ -9,7 +9,7 @@ import { prisma } from "../db";
 import { sameText } from "../groups";
 import { behindOffer } from "../offers/access";
 import { decideInOpening, entry, matchAccounts, moveOne, turnDown, type Moved } from "../openings/deciding";
-import { holdOpening } from "../openings/openings";
+import { allFilled, holdOpening } from "../openings/openings";
 import type { Reason } from "../openings/state";
 import { companyZone, inScope, PAGE, viewerFor } from "../people/access";
 import { peopleWrite, Refused, type Actor, type Tx } from "../people/changes";
@@ -19,7 +19,7 @@ import { rateLimit } from "../ratelimit";
 import { open, seal } from "../secrets";
 import { DRA, EDUCATION, EXPERIENCE, listed, missing, ORG_TYPE, type DetailKey, type Details } from "./details";
 import { required } from "./lists";
-import { codeOf } from "./mandates";
+import { codeOf, over } from "./mandates";
 import { reachOf, within, type Reader } from "./reach";
 import { detailsOf, excepted } from "./rules";
 import { latePeople, staged, STAGES, type Stage } from "./stage";
@@ -52,9 +52,10 @@ async function theirs(tx: Tx, u: Reader, mandateId: string) {
   const opening = await holdOpening(tx, first.openingId);
   const now = await find(); // it may have been given to someone else while this waited
   if (!now) throw new Refused("Mandate not found. Reload the page.");
-  if (opening.state === "CLOSED") throw new Refused("This mandate is cancelled.");
-  return { ...now, opening, held: opening.state === "PAUSED" };
+  if (opening.state === "CLOSED") throw new Refused(over(allFilled(opening)));
+  return { ...now, opening, held: opening.state === "PAUSED", full: allFilled(opening) };
 }
+const FULL = "Every place in this mandate is filled.";
 const HELD = "This mandate is on hold.";
 
 const choice = (v: string | null, of: object, what: string) => (v === null || v === "" ? null : typeof v === "string" && Object.hasOwn(of, v) ? v : refuse(`Choose ${what} from the list.`));
@@ -112,6 +113,7 @@ export async function savePerson(u: Reader, mandateId: string, id: string | null
       const sent = await tx.application.findFirst({ where: { openingId: m.openingId, formKey: x.key }, select: { id: true } });
       if (sent) return { id: sent.id, movedIn: null, missing: [], waits: null, account: null };
       if (m.held) refuse(`${HELD} Nobody can be added until HR opens it again.`);
+      if (m.full) refuse(`${FULL} HR can ask for more people in it, or open a place again when someone backs out.`);
     }
     const was = id === null ? null : (isId(id) && (await tx.application.findFirst({ where: { id, openingId: m.openingId, sameAsId: null }, include: { detail: true } }))) || refuse(NOT_FOUND);
     if (was?.withdrawnAt) refuse("They withdrew, so nothing can be changed.");
@@ -152,6 +154,7 @@ export async function savePerson(u: Reader, mandateId: string, id: string | null
     if (was?.movedAt) return { ...saved, missing: [] };
     if (left.length) return saved;
     if (m.held) return { ...saved, waits: `${HELD} Save again once it is open, and they go into round 1.` };
+    if (m.full) return { ...saved, waits: `${FULL} Save again once a place is open, and they go into round 1.` };
     const first = await entry(m.opening.driveId);
     if ("error" in first) return { ...saved, waits: hr ? first.error : "The rounds aren't ready. Ask HR." };
     const [match] = await matchAccounts([appId], tx);
@@ -218,9 +221,9 @@ export async function peopleIn(u: Reader, mandateId: string, today: Day, f: { st
   const [rows, [{ n }]] = await Promise.all([
     prisma.$queryRaw<Omit<PersonRow, "lateBy">[]>`
       SELECT s."id", s."name", a."phone", a."email", s.stage, q."title" AS round, s.since, a."reason", a."withdrawnAt" IS NOT NULL AS withdrew, COALESCE(g."name", b."name") AS "broughtBy"
-      FROM (${staged(zone, only)}) s JOIN "Application" a ON a."id" = s."id" LEFT JOIN "DriveRound" q ON q."id" = s."roundId" LEFT JOIN "FieldDetail" d ON d."applicationId" = s."id" LEFT JOIN "User" b ON b."id" = d."broughtById" LEFT JOIN "FieldItem" g ON g."id" = d."agencyId"
+      FROM (${staged(zone, only, today)}) s JOIN "Application" a ON a."id" = s."id" LEFT JOIN "DriveRound" q ON q."id" = s."roundId" LEFT JOIN "FieldDetail" d ON d."applicationId" = s."id" LEFT JOIN "User" b ON b."id" = d."broughtById" LEFT JOIN "FieldItem" g ON g."id" = d."agencyId"
       ${where} ORDER BY s."id" = ANY(${[...late.keys()]}) DESC, s.stage = 'OUT', s.since, s."id" LIMIT ${PAGE} OFFSET ${(Math.max(1, f.page ?? 1) - 1) * PAGE}`,
-    prisma.$queryRaw<[{ n: number }]>`SELECT count(*)::int AS n FROM (${staged(zone, only)}) s ${where}`,
+    prisma.$queryRaw<[{ n: number }]>`SELECT count(*)::int AS n FROM (${staged(zone, only, today)}) s ${where}`,
   ]);
   return { rows: rows.map((p) => ({ ...p, lateBy: late.get(p.id) ?? 0 })), total: n };
 }
@@ -229,7 +232,7 @@ export async function peopleIn(u: Reader, mandateId: string, today: Day, f: { st
 export async function personFor(u: Reader, mandateId: string, id: string, today: Day) {
   const r = isId(mandateId) && isId(id) ? await reachOf(u) : null;
   if (!r) return null;
-  const [at] = await prisma.$queryRaw<{ stage: Stage; roundId: string | null; since: Day; openingId: string }[]>`${staged(await companyZone(), Prisma.sql`m."id" = ${mandateId} AND a."id" = ${id} AND ${within(r)}`)}`;
+  const [at] = await prisma.$queryRaw<{ stage: Stage; roundId: string | null; since: Day; openingId: string }[]>`${staged(await companyZone(), Prisma.sql`m."id" = ${mandateId} AND a."id" = ${id} AND ${within(r)}`, today)}`;
   if (!at) return null;
   const hr = isHiringAdmin(u);
   const a = await prisma.application.findUniqueOrThrow({

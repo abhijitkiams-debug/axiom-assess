@@ -1,6 +1,7 @@
 /**
  * Who joined, who left, and the share that left (time-and-exit FR-B15). Every number is counted from the rows its list shows, so they can't
- * differ. Someone counts where they were on the day itself. A last day that hasn't passed is nobody's leaving yet.
+ * differ. Someone counts where they were on the day itself. A last day that hasn't passed is nobody's leaving yet. Only our own people count;
+ * those on an agency's payroll stand beside them (field-hiring D10), so going from one to the other is joining us.
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
@@ -23,12 +24,13 @@ export async function moves(v: Viewer, x: MovesQuery) {
   if (x.to < x.from) throw new Refused("Choose an end date after the start date.");
   if (x.to > addDays(x.from, 366 * 5)) throw new Refused("Choose up to five years.");
   const to = x.to < v.today ? x.to : v.today, day = (d: Date | null) => d && toDay(d);
-  const rows = await prisma.$queryRaw<{ periodId: string; employeeId: string; exitId: string | null; name: string; number: string; joinedOn: Date; lastDay: Date | null; kind: string | null; reason: string | null }[]>`
-    SELECT p."id" AS "periodId", t."id" AS "employeeId", e."id" AS "exitId", t."name", t."number", p."joinedOn", p."lastDay", e."kind", e."reason"
+  const everyone = await prisma.$queryRaw<{ periodId: string; employeeId: string; exitId: string | null; name: string; number: string; joinedOn: Date; lastDay: Date | null; kind: string | null; reason: string | null; ours: boolean }[]>`
+    SELECT p."employerId" IS NULL AS ours, p."id" AS "periodId", t."id" AS "employeeId", e."id" AS "exitId", t."name", t."number", p."joinedOn", p."lastDay", e."kind", e."reason"
     FROM employees_as_of(${v.today}::date) t JOIN "EmploymentPeriod" p ON p."employeeId" = t."id" LEFT JOIN "Exit" e ON e."periodId" = p."id" AND e."state" = 'CONFIRMED'
     WHERE ${scoped(v)} AND p."joinedOn" <= ${to}::date AND (p."lastDay" IS NULL OR p."lastDay" >= ${x.from}::date) ORDER BY t."name", p."id"`;
+  const rows = everyone.filter((r) => r.ours);
   const [changes, items] = await Promise.all([
-    prisma.employmentChange.findMany({ where: { employeeId: { in: [...new Set(rows.map((r) => r.employeeId))] }, field: { in: ["LEGAL_ENTITY", "DEPARTMENT", ...(x.location ? ["LOCATION" as const] : [])] }, current: true, startsOn: { lte: new Date(to) } }, orderBy: { startsOn: "desc" }, select: { employeeId: true, field: true, startsOn: true, itemId: true } }),
+    prisma.employmentChange.findMany({ where: { employeeId: { in: [...new Set(everyone.map((r) => r.employeeId))] }, field: { in: ["LEGAL_ENTITY", "DEPARTMENT", ...(x.location ? ["LOCATION" as const] : [])] }, current: true, startsOn: { lte: new Date(to) } }, orderBy: { startsOn: "desc" }, select: { employeeId: true, field: true, startsOn: true, itemId: true } }),
     prisma.orgItem.findMany({ where: { kind: { in: ["LEGAL_ENTITY", "DEPARTMENT"] } }, select: { id: true, name: true } }),
   ]);
   const of = Map.groupBy(changes, (c) => c.employeeId), names = new Map(items.map((i) => [i.id, i.name]));
@@ -44,6 +46,7 @@ export async function moves(v: Viewer, x: MovesQuery) {
   const before = addDays(x.from, -1), went = new Set(gone.map((m) => m.periodId));
   const here = (all: typeof rows, on: Day) => all.filter((r) => fits(r.employeeId, on)).map((r) => ({ ...move(r, on), day: toDay(r.joinedOn) }));
   const atStart = here(rows.filter((r) => toDay(r.joinedOn) <= before), before), atEnd = here(rows.filter((r) => !went.has(r.periodId)), to);
+  const offRole = here(everyone.filter((r) => !r.ours && (!r.lastDay || toDay(r.lastDay) > to || toDay(r.lastDay) >= v.today)), to);
   const [start, end] = [atStart.length, atEnd.length];
 
   const group = (by: "month" | "entity" | "department" | "why", keys: string[], label: (k: string) => string): Group[] =>
@@ -54,7 +57,7 @@ export async function moves(v: Viewer, x: MovesQuery) {
   for (let m = x.from.slice(0, 7); m <= x.to.slice(0, 7); m = addDays(`${m}-28`, 4).slice(0, 7)) if (!x.month || m === x.month) months.push(m);
   const place = (k: string) => names.get(k) ?? "Not recorded";
   return {
-    joined, left, atStart, atEnd, start, end, place,
+    joined, left, atStart, atEnd, offRole, start, end, place,
     share: start + end ? Math.round((left.length / ((start + end) / 2)) * 1000) / 10 : null,
     by: { month: group("month", months, monthName), entity: most("entity", place), department: most("department", place), why: most("why", whyLabel) },
   };

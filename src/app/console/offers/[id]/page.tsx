@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { filesKept, findOffer, offerHistory, otherApprovers, type Offer } from "@/lib/offers/access";
 import { joiningOf } from "@/lib/offers/joining";
 import { typedFor } from "@/lib/offers/offers";
+import { fieldLists } from "@/lib/field/lists";
 import { listTemplates } from "@/lib/offers/templates";
 import { can, OFFER_LABEL, OFFER_TONE, type Action } from "@/lib/offers/terms";
 import { managerChoices, pickLabel, structureChoices, type Viewer } from "@/lib/people/access";
@@ -14,9 +15,10 @@ import { ActionForm, Submit } from "@/components/forms";
 import OfferForm, { OfferUpload } from "@/components/OfferForm";
 import Opened from "@/components/Opened";
 import ResetPasswordButton from "@/components/ResetPasswordButton";
+import ShowPay from "@/components/ShowPay";
 import { Badge, Card, Facts, Field, fmtDate, PageHeader } from "@/components/ui";
 import { resetPassword } from "../../actions";
-import { approveOffer, extendOffer, sendOfferBack, submitOffer, withdrawOffer } from "../../offer-actions";
+import { approveOffer, extendOffer, savePayment, sendOfferBack, submitOffer, withdrawOffer } from "../../offer-actions";
 import { JoiningCards, JoiningPanel } from "./Joining";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +29,7 @@ const NOTE = "mb-6 break-words rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink
 const FileLink = ({ id, label }: { id: string; label: string }) => <a href={`/api/offer-files/${id}`} className={LINK}>{label}</a>;
 
 /** What may be opened above the offer, one at a time. */
-const PANELS: Record<string, Action[]> = { edit: ["edit", "revise"], back: ["sendBack"], extend: ["extend"], paper: ["answer"], withdraw: ["withdraw"] };
+const PANELS: Record<string, Action[]> = { edit: ["edit", "revise"], back: ["sendBack"], extend: ["extend"], paper: ["answer"], withdraw: ["withdraw"], pay: ["pay"] };
 const JOINING_PANELS: Record<string, Action> = { move: "prepare", check: "prepare", hold: "prepare", joined: "join", noshow: "join", again: "follow", task: "follow", letter: "appoint", signed: "appoint" };
 
 export default async function OfferPage({ params, searchParams: s }: { params: { id: string }; searchParams: { do?: string; saved?: string; file?: string; task?: string } }) {
@@ -43,7 +45,8 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
   const arrived = may("join") && !!j && j.joinOn <= viewer.today;
   const letter = v.letter && kept.has(v.letter.id) ? v.letter : null;
   const signed = v.signed && kept.has(v.signed.id) ? v.signed : null;
-  const panel = s.do && Object.hasOwn(PANELS, s.do) && PANELS[s.do].some(may) ? s.do : null;
+  const mandate = o.drive?.opening?.mandate, mayPay = !!mandate && may("pay") && !(v.approvedAt && v.pay && v.pay.savedAt <= v.approvedAt); // approved, it stands
+  const panel = s.do && Object.hasOwn(PANELS, s.do) && PANELS[s.do].some(may) && (s.do !== "pay" || mayPay) ? s.do : null;
   const prepared = v.editorIds.includes(viewer.userId);
   const who = <><input type="hidden" name="id" value={o.id} /><input type="hidden" name="revision" value={o.revision} /></>;
   const open = (to: string, label: string, className = "btn-outline") => <Link href={`${base}?do=${to}`} scroll={false} className={className}>{label}</Link>;
@@ -87,11 +90,17 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
           <Card title="Terms">
             <Facts rows={[
               ["Job title", v.title], ["Legal entity", v.entity.name], ["Location", v.location.name], ["Department", v.department?.name], ["Grade", v.grade?.name], ["Designation", v.designation?.name], ["Cost centre", v.costCentre?.name],
-              ["Manager", v.manager?.name], ["Employment type", v.employmentType && TYPE_LABEL[v.employmentType as EmploymentType]], ["Joining date", day(v.joinOn)], ["Answer by", o.answerBy && showDay(o.answerBy)],
+              ["Manager", v.manager?.name], ["Employment type", v.employmentType && TYPE_LABEL[v.employmentType as EmploymentType]], ...(v.employer ? [["On whose payroll", `${v.employer.name}, an agency`] as [string, string]] : []), ["Joining date", day(v.joinOn)], ["Answer by", o.answerBy && showDay(o.answerBy)],
               ["Letter", letter ? <FileLink id={letter.id} label="Download letter" /> : v.letter && "Cleared"], ["Signed copy", signed ? <FileLink id={signed.id} label="Download signed copy" /> : v.signed && "Cleared"],
             ]} />
             <p className="mt-4 text-sm text-ink-500">Each download is logged. Letters are cleared 30 days after an offer ends.</p>
           </Card>
+          {mandate && (
+            <Card title="Salary" action={mayPay && open("pay", v.pay ? "Change" : "Record", "btn-outline btn-sm")}>
+              {v.pay ? <ShowPay key={v.pay.savedAt.getTime()} offerId={o.id} versionId={v.id} /> : <p className="text-sm text-ink-700">{v.approvedAt ? "None was recorded when this was approved. Record it now." : "Not recorded yet. It can’t go for approval without one."}</p>}
+              <p className="mt-4 text-sm text-ink-500">Each time someone looks at it is written down.</p>
+            </Card>
+          )}
           <Card title="Person">
             <Facts rows={[["Email", o.candidate.email], ["Login ID", o.candidate.loginId], ["Phone", o.candidate.profile?.phone], ["Hired from", o.drive ? <Link href={`/console/drives/${o.drive.id}`} className={LINK}>{o.drive.title}</Link> : "Outside a drive"], ["Last sign-in", o.candidate.lastLoginAt ? fmtDate(o.candidate.lastLoginAt) : "Never"]]} />
             <Link href={`/console/candidates/${o.candidateId}`} className={`mt-4 inline-block text-sm ${LINK}`}>Open candidate</Link>
@@ -152,11 +161,30 @@ async function Panel({ panel, o, base, who, viewer }: { panel: string; o: Offer;
         <OfferForm
           hidden={{ id: o.id, revision: o.revision }} button={revising ? `Save version ${o.live + 1}` : "Save draft"} choices={{ items, people }}
           templates={all.filter((t) => !t.retired || t.id === from?.templateId)} typed={from?.typed} templateId={from?.templateId} uploaded={from ? undefined : v.letter?.name}
+          agencies={o.drive?.opening?.mandate ? (await fieldLists()).filter((x) => x.kind === "AGENCY" && (!x.off || x.id === v.employerId)) : undefined}
           values={{
+            employerId: v.employerId ?? "",
             name: v.name, title: v.title, joinOn: v.joinOn ? toDay(v.joinOn) : "", answerBy: o.answerBy ?? "", LEGAL_ENTITY: v.entityId, LOCATION: v.locationId, DEPARTMENT: v.departmentId ?? "", GRADE: v.gradeId ?? "",
             DESIGNATION: v.designationId ?? "", COST_CENTRE: v.costCentreId ?? "", MANAGER: v.manager ? pickLabel(v.manager) : "", EMPLOYMENT_TYPE: v.employmentType ?? "",
           }}
         />
+      </Card>
+    );
+  }
+  if (panel === "pay") {
+    const money = (name: string, label: string, required = false) => <Field label={label}><input name={name} type="number" inputMode="numeric" min={required && name === "base" ? 1 : 0} step={1} max={99999999} className="input" required={required} autoComplete="off" autoFocus={name === "base"} /></Field>;
+    return (
+      <Card title="Salary" action={cancel} className="mb-6">
+        <ActionForm action={savePayment}>
+          {who}
+          {v.pay && <p className={NOTE}>One is saved. What you enter takes its place, so fill in all of it.</p>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {money("base", "Base pay, ₹ a month", true)}{money("variable", "Variable pay, ₹ a month", true)}{money("pf", "Provident fund, ₹ a month (empty: none)")}{money("tds", "TDS, ₹ a month (optional)")}
+            <Field label="Agency’s fee, % (optional)"><input name="fee" type="number" inputMode="decimal" min={0} max={100} step={0.01} className="input" autoComplete="off" /></Field>
+          </div>
+          <p className="mt-3 text-sm text-ink-500">Kept encrypted. A letter made from a template says the base, variable and provident fund. It never says the TDS or the agency’s fee.</p>
+          <div className="mt-4"><Submit>Save salary</Submit></div>
+        </ActionForm>
       </Card>
     );
   }

@@ -11,6 +11,7 @@ import { answerers, mayAnswer, recount } from "../leave/requests";
 import { inScope, peopleWhere, type Viewer } from "../people/access";
 import { Refused, type Tx } from "../people/changes";
 import { addDays, isDay, toDay, todayIn, type Day } from "../people/fields";
+import { OURS } from "../people/ours";
 import { isUniqueViolation } from "../students";
 import { eachDay, workOn } from "../time/calendar";
 import { timelines, type Db, type Timeline } from "../time/timeline";
@@ -37,8 +38,8 @@ const shiftsOf = async (db: Db): Promise<Shift[]> => db.shift.findMany({ orderBy
 
 /* ------------------------------ Teams ------------------------------ */
 
-/** People the viewer may make rosters for: those under them, and those HR looks after. */
-const mine = (v: Viewer) => Prisma.sql`t."status" <> 'left' AND NOT (t."id" = ANY(${v.selves})) AND (t."id" = ANY(${v.reports}) OR (${!!v.scope} AND ${peopleWhere(v, "full")}))`;
+/** People the viewer may make rosters for: those under them, and those HR looks after. An agency's people are not on ours. */
+const mine = (v: Viewer) => Prisma.sql`t."status" <> 'left' AND ${OURS} AND NOT (t."id" = ANY(${v.selves})) AND (t."id" = ANY(${v.reports}) OR (${!!v.scope} AND ${peopleWhere(v, "full")}))`;
 
 /** A team is whoever reports to one manager; the viewer's own comes first. */
 export async function rosterTeams(v: Viewer): Promise<{ id: string; name: string; people: number }[]> {

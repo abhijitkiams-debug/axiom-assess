@@ -1,4 +1,5 @@
 // field-hiring FR-A5 to FR-A8, FR-A11, BR-3 (AC-1, AC-4, AC-5): people in a mandate, moving in by the last detail, the phone somebody already has, the picture, and exceptions.
+import { savePay } from "../../src/lib/field/pay";
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/db";
@@ -110,6 +111,7 @@ async function sent(m: string, userId: string) {
   const id = await prisma.offer.create({ data: { candidateId: userId, driveId: m, versions: { create: { number: 1, name: "Asha Rao", title: "Field officer", entityId: "acme", locationId: "pune", employmentType: "PERMANENT", joinOn: new Date("2027-01-20"), editorIds: ["hema"] } }, answerBy: new Date("2027-01-10") } }).then((o) => o.id);
   const file = await prisma.offerFile.create({ data: { offerId: id, kind: "LETTER", name: "l.pdf", type: "pdf", size: 1, sha256: "x", data: Buffer.from("x"), createdById: "hema" } });
   await prisma.offerVersion.updateMany({ where: { offerId: id }, data: { letterId: file.id } });
+  await savePay(hema, id, 1, { base: 15000, variable: 0, pf: null, tds: null, fee: null }); // no approval without one (release 25)
   await submit(hema, by("hema"), id, (await prisma.offer.findUniqueOrThrow({ where: { id } })).revision);
   await approve(admin, by("admin"), id, (await prisma.offer.findUniqueOrThrow({ where: { id } })).revision);
   return id;
@@ -125,6 +127,18 @@ test("on hold nobody is added, moved in or passed; what is typed is kept", opts,
   assert.match(c.waits!, /on hold/);
   await refused(decidePerson(RAVI, m, b.id, "PASS", TODAY), /on hold/);
   await holdMandate({ id: "hema", today: TODAY }, m, false);
+  assert.ok((await save(RAVI, m, a.id, { ...half, birthDate: "1998-02-03" })).movedIn);
+}));
+
+test("with every place filled, what is typed is kept and nobody moves in until a place is open", opts, () => asHome(async () => {
+  const m = await mandate(), half = x({ birthDate: null }), a = await save(RAVI, m, null, half), b = await save(RAVI, m, null, x()), { openingId } = await prisma.mandate.findUniqueOrThrow({ where: { id: m } });
+  await prisma.opening.update({ where: { id: openingId }, data: { places: 1 } });
+  const offer = await prisma.offer.create({ data: { candidateId: (await prisma.application.findUniqueOrThrow({ where: { id: b.id } })).userId! } });
+  await prisma.firstVisit.create({ data: { offerId: offer.id, mandateId: m, on: new Date(TODAY), caseNumber: "C-1", recordedById: "hema" } });
+  const c = await save(RAVI, m, a.id, { ...half, birthDate: "1998-02-03" });
+  assert.deepEqual([c.movedIn, c.missing], [null, []]);
+  assert.match(c.waits!, /filled/);
+  await prisma.firstVisit.delete({ where: { offerId: offer.id } });
   assert.ok((await save(RAVI, m, a.id, { ...half, birthDate: "1998-02-03" })).movedIn);
 }));
 

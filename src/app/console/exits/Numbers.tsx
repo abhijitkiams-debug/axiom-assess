@@ -8,7 +8,7 @@ import { Card, cx, Empty, Field, Pager, pageOf } from "@/components/ui";
 
 const BY = { month: "Month", entity: "Legal entity", department: "Department", why: "Why they left" } as const;
 type By = keyof typeof BY;
-const LISTS = { joined: "Joined", left: "Left", start: "Here at the start", end: "Here at the end" } as const;
+const LISTS = { joined: "Joined", left: "Left", start: "Here at the start", end: "Here at the end", offRole: "Off-role at the end" } as const;
 type List = keyof typeof LISTS;
 export type NumbersQuery = Partial<Record<"from" | "to" | "list" | "page" | By, string>>;
 
@@ -49,7 +49,7 @@ export default async function Numbers({ viewer, s }: { viewer: Viewer; s: Number
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
           {([["At the start", n(m.start, "start", "here at the start")], ["Joined", n(m.joined.length, "joined", "joined")], ["Left", n(m.left.length, "left", "left")], ["At the end", n(m.end, "end", "here at the end")], ["Share that left", m.share === null ? "—" : `${m.share}%`]] as const).map(([k, v]) => <div key={k}><dt className="text-ink-500">{k}</dt><dd className="mt-1 text-lg font-semibold tabular-nums text-ink-900">{v}</dd></div>)}
         </dl>
-        <p className="mt-4 text-sm text-ink-500">The share is those who left, against the average of the start and the end. Someone counts as left once their last day has passed.</p>
+        <p className="mt-4 text-sm text-ink-500">The share is those who left, against the average of the start and the end. Someone counts as left once their last day has passed.{m.offRole.length > 0 && <> These are your own people; {n(m.offRole.length, "offRole", "off-role at the end")} more were off-role at the end, on an agency’s payroll.</>}</p>
       </Card>
       {list && (
         <Opened key={`${list} ${by ?? ""} ${by ? s[by] : ""}`}>

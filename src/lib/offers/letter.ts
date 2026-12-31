@@ -6,7 +6,10 @@ export const TERM_BLANKS = ["name", "job title", "legal entity", "location", "de
 export const RECORD_BLANKS = ["name", "employee number", "job title", "legal entity", "location", "department", "grade", "designation", "manager", "employment type", "joining date", "last day", "today", "letter number"] as const;
 /** The same for a letter to anyone who works here (run-the-day FR-A7): who it is for instead of a last day. */
 export const GENERAL_BLANKS = [...RECORD_BLANKS.filter((b) => b !== "last day"), "for whom"] as const;
-export type TermBlank = (typeof TERM_BLANKS)[number] | (typeof RECORD_BLANKS)[number] | "for whom";
+/** From the salary recorded beside an offer in a mandate (field-hiring FR-A9). Any other letter asks for them, like every blank it doesn't know. */
+export const PAY_BLANKS = ["base pay", "variable pay", "provident fund"] as const;
+export type PayBlank = (typeof PAY_BLANKS)[number];
+export type TermBlank = (typeof TERM_BLANKS)[number] | (typeof RECORD_BLANKS)[number] | "for whom" | PayBlank;
 
 /** What a template is for, and the blanks it doesn't have to ask for. */
 export const PURPOSES = { OFFER: "Offers and appointments", CONFIRMATION: "Confirming probation", LEAVING: "Leaving", GENERAL: "On request" } as const;

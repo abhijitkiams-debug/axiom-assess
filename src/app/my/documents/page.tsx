@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { lettersOf } from "@/lib/exit/letters";
 import { askable, myAsks } from "@/lib/exit/requests";
+import { personOn } from "@/lib/people/access";
+import { offRole } from "@/lib/people/ours";
 import { showDay } from "@/lib/people/fields";
 import { requireEmployee } from "@/lib/people/guard";
 import { isOpen, policiesFor, type MyPolicy } from "@/lib/policies/policies";
@@ -17,7 +19,8 @@ const HERE = "/my/documents", ROW = "flex flex-wrap items-center gap-x-4 gap-y-2
 export default async function MyDocuments({ searchParams: s }: { searchParams: { q?: string; ask?: string; accepted?: string; asked?: string } }) {
   const { viewer, id } = await requireEmployee();
   const q = typeof s.q === "string" ? s.q.slice(0, 120) : "";
-  const [all, found, letters, asks, kinds] = await Promise.all([policiesFor(viewer), q.trim() ? policiesFor(viewer, q) : null, lettersOf(id, true), myAsks(viewer), viewer.employed ? askable() : []]);
+  const agency = viewer.employed && (await offRole([await personOn(id, viewer.today)])).size > 0;
+  const [all, found, letters, asks, kinds] = await Promise.all([policiesFor(viewer), q.trim() ? policiesFor(viewer, q) : null, lettersOf(id, true), myAsks(viewer), viewer.employed && !agency ? askable() : []]);
   const open = all.filter(isOpen), list = found ?? all.filter((p) => !isOpen(p));
   const pending = asks.filter((a) => a.state !== "DONE");
   return (
@@ -71,7 +74,7 @@ export default async function MyDocuments({ searchParams: s }: { searchParams: {
           </Opened>
         )}
         <Card title="Letters" action={kinds.length > 0 && !s.ask && <Link href={`${HERE}?ask=1`} scroll={false} className="btn-outline btn-sm">Ask for a letter</Link>} pad={false}>
-          {letters.length + pending.length === 0 ? <p className="p-5 text-sm text-ink-500">No letters yet. One appears here when HR releases it.</p> : (
+          {letters.length + pending.length === 0 ? <p className="p-5 text-sm text-ink-500">{agency ? "You are on an agency’s payroll, so your letters come from the agency." : "No letters yet. One appears here when HR releases it."}</p> : (
             <ul className="divide-y divide-ink-100">
               {pending.map((a) => (
                 <li key={a.id} className={ROW}>

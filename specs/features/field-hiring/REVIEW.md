@@ -23,3 +23,27 @@ Two independent reviews of the finished work: code and security. No critical fin
 **Left as they are**
 - Turning someone down runs in a second step after the check of whose mandate it is. Reassigned within those milliseconds, the turn-down still counts; it is logged, and HR can bring them back.
 - A recruiter can sign in as the person before they do and give the consent for them. The log shows who was given the password. This stays until email can prove whose address it is.
+
+## Release 25: offers and the end (not released yet)
+Two independent reviews of the finished work: code and security. No critical finding, four important ones. The fixes were reviewed by nobody but the author.
+
+| # | Finding | Outcome | Proof |
+|---|---|---|---|
+| 1 | Important: the first visit card showed for people who had only accepted, or never came | Fixed: only once they have joined | Browser |
+| 2 | Important: taking a visit back left a mandate that was closed as filled reading as cancelled | Fixed: it opens again | Failed first |
+| 3 | Important: one person could fill two places by a second offer in the same mandate | Fixed: they are replaced first | Failed first |
+| 4 | Important, security: a recruiter could turn down somebody who had joined | Fixed for the recruiter and for the job's list | Failed first |
+| 5 | A cancelled mandate took a first visit | Fixed: refused | Failed first |
+| 6 | The reason for leaving and Replace followed the mandate, not who may see that person's offer | Fixed: they follow the offer | Failed first |
+| 7 | A yes was forgotten once a new version of the offer was made | Fixed: a yes on any version counts | Failed first |
+| 8 | A mandate with every place filled still took new people and showed others as late | Fixed: one meaning of open, used by the stages, the late list and the figures | Failed first |
+| 9 | Someone could open their own salary through a second account | Fixed | Failed first |
+| 10 | Colleagues could read on the chart who is on an agency's payroll | Fixed: only HR who look after them see it | Failed first |
+| 11 | Probation could be set by hand for an off-role person | Fixed: refused | Failed first |
+| 12 | A salary was refused late, and without a clear word, when the settings key is missing | Fixed: said before anything is saved | Failed first |
+| 13 | The database let the time of an approved salary be changed | Fixed: refused, like the amounts | Failed first |
+| 14 | Found in the browser: a very long name pushed the new offer's page wide, and the tables of figures ran to the edge of a phone | Fixed | Browser |
+
+**Left as they are**
+- A salary first recorded after an offer was approved can still be corrected, for typing mistakes. Each save is logged.
+- Someone who had accepted in a mandate before this release shows at Offer until a salary is recorded. Live has no such person: field hiring is off there.

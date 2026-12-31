@@ -11,6 +11,7 @@ import { KIND_OF } from "../accounts";
 import { prisma } from "../db";
 import { notWithdrawn } from "../drive-access";
 import { progress, type Decision } from "../drives";
+import { carryPay, inLetter, termsFor, type Terms } from "../field/pay-parts";
 import { sameText } from "../groups";
 import { parseIdentifier } from "../identifier";
 import { whyFilled } from "../openings/openings";
@@ -23,7 +24,7 @@ import { open, openBytes, seal, sealBytes } from "../secrets";
 import { generatePassword, isUniqueViolation } from "../students";
 import { findOffer, type Offer } from "./access";
 import { checked, type Checked, type FileType } from "./files";
-import { blanks, fill, knownBlanks, type Purpose, type TermBlank } from "./letter";
+import { blanks, fill, knownBlanks, PAY_BLANKS, type Purpose, type TermBlank } from "./letter";
 import { makeLetter, PdfError, unprintable } from "./pdf";
 import { inPdfWorker } from "./pdf-run";
 import { startJoining } from "./setup";
@@ -34,6 +35,8 @@ export type Typed = Record<string, string>;
 export type OfferInput = {
   name: string; title: string; entityId: string; locationId: string; departmentId: string | null; gradeId: string | null; designationId: string | null; costCentreId: string | null;
   managerId: string | null; employmentType: EmploymentType | null; joinOn: Day | null; answerBy: Day | null;
+  /** The agency that employs them (field-hiring D10); null: we do. Not said, it stays as it was. */
+  employerId?: string | null;
   /** "keep" leaves an uploaded letter as it is, and makes one from a template again so that it follows the terms. */
   letter: { file: Checked } | { templateId: string; typed: Typed } | "keep" | null;
 };
@@ -96,7 +99,8 @@ export async function templateLetter(from: FromTemplate, terms: Partial<Record<T
   const input = { templateId: from.templateId, typed: cleanTyped(from.typed) };
   const t = await prisma.letterTemplate.findUnique({ where: { id: from.templateId } });
   if (!t || t.purpose !== purpose || (t.retired && t.id !== keep)) throw new Refused("Choose a letter template from the list.");
-  const words = (no?: string) => fill(t.body, { ...terms, ...(no && { "letter number": no }) } as Partial<Record<TermBlank, string>>, input.typed, knownBlanks(purpose));
+  const known = [...knownBlanks(purpose), ...PAY_BLANKS.filter((b) => b in terms)];
+  const words = (no?: string) => fill(t.body, { ...terms, ...(no && { "letter number": no }) } as Partial<Record<TermBlank, string>>, input.typed, known);
   const { text, empty } = words(number && "0");
   if (empty.length) return { input, empty, file: null };
   const [odd] = await unprintable([`${company} ${text}`]);
@@ -129,8 +133,13 @@ export async function recordLetter(from: FromTemplate, p: Person, today: Day, fi
   return made.file;
 }
 
-/** Checks everything typed or chosen, and makes the letter. Nothing is saved yet. `was` is the version being changed. */
-async function prepare(v: Viewer, actor: Actor, x: OfferInput, was?: Offer["now"]) {
+export const THEIR_LETTER = "They will be on an agency’s payroll. Upload the agency’s own letter.";
+const inMandate = (o: Offer) => !!o.drive?.opening?.mandate;
+/** What the letter may say of the salary. Undefined outside a mandate, where HR types it into the letter. */
+export const salaryOf = async (o: Offer): Promise<Terms | null | undefined> => (inMandate(o) ? termsFor(o.now.id) : undefined);
+
+/** Checks everything typed or chosen, and makes the letter. Nothing is saved yet. `was` is the version being changed. `salary`: as salaryOf gives it. */
+export async function prepare(v: Viewer, actor: Actor, x: OfferInput, was: Offer["now"] | undefined, salary: Terms | null | undefined) {
   const [name, title] = [x.name.trim().replace(/\s+/g, " "), x.title.trim()];
   if (!name || name.length > 120) throw new Refused("Enter the person's name, up to 120 characters.");
   if (title.length > 120) throw new Refused("Use up to 120 characters for the job title.");
@@ -141,18 +150,22 @@ async function prepare(v: Viewer, actor: Actor, x: OfferInput, was?: Offer["now"
   if (!inScope(v.scope, x)) throw new Refused("Choose a legal entity and location you look after.");
   const [manager] = x.managerId ? await prisma.$queryRaw<{ name: string }[]>`SELECT "name" FROM employees_as_of(${actor.today}::date) WHERE "id" = ${x.managerId} AND "status" <> 'left'` : [];
   if (x.managerId && !manager) throw new Refused("Choose a manager from the list.");
+  const employerId = x.employerId === undefined ? (was?.employerId ?? null) : x.employerId;
+  if (employerId && salary === undefined) throw new Refused("Only someone hired in a mandate can be on an agency’s payroll.");
+  if (employerId && employerId !== was?.employerId && !(isId(employerId) && (await prisma.fieldItem.count({ where: { id: employerId, kind: "AGENCY", retiredOn: null } })))) throw new Refused("Choose the agency from the list.");
 
   const { answerBy, letter, joinOn, ...rest } = x;
-  const terms = { ...rest, name, title, joinOn: date(joinOn) };
+  const terms = { ...rest, name, title, employerId, joinOn: date(joinOn) };
   const before = was ? readInput(was) : null;
   const from = letter === "keep" ? before : letter && "templateId" in letter ? letter : null;
   if (!from) return { terms, answerBy, input: null, file: letter && letter !== "keep" && "file" in letter ? letter.file : null, keepId: letter === "keep" ? (was?.letterId ?? null) : null, empty: [] };
+  if (employerId) throw new Refused(THEIR_LETTER);
 
   const named = (id: string | null) => (id ? items.get(id)?.name : undefined);
   const made = await templateLetter(from, {
     name,"job title": title, "legal entity": named(x.entityId), location: named(x.locationId), department: named(x.departmentId), grade: named(x.gradeId), designation: named(x.designationId),
     manager: manager?.name, "employment type": x.employmentType ? TYPE_LABEL[x.employmentType] : undefined, "joining date": joinOn ? showDay(joinOn) : undefined,
-    "last day to answer": answerBy ? showDay(answerBy) : undefined, today: showDay(actor.today),
+    "last day to answer": answerBy ? showDay(answerBy) : undefined, today: showDay(actor.today), ...(salary !== undefined && inLetter(salary)),
   }, named(x.entityId)!, `Offer letter ${name}`, before?.templateId);
   return { terms, answerBy, keepId: null, ...made };
 }
@@ -167,7 +180,7 @@ async function versionData(tx: Tx, actor: Actor, offerId: string, versionId: str
 /* ------------------------------ HR: make, approve, change, end ------------------------------ */
 
 const NOT_ALLOWED: Record<Action, string> = {
-  edit: "be changed. Start a new version instead", submit: "be submitted", approve: "be approved", sendBack: "be sent back", extend: "be extended", answer: "be answered on paper", revise: "get a new version", withdraw: "be withdrawn",
+  edit: "be changed. Start a new version instead", submit: "be submitted", approve: "be approved", sendBack: "be sent back", extend: "be extended", answer: "be answered on paper", revise: "get a new version", withdraw: "be withdrawn", pay: "have its salary changed",
   prepare: "have its joining changed", join: "be recorded as joined or not", follow: "have documents or tasks", appoint: "have an appointment letter",
 };
 /** The offer as it is now, if this may happen to it. */
@@ -206,7 +219,9 @@ export async function createOffer(v: Viewer, actor: Actor, to: { candidateId: st
   if (to.driveId && !(await selectedIn(to.candidateId, to.driveId))) throw new Refused("This person isn't selected in that drive.");
   const full = to.driveId && (await whyFilled(to.driveId));
   if (full) throw new Refused(full);
-  const p = await prepare(v, actor, x);
+  // Their first visit still fills a place in this mandate, so another would fill two (field-hiring BR-1).
+  if (to.driveId && (await prisma.offer.count({ where: { driveId: to.driveId, candidateId: to.candidateId, visit: { isNot: null }, replaced: null } }))) throw new Refused("They fill a place here from the time before. Replace them on their page in the mandate first, then make a new offer.");
+  const p = await prepare(v, actor, x, undefined, to.driveId && (await prisma.mandate.count({ where: { opening: { driveId: to.driveId } } })) ? null : undefined);
   const [id, versionId] = [randomUUID(), randomUUID()];
   try {
     await prisma.$transaction(async (tx) => {
@@ -223,13 +238,16 @@ export async function createOffer(v: Viewer, actor: Actor, to: { candidateId: st
 
 const editors = (o: Offer, actor: Actor) => [...new Set([...o.now.editorIds, actor.id])];
 
+/** The draft and its letter as prepared. */
+export async function remake(tx: Tx, actor: Actor, o: Offer, p: Prepared) {
+  await tx.offerVersion.update({ where: { id: o.now.id }, data: { ...(await versionData(tx, actor, o.id, o.now.id, p)), editorIds: editors(o, actor) }, select: { id: true } });
+  await tx.offerFile.deleteMany({ where: { offerId: o.id, kind: "LETTER", letterOf: { none: {} } } }); // the letter this one replaced
+}
+
 export async function saveDraft(v: Viewer, actor: Actor, id: string, revision: number, x: OfferInput): Promise<void> {
   const o = await start(v, actor, id, revision, "edit");
-  const p = await prepare(v, actor, x, o.now);
-  await save(actor, o, "edit", { answerBy: date(p.answerBy) }, async (tx) => {
-    await tx.offerVersion.update({ where: { id: o.now.id }, data: { ...(await versionData(tx, actor, o.id, o.now.id, p)), editorIds: editors(o, actor) }, select: { id: true } });
-    await tx.offerFile.deleteMany({ where: { offerId: o.id, kind: "LETTER", letterOf: { none: {} } } }); // the letter this one replaced
-  });
+  const p = await prepare(v, actor, x, o.now, await salaryOf(o));
+  await save(actor, o, "edit", { answerBy: date(p.answerBy) }, (tx) => remake(tx, actor, o, p));
 }
 
 /** Why this version can't go to the person yet. */
@@ -238,8 +256,9 @@ async function check(v: Viewer, actor: Actor, o: Offer) {
   if (o.driveId && (await withdrew(o.candidateId, o.driveId))) throw new Refused("They withdrew their application, so this offer can't go to them.");
   const full = o.driveId && (await whyFilled(o.driveId));
   if (full) throw new Refused(full);
+  if (inMandate(o) && !n.pay) throw new Refused("Record the salary first.");
   if (n.letterInput && !n.letterId) {
-    const { empty } = await prepare(v, actor, inputOf(o), n);
+    const { empty } = await prepare(v, actor, inputOf(o), n, await salaryOf(o));
     if (empty?.length) throw new Refused(`The letter still needs: ${empty.join(", ")}.`);
   }
   const why = unready({ title: n.title, employmentType: n.employmentType, joinOn: n.joinOn && toDay(n.joinOn), answerBy: o.answerBy, letterId: n.letterId }, actor.today);
@@ -249,8 +268,8 @@ async function check(v: Viewer, actor: Actor, o: Offer) {
 }
 /** The live version as the form sends it, with its letter kept. */
 export const inputOf = (o: Offer): OfferInput => {
-  const { name, title, entityId, locationId, departmentId, gradeId, designationId, costCentreId, managerId, employmentType, joinOn } = o.now;
-  return { name, title, entityId, locationId, departmentId, gradeId, designationId, costCentreId, managerId, employmentType, joinOn: joinOn && toDay(joinOn), answerBy: o.answerBy, letter: "keep" };
+  const { name, title, entityId, locationId, departmentId, gradeId, designationId, costCentreId, managerId, employmentType, employerId, joinOn } = o.now;
+  return { name, title, entityId, locationId, departmentId, gradeId, designationId, costCentreId, managerId, employmentType, employerId, joinOn: joinOn && toDay(joinOn), answerBy: o.answerBy, letter: "keep" };
 };
 
 export async function submit(v: Viewer, actor: Actor, id: string, revision: number): Promise<void> {
@@ -296,10 +315,11 @@ export async function extend(v: Viewer, actor: Actor, id: string, revision: numb
 /** New terms or a new letter for an offer that was approved: a new version, approved and answered again. The old one can no longer be. */
 export async function revise(v: Viewer, actor: Actor, id: string, revision: number, x: OfferInput): Promise<void> {
   const o = await start(v, actor, id, revision, "revise");
-  const p = await prepare(v, actor, x, o.now);
+  const p = await prepare(v, actor, x, o.now, await salaryOf(o));
   const [versionId, number] = [randomUUID(), o.live + 1];
   await save(actor, o, "revise", { state: "DRAFT", live: number, answerBy: date(p.answerBy) }, async (tx) => {
     await tx.offerVersion.create({ data: { id: versionId, offerId: o.id, number, editorIds: [actor.id], ...(await versionData(tx, actor, o.id, versionId, p)) }, select: { id: true } });
+    await carryPay(tx, o.now.id, versionId);
   }, { version: number });
 }
 
@@ -464,6 +484,7 @@ export async function purgeOffers(today: Day): Promise<void> {
     prisma.$executeRaw`DELETE FROM "OfferFile" f USING "Offer" o WHERE o."id" = f."offerId" AND f."kind" = 'DOCUMENT' AND ${ended} AND o."endedAt" < ${ago}::date + 1`,
     prisma.$executeRaw`UPDATE "OfferFile" f SET "data" = NULL FROM "Offer" o WHERE o."id" = f."offerId" AND f."data" IS NOT NULL AND ${ended} AND o."endedAt" < ${ago}::date + 1`,
     prisma.$executeRaw`UPDATE "OfferVersion" v SET "letterInput" = NULL FROM "Offer" o WHERE o."id" = v."offerId" AND v."letterInput" IS NOT NULL AND ${ended} AND o."endedAt" < ${ago}::date + 1`,
+    prisma.$executeRaw`DELETE FROM "OfferPay" p USING "OfferVersion" v, "Offer" o WHERE v."id" = p."versionId" AND o."id" = v."offerId" AND ${ended} AND o."endedAt" < ${ago}::date + 1`,
     prisma.$executeRaw`DELETE FROM "Offer" o WHERE ${ended} AND o."endedAt" < ${today}::date - interval '12 months' + interval '1 day'`,
   ]);
   // While a release goes live, the one before it can still take an acceptance, and it knows nothing of joining.

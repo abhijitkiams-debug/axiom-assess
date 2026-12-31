@@ -296,10 +296,10 @@ export async function warnings(policyId: string, db: Tx | typeof prisma = prisma
 
 /* ------------------------------ Who has which ------------------------------ */
 
-/** People the viewer looks after who work here on that day and have no policy, apart from contractors, who get no leave by default. */
+/** People the viewer looks after who work here on that day and have no policy, apart from contractors, who get no leave by default, and off-role people, who get none from us. */
 export async function withoutPolicy(v: Viewer, day: Day): Promise<{ id: string; number: string; name: string }[]> {
   const { people } = await timelines(prisma, null, v.today, { rostersFrom: v.today });
-  const none = [...people.values()].filter((p) => p.joinedOn <= day && (!p.lastDay || p.lastDay >= day) && p.at(day).EMPLOYMENT_TYPE !== "CONTRACTOR" && !policyOn(p, day));
+  const none = [...people.values()].filter((p) => p.joinedOn <= day && (!p.lastDay || p.lastDay >= day) && p.ours(day) && p.at(day).EMPLOYMENT_TYPE !== "CONTRACTOR" && !policyOn(p, day));
   if (!none.length) return [];
   const mine = new Set((await findPeople(v, none.map((p) => p.id), "full")).map((p) => p.id));
   return none.filter((p) => mine.has(p.id)).map(({ id, number, name }) => ({ id, number, name }));

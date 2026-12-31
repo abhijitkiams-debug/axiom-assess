@@ -29,10 +29,11 @@ export default async function Mandate({ params, searchParams: s }: { params: { i
   const here = `/console/mandates/${m.id}`, details = hr && s.tab === "details";
   return (
     <>
-      <PageHeader kicker={<Link href="/console/mandates" className="hover:underline">Mandates</Link>} title={`${m.lender}, ${m.city}`} subtitle={`${m.code}. ${m.places} ${MANDATE_KINDS[m.kind].toLowerCase()}${m.places === 1 ? "" : "s"}, by ${showDay(m.targetOn)}.`}
-        actions={<><Badge tone={({ OPEN: "green", HOLD: "amber", CANCELLED: "gray" } as const)[m.status]}>{MANDATE_STATUS[m.status]}</Badge>{m.status === "OPEN" && <Link href={`${here}/new`} className="btn-primary">Add a person</Link>}</>} />
+      <PageHeader kicker={<Link href="/console/mandates" className="hover:underline">Mandates</Link>} title={`${m.lender}, ${m.city}`} subtitle={`${m.code}. ${m.places} ${MANDATE_KINDS[m.kind].toLowerCase()}${m.places === 1 ? "" : "s"}, by ${showDay(m.targetOn)}. ${m.filled} filled${m.replaced ? `, ${m.replaced} replaced` : ""}.`}
+        actions={<><Badge tone={({ OPEN: "green", HOLD: "amber", FILLED: "brand", CANCELLED: "gray" } as const)[m.status]}>{MANDATE_STATUS[m.status]}</Badge>{m.status === "OPEN" && <Link href={`${here}/new`} className="btn-primary">Add a person</Link>}</>} />
       {s.saved === "1" && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {m.status === "HOLD" && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">On hold. Its days stand still, and nobody can be added until HR opens it again.</p>}
+      {m.status === "FILLED" && <p className="mb-6 rounded-lg bg-brand-50 px-3 py-2 text-sm text-ink-900">Every place has its first visit{m.closed ? ", and it is closed" : ", so nobody new can be added"}. It opens again if somebody backs out and HR replaces them{hr && !m.closed ? ", or if you ask for more people" : ""}.</p>}
       {m.status === "CANCELLED" && <p className="mb-6 break-words rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Cancelled{m.cancelWhy ? `: ${m.cancelWhy}` : "."}</p>}
       {hr && <Tabs items={[{ href: here, label: "People" }, { href: `${here}?tab=details`, label: "Details" }]} active={details ? "Details" : "People"} />}
       {details ? <Details m={m} today={today} /> : <People m={m} s={s} u={u} today={today} here={here} />}
@@ -41,11 +42,11 @@ export default async function Mandate({ params, searchParams: s }: { params: { i
 }
 
 async function People({ m, s, u, today, here }: { m: OneMandate; s: Asked; u: Reader; today: string; here: string }) {
-  const stage = STAGES.find((x) => x === s.stage), q = typeof s.q === "string" ? s.q.slice(0, 80) : "", page = pageOf(s.page), all = STAGES.reduce((n, x) => n + m.stages[x], 0), ready = m.stages.DONE;
+  const stage = STAGES.find((x) => x === s.stage), q = typeof s.q === "string" ? s.q.slice(0, 80) : "", page = pageOf(s.page), all = STAGES.reduce((n, x) => n + m.stages[x], 0), ready = m.stages.FIRST_VISIT + m.filled;
   const { rows, total } = (await peopleIn(u, m.id, today, { stage, q, page })) ?? { rows: [], total: 0 }, link = (x: Record<string, string | undefined>) => withQuery(here, { stage, q, ...x });
   return (
     <>
-      <nav aria-label="Stages" className="card mb-6 grid grid-cols-2 divide-ink-100 overflow-hidden sm:grid-cols-3 lg:grid-cols-6 lg:divide-x">
+      <nav aria-label="Stages" className="card mb-6 grid grid-cols-2 divide-ink-100 overflow-hidden sm:grid-cols-4 lg:grid-cols-7 lg:divide-x">
         {[undefined, ...STAGES].map((x) => (
           <Link key={x ?? "all"} href={link({ stage: x })} aria-current={x === stage ? "page" : undefined} className={cx("px-5 py-4 text-sm hover:bg-ink-50", x === stage && "bg-ink-50 font-semibold")}>
             <span className="block font-display text-2xl font-semibold tabular-nums text-ink-900">{x ? m.stages[x] : all}</span><span className="text-ink-600">{x ? STAGE_NAME[x] : "Everyone"}</span>
@@ -86,23 +87,23 @@ async function People({ m, s, u, today, here }: { m: OneMandate; s: Asked; u: Re
 }
 
 function Details({ m, today }: { m: OneMandate; today: string }) {
-  const inside = m.stages.SOURCING + m.stages.ROUND + m.stages.OFFER;
-  if (m.status === "CANCELLED") return <Card title="Details" className="max-w-2xl"><Facts rows={[["For", MANDATE_KINDS[m.kind]], ["People", m.places], ["Assignee", m.assignee], ["Priority", PRIORITIES[m.priority]], ["Open date", showDay(m.openOn)], ["Target date", showDay(m.targetOn)]]} /></Card>;
+  const inside = m.stages.SOURCING + m.stages.ROUND + m.stages.OFFER, filled = m.status === "FILLED";
+  if (m.closed) return <Card title="Details" className="max-w-2xl"><Facts rows={[["For", MANDATE_KINDS[m.kind]], ["People", m.places], ["Assignee", m.assignee], ["Priority", PRIORITIES[m.priority]], ["Open date", showDay(m.openOn)], ["Target date", showDay(m.targetOn)]]} /></Card>;
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[1fr_360px]">
       <Card title="Details"><MandateForm m={m} today={today} /></Card>
       <div className="space-y-6">
         <Card title="Rounds"><p className="text-sm text-ink-700">Booking times, scorecards and offers are on <Link href={`/console/openings/${m.openingId}`} className="font-semibold text-brand-700 hover:underline">the job’s own page</Link>.</p></Card>
-        <Card title={m.status === "HOLD" ? "On hold" : "Hold"}>
+        {!filled && <Card title={m.status === "HOLD" ? "On hold" : "Hold"}>
           <p className="mb-4 text-sm text-ink-700">{m.status === "HOLD" ? "Open it again, and its days run on from today." : "Its days stand still, and nobody is added or late, until you open it again."}</p>
           <ActionButton action={pauseMandate.bind(null, m.id, m.status !== "HOLD")} className="btn-outline">{m.status === "HOLD" ? "Open again" : "Put on hold"}</ActionButton>
-        </Card>
-        <Card title="Cancel">
+        </Card>}
+        <Card title={filled ? "Close" : "Cancel"}>
           <ActionForm action={endMandate} className="space-y-3">
             <input type="hidden" name="id" value={m.id} />
-            <Field label="Why"><textarea name="why" className="input min-h-20" required maxLength={500} /></Field>
+            {filled ? <p className="text-sm text-ink-700">Every place is filled. Closing it takes it off the list of what is running.</p> : <Field label="Why"><textarea name="why" className="input min-h-20" required maxLength={500} /></Field>}
             {inside > 0 && <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="everyone" value="yes" className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600" />Turn down whoever is still waiting for an answer</label>}
-            <Submit className="btn-danger" confirm="Cancel this mandate?">Cancel the mandate</Submit>
+            {filled ? <Submit className="btn-outline" confirm="Close this mandate?">Close the mandate</Submit> : <Submit className="btn-danger" confirm="Cancel this mandate?">Cancel the mandate</Submit>}
           </ActionForm>
         </Card>
       </div>

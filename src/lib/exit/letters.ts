@@ -12,6 +12,7 @@ import { needKey, recordLetter, recordTerms, type FromTemplate } from "../offers
 import { personOn, type Person, type Viewer } from "../people/access";
 import { log, peopleWrite, Refused, type Tx } from "../people/changes";
 import { showDay, type Day } from "../people/fields";
+import { NOT_OUR_LETTER, offRole } from "../people/ours";
 import { openBytes, sealBytes } from "../secrets";
 import { change, did, findExit, itemsOf, theirs, waitFor } from "./exits";
 import { probationOf } from "./probation";
@@ -57,6 +58,8 @@ export async function makeLetterFor(v: Viewer, employeeId: string, purpose: ForP
   const held = exit && (await findExit(v, exit.id))?.exit;
   if (purpose === "LEAVING" && !held?.lastDay) throw new Refused("Confirm the last day first.");
   if (purpose === "CONFIRMATION" && (await probationOf(employeeId))?.decision !== "CONFIRMED") throw new Refused("Confirm them first.");
+  // The time here the letter is about: the one that ended, for a leaving letter.
+  if ((await offRole([held?.lastDay ? await personOn(employeeId, held.lastDay) : p])).size) throw new Refused(NOT_OUR_LETTER);
   let f: Checked, number = "", madeFrom: string | null = null;
   const take = async () => (number = await nextNumber(v.today));
   if ("file" in x) { f = x.file; await take(); } // on record only: Axiom doesn't change a file someone else made

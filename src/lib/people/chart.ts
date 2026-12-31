@@ -14,6 +14,7 @@ import { onDay, toDay, type Day, type Past } from "./fields";
 export type ChartPerson = {
   id: string; name: string; job: string | null; departmentId: string | null; department: string | null; location: string | null; workEmail: string | null;
   managerId: string | null; direct: number; all: number; photo: boolean; open: boolean;
+  offRole?: true; // on an agency's payroll (people/ours.ts); for HR who look after them, never told to colleagues
 };
 export type Chart = {
   day: Day; // the day it is of: today for whoever may not look at another
@@ -24,14 +25,15 @@ export type Chart = {
   unknown: string[]; // before their work is known here
 };
 
-type Row = Omit<ChartPerson, "direct" | "all" | "open"> & { managerName: string | null; known: boolean; mine: boolean };
+type Row = Omit<ChartPerson, "direct" | "all" | "open" | "offRole"> & { offRole: boolean; managerName: string | null; known: boolean; mine: boolean };
 /** Whom the reader looks after as HR; their own team and their own record don't count. For a query over `employees_as_of(today) t`. */
 export const lookedAfter = (v: Viewer) => (v.scope ? peopleWhere({ ...v, reports: [], employeeId: null }, "full") : Prisma.sql`false`);
 
 /** Everyone who works here on the day, by name. `mine`: whether the reader looks after them today, whatever the day of the chart. */
 const read = (v: Viewer, day: Day) => prisma.$queryRaw<Row[]>`
   SELECT p."id", p."name", g."name" AS job, p."departmentId", d."name" AS department, l."name" AS location, p."workEmail", p."managerId", m."name" AS "managerName",
-    COALESCE(e."knownFrom" <= ${day}::date, true) AS known, EXISTS (SELECT 1 FROM "EmployeePhoto" f WHERE f."employeeId" = p."id") AS photo, ${lookedAfter(v)} AS mine
+    COALESCE(e."knownFrom" <= ${day}::date, true) AS known, EXISTS (SELECT 1 FROM "EmployeePhoto" f WHERE f."employeeId" = p."id") AS photo, ${lookedAfter(v)} AS mine,
+    EXISTS (SELECT 1 FROM "EmploymentPeriod" w WHERE w."employeeId" = p."id" AND w."joinedOn" = p."joinedOn" AND w."employerId" IS NOT NULL) AS "offRole"
   FROM employees_as_of(${day}::date) p JOIN "Employee" e ON e."id" = p."id" JOIN employees_as_of(${v.today}::date) t ON t."id" = p."id" LEFT JOIN "Employee" m ON m."id" = p."managerId"
     LEFT JOIN "OrgItem" g ON g."id" = p."designationId" LEFT JOIN "OrgItem" d ON d."id" = p."departmentId" LEFT JOIN "OrgItem" l ON l."id" = p."locationId"
   WHERE p."status" IN ('active', 'notice') ORDER BY p."name", p."id"`;
@@ -53,10 +55,10 @@ export async function chartOn(v: Viewer, asked: Day): Promise<Chart> {
   const open = new Set(rows.filter((r) => everyone || r.mine).map((r) => r.id)), shown = new Set(open);
   for (const r of rows) if (open.has(r.id)) for (const m of above(r)) shown.add(m.id);
 
-  for (const { id, name, job, departmentId, department, location, workEmail, managerId, photo } of rows) {
+  for (const { id, name, job, departmentId, department, location, workEmail, managerId, photo, offRole, mine } of rows) {
     if (!shown.has(id)) continue;
     const always = { id, name, job, managerId, direct: 0, all: 0 };
-    people.set(id, open.has(id) ? { ...always, departmentId, department, location, workEmail, photo, open: true } : { ...always, departmentId: null, department: null, location: null, workEmail: null, photo: false, open: false });
+    people.set(id, open.has(id) ? { ...always, departmentId, department, location, workEmail, photo, open: true, ...(offRole && mine && { offRole }) } : { ...always, departmentId: null, department: null, location: null, workEmail: null, photo: false, open: false });
   }
   for (const id of people.keys()) {
     const r = here.get(id)!, manager = people.get(r.managerId ?? "");
@@ -80,11 +82,12 @@ export async function chartBook(v: Viewer, asked: Day): Promise<Buffer> {
   const c = await chartOn(v, asked), rows = [...c.people.values()].filter((p) => p.open);
   const left = new Map(c.managerLeft.flatMap((m) => m.team.map((id): [string, string] => [id, `${m.name} (has left)`]))), unknown = new Set(c.unknown);
   await prisma.auditLog.create({ data: { actorId: v.userId, action: "chart.export", entity: "employee", meta: { day: c.day, people: rows.length } } });
+  const some = rows.some((p) => p.offRole);
   return writeBook([{
-    name: `Organisation ${c.day}`, columns: ["Name", "Job", "Department", "Location", "Work email", "Manager", "Manager’s work email", "Direct reports", "All reports"],
+    name: `Organisation ${c.day}`, columns: ["Name", "Job", "Department", "Location", "Work email", "Manager", "Manager’s work email", "Direct reports", "All reports", ...(some ? ["Employed by"] : [])],
     rows: rows.map((p) => {
       const m = c.people.get(p.managerId ?? "");
-      return [p.name, p.job ?? "", p.department ?? "", p.location ?? "", p.workEmail ?? "", m?.name ?? left.get(p.id) ?? (unknown.has(p.id) ? "Not known" : ""), m?.workEmail ?? "", p.direct, p.all];
+      return [p.name, p.job ?? "", p.department ?? "", p.location ?? "", p.workEmail ?? "", m?.name ?? left.get(p.id) ?? (unknown.has(p.id) ? "Not known" : ""), m?.workEmail ?? "", p.direct, p.all, ...(some ? [p.offRole ? "Off-role" : "Us"] : [])];
     }),
   }]);
 }
@@ -111,8 +114,8 @@ export async function profileFor(v: Viewer, id: string): Promise<Profile | null>
   };
 }
 
-/** `people`: those in it itself; `all`: with the departments inside it. `head`: who heads it today, and empty on any other day, since only today's is kept. */
-export type ChartDepartment = { id: string; name: string; parentId: string | null; head: { id: string; name: string; job: string | null } | null; people: string[]; all: number };
+/** `people`: those in it itself; `all`: our own people, with the departments inside it, and `offRole` the agencies' beside them. `head`: who heads it today, and empty on any other day, since only today's is kept. */
+export type ChartDepartment = { id: string; name: string; parentId: string | null; head: { id: string; name: string; job: string | null } | null; people: string[]; all: number; offRole: number };
 
 /** Who heads each department today; nobody where they have left. The reader may be HR for other places: whom to go to is for everyone (D10). */
 export const headsOn = async (today: Day) => {
@@ -129,7 +132,7 @@ export async function departmentsOn(v: Viewer, chart: Chart): Promise<{ chart: C
     chart.day !== v.today ? null : headsOn(v.today),
   ]);
   const head = (id: string) => { const h = heads?.get(id); return h ? { id: h.id, name: h.name, job: h.job } : null; };
-  const all = new Map(items.map((i): [string, ChartDepartment] => [i.id, { id: i.id, name: i.name, parentId: onDay({ parentId: i.parentId }, i.past as Past<{ parentId: string | null }>, chart.day).parentId, head: head(i.id), people: [], all: 0 }]));
+  const all = new Map(items.map((i): [string, ChartDepartment] => [i.id, { id: i.id, name: i.name, parentId: onDay({ parentId: i.parentId }, i.past as Past<{ parentId: string | null }>, chart.day).parentId, head: head(i.id), people: [], all: 0, offRole: 0 }]));
   for (const x of all.values()) if (x.parentId && !all.has(x.parentId)) x.parentId = null; // inside one that is retired
   const none: string[] = [];
   for (const p of chart.people.values()) {
@@ -138,7 +141,7 @@ export async function departmentsOn(v: Viewer, chart: Chart): Promise<{ chart: C
     if (!own) { none.push(p.id); continue; }
     own.people.push(p.id);
     const passed = new Set<ChartDepartment>();
-    for (let at: ChartDepartment | undefined = own; at && !passed.has(at); at = all.get(at.parentId ?? "")) { at.all++; passed.add(at); }
+    for (let at: ChartDepartment | undefined = own; at && !passed.has(at); at = all.get(at.parentId ?? "")) { at[p.offRole ? "offRole" : "all"]++; passed.add(at); }
   }
   return { chart, departments: [...all.values()], none };
 }
@@ -184,7 +187,7 @@ export async function gapsFor(v: Viewer): Promise<Gaps> {
 }
 
 export type DepartmentPage = {
-  id: string; name: string; day: Day; above: { id: string; name: string }[]; head: ChartDepartment["head"]; all: number; people: ChartPerson[]; inner: ChartDepartment[];
+  id: string; name: string; day: Day; above: { id: string; name: string }[]; head: ChartDepartment["head"]; all: number; offRole: number; people: ChartPerson[]; inner: ChartDepartment[];
   places: { name: string; n: number }[]; // where they all work, inner departments included
   jobs: { id: string; title: string; left: number }[] | null; // for HR: with places to fill
   joiners: { name: string; on: Day; href: string }[] | null; // for HR: accepted an offer or on record, and not here yet
@@ -210,7 +213,7 @@ export async function departmentFor(v: Viewer, id: string, day: Day): Promise<De
       ORDER BY 2, 1`,
   ]);
   return {
-    id, name: it.name, day: chart.day, above: above.map((x) => ({ id: x.id, name: x.name })), head: it.head, all: it.all, people: it.people.map((x) => chart.people.get(x)!),
+    id, name: it.name, day: chart.day, above: above.map((x) => ({ id: x.id, name: x.name })), head: it.head, all: it.all, offRole: it.offRole, people: it.people.map((x) => chart.people.get(x)!),
     inner: departments.filter((x) => x.parentId === id), places: [...places].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)), jobs, joiners,
   };
 }

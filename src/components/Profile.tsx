@@ -41,6 +41,7 @@ export default async function Profile({ viewer, base, id }: { viewer: Viewer; ba
             <Facts rows={[
               ["Department", person.departmentId && <Link href={`${base}/departments/${person.departmentId}`} className="hover:underline">{person.department}</Link>], ["Location", person.location],
               ["Work email", person.workEmail && <a href={`mailto:${person.workEmail}`} className="break-all text-brand-600 hover:underline">{person.workEmail}</a>],
+              ...(person.offRole ? [["Employed by", "An agency (off-role)"] as [string, string]] : []),
               ...(p.joinedOn ? [["Joined", showDay(p.joinedOn)] as [string, string]] : []),
             ]} />
           </Card>

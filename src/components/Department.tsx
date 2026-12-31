@@ -5,14 +5,15 @@ import { departmentFor } from "@/lib/people/chart";
 import { LEVEL } from "@/lib/people/chart-view";
 import { isDay, showDay } from "@/lib/people/fields";
 import Face from "./Face";
-import { Card, Facts, PageHeader, Pager, pageOf } from "./ui";
+import { people } from "./OrgChart";
+import { Badge, Card, Facts,PageHeader, Pager, pageOf } from "./ui";
 
 /** A department: who heads it, who is in it and what is inside it (FR-C6). */
 export default async function Department({ viewer, base, id, s }: { viewer: Viewer; base: string; id: string; s: { on?: string; page?: string } }) {
   const day = viewer.scope && isDay(s.on) ? s.on : viewer.today, d = await departmentFor(viewer, id, day);
   if (!d) notFound();
   const page = pageOf(s.page), past = d.day !== viewer.today, on = past ? `?on=${d.day}` : "", to = (x: string) => `${base}/departments/${x}${on}`;
-  const count = `${d.all.toLocaleString("en-IN")} ${d.all === 1 ? "person" : "people"}`;
+  const count = people(d.all, d.offRole);
   return (
     <>
       <PageHeader title={d.name} subtitle={`${count}${d.inner.length ? ", with the departments inside it" : ""}${past ? `, on ${showDay(d.day)}` : ""}.`} actions={<Link href={`${base}?view=department${past ? `&on=${d.day}` : ""}`} className="btn-outline">All departments</Link>} />
@@ -27,7 +28,7 @@ export default async function Department({ viewer, base, id, s }: { viewer: View
           </Card>
           {d.inner.length > 0 && (
             <Card title={`Inside it (${d.inner.length})`} pad={false}>
-              <ul className="divide-y divide-ink-100">{d.inner.map((x) => <li key={x.id} className="flex justify-between gap-4 px-5 py-3 text-sm"><span className="min-w-0 break-words"><Link href={to(x.id)} className="font-semibold hover:underline">{x.name}</Link>{x.head && <span className="block text-ink-600">Headed by {x.head.name}</span>}</span><span className="tabular-nums text-ink-600">{x.all}</span></li>)}</ul>
+              <ul className="divide-y divide-ink-100">{d.inner.map((x) => <li key={x.id} className="flex justify-between gap-4 px-5 py-3 text-sm"><span className="min-w-0 break-words"><Link href={to(x.id)} className="font-semibold hover:underline">{x.name}</Link>{x.head && <span className="block text-ink-600">Headed by {x.head.name}</span>}</span><span className="shrink-0 tabular-nums text-ink-600">{x.all}{x.offRole > 0 && ` and ${x.offRole} off-role`}</span></li>)}</ul>
             </Card>
           )}
           {d.jobs && !past && (
@@ -43,12 +44,12 @@ export default async function Department({ viewer, base, id, s }: { viewer: View
         </div>
         <div>
           <Card title={`In ${d.name} itself (${d.people.length})`} pad={false}>
-            {d.people.length === 0 ? <p className="p-5 text-sm text-ink-600">Nobody. {d.all > 0 && "Everyone is in a department inside it."}</p> : (
+            {d.people.length === 0 ? <p className="p-5 text-sm text-ink-600">Nobody. {d.all + d.offRole > 0 && "Everyone is in a department inside it."}</p> : (
               <ul className="divide-y divide-ink-100">
                 {d.people.slice((page - 1) * LEVEL, page * LEVEL).map((p) => (
                   <li key={p.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
                     <Face id={p.id} name={p.name} photo={p.photo} />
-                    <span className="min-w-0 break-words"><Link href={past ? `/console/employees/${p.id}${on}` : `${base}/people/${p.id}`} prefetch={false} className="font-semibold hover:underline">{p.name}</Link><span className="block text-ink-600">{[p.job, p.location].filter(Boolean).join(" · ")}</span></span>
+                    <span className="min-w-0 break-words"><Link href={past ? `/console/employees/${p.id}${on}` : `${base}/people/${p.id}`} prefetch={false} className="font-semibold hover:underline">{p.name}</Link>{p.offRole && <Badge className="ml-2">Off-role</Badge>}<span className="block text-ink-600">{[p.job, p.location].filter(Boolean).join(" · ")}</span></span>
                   </li>
                 ))}
               </ul>

@@ -21,6 +21,7 @@ export type Timeline = Person & {
   holidayOn: (day: Day) => string | undefined;
   days: (from: Day, to: Day) => DayKind[];
   here: (day: Day) => boolean; // works here then, now or the time before
+  ours: (day: Day) => boolean; // false: on an agency's payroll then, so no leave policy, attendance or company policy (people/ours.ts)
   marksBy: (day: Day) => AttendanceRule | null; // null: doesn't mark attendance
   theirsSince: (x: Whose & { past: Past<Whose> }, day: Day) => Day | null; // since when without a break, this time here. null: not theirs that day
 };
@@ -82,7 +83,7 @@ export async function timelines(db: Db, ids: string[] | null, today: Day, { inst
   const who = ids && { employeeId: { in: ids } };
   const [l, people, changes, own, picks] = await Promise.all([
     lists(db),
-    db.employee.findMany({ where: ids ? { id: { in: ids } } : {}, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, number: true, name: true, periods: { orderBy: { joinedOn: "asc" }, select: { joinedOn: true, lastDay: true } } } }),
+    db.employee.findMany({ where: ids ? { id: { in: ids } } : {}, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, number: true, name: true, periods: { orderBy: { joinedOn: "asc" }, select: { joinedOn: true, lastDay: true, employerId: true } } } }),
     db.employmentChange.findMany({ where: { ...who, current: true, field: { in: [...RULES] } }, orderBy: { startsOn: "asc" }, select: { employeeId: true, field: true, itemId: true, employmentType: true, startsOn: true } }),
     db.patternFor.findMany({ where: { ...who }, orderBy: { startsOn: "asc" }, select: { employeeId: true, patternId: true, startsOn: true } }),
     db.holidayPick.findMany({ where: { ...who }, select: { employeeId: true, holidayId: true } }),
@@ -101,6 +102,7 @@ export async function timelines(db: Db, ids: string[] | null, today: Day, { inst
     const n = Math.max(0, p.periods.findLastIndex((x) => toDay(x.joinedOn) <= today));
     const { joinedOn, lastDay } = p.periods[n];
     const [joined, first] = [toDay(joinedOn), toDay(p.periods[0].joinedOn)];
+    const ours = (day: Day) => (p.periods.findLast((x) => toDay(x.joinedOn) <= day) ?? p.periods[0]).employerId === null;
     const moves = Map.groupBy((changesOf.get(p.id) ?? []).map((c) => ({ field: c.field as Field, value: c.itemId ?? c.employmentType, from: toDay(c.startsOn) })), (c) => c.field);
     // Before they first joined, what they have on that day: as employees_as_of() does.
     const at = (day: Day): At => Object.fromEntries([...moves].map(([field, rows]) => [field, rows.findLast((r) => r.from <= (day > first ? day : first))?.value ?? null]));
@@ -118,6 +120,7 @@ export async function timelines(db: Db, ids: string[] | null, today: Day, { inst
       return l.patterns.find((x) => (named ? x.id === named : x.forAll || (x.groupId !== null && inGroup(x.groupId, day)))) ?? OFFICE_WEEK;
     }, first);
     const policies = stretch(l.policies.flatMap((x) => [x.startsOn, ...(x.endsOn ? [addDays(x.endsOn, 1)] : [])]), (day): Policy | null => {
+      if (!ours(day)) return null;
       const type = at(day).EMPLOYMENT_TYPE;
       return l.policies.find((x) => x.startsOn <= day && (!x.endsOn || day <= x.endsOn) && (x.groupId ? inGroup(x.groupId, day) : !!type && type !== "CONTRACTOR")) ?? null;
     }, joined);
@@ -136,16 +139,16 @@ export async function timelines(db: Db, ids: string[] | null, today: Day, { inst
     const rostered = new Map((rosterOf.get(p.id) ?? []).map((r) => [toDay(r.day), r]));
     const known = new Map<string, number>();
     return [p.id, {
-      id: p.id, number: p.number, name: p.name, joinedOn: joined, lastDay: lastDay && toDay(lastDay), spell: n + 1, at, patternOn, holidayOn,
+      id: p.id, number: p.number, name: p.name, joinedOn: joined, lastDay: lastDay && toDay(lastDay), spell: n + 1, at, patternOn, holidayOn, ours,
       spans: policies.filter((x, i) => x.is !== policies[i - 1]?.is).map((x) => ({ from: x.from, policy: x.is })),
       days: (from, to) => calendar(patternOn, holidayOn, from, to, (day) => rostered.get(day)?.work),
       here: (day) => p.periods.some((x) => toDay(x.joinedOn) <= day && (!x.lastDay || toDay(x.lastDay) >= day)),
       marksBy: (day) => {
-        const rule = marks.findLast((x) => x.from <= day)?.is ?? null, shift = l.shifts.get(rostered.get(day)?.shiftId ?? "");
+        const rule = (ours(day) && marks.findLast((x) => x.from <= day)?.is) || null, shift = l.shifts.get(rostered.get(day)?.shiftId ?? "");
         return rule && shift ? { ...rule, shift } : rule;
       },
       theirsSince: (x, day) => {
-        if (day < joined || (lastDay && day > toDay(lastDay))) return null;
+        if (day < joined || (lastDay && day > toDay(lastDay)) || !ours(day)) return null;
         if (x.groupId === null && !x.past.length) return x.retired ? null : joined; // most policies: for everyone, always
         const theirs = (d: Day) => {
           const { groupId, retired } = onDay<Whose>(x, x.past, d), group = l.groups.get(groupId ?? "");

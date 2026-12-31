@@ -10,7 +10,8 @@ import PrintButton from "./PrintButton";
 import { Badge, Card, cx, Empty, Field, PageHeader, Tabs } from "./ui";
 
 export type ChartQuery = { open?: string; who?: string; q?: string; on?: string; view?: string };
-const people = (n: number) => `${n.toLocaleString("en-IN")} ${n === 1 ? "person" : "people"}`;
+/** Our own people, and those on an agency's payroll beside them (field-hiring D10). */
+export const people = (n: number, offRole = 0) => `${n.toLocaleString("en-IN")} ${n === 1 ? "person" : "people"}${offRole ? ` and ${offRole.toLocaleString("en-IN")} off-role` : ""}`;
 export const reports = (p: ChartPerson) => (p.direct ? `${p.direct.toLocaleString("en-IN")} direct${p.all > p.direct ? `, ${p.all.toLocaleString("en-IN")} in all` : ""}` : null);
 
 /** The chart, under /console for HR and under /my for whoever works here. What may be on it is decided in lib/people/chart; only the address in front differs. */
@@ -20,9 +21,9 @@ export default async function OrgChart({ viewer, base, s }: { viewer: Viewer; ba
   const link = (x: ChartQuery) => { const text = new URLSearchParams({ ...(past && { on: day }), ...x }).toString(); return text ? `${base}?${text}` : base; };
   const found = q ? findOn(chart, q) : [];
   if (found.length === 1) redirect(link({ who: found[0].id }));
-  const open = openedFrom(chart, s), shown = [...chart.people.values()].filter((p) => p.open).length, me = viewer.employeeId && chart.people.has(viewer.employeeId) ? viewer.employeeId : null;
-  const subtitle = !hr ? `${people(shown)} working here today.`
-    : `${people(shown)}${viewer.scope === "all" || (viewer.employed && !past) ? "" : ` in the places you look after, with ${past ? "their managers" : "those above them"}. Every count is of the people you see here`}${past ? `, on ${showDay(day)}` : ""}.`;
+  const open = openedFrom(chart, s), seen = [...chart.people.values()].filter((p) => p.open), shown = seen.length, offRole = seen.filter((p) => p.offRole).length, count = people(shown - offRole, offRole), me = viewer.employeeId && chart.people.has(viewer.employeeId) ? viewer.employeeId : null;
+  const subtitle = !hr ? `${count} working here today.`
+    : `${count}${viewer.scope === "all" || (viewer.employed && !past) ? "" : ` in the places you look after, with ${past ? "their managers" : "those above them"}. Every count is of the people you see here`}${past ? `, on ${showDay(day)}` : ""}.`;
   return (
     <>
       <PageHeader title="Organisation chart" subtitle={subtitle}
@@ -98,7 +99,7 @@ function People({ c, o, link, href, me, fix, cut }: { c: Chart; o: Open; link: (
         <Face id={p.id} name={p.name} photo={p.photo && !o.all} />
         <div className="min-w-0 flex-1 sm:flex sm:items-start sm:justify-between sm:gap-4">
           <div className="min-w-0">
-            <span className="break-words font-semibold text-ink-900">{at ? <Link href={at} prefetch={false} className="hover:underline">{p.name}</Link> : p.name}</span>{p.id === me && <Badge className="ml-2">You</Badge>}
+            <span className="break-words font-semibold text-ink-900">{at ? <Link href={at} prefetch={false} className="hover:underline">{p.name}</Link> : p.name}</span>{p.id === me && <Badge className="ml-2">You</Badge>}{p.offRole && <Badge className="ml-2">Off-role</Badge>}
             <span className="block break-words text-ink-600">{[p.job, p.department].filter(Boolean).join(" · ")}</span>
           </div>
           {p.direct > 0 && <span className="shrink-0 tabular-nums text-ink-600">{reports(p)}</span>}
@@ -126,7 +127,7 @@ function Departments({ departments, none, base, on }: { departments: ChartDepart
         <li key={d.id}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 py-2 text-sm">
             <span className="min-w-0 break-words"><Link href={`${base}/departments/${d.id}${on ? `?on=${on}` : ""}`} prefetch={false} className="font-semibold text-ink-900 hover:underline">{d.name}</Link>{d.head && <span className="block text-ink-600">Headed by {d.head.name}</span>}</span>
-            <span className="tabular-nums text-ink-600">{people(d.all)}{d.all > d.people.length && d.people.length > 0 && `, ${d.people.length} in it directly`}</span>
+            <span className="tabular-nums text-ink-600">{people(d.all, d.offRole)}{d.all + d.offRole > d.people.length && d.people.length > 0 && `, ${d.people.length} in it directly`}</span>
           </div>
           {within.has(d.id) && list(d.id, true)}
         </li>

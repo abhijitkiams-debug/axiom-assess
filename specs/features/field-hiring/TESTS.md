@@ -24,7 +24,7 @@ Every person, lender and amount in the tests is made up.
 | AC-10 companies, phone, keyboard | `isolation.test.ts`, `companies.test.ts`, `lock.test.ts`; browser, below |
 | Going back | `tables` "going back"; `companies.test.ts` "undo restores release 1 exactly" |
 
-AC-3, AC-8, FR-A9, FR-A10, FR-A13 and the rest of FR-A12 come with release 25; AC-6, AC-7 and AC-9 with later parts.
+AC-3, AC-8, FR-A9, FR-A10, FR-A13 and the rest of FR-A12: release 25, below; AC-6, AC-7 and AC-9 with later parts.
 
 | Check | Result |
 |---|---|
@@ -38,3 +38,35 @@ AC-3, AC-8, FR-A9, FR-A10, FR-A13 and the rest of FR-A12 come with release 25; A
 Not tested: a real phone, a screen reader.
 
 Live, release 24, 2026-12-31: backup of 95 tables first. The migration ran, the four new tables are locked and empty; 53,339 rows, none changed. The sign-in page answered 200 in all 166 tries during the deploy; every mandates page asks for a sign-in. The build sat about 13 minutes on Railway before it moved by itself. Not tried signed in on live.
+
+## Release 25: offers and the end (Part A, second half)
+
+`pay`, `visits`, `offrole`, `figures`, `tables25` = `tests/integration/field-pay.test.ts`, `visits.test.ts`, `off-role.test.ts`, `field-figures.test.ts`, `field-offer-tables.test.ts`; `terms` = `tests/unit/offer-terms.test.ts`.
+
+| Criterion | Tested by |
+|---|---|
+| FR-A9, D7 the salary offered, in two parts | `pay` "whole rupees and a sensible percentage", "whoever records the salary prepared the offer"; `tables25` "what was approved stays" |
+| D8 who reads it, each time logged | `pay` "only whoever may see the offer reads it"; "30 days after an offer ended its salary is cleared" |
+| FR-A10 the letter, from a template or uploaded | `pay` "the letter is made from the salary", "HR can't type the amounts", "an uploaded letter stays as it is"; `terms` "what still stops an offer from being submitted" |
+| AC-8 TDS and the agency's fee stay apart | `pay` "never the two that stay apart", "give nothing away that stays apart", "opened in one file only" |
+| D10 off-role people | `offrole`, all; `tables25` "everyone of before reads as employed by us" |
+| Who fills a place, BR-1 | `visits` "joining fills nothing, a first visit does", "one person never fills two places", "with every place filled" |
+| FR-A13 backed out and replace | `visits` "backed out", "the reason and Replace", "Replace: once each", "a yes that was followed by a new version" |
+| AC-3 the sheet worked out by hand; day 29, 30, 31 | `visits` "a sheet worked out by hand", "day 29 is on the list and day 30 isn't" |
+| FR-A12 the figures | `figures`, all: each number against its list, for HR and each recruiter |
+| AC-1 who sees and does what | `visits` "nobody records, takes back or replaces for someone they referred", "a recruiter sees their own"; `figures` "nobody else"; `tests/integration/isolation.test.ts` |
+| AC-4 the days, with the new last stage | `tests/integration/field-stage.test.ts`, `field-people.test.ts` |
+| AC-10 companies, phone, keyboard | `isolation.test.ts`, `companies.test.ts`, `lock.test.ts`; browser, below |
+
+Tests of before that had to change, each by design: a mandate offer now needs a salary before it is submitted (`field-people` setup); "accepted" is no longer the last stage and the new one has days (`field-stage`, `field-lists`, `mandates`, `isolation`); in a mandate a first visit fills the place, not the acceptance.
+
+| Check | Result |
+|---|---|
+| Speed: 500 mandates, 50,000 people, 5,000 offers | Figures 0.19 s for HR and 0.15 s for a recruiter, the dashboard's stages 0.18 s, the list of mandates 0.04 to 0.19 s, 500 people who backed out 0.12 s, everyone who is late 0.29 s. The limit is 2 s |
+| Each rule broken on purpose | 43 rules, all caught. Three were missed at first and got a test |
+| Browser, 1360 and 375 px | As HR, recruiter and an off-role person: every figure against its list (24), backed out and Replace, a first visit too early and then by keyboard, a filled mandate closed, a draft offer with its salary, the letter from a template, agency payroll, a new offer in and outside a mandate, the employee's page, templates, dashboard, documents. No card or page wider than the screen, no error in the console |
+| Type check, lint, build | Clean |
+| All tests, on the final code | 1,467 of 1,467 pass, none skipped |
+| Rehearsal on a copy of live (backup of 2026-12-31 15:50, no way to the internet) | Three new tables, all locked; 53,339 rows, none changed. Undone and run again while unused; the undo is refused once used. Old and new pages answer for HR and a recruiter, who is turned away from offers. Release 24 runs on the new database, used. At start-up it gave the three made-up candidates a login ID, as every start does; nothing else changed |
+
+Not tested: a real phone, a screen reader.

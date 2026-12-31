@@ -631,3 +631,22 @@ Change: a new role, Recruiter, who sees only the mandates assigned to them (ADR-
 Remaining: a recruiter could sign in as the person before they do and give the consent for them. It is logged. This is so until email starts.
 
 Status: independent review done, 4 security findings fixed (specs/features/field-hiring/REVIEW.md, 1, 2, 4 and 5).
+
+## 2026-12-31: Field hiring, release 25: salary offered, off-role people, first visits
+
+Change: Axiom keeps the salary offered, for the first time (owner's answer 3, 2026-12-30; SPEC D7, D8). Off-role people are on an agency's payroll. HR records first visits and replaces whoever backed out.
+
+| Threat | Mitigation |
+|---|---|
+| A salary is read by someone who shouldn't | Sealed (ADR-008), never sent with a page. Read only by HR who may see that offer, never their own, also not under a second account; each reading is logged before it is opened |
+| TDS or the agency's fee reaches a letter, or the person | Sealed apart from the rest, under its own name. What makes letters is never given that part; a test holds that one file alone can open it, and searches letters, pages, downloads and the log for made-up amounts |
+| A salary is changed after approval | The database refuses it, for the amounts, the time and the employer. Whoever records it counts as having prepared the offer, so somebody else approves |
+| A salary outlives its offer | Cleared with the letter, 30 days after the offer ended |
+| A recruiter acts past their part | They record no visit, replace nobody and see no reason HR wrote; they can't turn down somebody who joined |
+| Favouring someone they referred, or themselves | Refused for visits, replacing and salary |
+| Colleagues learn who is off-role | Told only to HR who look after them |
+| One company sees another | All three new tables are under the company lock; the two-company test covers the new pages and actions |
+
+Remaining: a salary first recorded after approval can be corrected; each save is logged.
+
+Status: independent review done; findings 4, 6, 9, 10 and 13 in specs/features/field-hiring/REVIEW.md are fixed.

@@ -9,9 +9,10 @@ import { checked, type Checked } from "../offers/files";
 import { fill, knownBlanks } from "../offers/letter";
 import { cleanTyped, recordTerms, type FromTemplate, type Typed } from "../offers/offers";
 import { unprintable } from "../offers/pdf";
-import { findPeople, inScope, mayManage, type Viewer } from "../people/access";
+import { findPeople, inScope, mayManage, personOn, type Viewer } from "../people/access";
 import { log, peopleWrite, Refused, type Tx } from "../people/changes";
 import { showDay } from "../people/fields";
+import { NOT_OUR_LETTER, offRole } from "../people/ours";
 import { isUniqueViolation } from "../students";
 import { theirs } from "./exits";
 import { already, ANYONE, HAS_ONE, makeLetterFor, releaseLetter } from "./letters";
@@ -31,6 +32,7 @@ export async function askLetter(v: Viewer, templateId: string, forWhom: string):
   if (!v.employeeId || !v.employed) throw new Refused("Your record was not found, or you don't work here today.");
   const employeeId = v.employeeId, who = forWhomFrom(forWhom), t = (await askable()).find((x) => x.id === templateId);
   if (!t) throw new Refused("Choose a letter from the list.");
+  if ((await offRole([await personOn(employeeId, v.today)])).size) throw new Refused("You are on an agency’s payroll, so your letters come from the agency.");
   if ((await unprintable([who ?? ""]))[0]) throw new Refused("Axiom can't print some of that in a letter. Say who it is for in English letters.");
   try {
     return await prisma.$transaction(async (tx) => {
@@ -139,8 +141,8 @@ export async function checkMany(v: Viewer, x: Many): Promise<{ ready: string[]; 
   if (!t || t.purpose !== "GENERAL" || t.retired) throw new Refused("Choose a letter template from the list.");
   const known = knownBlanks("GENERAL"), typed = cleanTyped(x.typed), forWhom = forWhomFrom(x.forWhom) ?? ANYONE;
   const people = (await findPeople(v, x.ids.filter(isId), "full")).filter((p) => inScope(v.scope, p));
-  const [terms, have] = await Promise.all([
-    recordTerms(people),
+  const [terms, agency, have] = await Promise.all([
+    recordTerms(people), offRole(people),
     prisma.employeeFile.findMany({ where: { employeeId: { in: people.map((p) => p.id) }, purpose: "GENERAL", ...already() }, select: { employeeId: true, name: true } }),
   ]);
   const made = people.map((p) => ({ p, ...fill(t.body, { ...terms.get(p.id), today: showDay(v.today), "for whom": forWhom, "letter number": `${v.today.slice(0, 4)}-00000` }, typed, known) }));
@@ -151,6 +153,7 @@ export async function checkMany(v: Viewer, x: Many): Promise<{ ready: string[]; 
     const file = checked(new Uint8Array(), "pdf", `${t.name} ${m.p.name}`).name; // as makeLetterFor names it
     const no = v.selves.includes(m.p.id) ? "This is you."
       : m.p.status !== "active" && m.p.status !== "notice" ? "Doesn't work here today."
+      : agency.has(m.p.id) ? NOT_OUR_LETTER
       : m.empty.length ? `No ${m.empty.join(", no ")} on record.`
       : have.some((f) => f.employeeId === m.p.id && f.name === file) ? HAS_ONE : odd[i];
     if (no) left.push({ id: m.p.id, name: m.p.name, why: no });

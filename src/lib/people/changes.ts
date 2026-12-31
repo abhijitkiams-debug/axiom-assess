@@ -166,7 +166,7 @@ export async function checkAll(tx: Tx, actor: Actor, ids: string[], from: Day) {
 
 /* ------------------------------ The writes ------------------------------ */
 
-export type NewEmployee = { number: string; name: string; workEmail: string | null; joinedOn: Day; values: Values };
+export type NewEmployee = { number: string; name: string; workEmail: string | null; joinedOn: Day; values: Values; /** The agency whose payroll they are on. Nobody: ours. */ employerId?: string | null };
 
 const cleanEmail = (e: string | null) => e?.trim().toLowerCase() || null;
 async function checkEmail(tx: Tx, actor: Actor, email: string | null, except = "") {
@@ -210,7 +210,7 @@ export async function addEmployeeIn(tx: Tx, actor: Actor, x: NewEmployee): Promi
   if (await tx.employee.findFirst({ where: { number: { equals: number.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } }, select: { id: true } })) throw new Refused("There is already an employee with this number. Numbers are never used twice.");
   const workEmail = cleanEmail(x.workEmail);
   await checkEmail(tx, actor, workEmail);
-  const { id } = await tx.employee.create({ data: { number, name: x.name.trim(), workEmail, periods: { create: { joinedOn: new Date(x.joinedOn) } } }, select: { id: true } });
+  const { id } = await tx.employee.create({ data: { number, name: x.name.trim(), workEmail, periods: { create: { joinedOn: new Date(x.joinedOn), employerId: x.employerId } } }, select: { id: true } });
   for (const [field, value] of given(x.values)) if (value !== null) await addRow(tx, actor, id, { field, value, startsOn: x.joinedOn, reason: "Joined" });
   await check(tx, actor, id, x.joinedOn);
   await log(tx, actor, "add", id, { number, joinedOn: x.joinedOn });
@@ -324,12 +324,12 @@ export async function setLeavingIn(tx: Tx, actor: Actor, id: string, version: nu
 
 /** The same record, with a new period (BR-7). */
 export const rehire = (actor: Actor, id: string, version: number, x: { joinedOn: Day; values: Values }) => peopleWrite((tx) => rehireIn(tx, actor, id, version, x));
-export async function rehireIn(tx: Tx, actor: Actor, id: string, version: number, x: { joinedOn: Day; values: Values }) {
+export async function rehireIn(tx: Tx, actor: Actor, id: string, version: number, x: Pick<NewEmployee, "joinedOn" | "values" | "employerId">) {
   await claim(tx, id, version);
   const { lastDay } = await latestPeriod(tx, id);
   if (!lastDay) throw new Refused("They have no last day, so they still work here.");
   if (x.joinedOn <= toDay(lastDay)) throw new Refused(`The new joining date must be after ${showDay(toDay(lastDay))}, their last day.`);
-  await tx.employmentPeriod.create({ data: { employeeId: id, joinedOn: new Date(x.joinedOn) }, select: { id: true } });
+  await tx.employmentPeriod.create({ data: { employeeId: id, joinedOn: new Date(x.joinedOn), employerId: x.employerId }, select: { id: true } });
   for (const [field, value] of given(x.values)) await addRow(tx, actor, id, { field, value, startsOn: x.joinedOn, reason: "Rejoined" });
   await check(tx, actor, id, x.joinedOn);
   await checkBack(tx, actor, id);

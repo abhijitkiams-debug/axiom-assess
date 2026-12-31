@@ -25,7 +25,7 @@ test("each stage is the first thing still missing, since the day the one before 
   await passed(`${k}r2`, id, "2026-12-24T06:00:00Z");
   assert.deepEqual(await at(id), ["OFFER", null, "2026-12-24"]);
   const o = await offered(k, id, "2026-12-28T06:00:00Z");
-  assert.deepEqual(await at(id), ["DONE", null, "2026-12-28"]);
+  assert.deepEqual(await at(id), ["FIRST_VISIT", null, "2026-12-28"]);
   await prisma.offer.update({ where: { id: o }, data: { state: "NO_SHOW", endedAt: new Date("2026-12-29T06:00:00Z") } });
   assert.deepEqual(await at(id), ["OUT", null, "2026-12-29"]);
   await offered(k, id);

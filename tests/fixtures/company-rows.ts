@@ -1,4 +1,4 @@
-import { sealBytes } from "../../src/lib/secrets";
+import { seal, sealBytes } from "../../src/lib/secrets";
 
 /** As the app seals it where the test has a key, so that a page can open it; elsewhere any bytes do. */
 const sealed = (words: string, purpose: string) => (process.env.SETTINGS_KEY || process.env.AUTH_SECRET ? `decode('${sealBytes(Buffer.from(words), purpose).toString("hex")}', 'hex')` : "'x'");
@@ -12,6 +12,7 @@ const PROCTORING = `{"webcam":false,"microphone":false,"fullscreen":false,"ident
 export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
   const id = (s: string) => `'${c}-${s}'`;
   const m = MARK[c];
+  const pay = (part: string, x: object) => (process.env.SETTINGS_KEY || process.env.AUTH_SECRET ? `'${seal(x, `offer-${part}:${c}-version2`)}'` : "'x'");
   const user = (key: string, role: string, college = false) =>
     `(${id(key)}, '${m} ${key}', '${role}', '${passwordHash}', '${c}-${key}@example.test', ${role === "CANDIDATE" ? `'${c.toUpperCase()}-${key.toUpperCase()}'` : "NULL"}, ${college ? id("college") : "NULL"}, '${c}')`;
   return [
@@ -178,6 +179,10 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "Application"(id, "openingId", name, phone, source, "consentText", "consentAt", "addedById", "companyId") VALUES (${id("field-application")}, ${id("field-opening")}, '${m} field person', '+91 91111 0000${c === "home" ? 1 : 2}', 'Recruiter', 'x', now(), ${id("recruiter")}, '${c}')`,
     `INSERT INTO "FieldDetail"("applicationId", city, "lastOrg", "broughtById", "companyId") VALUES (${id("field-application")}, '${m} home city', '${m} last organisation', ${id("recruiter")}, '${c}')`,
     `INSERT INTO "FieldException"(id, "applicationId", rule, why, "askedById", "companyId") VALUES (${id("exception")}, ${id("field-application")}, 'FIELD:birthDate', '${m} why not', ${id("recruiter")}, '${c}')`,
+    // Release 25: the pay of the offer that was accepted; a first visit in the mandate, and that place opened again, so nothing counts as filled.
+    `INSERT INTO "OfferPay"("versionId", terms, apart, "savedAt", "companyId") VALUES (${id("version2")}, ${pay("terms", { base: 1, variable: 0, pf: null })}, ${pay("apart", { tds: null, fee: null })}, now() - interval '1 day', '${c}')`,
+    `INSERT INTO "FirstVisit"("offerId", "mandateId", "on", "caseNumber", "recordedById", "companyId") VALUES (${id("offer2")}, ${id("mandate")}, current_date, '${m} case', ${id("hr")}, '${c}')`,
+    `INSERT INTO "Replacement"(id, "mandateId", "offerId", "byId", "companyId") VALUES (${id("replacement")}, ${id("mandate")}, ${id("offer2")}, ${id("hr")}, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

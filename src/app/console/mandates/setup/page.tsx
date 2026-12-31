@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Mandates setup" };
 
 const TITLE: Record<ListKind, string> = { LENDER: "Lenders", CITY: "Cities", AGENCY: "Agencies", STATE: "States" };
-const DAYS = { SOURCING: "Sourcing", ROUND: "Each round", OFFER: "Offer" } as const;
+const DAYS = { SOURCING: "Sourcing", ROUND: "Each round", OFFER: "Offer", FIRST_VISIT: "First visit" } as const;
 
 /** Lists, what is needed before round 1, and the days each stage may take (field-hiring FR-A1, FR-A6, FR-A12). */
 export default async function Setup() {
@@ -48,7 +48,7 @@ export default async function Setup() {
             {u.role === "SUPER_ADMIN" ? (
               <ActionForm action={keepStageDays}>
                 <p className="mb-3 text-sm text-ink-700">Working days. After them the person shows as late. A round with its own number of days keeps that.</p>
-                <div className="grid grid-cols-3 items-end gap-3">{WAITS.map((w) => <Field key={w} label={DAYS[w]}><input name={w} type="number" inputMode="numeric" min={1} max={60} required className="input" defaultValue={days[w]} /></Field>)}</div>
+                <div className="grid grid-cols-2 items-end gap-3">{WAITS.map((w) => <Field key={w} label={DAYS[w]}><input name={w} type="number" inputMode="numeric" min={1} max={60} required className="input" defaultValue={days[w]} /></Field>)}</div>
                 <div className="mt-4"><Submit>Save days</Submit></div>
               </ActionForm>
             ) : <p className="text-sm text-ink-700">{WAITS.map((w) => `${DAYS[w]}: ${days[w]}`).join(". ")}. A Company Admin can change them.</p>}

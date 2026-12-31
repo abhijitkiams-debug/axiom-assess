@@ -23,6 +23,7 @@ import { OWNERS } from "../offers/setup";
 import { yours } from "../openings/referrals";
 import { companyZone, peopleWhere, type Viewer } from "../people/access";
 import { addDays, showDay, todayIn, toDay, type Day } from "../people/fields";
+import { VISITED } from "../plan/inround";
 import { waitingInRounds, WHY, type Waiting } from "../plan/waiting";
 import { acceptances } from "../policies/policies";
 import type { DayKind } from "../time/calendar";
@@ -109,8 +110,8 @@ const mandateRows = async (c: Context, only: Prisma.Sql) => (!(await fieldOn()) 
 const LINES: Line[] = [
   {
     key: "mandates", section: "Hiring", one: "mandate past its target date", many: "mandates past their target date", limit: null, people: false,
-    about: "Open, with its target date behind it. One on hold isn’t counted.",
-    rows: async (c) => dated(c, "Target", (await mandateRows(c, Prisma.sql`p."state" = 'OPEN' AND m."targetOn" < ${c.v.today}::date`)).map(({ openOn: _, targetOn, ...m }) => ({ ...m, since: targetOn }))),
+    about: "Open, with its target date behind it. One on hold or filled isn’t counted.",
+    rows: async (c) => dated(c, "Target", (await mandateRows(c, Prisma.sql`p."state" = 'OPEN' AND m."targetOn" < ${c.v.today}::date AND ${VISITED} < p."places"`)).map(({ openOn: _, targetOn, ...m }) => ({ ...m, since: targetOn }))),
   },
   {
     key: "ungiven", section: "Hiring", one: "mandate without an assignee", many: "mandates without an assignee", limit: null, people: false,

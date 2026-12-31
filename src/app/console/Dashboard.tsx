@@ -3,12 +3,14 @@ import { Suspense, type ReactNode } from "react";
 import { isId } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { monthName } from "@/lib/exit/numbers";
+import { fieldStages } from "@/lib/field/figures";
 import { figuresFor, funnel, funnelChoices, type Figure, type FunnelQuery } from "@/lib/home/figures";
 import { homeFor, oldest, placesFrom, type Places } from "@/lib/home/lines";
 import { viewerFor, type Viewer } from "@/lib/people/access";
 import type { SessionUser } from "@/lib/session";
 import HomeFilters, { withQuery } from "@/components/HomeFilters";
 import { OpenRows } from "@/components/HomeRows";
+import StageCounts from "@/components/StageCounts";
 import { Badge, Card, cx, Empty, Field, PageHeader } from "@/components/ui";
 
 const one = (x: unknown) => (isId(x) ? x : undefined);
@@ -27,6 +29,7 @@ export default async function Dashboard({ u, s }: { u: SessionUser; s: Record<st
       <Suspense key={`open ${key}`} fallback={<Loading title="Open items" />}><Open v={v} f={f} /></Suspense>
       <Suspense key={`figures ${key}`} fallback={<Loading title="Last 12 months" />}><Figures v={v} f={f} /></Suspense>
       <Suspense key={`funnel ${key}`} fallback={<Loading title="Hiring funnel" />}><Funnel x={x} f={f} /></Suspense>
+      <Suspense key={`field ${key}`} fallback={null}><FieldHiring u={u} today={v.today} /></Suspense>
     </>
   );
 }
@@ -117,6 +120,14 @@ function OneFigure({ x, f }: { x: Figure; f: Places }) {
       <p className="mt-2 max-w-prose text-xs leading-relaxed text-ink-500">{x.how}</p>
     </div>
   );
+}
+
+/* ------------------------------ Field hiring ------------------------------ */
+
+/** Mandates are counted apart from other jobs, and for every place: they go by lender and city. */
+async function FieldHiring({ u, today }: { u: SessionUser; today: string }) {
+  const stages = await fieldStages(u, today).catch((e) => { console.error("[home] a figure failed", "field", e instanceof Error ? e.name : ""); return "failed" as const; });
+  return stages && <Card title="Field hiring, every place" action={<Link href="/console/mandates/figures" className="btn-outline btn-sm">All figures</Link>} className="mt-6">{stages === "failed" ? <Failed /> : <StageCounts stages={stages} />}</Card>;
 }
 
 /* ------------------------------ The funnel ------------------------------ */

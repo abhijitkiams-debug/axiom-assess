@@ -22,13 +22,13 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 
 | # | Task | How it's verified | Done |
 |---|---|---|---|
-| 11 | Migration `9m_field_offers` | Run, undone and run again; everyone of today reads as employed by us; release 24 runs on it | [ ] |
-| 12 | Salary beside the offer, and the letter | FR-A9, FR-A10, D7, D8, AC-8: made from a template and uploaded; second version; made-up amounts searched for in every letter, page, export and log; who may read; each opening logged | [ ] |
-| 13 | Off-role people | D10, section 9: leave, attendance, policies, letters, headcount and chart, before and after for the same people; off-role to on-role on one record | [ ] |
-| 14 | First visit, filled, backed out, replace | FR-A13, BR-1, AC-3: day 29, 30 and 31; before the first visit; never joined; replaced twice; filled mandate opens again; a sheet worked out by hand for a made-up year | [ ] |
-| 15 | Figures | FR-A12: each number against its list; by recruiter, agency, lender and state; a recruiter sees only their own | [ ] |
-| 16 | Screens for all of it | Loading, empty, error, done; HR finds the rest of the offer from the mandate | [ ] |
-| 17 | Role and two-company tests; speed again with a year of data; browser and keyboard; security and code review; rehearse on a live copy; documents; then release 25 (with your OK) | AC-1, AC-3, AC-8, AC-10; every criterion of Part A in TESTS.md | [ ] |
+| 11 | Migration `9m_field_offers` | Run, undone and run again; everyone of today reads as employed by us; release 24 runs on it | [x] |
+| 12 | Salary beside the offer, and the letter | FR-A9, FR-A10, D7, D8, AC-8: made from a template and uploaded; second version; made-up amounts searched for in every letter, page, export and log; who may read; each opening logged | [x] |
+| 13 | Off-role people | D10, section 9: leave, attendance, policies, letters, headcount and chart, before and after for the same people; off-role to on-role on one record | [x] |
+| 14 | First visit, filled, backed out, replace | FR-A13, BR-1, AC-3: day 29, 30 and 31; before the first visit; never joined; replaced twice; filled mandate opens again; a sheet worked out by hand for a made-up year | [x] |
+| 15 | Figures | FR-A12: each number against its list; by recruiter, agency, lender and state; a recruiter sees only their own | [x] |
+| 16 | Screens for all of it | Loading, empty, error, done; HR finds the rest of the offer from the mandate | [x] |
+| 17 | Role and two-company tests; speed again with a year of data; browser and keyboard; security and code review; rehearse on a live copy; documents; then release 25 (with your OK) | AC-1, AC-3, AC-8, AC-10; every criterion of Part A in TESTS.md | [ ] everything but the release itself, 2026-12-31 |
 
 ## Later releases
 Each gets its numbered tasks here before it begins. What must hold for each:

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
 import { peopleDb } from "../helpers/people";
-import { appUrl, EMPTY_MANDATES, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_FIELD_OFFERS, EMPTY_MANDATES, hasTestDb, prismaCli } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -15,7 +15,7 @@ before(async () => {
 });
 after(async () => { await d?.close(); });
 const no = (sql: string, why: RegExp) => assert.rejects(d.query(sql), why, sql);
-const file = (name: string) => prismaCli(["db", "execute", "--file", `prisma/migrations/9l_mandates/${name}`, "--url", d.url], d.url);
+const file = (name: string, of = "9l_mandates") => prismaCli(["db", "execute", "--file", `prisma/migrations/${of}/${name}`, "--url", d.url], d.url);
 const ask = (id: string, rule: string, by = "home-recruiter") => `INSERT INTO "FieldException"(id, "applicationId", rule, why, "askedById") VALUES ('${id}', 'home-field-application', '${rule}', 'x', '${by}')`;
 
 test("one mandate for an opening, one number in a company, and every choice from its list", opts, async () => {
@@ -69,6 +69,8 @@ test("going back: recruiters are switched off, mandates leave the public page; t
   assert.deepEqual(await d.query(`SELECT state FROM "Opening" WHERE id IN ('home-field-opening', 'other-field-opening')`), [{ state: "PAUSED" }, { state: "PAUSED" }]);
   assert.deepEqual(await d.query(`SELECT jsonb_array_length(holds) AS n, holds->0->'to' AS open FROM "Mandate" WHERE id = 'home-mandate'`), [{ n: 1, open: null }]);
   assert.equal((await d.query(`SELECT 1 FROM "User" WHERE role::text = 'RECRUITER'`)).length, 0);
+  for (const sql of EMPTY_FIELD_OFFERS) await d.query(sql);
+  assert.equal(file("undo.sql", "9m_field_offers").code, 0);
   for (const sql of EMPTY_MANDATES) await d.query(sql);
   const everyone = `SELECT id, role::text, active FROM "User" ORDER BY id`, people = await d.query(everyone), u = file("undo.sql");
   assert.equal(u.code, 0, u.out);

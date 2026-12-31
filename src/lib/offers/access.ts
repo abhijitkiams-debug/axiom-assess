@@ -31,11 +31,11 @@ const item = { select: { id: true, name: true, retiredOn: true } } as const;
 const file = { select: { id: true, name: true, size: true, sha256: true } } as const;
 const include = {
   candidate: { select: { id: true, name: true, email: true, loginId: true, mustChangePassword: true, lastLoginAt: true, profile: { select: { phone: true } } } },
-  drive: { select: { id: true, title: true } },
+  drive: { select: { id: true, title: true, opening: { select: { mandate: { select: { id: true, number: true } } } } } },
   joining: { select: { id: true, joinOn: true } },
   versions: {
     orderBy: { number: "desc" },
-    include: { entity: item, location: item, department: item, grade: item, designation: item, costCentre: item, manager: { select: { id: true, number: true, name: true } }, letter: file, signed: file },
+    include: { entity: item, location: item, department: item, grade: item, designation: item, costCentre: item, manager: { select: { id: true, number: true, name: true } }, letter: file, signed: file, pay: { select: { savedAt: true } }, employer: { select: { id: true, name: true } } },
   },
 } satisfies Prisma.OfferInclude;
 type Row = Prisma.OfferGetPayload<{ include: typeof include }>;
@@ -96,12 +96,13 @@ export function offersFor(v: Viewer, of: { candidateId: string } | { driveId: st
 }
 
 const OPENED: Record<string, string> = { SIGNED: "the signed copy", DOCUMENT: "a document", APPOINTMENT: "the appointment letter", APPOINTMENT_SIGNED: "the signed appointment letter" };
+const OPENINGS = ["offer.open", "offer.pay-open"];
 export type HistoryLine = { id: string; at: Date; who: string; text: string; note?: string | null };
 /** What happened to an offer findOffer gave, latest first, with every new password its person was ever given: whoever gave one could have signed. The log holds no reasons; the offer does. */
 export async function offerHistory(o: Offer): Promise<HistoryLine[]> {
   const employee = o.employeeId ? await prisma.employee.findUnique({ where: { id: o.employeeId }, select: { userId: true } }) : null;
   // Apart, so that opening the letter many times can't push an approval or a new password off the list.
-  const kinds = [{ entity: "offer", entityId: o.id, action: { not: "offer.open" } }, { entity: "user", entityId: { in: [o.candidateId, employee?.userId ?? o.candidateId] }, action: { in: ["reset-password", "recruiter-password"] } }, { entity: "offer", entityId: o.id, action: "offer.open" }];
+  const kinds = [{ entity: "offer", entityId: o.id, action: { notIn: OPENINGS } },{ entity: "user", entityId: { in: [o.candidateId, employee?.userId ?? o.candidateId] }, action: { in: ["reset-password", "recruiter-password"] } }, { entity: "offer", entityId: o.id, action: { in: OPENINGS } }];
   const log = (await Promise.all(kinds.map((where) => prisma.auditLog.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 })))).flat()
     .sort((a, b) => +b.createdAt - +a.createdAt || (a.id < b.id ? 1 : -1));
   const names = new Map((await prisma.user.findMany({ where: { id: { in: log.flatMap((l) => l.actorId ?? []) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
@@ -126,6 +127,8 @@ export async function offerHistory(o: Offer): Promise<HistoryLine[]> {
       case "offer.decline": return line("Declined", [DECLINE_REASONS[v?.declineReason as DeclineReason], v?.answerNote].filter(Boolean).join(": "));
       case "offer.paper": return line("Recorded as signed on paper", v?.answerNote);
       case "offer.open": return line(`Opened ${OPENED[meta.kind ?? ""] ?? "the letter"}`);
+      case "offer.pay": return line("Salary recorded");
+      case "offer.pay-open": return line("Opened the salary");
       case "offer.details": return line("Saved their details");
       case "offer.document": return line(`Document ${meta.what}`);
       case "offer.date": return line(`Joining date moved to ${showDay(meta.to ?? null)}`);

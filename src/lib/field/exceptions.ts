@@ -11,7 +11,7 @@ import { personFor } from "./people";
 import { reachOf, within, type Reader } from "./reach";
 import { WAITS, type Waits } from "./stage";
 
-const IN_STAGE: Record<Waits, string> = { SOURCING: "in Sourcing", ROUND: "in the rounds", OFFER: "for the offer" };
+const IN_STAGE: Record<Waits, string> = { SOURCING: "in Sourcing", ROUND: "in the rounds", OFFER: "for the offer", FIRST_VISIT: "for the first visit" };
 const NOT_FOUND = "Person not found. Reload the page.";
 
 /** What could be asked for about this person now, as they stand: the choices of the form, and all that is accepted. */

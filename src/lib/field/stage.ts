@@ -6,17 +6,18 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { companyZone } from "../people/access";
 import type { Day } from "../people/fields";
+import { VISITED } from "../plan/inround";
 import type { DayKind } from "../time/calendar";
 import { placeDays } from "../time/place";
 import { within, type Reach } from "./reach";
 
-/** Those of this release. DONE: they accepted, the last there is until first visits are recorded. */
-export const STAGES = ["SOURCING", "ROUND", "OFFER", "DONE", "OUT"] as const;
+/** Those of this release. DONE: their first visit is recorded, so they fill a place (BR-1). */
+export const STAGES = ["SOURCING", "ROUND", "OFFER", "FIRST_VISIT", "DONE", "OUT"] as const;
 export type Stage = (typeof STAGES)[number];
-export const STAGE_NAME: Record<Stage, string> = { SOURCING: "Sourcing", ROUND: "In the rounds", OFFER: "Offer", DONE: "Accepted", OUT: "Out" };
+export const STAGE_NAME: Record<Stage, string> = { SOURCING: "Sourcing", ROUND: "In the rounds", OFFER: "Offer", FIRST_VISIT: "First visit due", DONE: "Place filled", OUT: "Out" };
 export const stageName = (stage: Stage, round: string | null) => (stage === "ROUND" && round) || STAGE_NAME[stage];
 /** Where somebody has to do something, with the working days it may take until Company Admin says otherwise. */
-export const STAGE_DAYS = { SOURCING: 3, ROUND: 2, OFFER: 2 } as const;
+export const STAGE_DAYS = { SOURCING: 3, ROUND: 2, OFFER: 2, FIRST_VISIT: 3 } as const;
 export type Waits = keyof typeof STAGE_DAYS;
 export type StageDays = Record<Waits, number>;
 export const WAITS = Object.keys(STAGE_DAYS) as Waits[];
@@ -27,13 +28,30 @@ export async function stageDays(db: Pick<typeof prisma, "setting"> = prisma): Pr
   return Object.fromEntries(WAITS.map((w) => [w, saved?.[w] ?? STAGE_DAYS[w]])) as StageDays;
 }
 
-/** One row for each person in a mandate: `m`, `p` and `a` may be named in `where`. `days`: what their round allows, where it has its own. */
-export const staged = (zone: string, where: Prisma.Sql = Prisma.sql`true`): Prisma.Sql => Prisma.sql`
+/** Mandate `m` with job `p` still looks for people: open, and not every place filled. */
+export const OPEN_NOW = Prisma.sql`p."state" = 'OPEN' AND ${VISITED} < p."places"`;
+
+/** A day there as a moment, as the other times are kept. */
+const dayAt = (zone: string, day: Prisma.Sql) => Prisma.sql`(${day}::timestamp AT TIME ZONE ${zone} AT TIME ZONE 'UTC')`;
+
+/**
+ * The last offer to person `a` in job `p`, and what came of it: whether its salary is recorded, their time here from it, their first visit, and when
+ * their place was opened again.
+ */
+export const LAST_OFFER = Prisma.sql`LEFT JOIN LATERAL (
+    SELECT f."id", f."state", f."endReason", v."answeredAt", COALESCE(f."endedAt", v."answeredAt", f."createdAt") AS ended, COALESCE(v."answeredAt", f."createdAt") AS answered,
+      EXISTS (SELECT 1 FROM "OfferPay" y WHERE y."versionId" = v."id") AS paid, w."id" AS "periodId", COALESCE(w."joinedOn", j."joinOn") AS "joinedOn", w."lastDay", i."on" AS visited, b."at" AS replaced
+    FROM (SELECT * FROM "Offer" o WHERE a."userId" IS NOT NULL AND o."candidateId" = a."userId" AND o."driveId" = p."driveId" ORDER BY o."createdAt" DESC, o."id" LIMIT 1) f
+      LEFT JOIN "OfferVersion" v ON v."offerId" = f."id" AND v."number" = f."live" LEFT JOIN "Joining" j ON j."offerId" = f."id"
+      LEFT JOIN "FirstVisit" i ON i."offerId" = f."id" LEFT JOIN "Replacement" b ON b."offerId" = f."id"
+      LEFT JOIN LATERAL (SELECT q."id", q."joinedOn", q."lastDay" FROM "EmploymentPeriod" q WHERE q."employeeId" = f."employeeId" ORDER BY abs(q."joinedOn" - j."joinOn"), q."joinedOn" LIMIT 1) w ON true) f ON true`;
+
+/** One row for each person in a mandate: `m`, `p`, `a` and their offer `f` may be named in `where`. `days`: what their round allows, where it has its own. */
+export const staged = (zone: string, where: Prisma.Sql = Prisma.sql`true`, today: Day | null = null): Prisma.Sql => Prisma.sql`
   SELECT a."id", a."name", m."id" AS "mandateId", a."openingId", s.stage, CASE WHEN s.stage = 'ROUND' THEN r."id" END AS "roundId", CASE WHEN s.stage = 'ROUND' THEN r."days" END AS days,
     (s.at AT TIME ZONE 'UTC' AT TIME ZONE ${zone})::date::text AS since
   FROM "Mandate" m JOIN "Opening" p ON p."id" = m."openingId" JOIN "Application" a ON a."openingId" = p."id" AND a."sameAsId" IS NULL
-    LEFT JOIN LATERAL (SELECT f."state", COALESCE(f."endedAt", v."answeredAt", f."createdAt") AS ended, COALESCE(v."answeredAt", f."createdAt") AS answered
-      FROM "Offer" f LEFT JOIN "OfferVersion" v ON v."offerId" = f."id" AND v."number" = f."live" WHERE a."userId" IS NOT NULL AND f."candidateId" = a."userId" AND f."driveId" = p."driveId" ORDER BY f."createdAt" DESC, f."id" LIMIT 1) f ON true
+    ${LAST_OFFER}
     LEFT JOIN LATERAL (SELECT q."id", q."days" FROM "DriveRound" q WHERE a."movedAt" IS NOT NULL AND q."driveId" = p."driveId"
       AND NOT EXISTS (SELECT 1 FROM "RoundDecision" x WHERE x."roundId" = q."id" AND x."userId" = a."userId" AND x."decision" IN ('SHORTLISTED', 'PASS')) ORDER BY q."order" LIMIT 1) r ON true
     LEFT JOIN LATERAL (SELECT max(x."decidedAt") AS at FROM "RoundDecision" x JOIN "DriveRound" q ON q."id" = x."roundId"
@@ -43,7 +61,11 @@ export const staged = (zone: string, where: Prisma.Sql = Prisma.sql`true`): Pris
       (a."stoppedAt" IS NOT NULL, 'OUT', a."stoppedAt"),
       (a."movedAt" IS NULL, 'SOURCING', a."createdAt"),
       (f."state" IN ('DECLINED', 'EXPIRED', 'WITHDRAWN', 'NO_SHOW'), 'OUT', f.ended),
-      (f."state" IN ('ACCEPTED', 'JOINED'), 'DONE', f.answered),
+      (f.replaced IS NOT NULL, 'OUT', f.replaced),
+      (f.visited IS NOT NULL, 'DONE', ${dayAt(zone, Prisma.sql`f.visited`)}),
+      (f."state" = 'JOINED' AND f."lastDay" < COALESCE(${today}::date, (now() AT TIME ZONE ${zone})::date), 'OUT', ${dayAt(zone, Prisma.sql`f."lastDay"`)}),
+      (f."state" IN ('ACCEPTED', 'JOINED') AND f.paid, 'FIRST_VISIT', GREATEST(f.answered, ${dayAt(zone, Prisma.sql`f."joinedOn"`)})),
+      (f."state" IN ('ACCEPTED', 'JOINED'), 'OFFER', COALESCE(d.at, a."movedAt")),
       (r."id" IS NOT NULL, 'ROUND', COALESCE(d.at, a."movedAt")),
       (true, 'OFFER', COALESCE(d.at, a."movedAt"))) t(fits, stage, at) WHERE t.fits LIMIT 1) s
   WHERE ${where}`;
@@ -66,9 +88,9 @@ export async function latePeople(r: Reach, today: Day, where: Prisma.Sql = Prism
   const rows = await prisma.$queryRaw<(Omit<LatePerson, "lateBy"> & { days: number | null; place: string | null; holds: Hold[]; until: Day | null })[]>`
     SELECT s."id", s."name", s."mandateId", m."number", s.stage, q."title" AS round, s.since, s.days, p."locationId" AS place, m."holds", u."name" AS assignee,
       (SELECT max(e."until")::text FROM "FieldException" e WHERE e."applicationId" = s."id" AND e."yes" AND e."rule" = 'TIME:' || s.stage) AS until
-    FROM (${staged(zone, Prisma.sql`p."state" = 'OPEN' AND a."stoppedAt" IS NULL AND a."withdrawnAt" IS NULL AND ${within(r)} AND ${where}`)}) s
+    FROM (${staged(zone, Prisma.sql`${OPEN_NOW} AND a."stoppedAt" IS NULL AND a."withdrawnAt" IS NULL AND ${within(r)} AND ${where}`, today)}) s
       JOIN "Mandate" m ON m."id" = s."mandateId" JOIN "Opening" p ON p."id" = m."openingId" LEFT JOIN "User" u ON u."id" = m."assigneeId" LEFT JOIN "DriveRound" q ON q."id" = s."roundId"
-    WHERE s.stage IN ('SOURCING', 'ROUND', 'OFFER')`;
+    WHERE s.stage = ANY(${WAITS})`;
   const first = new Map<string | null, Day>(), calendars = new Map<string | null, DayKind[]>();
   for (const x of rows) if (x.since < (first.get(x.place) ?? "9")) first.set(x.place, x.since);
   await Promise.all([...first].map(async ([place, from]) => { calendars.set(place, await placeDays(place, from, today)); }));

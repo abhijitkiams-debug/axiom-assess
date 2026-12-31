@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { didNotJoin, joined, leaver, moveDate, removeTask, review, saveTask, setCheck, setHold } from "@/lib/offers/joining";
 import { approve, extend, hireOutside, sendBack, submit, withdraw } from "@/lib/offers/offers";
+import { readPay, savePay } from "@/lib/field/pay";
 import { taskInput } from "@/lib/offers/form";
 import { removeAsk, saveDocumentAsk, saveTaskAsk } from "@/lib/offers/setup";
 import { retireTemplate, saveTemplate } from "@/lib/offers/templates";
@@ -43,6 +44,18 @@ export async function extendOffer(_: ActionResult, f: FormData): Promise<ActionR
 }
 export async function withdrawOffer(_: ActionResult, f: FormData): Promise<ActionResult> {
   return change(await requirePeople(), "Withdrawn.", ({ viewer, actor }) => withdraw(viewer, actor, ...at(f), text(f, "reason", 500)));
+}
+
+/* The salary of an offer in a mandate. */
+
+export async function savePayment(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const number = (k: string) => (text(f, k, 12) === "" ? null : Number(text(f, k, 12)));
+  return onOffer(f, (v, ...o) => savePay(v, ...o, { base: number("base") ?? NaN, variable: number("variable") ?? NaN, pf: number("pf"), tds: number("tds"), fee: number("fee") }));
+}
+export async function showPay(offerId: string, versionId: string): Promise<ActionResult> {
+  const { viewer } = await requirePeople();
+  const pay = await readPay(viewer, String(offerId), String(versionId));
+  return pay ? { ok: true, data: pay } : { error: "There is no salary here for you to see. Reload the page." }; // without drawing the page again, which would hide it
 }
 
 /* Joining. A panel that saved closes: back to the offer, which shows the result. */

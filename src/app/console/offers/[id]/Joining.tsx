@@ -155,7 +155,7 @@ export async function JoiningPanel({ panel, o, j, base, viewer, file, task }: Pr
       return (
         <Card title="Appointment letter" action={cancel} className="mb-6">
           <OfferUpload url={`/api/offers/${o.id}/appointment`} hidden={hidden} button="Give letter">
-            <LetterChoice templates={await listTemplates()} source="their employee record as it is today" />
+            {o.now.employerId ? <Field label="The agency’s own letter: PDF, up to 5 MB"><input name="file" type="file" accept=".pdf,application/pdf" className="block w-full text-sm" required /></Field> : <LetterChoice templates={await listTemplates()} source="their employee record as it is today" salary={!!o.drive?.opening?.mandate} />}
             <p className="mt-3 text-sm text-ink-500">{name} can read and sign it as soon as you save.{j.letter && " It takes the place of the one they have."}</p>
           </OfferUpload>
         </Card>

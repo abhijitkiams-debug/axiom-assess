@@ -13,8 +13,9 @@ import { assignMandates, cancelMandate, changeMandate, createMandate, holdMandat
 import { decidePerson, lastSalary, savePerson } from "@/lib/field/people";
 import { fieldOn } from "@/lib/field/reach";
 import { WAITS, type StageDays } from "@/lib/field/stage";
+import { recordVisit, removeVisit, replace } from "@/lib/field/visits";
 import { signInMessage } from "@/lib/openings/messages";
-import { companyToday } from "@/lib/people/access";
+import { companyToday, viewerFor } from "@/lib/people/access";
 import { Refused, type Actor } from "@/lib/people/changes";
 import { day, optionalDay, text } from "@/lib/people/form";
 import type { Role, SessionUser } from "@/lib/session";
@@ -122,6 +123,14 @@ export async function showSalary(mandateId: string, id: string): Promise<ActionR
     throw e;
   }
 }
+
+/* ------------------------------ The first visit, and who backs out ------------------------------ */
+
+export async function keepVisit(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return hr(async (_a, u) => { await recordVisit(await viewerFor(u), text(f, "id", 64), { on: day(f, "on", "the day of the visit"), caseNumber: text(f, "caseNumber", 200) }); return { ok: true, message: "Saved." }; });
+}
+export async function dropVisit(id: string): Promise<ActionResult> { return hr(async (_a, u) => { await removeVisit(await viewerFor(u), String(id)); return { ok: true }; }); }
+export async function replacePerson(id: string): Promise<ActionResult> { return hr(async (_a, u) => { await replace(await viewerFor(u), String(id)); return { ok: true, message: "Their place is open again." }; }); }
 
 /* ------------------------------ Exceptions ------------------------------ */
 

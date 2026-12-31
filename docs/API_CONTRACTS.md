@@ -199,6 +199,8 @@ Interviews that arrange themselves (hiring-plan, release 22). An answer is `{ sa
 
 Mandates (field-hiring, release 24): `src/app/console/mandate-actions.ts`. Company Admin and HR: make, change, assign, hold and cancel a mandate, the lists and settings, the import, answers to exceptions, the last salary. Recruiters as well, in their own mandates: save, pass or turn down a person, and ask for an exception. Saving a person answers with one of: saved and what is still needed, moved in with the one-time password (once), or whose phone it is (HR alone).
 
+Offers and the end (field-hiring, release 25). For HR and Company Admins whose scope covers the place, and never about themselves or someone they referred: `keepVisit(form)`, `dropVisit(id)`, `replacePerson(id)` in `src/app/console/mandate-actions.ts`; `savePayment(form)` and `showPay(offerId, versionId)` in `src/app/console/offer-actions.ts`. `showPay` writes who opened it first, then answers with the salary; it is the only way to read one. A recruiter has none of these; `/console/mandates/figures` and `/console/mandates/backed-out` show them their own mandates, without what HR wrote.
+
 ## Leave (time-and-exit release 12, live 2026-12-28)
 - `POST /api/leave-files`: `ask` (the request) and `file` (PDF, JPG or PNG up to 5 MB). The person themselves, or HR who manage them.
 - `GET /api/leave-files/[id]`: one document, always as a download, logged first. The person and HR in scope; anyone else, the manager too, gets 404.

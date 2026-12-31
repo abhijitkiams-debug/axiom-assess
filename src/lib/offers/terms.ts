@@ -22,6 +22,7 @@ const FROM = {
   answer: ["SENT"],
   revise: ["SENT", "ACCEPTED", "EXPIRED"],
   withdraw: ["DRAFT", "WAITING", "SENT", "ACCEPTED", "EXPIRED"],
+  pay: ["DRAFT", "SENT", "ACCEPTED", "JOINED"], // once approved, only when there was none to approve
   prepare: ["ACCEPTED"], // date, background check and hold
   join: ["ACCEPTED"], // or did not join
   follow: ["ACCEPTED", "JOINED"], // documents and tasks: some are due after the first day

@@ -19,6 +19,7 @@ export async function offerInput(v: Viewer, f: FormData, uploaded: boolean): Pro
     name: text(f, "name", 120), title: text(f, "title", 120),
     entityId: text(f, "LEGAL_ENTITY", 200), locationId: text(f, "LOCATION", 200), departmentId: id("DEPARTMENT"), gradeId: id("GRADE"), designationId: id("DESIGNATION"), costCentreId: id("COST_CENTRE"),
     managerId: manager && (await managerFrom(v, manager)), employmentType: type as EmploymentType | null,
+    ...(f.has("employerId") && { employerId: id("employerId") }),
     joinOn: optionalDay(f, "joinOn", "the joining date"), answerBy: optionalDay(f, "answerBy", "the last day to answer"),
     letter: await letterFrom(f, uploaded),
   };

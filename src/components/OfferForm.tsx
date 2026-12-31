@@ -47,18 +47,21 @@ export function OfferUpload({ url, hidden, button, to, children }: { url: string
   );
 }
 
-export type OfferValues = { name: string; title: string; joinOn: string; answerBy: string } & Partial<Record<FieldName, string>>;
+export type OfferValues = { name: string; title: string; joinOn: string; answerBy: string; employerId?: string } & Partial<Record<FieldName, string>>;
 
 /** The terms and the letter of an offer. Choosing a template asks for whatever the terms don't already say. */
-export default function OfferForm({ hidden, button, values, choices, templates, typed, templateId, uploaded }: {
+export default function OfferForm({ hidden, button, values, choices, templates, typed, templateId, uploaded, agencies }: {
   hidden: Record<string, string | number>; button: string; values: OfferValues; choices: Choices; templates: Template[]; typed?: Record<string, string>; templateId?: string; uploaded?: string;
+  /** Who else may employ them. Only for an offer in a mandate, whose salary is recorded beside it. */ agencies?: { id: string; name: string }[];
 }) {
+  const [employer, setEmployer] = useState(values.employerId ?? "");
   return (
     <OfferUpload url="/api/offers" hidden={hidden} button={button}>
       <ManagerList people={choices.people} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name, as in the letter"><input name="name" className="input" maxLength={120} defaultValue={values.name} autoComplete="off" required /></Field>
         <Field label="Job title"><input name="title" className="input" maxLength={120} defaultValue={values.title} autoComplete="off" /></Field>
+        {agencies && <Field label="On whose payroll" hint={employer ? "Off-role: they get no leave, attendance or letters from you." : undefined}><select name="employerId" className="input" value={employer} onChange={(e) => setEmployer(e.target.value)}><option value="">Ours</option>{agencies.map((a) => <option key={a.id} value={a.id}>{a.name}, an agency</option>)}</select></Field>}
         {FIELDS.map((f) => <ValueInput key={f} field={f} choices={choices} value={values[f]} blank={ALWAYS.includes(f) ? "Choose" : "Not set"} required={f === "LEGAL_ENTITY" || f === "LOCATION"} />)}
         <Field label="Joining date"><input name="joinOn" type="date" className="input" defaultValue={values.joinOn} /></Field>
         <Field label="Last day to answer"><input name="answerBy" type="date" className="input" defaultValue={values.answerBy} /></Field>
@@ -67,7 +70,9 @@ export default function OfferForm({ hidden, button, values, choices, templates, 
       <fieldset className="mt-6 border-t border-ink-100 pt-5">
         <legend className="sr-only">Offer letter</legend>
         <p className="mb-3 text-sm font-semibold text-ink-800" aria-hidden>Offer letter</p>
-        <LetterChoice templates={templates} typed={typed} templateId={templateId} uploaded={uploaded} source="the terms above" />
+        {employer ? (
+          <Field label="The agency’s own letter: PDF, up to 5 MB" hint={uploaded && `Now: ${uploaded}. It stays unless you choose another.`}><input name="file" type="file" accept=".pdf,application/pdf" className="block w-full text-sm" /></Field>
+        ) : <LetterChoice templates={templates} typed={typed} templateId={templateId} uploaded={uploaded} source="the terms above" salary={!!agencies} />}
       </fieldset>
     </OfferUpload>
   );

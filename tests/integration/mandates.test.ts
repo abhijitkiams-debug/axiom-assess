@@ -108,8 +108,8 @@ test("the list: places, days, people by stage; each sees their own; the filters 
   await offered(k, done, "2026-12-24T06:00:00Z");
   assert.ok(one);
   const row = (await list(RAVI)).rows.find((r) => r.id === id)!;
-  assert.deepEqual([row.code, row.city, row.state, row.lender, row.places, row.accepted, row.status, row.daysOpen, row.toTarget], [`M-0000${m.number}`, "Surat", "Gujarat", "A Bank", 2, 1, "OPEN", 20, -5]);
-  assert.deepEqual(row.stages, { SOURCING: 1, ROUND: 1, OFFER: 0, DONE: 1, OUT: 0 });
+  assert.deepEqual([row.code, row.city, row.state, row.lender, row.places, row.filled, row.status, row.daysOpen, row.toTarget], [`M-0000${m.number}`, "Surat", "Gujarat", "A Bank", 2, 0, "OPEN", 20, -5]);
+  assert.deepEqual(row.stages, { SOURCING: 1, ROUND: 1, OFFER: 0, FIRST_VISIT: 1, DONE: 0, OUT: 0 });
   assert.equal((await list(HEMA)).rows[0].priority, "HIGH", "the urgent ones first");
   const ids = async (u: typeof HEMA | typeof RAVI, f: object) => (await list(u, f)).rows.map((r) => r.id);
   assert.ok((await ids(HEMA, { assignee: "none" })).length === 1);
@@ -127,5 +127,5 @@ test("the public pages, referral links and other jobs never show a mandate; join
   assert.equal(await jobFor("acme", openingId), null);
   assert.deepEqual(await otherJobs("nobody"), []);
   await prisma.driveRound.updateMany({ where: { driveId: o.driveId }, data: { moves: "PLAN" } });
-  await prisma.$transaction(async (tx) => assert.equal(filled({ ...(await holdOpening(tx, openingId)), places: 0 }), false));
+  await prisma.$transaction(async (tx) => { const held = await holdOpening(tx, openingId); assert.equal(filled({ ...held, drive: { ...held.drive, _count: { ...held.drive._count, offers: 1 } } }), false); });
 }));

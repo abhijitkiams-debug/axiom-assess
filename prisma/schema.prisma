@@ -641,6 +641,8 @@ model Mandate {
   importId   String?
   import     ImportBatch? @relation(fields: [importId], references: [id], onDelete: SetNull)
   createdAt  DateTime     @default(now())
+  visits     FirstVisit[]
+  replaced   Replacement[]
   companyId  String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -663,9 +665,40 @@ model FieldItem {
   ofLender  Mandate[]     @relation("MandateLender")
   livesIn   FieldDetail[] @relation("DetailState")
   brought   FieldDetail[] @relation("DetailAgency")
+  offers    OfferVersion[]     @relation("OfferEmployer")
+  employs   EmploymentPeriod[] @relation("PeriodEmployer")
   companyId String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([parentId])
+}
+
+/// The first visit or call of someone who joined on this offer: what fills a place (BR-1).
+model FirstVisit {
+  offerId      String   @id
+  offer        Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  mandateId    String
+  mandate      Mandate  @relation(fields: [mandateId], references: [id], onDelete: Cascade)
+  on           DateTime @db.Date
+  caseNumber   String
+  recordedById String
+  recordedAt   DateTime @default(now())
+  companyId    String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([mandateId])
+}
+
+/// The place of someone who backed out, opened again (FR-A13). Outlives their offer, so the count stays.
+model Replacement {
+  id        String   @id @default(cuid())
+  mandateId String
+  mandate   Mandate  @relation(fields: [mandateId], references: [id], onDelete: Cascade)
+  offerId   String?  @unique
+  offer     Offer?   @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  byId      String
+  at        DateTime @default(now())
+  companyId String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([mandateId])
 }
 
 /// What field hiring asks about someone, beside their name, phone and email (FR-A5).
@@ -1067,12 +1100,15 @@ model EmploymentPeriod {
   noticeFrom DateTime? @db.Date
   lastDay    DateTime? @db.Date
   reason     String? // for leaving
+  employerId String? // the agency that employs them; empty is us (src/lib/people/ours.ts)
+  employer   FieldItem? @relation("PeriodEmployer", fields: [employerId], references: [id], onDelete: Restrict)
   probation  Probation?
   exits      Exit[]
   accepted   PolicyAcceptance[]
   companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([employeeId, joinedOn])
+  @@index([employerId])
 }
 
 model EmploymentChange {
@@ -1527,11 +1563,23 @@ model Offer {
   versions    OfferVersion[]
   files       OfferFile[]
   joining     Joining?
+  visit       FirstVisit?
+  replaced    Replacement?
   companyId  String         @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([candidateId])
   @@index([driveId])
   @@index([employeeId])
+}
+
+/// The salary offered (field-hiring FR-A9), in two sealed parts: what the letter may say, and what stays apart from it (D7). Read in src/lib/field/pay.ts.
+model OfferPay {
+  versionId String       @id
+  version   OfferVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  terms     String
+  apart     String
+  savedAt   DateTime     @default(now())
+  companyId String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 model OfferVersion {
@@ -1556,6 +1604,9 @@ model OfferVersion {
   managerId      String?
   manager        Employee?       @relation("OfferManager", fields: [managerId], references: [id], onDelete: NoAction)
   employmentType EmploymentType?
+  employerId     String? // the agency that will employ them; empty is us
+  employer       FieldItem?      @relation("OfferEmployer", fields: [employerId], references: [id], onDelete: Restrict)
+  pay            OfferPay?
   joinOn         DateTime?       @db.Date
   letterId       String?
   letter         OfferFile?      @relation("OfferLetter", fields: [letterId], references: [id], onDelete: NoAction)
@@ -1579,6 +1630,7 @@ model OfferVersion {
   companyId      String          @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([offerId, number])
+  @@index([employerId])
 }
 
 /// Sealed with sealBytes for "offer-file:<id>" (ADR-008). Empty once cleared away; the fingerprint stays.

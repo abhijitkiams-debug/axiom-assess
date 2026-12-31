@@ -16,7 +16,7 @@ import { isOneOf, VIEWS, type View } from "./words";
 const SOON = 30;
 const gone = () => new Refused("That probation was not found. Reload the page.");
 
-/** Run every hour. For whoever joined on or after the day HR switched it on, is here, and has none yet. */
+/** Run every hour. For whoever of our own people joined on or after the day HR switched it on, is here, and has none yet. */
 export async function startProbations(today: Day): Promise<number> {
   if (!(await exitSetup()).on) return 0;
   return peopleWrite(async (tx) => {
@@ -27,7 +27,7 @@ export async function startProbations(today: Day): Promise<number> {
         (SELECT c."itemId" FROM "EmploymentChange" c WHERE c."employeeId" = p."employeeId" AND c."field" = 'LEGAL_ENTITY' AND c."current" AND c."startsOn" <= p."joinedOn" ORDER BY c."startsOn" DESC LIMIT 1) AS "entityId",
         (SELECT c."employmentType"::text FROM "EmploymentChange" c WHERE c."employeeId" = p."employeeId" AND c."field" = 'EMPLOYMENT_TYPE' AND c."current" AND c."startsOn" <= p."joinedOn" ORDER BY c."startsOn" DESC LIMIT 1) AS type
       FROM "EmploymentPeriod" p
-      WHERE p."joinedOn" BETWEEN ${on}::date AND ${today}::date AND (p."lastDay" IS NULL OR p."lastDay" >= ${today}::date)
+      WHERE p."joinedOn" BETWEEN ${on}::date AND ${today}::date AND (p."lastDay" IS NULL OR p."lastDay" >= ${today}::date) AND p."employerId" IS NULL
         AND NOT EXISTS (SELECT 1 FROM "Probation" b WHERE b."periodId" = p."id")`;
     const data = rows.flatMap((r) => {
       const { months } = termFor(terms, r.entityId, r.type);
@@ -119,7 +119,8 @@ export async function setProbation(v: Viewer, employeeId: string, endsOn: Day, r
   if (!(await byHr(v)(employeeId))) throw new Refused("Employee not found.");
   const said = why(reason);
   await peopleWrite(async (tx) => {
-    const p = await tx.employmentPeriod.findFirstOrThrow({ where: { employeeId }, orderBy: { joinedOn: "desc" }, select: { id: true, joinedOn: true, lastDay: true, probation: { select: { id: true } } } });
+    const p = await tx.employmentPeriod.findFirstOrThrow({ where: { employeeId }, orderBy: { joinedOn: "desc" }, select: { id: true, joinedOn: true, lastDay: true, employerId: true, probation: { select: { id: true } } } });
+    if (p.employerId) throw new Refused("They are on an agency’s payroll, so they have no probation here.");
     if (p.probation) throw new Refused("They already have a probation. Extend that one.");
     if (p.lastDay) throw new Refused("They are leaving or have left.");
     if (!isDay(endsOn) || endsOn <= toDay(p.joinedOn)) throw new Refused(`Choose a day after ${showDay(toDay(p.joinedOn))}, when they joined.`);

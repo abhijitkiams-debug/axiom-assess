@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { isOneOf } from "@/lib/exit/words";
-import { blanks, knownBlanks, PURPOSES, STARTERS, type Purpose } from "@/lib/offers/letter";
+import { blanks, knownBlanks, PAY_BLANKS, PURPOSES, STARTERS, type Purpose } from "@/lib/offers/letter";
 import { listTemplates } from "@/lib/offers/templates";
 import { requireMover } from "@/lib/people/guard";
 import { ActionForm, Submit } from "@/components/forms";
@@ -31,6 +31,7 @@ export default async function LetterTemplates({ searchParams: s }: { searchParam
             <div className="space-y-1 text-sm text-ink-500">
               <p>Start a line with # to make it a heading. Leave an empty line between paragraphs.</p>
               <p>Filled in from {purpose === "OFFER" ? "the offer" : "their record"}: {knownBlanks(purpose).map((b) => `{{${b}}}`).join(", ")}.</p>
+              {purpose === "OFFER" && <p>In a mandate, {PAY_BLANKS.map((b) => `{{${b}}}`).join(", ")} come from the salary recorded beside the offer. Elsewhere they are asked for.</p>}
               <p>Anything else in double braces, such as {purpose === "OFFER" ? "{{salary}}" : "{{conduct}}"}, is asked for when {purpose === "OFFER" ? "an offer" : "a letter"} is made.</p>
             </div>
             {purpose === "GENERAL" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="askable" value="1" defaultChecked={editing?.askable} /> People may ask for it</label>}

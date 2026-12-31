@@ -183,6 +183,12 @@ throwaway project before the first drive.
   script once more. Nothing is lost; with release 24 back, make them recruiters
   again on Users and open the mandates. `undo.sql` is refused once there is
   anything to lose.
+- **From release 25 (field offers) back to 24:** redeploy release 24; it runs on
+  the new database, and what was recorded stays. Release 24 takes everyone an
+  agency employs for your own people, for leave and attendance too:
+  `prisma/migrations/9m_field_offers/off-role-people.sql` lists them. It counts
+  a place as filled when an offer is accepted, as before. `undo.sql` is refused
+  once there is a salary, an off-role person, a first visit or a replacement.
 
 ## 7. Go-live code changes
 Spec: [specs/features/production-deploy/SPEC.md](../specs/features/production-deploy/SPEC.md) (Done 2026-12-04).

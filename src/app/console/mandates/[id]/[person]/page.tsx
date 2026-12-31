@@ -10,13 +10,14 @@ import { mandateFor } from "@/lib/field/mandates";
 import { personFor, type OnePerson } from "@/lib/field/people";
 import { stageName } from "@/lib/field/stage";
 import { REASONS } from "@/lib/openings/state";
-import { companyToday } from "@/lib/people/access";
+import { companyToday, viewerFor } from "@/lib/people/access";
+import { endOf } from "@/lib/field/visits";
 import { showDay } from "@/lib/people/fields";
 import ExceptionRows from "@/components/ExceptionRows";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import PersonForm, { LastSalary } from "@/components/PersonForm";
 import { Badge, Card, Facts, Field, fmtDate, PageHeader } from "@/components/ui";
-import { askFor, passPerson, refusePerson } from "../../../mandate-actions";
+import { askFor, dropVisit, keepVisit, passPerson, refusePerson, replacePerson } from "../../../mandate-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Person" };
@@ -26,7 +27,7 @@ export default async function Person({ params, searchParams: s }: { params: { id
   const u = await requireRole(...MANDATE_ROLES), today = await companyToday(), hr = isHiringAdmin(u);
   const [m, p] = await Promise.all([mandateFor(u, params.id, today), personFor(u, params.id, params.person, today)]);
   if (!m || !p) notFound();
-  const [exceptions, items] = await Promise.all([listExceptions(u, today, p.id), fieldLists()]), out = p.stage === "OUT", asks = out ? [] : mayAsk(p);
+  const [exceptions, items, end] = await Promise.all([listExceptions(u, today, p.id), fieldLists(), hr ? viewerFor(u).then((v) => endOf(v, p.id)) : null]), out = p.stage === "OUT", asks = out ? [] : mayAsk(p);
   const on = (kind: string, now: string | null = null) => items.filter((i) => i.kind === kind && (!i.off || i.id === now)).map(({ id, name }) => ({ id, name }));
   const { name, phone, email, stateId, city, birthDate, education, dra, draNumber, monthsAll, monthsCollections, lastOrg, lastOrgType, experience, hasSalary, agencyId } = p;
   return (
@@ -36,7 +37,7 @@ export default async function Person({ params, searchParams: s }: { params: { id
         actions={p.lateBy > 0 && <Badge tone="red">{p.lateBy} {p.lateBy === 1 ? "day" : "days"} late</Badge>} />
       {s.saved === "1" && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {p.missing.length > 0 && !out && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Needed before round 1: {listed(p.missing)}.</p>}
-      {!p.inRounds && !p.missing.length && !out && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Nothing more is needed, but they aren’t in round 1 yet. {m.status === "OPEN" ? "Press Save to move them, or to see what is in the way." : "The mandate is on hold. Press Save once it is open again."}</p>}
+      {!p.inRounds && !p.missing.length && !out && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Nothing more is needed, but they aren’t in round 1 yet. {m.status === "OPEN" ? "Press Save to move them, or to see what is in the way." : m.status === "HOLD" ? "The mandate is on hold. Press Save once it is open again." : `The mandate is ${m.status.toLowerCase()}.`}</p>}
       <div className="grid items-start gap-6 xl:grid-cols-[1fr_360px]">
         <div className="min-w-0 space-y-6">
           {p.inRounds && <Card title="Rounds" pad={false}><ol className="divide-y divide-ink-100">{p.rounds.map((q) => <Round key={q.id} q={q} />)}</ol></Card>}
@@ -45,10 +46,17 @@ export default async function Person({ params, searchParams: s }: { params: { id
               required={p.required} states={on("STATE", stateId)} agencies={on("AGENCY", agencyId)} cities={[...new Set(on("CITY").map((c) => c.name))]} nameFixed={p.inRounds && !hr} inRounds={p.inRounds} />}
         </div>
         <div className="min-w-0 space-y-6">
-          {!out && <Decide mandateId={m.id} p={p} open={m.status === "OPEN"} />}
+          {end?.state === "JOINED" && end.joinedOn && <Visit id={p.id} name={p.name} end={end} today={today} />}
+          {end && (end.mayReplace || end.replaced) && (
+            <Card title="Backed out">
+              {end.replaced ? <p className="text-sm text-ink-700">Their place was opened again for someone else.</p> : <><p className="mb-4 text-sm text-ink-700">Replacing them opens their place again. The mandate still asks for the same number of people.</p><ActionButton action={replacePerson.bind(null, p.id)} className="btn-primary" confirm={`Open ${p.name}’s place again?`}>Replace them</ActionButton></>}
+            </Card>
+          )}
+          {!out && p.stage !== "FIRST_VISIT" && p.stage !== "DONE" && <Decide mandateId={m.id} p={p} open={m.status === "OPEN"} />}
           <Card title="About them">
             <Facts rows={[["Brought by", p.broughtBy], ["Added", fmtDate(p.addedOn, false)], ["Age", p.age], ...(hr && hasSalary ? [["Last salary", <LastSalary key={Date.now()/* hidden again after every save, which may have replaced it */} mandateId={m.id} id={p.id} />] as [string, ReactNode]] : [])]} />
             {hr && p.inRounds && <p className="mt-4 text-sm"><Link href={`/console/openings/${p.openingId}/${p.id}`} className="font-semibold text-brand-700 hover:underline">Scorecards, notes and the offer</Link></p>}
+            {end && <p className="mt-2 text-sm"><Link href={`/console/offers/${end.offerId}`} className="font-semibold text-brand-700 hover:underline">Open their offer</Link></p>}
           </Card>
           {(asks.length > 0 || !!exceptions?.length) && (
             <Card title="Exceptions" pad={false}>
@@ -68,6 +76,23 @@ export default async function Person({ params, searchParams: s }: { params: { id
         </div>
       </div>
     </>
+  );
+}
+
+/** Their first visit or call, which is what fills the place. */
+function Visit({ id, name, end, today }: { id: string; name: string; end: NonNullable<Awaited<ReturnType<typeof endOf>>>; today: string }) {
+  if (end.replaced) return end.visited && <Card title="First visit"><Facts rows={[["Day", showDay(end.visited)], ["Case number", end.caseNumber]]} /></Card>;
+  return (
+    <Card title="First visit">
+      <ActionForm action={keepVisit} className="space-y-3">
+        <input type="hidden" name="id" value={id} />
+        <p className="text-sm text-ink-700">{end.visited ? "Recorded. It fills their place. Correct it here if it’s wrong." : `${name} joined on ${showDay(end.joinedOn)}. Their first visit or call fills the place.`}</p>
+        <Field label="Day"><input name="on" type="date" className="input" defaultValue={end.visited ?? ""} min={end.joinedOn ?? undefined} max={end.lastDay && end.lastDay < today ? end.lastDay : today} required /></Field>
+        <Field label="Case number"><input name="caseNumber" className="input" maxLength={60} defaultValue={end.caseNumber ?? ""} autoComplete="off" required /></Field>
+        <Submit>{end.visited ? "Save" : "Record first visit"}</Submit>
+      </ActionForm>
+      {end.visited && <div className="mt-3"><ActionButton action={dropVisit.bind(null, id)} className="btn-ghost btn-sm" confirm="Remove this first visit? Their place counts as not filled again.">Remove</ActionButton></div>}
+    </Card>
   );
 }
 

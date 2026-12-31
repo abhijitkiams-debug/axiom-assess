@@ -70,5 +70,7 @@ export const EMPTY_PLAN = [`TRUNCATE "PlanRound", "InterviewProof"`, `UPDATE "Dr
 export const EMPTY_TIMES = [`TRUNCATE "InterviewHours"`, `UPDATE "InterviewBooking" SET status = 'CANCELLED' WHERE status = 'HELD'`, `UPDATE "InterviewBooking" SET "askedAt" = NULL, why = NULL`];
 /** Empties what a release-24 database refuses to lose (mandates, their lists, recruiters), so that a test can go on to an undo. Test databases only. */
 export const EMPTY_MANDATES = [`TRUNCATE "Mandate", "FieldItem", "FieldDetail", "FieldException"`, `UPDATE "User" SET role = 'VIEWER' WHERE role::text = 'RECRUITER'`];
+/** Empties what a release-25 database refuses to lose (salaries offered, off-role people, first visits, replacements), so that a test can go on to an undo. Test databases only. */
+export const EMPTY_FIELD_OFFERS = [`TRUNCATE "OfferPay", "FirstVisit", "Replacement"`, `ALTER TABLE "OfferVersion" DISABLE TRIGGER field_keep_employer`, `UPDATE "OfferVersion" SET "employerId" = NULL`, `ALTER TABLE "OfferVersion" ENABLE TRIGGER field_keep_employer`, `UPDATE "EmploymentPeriod" SET "employerId" = NULL`];
 /** Empties what a release-17 database refuses to delete row by row (the history of items), so that a test can go on to an undo. */
 export const EMPTY_ASSETS = [`DELETE FROM "JoiningTask" WHERE owner = 'DESK'`, `DELETE FROM "ExitTask" WHERE owner = 'DESK'`, `TRUNCATE "AssetEntry", "Asset"`];
