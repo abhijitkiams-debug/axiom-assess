@@ -36,8 +36,8 @@ const log = (db: Db, actor: Actor, action: string, id: string, meta: object) =>
 
 /* ------------------------------ The steps ------------------------------ */
 
-/** These have steps of their own: ../leave/opening.ts, ../attendance/device.ts and ../desks/asset-import.ts. */
-const APART = ["LEAVE", "MARKS", "ASSETS"];
+/** These have steps of their own: ../leave/opening.ts, ../attendance/device.ts, ../desks/asset-import.ts and ../field/import.ts. */
+const APART = ["LEAVE", "MARKS", "ASSETS", "MANDATES"];
 export async function loadImport(id: string, db: Db = prisma) {
   if (!isId(id)) return null;
   const b = await db.importBatch.findUnique({ where: { id }, select: { id: true, status: true, state: true, createdById: true, createdAt: true } });

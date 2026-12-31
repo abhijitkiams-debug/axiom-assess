@@ -168,6 +168,16 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "InterviewProof"("bookingId", type, size, data, "companyId") VALUES (${id("booking")}, 'jpg', 10, ${sealed(`${m} proof`, `interview-proof:${c}-booking`)}, '${c}')`,
     // Release 22: when an interviewer takes interviews, with a link of their own.
     `INSERT INTO "InterviewHours"("userId", hours, most, link, "companyId") VALUES (${id("interviewer")}, '[{"day":2,"from":840,"to":1020}]', 2, 'https://meet.example.test/${c}', '${c}')`,
+    // Release 24: a mandate of the recruiter's, someone still in sourcing, and what was asked for them.
+    `INSERT INTO "User"(id, name, role, "passwordHash", email, "companyId") VALUES (${id("recruiter")}, '${m} recruiter', 'RECRUITER', '${passwordHash}', '${c}-recruiter@example.test', '${c}')`,
+    `INSERT INTO "FieldItem"(id, kind, name, "parentId", "companyId") VALUES (${id("state")}, 'STATE', '${m} state', NULL, '${c}'), (${id("city")}, 'CITY', '${m} city', ${id("state")}, '${c}'), (${id("lender")}, 'LENDER', '${m} lender', NULL, '${c}'), (${id("agency")}, 'AGENCY', '${m} agency', NULL, '${c}')`,
+    `INSERT INTO "Drive"(id, title, "roleId", status, "createdById", "companyId") VALUES (${id("field-drive")}, '${m} mandate', ${id("role")}, 'RUNNING', ${id("hr")}, '${c}')`,
+    `INSERT INTO "DriveRound"(id, "driveId", "order", title, kind, criteria, proof, "companyId") VALUES (${id("field-round")}, ${id("field-drive")}, 1, '${m} field round', 'INTERVIEW', '{Clarity}', true, '${c}')`,
+    `INSERT INTO "Opening"(id, "driveId", description, "entityId", "locationId", "employmentType", places, state, "openedAt", "createdById", "companyId") VALUES (${id("field-opening")}, ${id("field-drive")}, '${m} mandate text', ${id("entity")}, ${id("location")}, 'PERMANENT', 2, 'OPEN', now(), ${id("hr")}, '${c}')`,
+    `INSERT INTO "Mandate"(id, number, "openingId", kind, "cityId", "lenderId", "assigneeId", "targetOn", "openOn", "companyId") VALUES (${id("mandate")}, 1, ${id("field-opening")}, 'FIELD', ${id("city")}, ${id("lender")}, ${id("recruiter")}, current_date + 20, current_date, '${c}')`,
+    `INSERT INTO "Application"(id, "openingId", name, phone, source, "consentText", "consentAt", "addedById", "companyId") VALUES (${id("field-application")}, ${id("field-opening")}, '${m} field person', '+91 91111 0000${c === "home" ? 1 : 2}', 'Recruiter', 'x', now(), ${id("recruiter")}, '${c}')`,
+    `INSERT INTO "FieldDetail"("applicationId", city, "lastOrg", "broughtById", "companyId") VALUES (${id("field-application")}, '${m} home city', '${m} last organisation', ${id("recruiter")}, '${c}')`,
+    `INSERT INTO "FieldException"(id, "applicationId", rule, why, "askedById", "companyId") VALUES (${id("exception")}, ${id("field-application")}, 'FIELD:birthDate', '${m} why not', ${id("recruiter")}, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

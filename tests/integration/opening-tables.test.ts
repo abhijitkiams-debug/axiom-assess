@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
 import { peopleDb } from "../helpers/people";
-import { appUrl, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_MANDATES, hasTestDb, prismaCli } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -48,7 +48,7 @@ test("one person is in an opening once, and links stay inside the company", opts
   await assert.rejects(app.$executeRawUnsafe(`UPDATE "Opening" SET "locationId" = 'other-location' WHERE id = 'home-opening'`), /not found in this company/);
   assert.deepEqual((await app.application.findMany({ select: { companyId: true }, distinct: ["companyId"] })).map((a) => a.companyId), ["home"], "the other company's are not there");
   assert.equal(await app.applicationFile.count(), 1);
-  assert.equal(await app.opening.count(), 1);
+  assert.equal(await app.opening.count({ where: { mandate: null } }), 1);
 });
 
 test("a drive with an opening cannot go from under it", opts, async () => {
@@ -87,7 +87,9 @@ test("undo is refused while an opening exists, then takes only what this release
   const sql = (file: string, of = "9_openings") => prismaCli(["db", "execute", "--file", `prisma/migrations/${of}/${file}.sql`, "--url", d.url], d.url);
   assert.match(sql("undo").out, /openings exist/);
   await d.query(`DELETE FROM "Opening"`);
-  assert.notEqual(sql("undo").code, 0, "referrals (9a) go first");
+  assert.notEqual(sql("undo").code, 0, "mandates (9l) and referrals (9a) go first");
+  for (const x of EMPTY_MANDATES) await d.query(x);
+  assert.equal(sql("undo", "9l_mandates").code, 0);
   assert.equal(sql("undo", "9a_referrals").code, 0);
   const un = sql("undo");
   assert.equal(un.code, 0, un.out);

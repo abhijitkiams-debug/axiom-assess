@@ -58,3 +58,11 @@ test("an interviewer sees how many times wait for their yes", () => {
   const [mine] = who("INTERVIEWER", { counts: { interviews: 2 } }).flatMap((s) => s.items).filter((i) => i.href === "/console/interviews");
   assert.deepEqual([mine.count, mine.waits], [2, "to answer"]);
 });
+
+test("field hiring: a recruiter has mandates and their own record, and nothing else; HR gets the link once it is on", () => {
+  assert.deepEqual(links(who("RECRUITER", { mandates: true, linked: true })), ["/mandates", "/my"]);
+  assert.deepEqual(links(who("RECRUITER", { mandates: true })), ["/mandates"]);
+  assert.deepEqual(links(who("HR", { mandates: true })), [...HIRING, "/mandates"].sort());
+  assert.deepEqual(who("HR", { mandates: true })[1].items.map((i) => i.label), ["Openings", "Mandates", "Drives", "Candidates"]);
+  assert.deepEqual(links(who("INTERVIEWER", { mandates: true })), ["/", "/assessments", "/interviews"], "nobody else's menu changes");
+});

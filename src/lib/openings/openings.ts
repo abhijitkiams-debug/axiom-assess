@@ -24,23 +24,27 @@ const UNREADY = "A job needs a description and a location before people can see 
 
 /** What `filled` is worked out from, for any query of an opening. */
 export const COUNTS = { select: { offers: { where: { state: "JOINED" } }, rounds: { where: { moves: "PLAN" } } } } as const;
-type Counted = { places: number; drive: { _count: { offers: number; rounds: number } } };
+export const OF_MANDATE = { select: { id: true } } as const;
+type Counted = { places: number; mandate: { id: string } | null; drive: { _count: { offers: number; rounds: number } } };
 /** A place is filled once someone has joined. */
 export const placesFilled = (o: Counted) => o.drive._count.offers;
-export const allFilled = (o: Counted) => placesFilled(o) >= o.places;
+/** Not a mandate's: joining doesn't fill it, a first visit does (field-hiring BR-1), and those aren't recorded yet. */
+export const allFilled = (o: Counted) => !o.mandate && placesFilled(o) >= o.places;
 export const onPlan = (o: Counted) => o.drive._count.rounds > 0;
 /** On the plan with every place filled: it takes nobody new, sets no interviews and starts no offers (hiring-plan FR-A6). */
 export const filled = (o: Counted) => onPlan(o) && allFilled(o);
 const FILLED = "Every place in this job is filled. If you need one more person, add a place under Details first.";
 export const refuseFilled = (o: Counted) => { if (filled(o)) throw new Refused(FILLED); };
-/** The same for a drive, which may belong to no job. */
+/** Its people come in on the mandate's page only, where the phone is checked and the details are asked for. */
+export const refuseMandate = (o: Counted) => { if (o.mandate) throw new Refused("This job belongs to a mandate. Add people on the mandate's own page."); };
+/** Whether a drive's job is filled; a drive may belong to no job. */
 export async function whyFilled(driveId: string): Promise<string | null> {
-  const o = await prisma.opening.findUnique({ where: { driveId }, select: { places: true, drive: { select: { _count: COUNTS } } } });
+  const o = await prisma.opening.findUnique({ where: { driveId }, select: { places: true, mandate: OF_MANDATE, drive: { select: { _count: COUNTS } } } });
   return o && filled(o) ? FILLED : null;
 }
 
-/** Past its last day an open job takes nobody. Worked out from the company's date, never stored. */
-export const takesApplications = (o: Counted & { state: string; lastDay: Date | null }, today: Day) => o.state === "OPEN" && (!o.lastDay || toDay(o.lastDay) >= today) && !filled(o);
+/** Past its last day an open job takes nobody. Worked out from the company's date, never stored. Nobody applies to a mandate: recruiters bring its people. */
+export const takesApplications = (o: Counted & { state: string; lastDay: Date | null }, today: Day) => o.state === "OPEN" && !o.mandate &&(!o.lastDay || toDay(o.lastDay) >= today) && !filled(o);
 
 /** How much of the database's disk is used, from 0 to 1. Resumes share it with the tests, so applications stop before it is full. */
 export async function diskUsed(): Promise<number> {
@@ -56,7 +60,7 @@ const log = (tx: Tx, actor: Actor, action: string, id: string, meta: Prisma.Inpu
 /** Holds the opening until the write is saved. */
 export async function holdOpening(tx: Tx, id: string) {
   if (!isId(id) || !(await tx.$queryRaw<unknown[]>`SELECT 1 FROM "Opening" WHERE "id" = ${id} FOR UPDATE`).length) throw new Refused("Opening not found. Reload the page.");
-  return tx.opening.findUniqueOrThrow({ where: { id }, include: { drive: { select: { title: true, roleId: true, _count: COUNTS } } } });
+  return tx.opening.findUniqueOrThrow({ where: { id }, include: { mandate: OF_MANDATE, drive: { select: { title: true, roleId: true, _count: COUNTS } } } });
 }
 
 export async function saveOpening(actor: Actor, id: string | null, x: OpeningInput): Promise<string> {
@@ -88,7 +92,7 @@ export async function saveOpening(actor: Actor, id: string | null, x: OpeningInp
     }
     const drive = await tx.drive.create({ data: { title, roleId: x.roleId, createdById: actor.id }, select: { id: true } });
     const made = await tx.opening.create({ data: { ...data, driveId: drive.id, createdById: actor.id }, select: { id: true } });
-    await copyPlan(tx, drive.id, x.roleId);
+    await copyPlan(tx, [drive.id], x.roleId);
     await log(tx, actor, "create", made.id);
     return made.id;
   });
@@ -103,7 +107,7 @@ export async function setOpeningState(actor: Actor, id: string, to: OpeningState
     if (to === "OPEN") {
       if (!o.description || !o.locationId) throw new Refused(UNREADY);
       if (o.lastDay && toDay(o.lastDay) < actor.today) throw new Refused("Its last day to apply has passed. Change that day first, or clear it.");
-      if (unnamed(await tx.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } }))) throw new Refused("People will see your company on this page. A Company Admin sets its name and web address in Settings first.");
+      if (!o.mandate && unnamed(await tx.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } }))) throw new Refused("People will see your company on this page. A Company Admin sets its name and web address in Settings first.");
     }
     if (to === "CLOSED" && onPlan(o)) {
       const left = (await undecided(id, tx)).length;
@@ -111,20 +115,30 @@ export async function setOpeningState(actor: Actor, id: string, to: OpeningState
     }
     const now = new Date();
     if (to === "CLOSED") await closeOpening(tx, id, actor.today);
-    else await tx.opening.update({ where: { id }, data: { state: to, activeAt: now, ...(to === "OPEN" && !o.openedAt && { openedAt: now }) } });
+    else {
+      await tx.opening.update({ where: { id }, data: { state: to, activeAt: now, ...(to === "OPEN" && !o.openedAt && { openedAt: now }) } });
+      await mandateClock(tx, id, actor.today, to === "OPEN");
+    }
     await log(tx, actor, "state", id, { from, to });
   });
 }
+
+/** A mandate's days stand still while its job isn't open. The last hold is the only one that can lack an end. */
+const mandateClock = (tx: Tx, openingId: string, today: Day, runs: boolean) => (runs
+  ? tx.$executeRaw`UPDATE "Mandate" SET "holds" = jsonb_set("holds", ARRAY[(jsonb_array_length("holds") - 1)::text, 'to'], to_jsonb(${today}::text)), "cancelWhy" = NULL WHERE "openingId" = ${openingId} AND "holds" @> '[{"to": null}]'`
+  : tx.$executeRaw`UPDATE "Mandate" SET "holds" = "holds" || jsonb_build_array(jsonb_build_object('from', ${today}::text, 'to', NULL)) WHERE "openingId" = ${openingId} AND NOT "holds" @> '[{"to": null}]'`);
 
 /** Fixes the date people were promised. Opening the job again doesn't move it for those who applied before. */
 export async function closeOpening(tx: Tx, id: string, today: Day) {
   const now = new Date();
   await tx.opening.update({ where: { id }, data: { state: "CLOSED", activeAt: now, closedAt: now }, select: { id: true } });
+  await mandateClock(tx, id, today, false);
   await tx.$executeRaw`UPDATE "Application" SET "deleteOn" = (${today}::date + interval '12 months')::date WHERE "openingId" = ${id} AND "deleteOn" IS NULL`;
 }
 
 const PLACE = { select: { id: true, name: true, retiredOn: true } } as const;
 const WITH = {
+  mandate: OF_MANDATE,
   drive: { select: { title: true, roleId: true, status: true, role: { select: { name: true } }, _count: COUNTS } }, entity: PLACE, location: PLACE, department: PLACE, _count: { select: { applications: { where: { sameAsId: null } } } },
 } as const;
 
@@ -142,7 +156,7 @@ export async function openingFor(id: string) {
 
 export async function listOpenings(x: { q: string; state: OpeningState | "all"; page: number }) {
   const has = { contains: x.q.trim().replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } as const;
-  const where: Prisma.OpeningWhereInput = has.contains ? { OR: [{ drive: { title: has } }, { location: { name: has } }] } : {};
+  const where: Prisma.OpeningWhereInput = { mandate: null, ...(has.contains && { OR: [{ drive: { title: has } }, { location: { name: has } }] }) }; // mandates have a list of their own
   const mine = { ...where, ...(x.state !== "all" && { state: x.state }) };
   const [rows, total, counts] = await Promise.all([
     prisma.opening.findMany({ where: mine, include: WITH, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: PAGE, skip: (x.page - 1) * PAGE }),

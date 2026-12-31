@@ -197,6 +197,8 @@ Interviews that arrange themselves (hiring-plan, release 22). An answer is `{ sa
 - Candidate, signed in: `myOtherTimes(id)`, `answerMyInterview(id, answer)` (`src/app/me/actions.ts`), 60 a minute for each person.
 - Public, with the applicant's own link: `timesByLink(slug, code, id)`, `answerByLink(slug, code, id, answer)` (`src/app/c/actions.ts`), 60 a minute for each address, for that job alone and only where the account was made for that application.
 
+Mandates (field-hiring, release 24): `src/app/console/mandate-actions.ts`. Company Admin and HR: make, change, assign, hold and cancel a mandate, the lists and settings, the import, answers to exceptions, the last salary. Recruiters as well, in their own mandates: save, pass or turn down a person, and ask for an exception. Saving a person answers with one of: saved and what is still needed, moved in with the one-time password (once), or whose phone it is (HR alone).
+
 ## Leave (time-and-exit release 12, live 2026-12-28)
 - `POST /api/leave-files`: `ask` (the request) and `file` (PDF, JPG or PNG up to 5 MB). The person themselves, or HR who manage them.
 - `GET /api/leave-files/[id]`: one document, always as a download, logged first. The person and HR in scope; anyone else, the manager too, gets 404.

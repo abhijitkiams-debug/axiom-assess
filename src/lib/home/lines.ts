@@ -12,6 +12,10 @@ import { heldBy, PATIENCE, unconfirmed } from "../desks/assets";
 import { openQuestions } from "../desks/questions";
 import { probationsDue } from "../exit/probation";
 import { letterAsks } from "../exit/requests";
+import { asked } from "../field/exceptions";
+import { codeOf, NOT_GIVEN } from "../field/mandates";
+import { fieldOn } from "../field/reach";
+import { latePeople, stageName } from "../field/stage";
 import { withoutTime } from "../interview-times/times";
 import { waitingFor as leaveWaiting } from "../leave/requests";
 import { offerWhere } from "../offers/access";
@@ -31,7 +35,7 @@ export type Row = { id: string; what: string; detail: string | null; who: string
 export type Places = { entity?: string; location?: string; department?: string };
 export type Section = "Hiring" | "Onboarding" | "Time and payroll" | "Training and performance" | "People" | "Exit";
 export type Line = { key: LineKey; section: Section; one: string; many: string; about: string; limit: LimitKey | null; people: boolean; rows: (c: Context) => Promise<Row[]> };
-export type LineKey = "applicants" | "rounds" | "nobody" | "times" | "scorecards" | "jobs" | "approvals" | "unanswered" | "documents" | "joining" | "holds" | "leave" | "fixes" | "probation" | "letters" | "policies" | "items" | "questions" | "resignations" | "exits" | "signins";
+export type LineKey = "mandates" | "ungiven" | "stages" | "exceptions" | "applicants" | "rounds" | "nobody" | "times" | "scorecards" | "jobs" | "approvals" | "unanswered" | "documents" | "joining" | "holds" | "leave" | "fixes" | "probation" | "letters" | "policies" | "items" | "questions" | "resignations" | "exits" | "signins";
 
 type Looked = { id: string; name: string; locationId: string | null; manager: string | null; userId: string | null; workEmail: string | null; lastDay: Day | null; status: string };
 /** What several lines of one page need, asked for once. */
@@ -95,20 +99,58 @@ type Task = { id: string; task: string; owner: string | null; due: Day; href: st
 const lastLogged = async (c: Context, action: string, ids: string[]) => new Map(!ids.length ? [] : (await prisma.$queryRaw<{ id: string; on: Day }[]>`
   SELECT l."entityId" AS id, ${inZone(Prisma.sql`max(l."createdAt")`, c)} AS "on" FROM "AuditLog" l WHERE l."action" = ${action} AND l."entityId" = ANY(${ids}) GROUP BY l."entityId"`).map((l) => [l.id, l.on]));
 
+/** An opening that isn't a mandate. Mandates and the people in them have lines of their own, so nobody is counted twice (field-hiring FR-A12). */
+const JOB = (table: "o" | "p") => Prisma.sql`NOT EXISTS (SELECT 1 FROM "Mandate" jm WHERE jm."openingId" = ${Prisma.raw(`${table}."id"`)})`;
+const mandateRows = async (c: Context, only: Prisma.Sql) => (!(await fieldOn()) ? [] : await prisma.$queryRaw<{ id: string; number: number; lender: string; city: string; who: string | null; openOn: Day; targetOn: Day }[]>`
+  SELECT m."id", m."number", l."name" AS lender, t."name" AS city, u."name" AS who, m."openOn"::text AS "openOn", m."targetOn"::text AS "targetOn"
+  FROM "Mandate" m JOIN "Opening" p ON p."id" = m."openingId" JOIN "FieldItem" l ON l."id" = m."lenderId" JOIN "FieldItem" t ON t."id" = m."cityId" LEFT JOIN "User" u ON u."id" = m."assigneeId" WHERE ${only} AND ${at("p", c.f)}`)
+  .map(({ number, lender, city, ...m }) => ({ ...m, what: `${codeOf(number)}, ${lender}, ${city}`, detail: null, href: `/console/mandates/${m.id}` }));
+
 const LINES: Line[] = [
+  {
+    key: "mandates", section: "Hiring", one: "mandate past its target date", many: "mandates past their target date", limit: null, people: false,
+    about: "Open, with its target date behind it. One on hold isn’t counted.",
+    rows: async (c) => dated(c, "Target", (await mandateRows(c, Prisma.sql`p."state" = 'OPEN' AND m."targetOn" < ${c.v.today}::date`)).map(({ openOn: _, targetOn, ...m }) => ({ ...m, since: targetOn }))),
+  },
+  {
+    key: "ungiven", section: "Hiring", one: "mandate without an assignee", many: "mandates without an assignee", limit: null, people: false,
+    about: "Given to nobody, or to someone who can’t sign in or work on mandates any more.",
+    rows: async (c) => (await mandateRows(c, Prisma.sql`p."state" <> 'CLOSED' AND ${NOT_GIVEN}`)).map(({ openOn, targetOn: _, ...m }) => ({ ...m, who: "HR", since: openOn, word: "Open since", late: false, lateBy: 0 })),
+  },
+  {
+    key: "stages", section: "Hiring", one: "person past a stage’s time, in mandates", many: "people past a stage’s time, in mandates", limit: null, people: false,
+    about: "Longer in a stage than the working days it may take. Whoever has no interviewer free is on that line instead.",
+    rows: async (c) => {
+      if (!(await fieldOn())) return [];
+      const [late, nobody] = await Promise.all([latePeople({ mandates: "all" }, c.v.today, at("p", c.f)), withoutTime(at("p", c.f))]), there = new Set(nobody.map((n) => n.applicationId));
+      return late.filter((p) => !there.has(p.id)).map((p) => ({ id: p.id, what: p.name, detail: `${codeOf(p.number)}, ${stageName(p.stage, p.round)}`, who: p.assignee ?? "HR", since: p.since, word: "Since", late: true, lateBy: p.lateBy, href: `/console/mandates/${p.mandateId}/${p.id}` }));
+    },
+  },
+  {
+    key: "exceptions", section: "Hiring", one: "exception to answer", many: "exceptions to answer", limit: "exceptions", people: false,
+    about: "Someone asks to be let off a rule, for one person in a mandate. Whoever asked can’t answer it.",
+    rows: async (c) => {
+      if (!(await fieldOn())) return [];
+      const rows = await prisma.$queryRaw<{ id: string; what: string; number: number; rule: string; round: string | null; who: string | null; since: Day; place: string | null }[]>`
+        SELECT e."id", a."name" AS what, m."number", e."rule", q."title" AS round, x."name" AS who, ${inZone(Prisma.sql`e."askedAt"`, c)} AS since, p."locationId" AS place
+        FROM "FieldException" e JOIN "Application" a ON a."id" = e."applicationId" JOIN "Opening" p ON p."id" = a."openingId" JOIN "Mandate" m ON m."openingId" = p."id" LEFT JOIN "User" x ON x."id" = e."askedById" LEFT JOIN "DriveRound" q ON e."rule" = 'PICTURE:' || q."id"
+        WHERE e."answeredAt" IS NULL AND ${at("p", c.f)}`;
+      return timed(c, c.limits.exceptions, rows.map(({ number, rule, round, who, ...r }) => ({ ...r, detail: `${codeOf(number)}, ${asked(rule, round)}, asked by ${who ?? "someone"}`, who: "HR", href: "/console/mandates/exceptions" })));
+    },
+  },
   {
     key: "applicants", section: "Hiring", one: "applicant to answer", many: "applicants to answer", limit: "applicants", people: false,
     about: "Not moved forward, turned down or withdrawn yet.",
     rows: async (c) => timed(c, c.limits.applicants, (await prisma.$queryRaw<(Bare & { place: string | null; job: string })[]>`
       SELECT a."id", a."name" AS what, d."title" AS detail, u."name" AS who, ${inZone(Prisma.sql`a."createdAt"`, c)} AS since, o."locationId" AS place, o."id" AS job
       FROM "Application" a JOIN "Opening" o ON o."id" = a."openingId" JOIN "Drive" d ON d."id" = o."driveId" LEFT JOIN "User" u ON u."id" = o."createdById"
-      WHERE a."sameAsId" IS NULL AND a."movedAt" IS NULL AND a."stoppedAt" IS NULL AND a."withdrawnAt" IS NULL AND ${at("o", c.f)}`).map(({ job, ...r }) => ({ ...r, href: `/console/openings/${job}/${r.id}` }))),
+      WHERE a."sameAsId" IS NULL AND a."movedAt" IS NULL AND a."stoppedAt" IS NULL AND a."withdrawnAt" IS NULL AND ${JOB("o")} AND ${at("o", c.f)}`).map(({ job, ...r }) => ({ ...r, href: `/console/openings/${job}/${r.id}` }))),
   },
   {
     key: "rounds", section: "Hiring", one: "person waiting for HR in the rounds", many: "people waiting for HR in the rounds", limit: "rounds", people: false,
     about: "The hiring plan leaves these to you. A filled job counts once, until you close it.",
     rows: async (c) => {
-      const { people, filled } = await waitingInRounds(c.v.today, at("p", c.f)), on = (d: Date) => todayIn(c.zone, d);
+      const { people, filled } = await waitingInRounds(c.v.today, Prisma.sql`${JOB("p")} AND ${at("p", c.f)}`), on = (d: Date) => todayIn(c.zone, d);
       const row = ({ id, name, job, round, place, since, href }: Waiting, why: string) => ({ id, what: name, detail: `${job}, ${round}: ${why}`, who: "HR", place, since: on(since), href });
       const past = await Promise.all(people.map(async (p) => {
         if ("why" in p) return [];
@@ -124,7 +166,7 @@ const LINES: Line[] = [
   {
     key: "nobody", section: "Hiring", one: "person with no interviewer free", many: "people with no interviewer free", limit: "rounds", people: false,
     about: "The hiring plan keeps looking. Name more interviewers, or set the interview yourself.",
-    rows: async (c) => timed(c, c.limits.rounds, (await withoutTime(at("p", c.f))).map(({ name, job, round, why, since, ...r }) => ({ ...r, what: name, detail: `${job}, ${round}: ${why}`, who: "HR", since: todayIn(c.zone, since) }))),
+    rows: async (c) => timed(c, c.limits.rounds, (await withoutTime(at("p", c.f))).map(({ name, job, round, why, since, applicationId: _, ...r }) => ({ ...r, what: name, detail: `${job}, ${round}: ${why}`, who: "HR", since: todayIn(c.zone, since) }))),
   },
   {
     key: "times", section: "Hiring", one: "interview time waiting for a yes", many: "interview times waiting for a yes", limit: null, people: false,
@@ -150,7 +192,7 @@ const LINES: Line[] = [
     rows: async (c) => (await prisma.$queryRaw<{ id: string; title: string; who: string | null; places: number; joined: number; opened: Day; lastDay: Day | null }[]>`
       SELECT * FROM (SELECT o."id", d."title", u."name" AS who, o."places", o."lastDay"::text AS "lastDay", ${inZone(Prisma.sql`COALESCE(o."openedAt", o."createdAt")`, c)} AS opened,
           (SELECT count(*)::int FROM "Offer" f WHERE f."driveId" = o."driveId" AND f."state" = 'JOINED') AS joined
-        FROM "Opening" o JOIN "Drive" d ON d."id" = o."driveId" LEFT JOIN "User" u ON u."id" = o."createdById" WHERE o."state" IN ('OPEN', 'PAUSED') AND ${at("o", c.f)}) j
+        FROM "Opening" o JOIN "Drive" d ON d."id" = o."driveId" LEFT JOIN "User" u ON u."id" = o."createdById" WHERE o."state" IN ('OPEN', 'PAUSED') AND ${JOB("o")} AND ${at("o", c.f)}) j
       WHERE j.joined < j."places"`).flatMap((j) => {
         const row = { id: j.id, what: j.title, detail: `${j.places - j.joined} of ${many(j.places, "place")} to fill`, who: j.who, href: `/console/openings/${j.id}` };
         return j.lastDay ? dated(c, "Last day to apply", [{ ...row, since: j.lastDay }]) : [{ ...row, since: j.opened, word: "Open since", late: false, lateBy: 0 }];

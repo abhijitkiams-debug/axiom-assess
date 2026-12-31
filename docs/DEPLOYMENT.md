@@ -175,6 +175,14 @@ throwaway project before the first drive.
   `prisma/migrations/9k_interview_times/release-held.sql` first, since release 21
   can't open a page with a held time; redeploy release 21; run the script once
   more. Booked interviews stay. The new database otherwise suits release 21.
+- **From release 24 (mandates) back to 22:** run
+  `prisma/migrations/9l_mandates/before-release-22.sql` first. Release 22 doesn't
+  know recruiters, and would show open mandates on the public jobs page. The
+  script switches recruiters off (one who is also an employee keeps their own
+  record) and puts open mandates on hold. Redeploy release 22, then run the
+  script once more. Nothing is lost; with release 24 back, make them recruiters
+  again on Users and open the mandates. `undo.sql` is refused once there is
+  anything to lose.
 
 ## 7. Go-live code changes
 Spec: [specs/features/production-deploy/SPEC.md](../specs/features/production-deploy/SPEC.md) (Done 2026-12-04).

@@ -4,6 +4,7 @@ import { swapsFor } from "@/lib/attendance/rosters";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { waitingFor as leaveWaiting } from "@/lib/leave/requests";
+import { fieldOn } from "@/lib/field/reach";
 import { resignationsWaiting } from "@/lib/exit/exits";
 import { letterAsks } from "@/lib/exit/requests";
 import { toAnswer } from "@/lib/interview-times/mine";
@@ -13,7 +14,7 @@ import { viewerFor } from "@/lib/people/access";
 import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin } from "@/lib/access";
 
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireRole(...CONSOLE_ROLES);
+  const user = await requireRole(...CONSOLE_ROLES, "RECRUITER"); // each page asks for itself who may open it
   const college = user.collegeId ? await prisma.college.findUnique({ where: { id: user.collegeId }, select: { name: true } }) : null;
   // HR has employee pages only once Company Admin gives access.
   const employees = isSuperAdmin(user) || (user.role === "HR" && (await prisma.employeeAccess.count({ where: { userId: user.id } })) > 0);
@@ -22,7 +23,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const linked = (await prisma.employee.count({ where: { userId: user.id } })) > 0;
   const calendarLink = isHiringAdmin(user) || user.role === "INTERVIEWER";
   const menu = menuFor({
-    role: user.role, employees, allPeople: viewer?.scope === "all", linked,
+    role: user.role, employees, allPeople: viewer?.scope === "all", linked, mandates: await fieldOn(),
     counts: { interviews: calendarLink ? await toAnswer(user.id) : 0, offers, exits, leave: leave.length, attendance: corrections.length + swaps.length, letters: letters.length },
   });
   const roleLabel = {
@@ -31,6 +32,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     COLLEGE_ADMIN: `College Admin · ${college?.name ?? ""}`,
     INTERVIEWER: "Interviewer",
     VIEWER: "Viewer",
+    RECRUITER: "Recruiter",
     CANDIDATE: "",
     EMPLOYEE: "",
   }[user.role];

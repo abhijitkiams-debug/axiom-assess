@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { isSuperAdmin } from "@/lib/access";
+import { fieldOn } from "@/lib/field/reach";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import ResetPasswordButton from "@/components/ResetPasswordButton";
 import { Badge, Card, Field, PageHeader, fmtDate } from "@/components/ui";
@@ -16,6 +17,7 @@ const ROLES = [
   ["INTERVIEWER", "Interviewer"],
   ["VIEWER", "Viewer"],
   ["COLLEGE_ADMIN", "College Admin"],
+  ["RECRUITER", "Recruiter"],
 ] as const;
 const roleLabel = (r: string) => ROLES.find(([v]) => v === r)?.[1] ?? r;
 
@@ -29,7 +31,9 @@ export default async function Users() {
     prisma.employeeAccess.findMany(),
     prisma.orgItem.findMany({ where: { kind: { in: ["LEGAL_ENTITY", "LOCATION"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true } }),
   ]);
-  const collegeOptions = colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>);
+  const field = await fieldOn(); // without field hiring a recruiter has nothing to open
+  const options = (now?: string) => ROLES.filter(([v]) => v !== "RECRUITER" || field || now === v).map(([v, l]) => <option key={v} value={v}>{l}</option>);
+  const collegeOptions =colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>);
   return (
     <>
       <PageHeader kicker="Access control" title="Users" subtitle="Staff accounts and their roles. Company Admins control everything. College Admins see only their own college." />
@@ -50,7 +54,7 @@ export default async function Users() {
                       <div className="flex flex-col items-end gap-2">
                         <ActionForm action={changeStaffRoleForm} className="inline-flex gap-2">
                           <input type="hidden" name="userId" value={a.id} />
-                          <select name="role" defaultValue={a.role} className="input" aria-label={`Role for ${a.name}`}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}{a.employee && <option value="EMPLOYEE">Employee only</option>}</select>
+                          <select name="role" defaultValue={a.role} className="input" aria-label={`Role for ${a.name}`}>{options(a.role)}{a.employee && <option value="EMPLOYEE">Employee only</option>}</select>
                           <select name="collegeId" defaultValue={a.collegeId ?? ""} className="input" aria-label={`College for ${a.name} (College Admin only)`}><option value="">—</option>{collegeOptions}</select>
                           <Submit className="btn-outline btn-sm">Change role</Submit>
                         </ActionForm>
@@ -70,7 +74,7 @@ export default async function Users() {
           <ActionForm action={createStaffUser} className="space-y-3">
             <div><label className="label">Name</label><input name="name" className="input" required /></div>
             <div><label className="label">Email</label><input name="email" type="email" className="input" required /></div>
-            <div><label className="label">Role</label><select name="role" className="input" defaultValue="HR">{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+            <div><label className="label">Role</label><select name="role" className="input" defaultValue="HR">{options()}</select></div>
             <div><label className="label">College (for College Admins)</label><select name="collegeId" className="input"><option value="">—</option>{collegeOptions}</select></div>
             <div><label className="label">Password (optional)</label><input name="password" type="password" className="input" placeholder="Leave blank to generate" autoComplete="new-password" /></div>
             <Submit>Create user</Submit>

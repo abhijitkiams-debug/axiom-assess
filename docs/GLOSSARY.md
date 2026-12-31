@@ -82,3 +82,9 @@ specs, code names and UI text.
 | Private question | Only who answers it and who leads the desk can read it. | `readable` in `src/lib/desks/questions.ts` |
 | Note | What a desk writes on a question for itself. The person never sees it, nor that there is one. | `HelpEntry` with step `NOTE` |
 | Waiting for them | The desk asked something back; the clock stands still. | state `WAITING` |
+| Mandate | What a lender asked for: so many field officers or calling agents, in one city, by a date. It is an opening with more fields. | `Mandate` |
+| Recruiter | Staff user who sees only the mandates assigned to them, and the people in those. | role `RECRUITER` |
+| Lender, city, state, agency | HR's lists for field hiring. | `FieldItem` |
+| Sourcing | The first stage: someone is known, but a needed detail is missing or they haven't entered round 1. | `src/lib/field/stage.ts` |
+| Exception | HR lets one person off one rule until one day. | `FieldException` |
+| On hold | A mandate that waits: its days stand still, and nobody is added, moved in or passed. | `Mandate.holds`, opening `PAUSED` |

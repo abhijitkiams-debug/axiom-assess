@@ -61,12 +61,12 @@ export async function savePlan(actor: Actor, roleId: string, rounds: RoundPlan[]
   });
 }
 
-/** Copies the role's plan to a drive that has no rounds. How many it copied. */
-export async function copyPlan(tx: Tx, driveId: string, roleId: string): Promise<number> {
+/** Copies the role's plan to drives that have no rounds. How many rounds it has. */
+export async function copyPlan(tx: Tx, driveIds: string[], roleId: string): Promise<number> {
   const plan = await tx.planRound.findMany({ where: { roleId }, orderBy: { order: "asc" }, include: { assessment: { select: TEST } } });
   const given = plan.find((r) => r.order > 1 && r.assessment?._count.assignments); // to a college, since the plan was saved
   if (given) throw forColleges(given.assessment!.title);
-  await tx.driveRound.createMany({ data: plan.map(({ order, title, kind, assessmentId, criteria, mark, minutes, interviewerIds, proof, days, moves }) => ({ driveId, order, title, kind, assessmentId, criteria, mark, minutes, interviewerIds, proof, days, moves })) });
+  await tx.driveRound.createMany({ data: driveIds.flatMap((driveId) => plan.map(({ order, title, kind, assessmentId, criteria, mark, minutes, interviewerIds, proof, days, moves }) => ({ driveId, order, title, kind, assessmentId, criteria, mark, minutes, interviewerIds, proof, days, moves }))) });
   return plan.length;
 }
 
@@ -81,7 +81,7 @@ export async function copyPlanOn(actor: Actor, driveId: string): Promise<number>
   return prisma.$transaction(async (tx) => {
     const d = await holdDrive(tx, driveId);
     if (d.rounds.length) throw new Refused("This already has rounds. Remove them first to use the role's plan.");
-    const n = await copyPlan(tx, d.id, d.roleId);
+    const n = await copyPlan(tx, [d.id], d.roleId);
     if (!n) throw new Refused("This role has no hiring plan yet. Add one under Job roles.");
     const bad = d.status === "RUNNING" && unready(await tx.driveRound.findMany({ where: { driveId }, orderBy: { order: "asc" }, include: { assessment: { select: { published: true, archived: true } } } }));
     if (bad) throw new Refused(`This drive is running, and the test of round ${bad.order} (${bad.title}) isn't published. Publish it first.`);

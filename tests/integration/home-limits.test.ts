@@ -12,7 +12,7 @@ test("the days start as agreed, are changed together, and are logged", { skip: h
   const d = await peopleDb();
   try {
     await asHome(async () => {
-      assert.deepEqual(await homeLimits(), { applicants: 5, rounds: 2, scorecards: 1, approvals: 2, documents: 3, holds: 7, leave: 2, fixes: 2, letters: 2, resignations: 1 });
+      assert.deepEqual(await homeLimits(), { applicants: 5, rounds: 2, scorecards: 1, exceptions: 2, approvals: 2, documents: 3, holds: 7, leave: 2, fixes: 2, letters: 2, resignations: 1 });
       const next = { ...(await homeLimits()), applicants: 0, holds: 60 };
       await setLimits({ id: "admin" }, next);
       assert.deepEqual(await homeLimits(), next);

@@ -15,7 +15,7 @@ import type { ResumeKind } from "../resume";
 import { openBytes } from "../secrets";
 import { AT_ONCE, fingerprint, stagesOf, undecided } from "./applicants";
 import { leave, sealResume } from "./apply";
-import { allFilled, COUNTS, filled, holdOpening, refuseFilled } from "./openings";
+import { allFilled, COUNTS, filled, holdOpening, OF_MANDATE, refuseFilled, refuseMandate } from "./openings";
 import { creditFor, notYours } from "./referrals";
 
 /* The closing page */
@@ -68,7 +68,7 @@ const asked = (w: Whose) => ({
 
 export type KeepAsk = { id: string; job: string; words: string; yes: Date | null; filled: boolean; until: Day | null };
 export async function keepAsks(w: Whose): Promise<KeepAsk[]> {
-  const rows = await prisma.application.findMany({ where: asked(w), orderBy: { createdAt: "desc" }, include: { opening: { select: { places: true, drive: { select: { title: true, _count: COUNTS } } } } } });
+  const rows = await prisma.application.findMany({ where: asked(w), orderBy: { createdAt: "desc" }, include: { opening: { select: { places: true, mandate: OF_MANDATE, drive: { select: { title: true, _count: COUNTS } } } } } });
   if (!rows.length) return [];
   const { name } = await prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true } });
   return rows.map((a) => ({ id: a.id, job: a.opening.drive.title, words: a.keepText ?? keepFor(name), yes: a.keepAt, filled: allFilled(a.opening), until: a.deleteOn && toDay(a.deleteOn) }));
@@ -114,7 +114,7 @@ export async function answerKeep(w: Whose, yes: boolean): Promise<boolean> {
 
 /** The jobs someone kept can be added to. */
 export async function otherJobs(applicationId: string): Promise<{ id: string; title: string }[]> {
-  const rows = await prisma.opening.findMany({ where: { state: { in: ["OPEN", "PAUSED"] }, applications: { none: { id: applicationId } } }, orderBy: { drive: { title: "asc" } }, select: { id: true, places: true, drive: { select: { title: true, _count: COUNTS } }, location: { select: { name: true } } } });
+  const rows = await prisma.opening.findMany({ where: { state: { in: ["OPEN", "PAUSED"] }, mandate: null, applications: { none: { id: applicationId } } }, orderBy: { drive: { title: "asc" } }, select: { id: true, places: true, mandate: OF_MANDATE, drive: { select: { title: true, _count: COUNTS } }, location: { select: { name: true } } } });
   return rows.filter((o) => !filled(o)).map((o) => ({ id: o.id, title: [o.drive.title, o.location?.name].filter(Boolean).join(", ") }));
 }
 
@@ -130,6 +130,7 @@ export async function addKept(actor: Actor, applicationId: string, openingId: st
     const a = await tx.application.findUnique({ where: { id: applicationId } });
     if (!a?.keepAt || !a.keepText || a.reason !== "FILLED" || a.withdrawnAt) throw new Refused("They haven’t said yes to being kept for another job.");
     if (to.state !== "OPEN" && to.state !== "PAUSED") throw new Refused(`That job is ${to.state === "CLOSED" ? "closed" : "not open yet"}.`);
+    refuseMandate(to);
     refuseFilled(to);
     if (await tx.application.count({ where: { openingId, withdrawnAt: null, OR: [madeFrom({ ...a, keepAt: a.keepAt, keepText: a.keepText }), ...(a.email ? [{ email: sameText(a.email) }] : [])] } })) throw new Refused("They already applied for that job.");
     const { name, email, phone, link, note } = a;

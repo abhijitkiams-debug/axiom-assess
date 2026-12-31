@@ -13,7 +13,7 @@ import type { Role } from "@/lib/session";
 import { generatePassword, isUniqueViolation } from "@/lib/students";
 import type { ActionResult } from "./actions";
 
-const STAFF_ROLES = ["SUPER_ADMIN", "HR", "INTERVIEWER", "VIEWER", "COLLEGE_ADMIN"] as const;
+const STAFF_ROLES = ["SUPER_ADMIN", "HR", "INTERVIEWER", "VIEWER", "COLLEGE_ADMIN", "RECRUITER"] as const;
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const staffRole = (v: string) => (STAFF_ROLES as readonly string[]).includes(v) ? (v as Role) : null;
 

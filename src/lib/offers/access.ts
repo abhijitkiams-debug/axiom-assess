@@ -101,7 +101,7 @@ export type HistoryLine = { id: string; at: Date; who: string; text: string; not
 export async function offerHistory(o: Offer): Promise<HistoryLine[]> {
   const employee = o.employeeId ? await prisma.employee.findUnique({ where: { id: o.employeeId }, select: { userId: true } }) : null;
   // Apart, so that opening the letter many times can't push an approval or a new password off the list.
-  const kinds = [{ entity: "offer", entityId: o.id, action: { not: "offer.open" } }, { entity: "user", entityId: { in: [o.candidateId, employee?.userId ?? o.candidateId] }, action: "reset-password" }, { entity: "offer", entityId: o.id, action: "offer.open" }];
+  const kinds = [{ entity: "offer", entityId: o.id, action: { not: "offer.open" } }, { entity: "user", entityId: { in: [o.candidateId, employee?.userId ?? o.candidateId] }, action: { in: ["reset-password", "recruiter-password"] } }, { entity: "offer", entityId: o.id, action: "offer.open" }];
   const log = (await Promise.all(kinds.map((where) => prisma.auditLog.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 })))).flat()
     .sort((a, b) => +b.createdAt - +a.createdAt || (a.id < b.id ? 1 : -1));
   const names = new Map((await prisma.user.findMany({ where: { id: { in: log.flatMap((l) => l.actorId ?? []) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
@@ -136,6 +136,7 @@ export async function offerHistory(o: Offer): Promise<HistoryLine[]> {
       case "offer.no-show": return line("Did not join", o.endReason);
       case "offer.appointment": return line(`Appointment letter ${meta.what}`);
       case "reset-password": return line("Gave them a new password");
+      case "recruiter-password": return line("Gave them their first password");
       default: return line("Changed");
     }
   });

@@ -1,0 +1,103 @@
+/** What HR sets for field hiring: on or off, the lists, the required details and the days (FR-A2, D2). Who may is checked by the caller. */
+import type { Prisma } from "@prisma/client";
+import { isId } from "../access";
+import { companyId, prisma } from "../db";
+import { sameText } from "../groups";
+import { Refused, peopleWrite, type Actor, type Tx } from "../people/changes";
+import { isUniqueViolation } from "../students";
+import { ALWAYS_REQUIRED, MAY_REQUIRE, type DetailKey } from "./details";
+import { FIELD_ON } from "./reach";
+import { STAGE_KEY, WAITS, stageDays, type StageDays } from "./stage";
+
+const STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal",
+  "Andaman and Nicobar Islands", "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"];
+export const MANDATE_KINDS = { FIELD: "Field officer", CALLING: "Calling agent" } as const;
+export type MandateKind = keyof typeof MANDATE_KINDS;
+export const LISTS = { STATE: "state", CITY: "city", LENDER: "lender", AGENCY: "agency" } as const;
+export type ListKind = keyof typeof LISTS;
+const ROLES_KEY = "field.roles", REQUIRED_KEY = "field.required";
+
+const TO_BEGIN_WITH: DetailKey[] = ["state", "city", "birthDate", "education", "dra", "monthsAll", "monthsCollections"];
+
+type Db = Tx | typeof prisma;
+const saved = async (db: Db, key: string) => (await db.setting.findFirst({ where: { key } }))?.value;
+const save = (tx: Tx, key: string, value: Prisma.InputJsonValue) => tx.setting.upsert({ where: { companyId_key: { companyId: companyId(), key } }, update: { value }, create: { key, value } });
+const log = (tx: Tx, actor: Actor, action: string, entityId: string, meta: Prisma.InputJsonObject) => tx.auditLog.create({ data: { actorId: actor.id, action: `field.${action}`, entity: "field", entityId, meta } });
+
+/** The job role, and with it the hiring plan, that mandates of this kind run on. */
+export async function roleOf(kind: MandateKind, db: Db = prisma): Promise<string | null> {
+  const id = ((await saved(db, ROLES_KEY)) as Partial<Record<MandateKind, string>> | undefined)?.[kind];
+  return id && (await db.jobRole.count({ where: { id } })) ? id : null;
+}
+
+/** On for the first time it makes the states and the two roles. After that it leaves what HR changed alone. */
+export const switchField = (actor: Actor, on: boolean): Promise<void> => peopleWrite(async (tx) => {
+  if (on) {
+    const roles = {} as Record<MandateKind, string>;
+    for (const kind of Object.keys(MANDATE_KINDS) as MandateKind[]) {
+      const before = await roleOf(kind, tx);
+      roles[kind] = before ?? (await tx.jobRole.findFirst({ where: { name: sameText(MANDATE_KINDS[kind]) }, select: { id: true } }))?.id ?? (await tx.jobRole.create({ data: { name: MANDATE_KINDS[kind] }, select: { id: true } })).id;
+      if (!before && !(await tx.planRound.count({ where: { roleId: roles[kind] } })))
+        await tx.planRound.createMany({ data: [1, 2].map((order) => ({ roleId: roles[kind], order, title: `Round ${order}`, kind: "INTERVIEW" as const, criteria: ["Communication", "Experience", "Fit for the role"], interviewerIds: [], proof: true })) });
+    }
+    await save(tx, ROLES_KEY, roles);
+    if (!(await tx.fieldItem.count({ where: { kind: "STATE" } }))) await tx.fieldItem.createMany({ data: STATES.map((name) => ({ kind: "STATE", name })) });
+  } else {
+    const open = await tx.mandate.count({ where: { opening: { state: { not: "CLOSED" } } } });
+    if (open) throw new Refused(`${open} ${open === 1 ? "mandate is" : "mandates are"} still open. Cancel ${open === 1 ? "it" : "them"} first.`);
+  }
+  await save(tx, FIELD_ON, on);
+  await log(tx, actor, "switch", "field", { on });
+});
+
+/* Lists */
+
+export type FieldListItem = { id: string; kind: ListKind; name: string; parentId: string | null; off: boolean };
+export const fieldLists = async (db: Db = prisma): Promise<FieldListItem[]> =>
+  (await db.fieldItem.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }] })).map(({ id, kind, name, parentId, retiredOn }) => ({ id, kind: kind as ListKind, name, parentId, off: !!retiredOn }));
+
+export const saveFieldItem = (actor: Actor, id: string | null, x: { kind: ListKind; name: string; parentId: string | null }): Promise<string> => peopleWrite((tx) => saveFieldItemIn(tx, actor, id, x));
+/** Added, or its name changed. A city stays in its state. */
+export async function saveFieldItemIn(tx: Tx, actor: Actor, id: string | null, x: { kind: ListKind; name: string; parentId: string | null }): Promise<string> {
+  const name = x.name.trim().replace(/\s+/g, " ");
+  if (typeof x.kind !== "string" || !Object.hasOwn(LISTS, x.kind)) throw new Refused("Choose a list.");
+  if (!name || name.length > 80) throw new Refused("Enter a name of up to 80 characters.");
+  if (x.kind === "CITY" && !(isId(x.parentId) && (await tx.fieldItem.count({ where: { id: x.parentId, kind: "STATE" } })))) throw new Refused("Choose the city's state.");
+  try {
+    if (id !== null) {
+      if (!isId(id) || !(await tx.fieldItem.updateMany({ where: { id, kind: x.kind }, data: { name } })).count) throw new Refused("That entry was not found. Reload the page.");
+    } else ({ id } = await tx.fieldItem.create({ data: { kind: x.kind, name, parentId: x.kind === "CITY" ? x.parentId : null }, select: { id: true } }));
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new Refused(`“${name}” is already on the list. It may have been taken off: put it back instead.`);
+    throw e;
+  }
+  await log(tx, actor, "item", id, { kind: x.kind, name });
+  return id;
+}
+
+/** Off the list nobody can choose it. What has it keeps it. */
+export const retireFieldItem = (actor: Actor, id: string, off: boolean): Promise<void> => peopleWrite(async (tx) => {
+  if (!isId(id) || !(await tx.fieldItem.updateMany({ where: { id }, data: { retiredOn: off ? new Date(actor.today) : null } })).count) throw new Refused("That entry was not found. Reload the page.");
+  await log(tx, actor, off ? "item.off" : "item.on", id, {});
+});
+
+/* Required details, and days */
+
+export async function required(db: Db = prisma): Promise<DetailKey[]> {
+  return [...ALWAYS_REQUIRED, ...(((await saved(db, REQUIRED_KEY)) as DetailKey[] | undefined) ?? TO_BEGIN_WITH)];
+}
+/** Whoever is in the rounds already stays there. */
+export const setRequired = (actor: Actor, keys: string[]): Promise<void> => peopleWrite(async (tx) => {
+  if (!keys.every((k) => Object.hasOwn(MAY_REQUIRE, k))) throw new Refused("Choose the details from the list.");
+  const to = Object.keys(MAY_REQUIRE).filter((k) => keys.includes(k));
+  await save(tx, REQUIRED_KEY, to);
+  await log(tx, actor, "required", "field", { to });
+});
+
+/** Company Admin alone. */
+export const setStageDays = (actor: Actor, x: StageDays): Promise<void> => peopleWrite(async (tx) => {
+  if (WAITS.some((w) => !Number.isInteger(x[w]) || x[w] < 1 || x[w] > 60)) throw new Refused("Enter whole days, from 1 to 60.");
+  const from = await stageDays(tx), to = Object.fromEntries(WAITS.map((w) => [w, x[w]]));
+  await save(tx, STAGE_KEY, to);
+  await log(tx, actor, "days", "field", { from, to });
+});

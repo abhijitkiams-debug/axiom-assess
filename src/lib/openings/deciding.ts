@@ -7,6 +7,7 @@ import { isId } from "../access";
 import { KIND_OF } from "../accounts";
 import { prisma } from "../db";
 import { advances, progress, stops, unready, type Decision } from "../drives";
+import { lacking, withoutPicture } from "../field/rules";
 import { sameText } from "../groups";
 import { behindOffer } from "../offers/access";
 import { Refused, type Actor, type Tx } from "../people/changes";
@@ -27,11 +28,12 @@ export type Match = { id: string; name: string; email: string | null; found: "ne
 
 /**
  * Accounts the plan made for an applicant, whose password, if any, was chosen from a private link and never given out by HR since. Nobody has checked
- * that the email is theirs, so before HR puts someone else's application on such an account, HR gives it a new password.
+ * that the email is theirs, so before HR puts someone else's application on such an account, HR gives it a new password. The same goes for an account a
+ * recruiter made: they typed the email, saw the first password, and could have signed in with it.
  */
 async function unproven(ids: string[], db: Tx | typeof prisma): Promise<Set<string>> {
-  const rows = await db.$queryRaw<{ id: string }[]>`SELECT u."id" FROM "User" u LEFT JOIN LATERAL (SELECT l."action" FROM "AuditLog" l WHERE l."entityId" = u."id" AND l."action" IN ('choose-password', 'reset-password') ORDER BY l."createdAt" DESC LIMIT 1) l ON true
-    WHERE u."id" = ANY(${ids}) AND (u."passwordHash" = 'none' OR l."action" = 'choose-password')`;
+  const rows = await db.$queryRaw<{ id: string }[]>`SELECT u."id" FROM "User" u LEFT JOIN LATERAL (SELECT l."action" FROM "AuditLog" l WHERE l."entityId" = u."id" AND l."action" IN ('choose-password', 'reset-password', 'recruiter-password') ORDER BY l."createdAt" DESC LIMIT 1) l ON true
+    WHERE u."id" = ANY(${ids}) AND (u."passwordHash" = 'none' OR l."action" IN ('choose-password', 'recruiter-password'))`;
   return new Set(rows.map((r) => r.id));
 }
 
@@ -112,6 +114,8 @@ export async function moveOne(tx: Tx, actor: Actor, openingId: string, { id, con
   if (m.found === "staff") throw new Refused(`That email belongs to ${m.who}. They need to apply with their own.`);
   if (m.accountId && m.accountId !== confirmedAccountId) throw new Refused(`That email already has an account: ${m.who}. Confirm it is the same person.`);
   if (m.accountId && !(await tx.user.count({ where: { id: m.accountId, active: true } }))) throw new Refused("Their account is switched off. Switch it on first.");
+  const needs = o.mandate && (await lacking(tx, id, actor.today));
+  if (needs) throw new Refused(`Still needed: ${needs}. Add it on the mandate's page.`);
   const email = a.email.toLowerCase(); // signing in looks for small letters
   const userId = m.accountId ?? (await tx.user.create({ data: { ...key.data, role: "CANDIDATE", name: a.name, email, profile: { create: { phone: a.phone } } }, select: { id: true } })).id;
   if (m.unproven) {
@@ -173,6 +177,10 @@ export async function decideInOpening(tx: Tx, actor: Actor, o: Held, x: { roundI
   if (x.rule && (stop || x.decision === "PENDING")) throw new Error("The plan only moves people on");
   const why = stop ? checked({ reason: x.reason, note: x.note }) : null;
   if (!x.rule) await notYours(actor.id, { users: x.userIds }, tx);
+  if (o.mandate && !stop && x.decision !== "PENDING") {
+    const bare = await withoutPicture(tx, o.id, x.roundId, x.userIds, actor.today);
+    if (bare.length) throw new Refused(`This round needs a picture of the interview first: ${bare.slice(0, 5).join(", ")}${bare.length > 5 ? ` and ${bare.length - 5} more` : ""}.`);
+  }
   const apps = await tx.application.findMany({ where: { openingId: o.id, userId: { in: x.userIds }, withdrawnAt: null, ...((x.rule || (o.state === "CLOSED" && !stop)) && { stoppedAt: null }) }, ...RUNNING });
   // Moved back in a round of the plan: it leaves them alone until HR lets it go on.
   const pause = x.decision === "PENDING" && (await tx.driveRound.count({ where: { id: x.roundId, moves: "PLAN" } })) > 0;

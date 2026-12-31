@@ -267,7 +267,9 @@ export async function approve(v: Viewer, actor: Actor, id: string, revision: num
   await save(actor, o, "approve", { state: "SENT" }, async (tx) => {
     await tx.offerVersion.update({ where: { id: o.now.id }, data: { approvedById: actor.id, approvedAt: new Date() }, select: { id: true } });
     // Whoever handed out a temporary password earlier may still have it, and it would open the letter. HR gives them a new one from the offer.
-    await tx.user.updateMany({ where: { id: o.candidateId, mustChangePassword: true }, data: { passwordHash, passwordChangedAt: new Date() } });
+    // A recruiter who saw the first one may have chosen the next as well (field-hiring, ADR-013), so there HR's own has to come since.
+    const last = await tx.auditLog.findFirst({ where: { entityId: o.candidateId, action: { in: ["reset-password", "recruiter-password"] } }, orderBy: { createdAt: "desc" }, select: { action: true } });
+    await tx.user.updateMany({ where: { id: o.candidateId, ...(last?.action !== "recruiter-password" && { mustChangePassword: true }) }, data: { passwordHash, mustChangePassword: true, passwordChangedAt: new Date() } });
   });
 }
 

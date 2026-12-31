@@ -5,6 +5,11 @@ export const HIRING_ROLES = ["SUPER_ADMIN", "HR"] as const;
 export const TEAM_ROLES = ["INTERVIEWER", "VIEWER"] as const;
 export const CONSOLE_ROLES = ["SUPER_ADMIN", "HR", "COLLEGE_ADMIN", "INTERVIEWER", "VIEWER"] as const;
 
+/** Who may open mandate pages. Recruiter isn't a console role, so every other console page stays shut to it (ADR-013). */
+export const MANDATE_ROLES = ["SUPER_ADMIN", "HR", "RECRUITER"] as const;
+/** What lets an employee in is for anyone with a record of their own, so a recruiter may too. Whether they have one is checked there. */
+export const opens = (roles: readonly string[], role: Role) => roles.includes(role) || (role === "RECRUITER" && roles.includes("EMPLOYEE"));
+
 /** Platform pages only the Super Admin may open. This list drives the nav only; each page gates itself with requireRole("SUPER_ADMIN"). */
 export const SUPER_ONLY_PAGES = ["/console/settings", "/console/admins", "/console/pilots"] as const;
 

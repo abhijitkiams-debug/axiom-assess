@@ -3,8 +3,8 @@ import { Prisma } from "@prisma/client";
 import { inCampusRound1 } from "../drive-access";
 
 export const ROUNDS = Prisma.sql`"DriveRound" r JOIN "Drive" d ON d."id" = r."driveId" LEFT JOIN "Opening" p ON p."driveId" = d."id"`;
-/** Job p still has a place. Once everyone has joined, nobody enters or moves on until HR adds one (FR-A6). */
-export const ROOM = Prisma.sql`(SELECT count(*) FROM "Offer" j WHERE j."driveId" = p."driveId" AND j."state" = 'JOINED') < p."places"`;
+/** Job p still has a place. Once everyone has joined, nobody enters or moves on until HR adds one (FR-A6). A mandate has one: joining doesn't fill it (allFilled in openings.ts). */
+export const ROOM = Prisma.sql`((SELECT count(*) FROM "Offer" j WHERE j."driveId" = p."driveId" AND j."state" = 'JOINED') < p."places" OR EXISTS (SELECT 1 FROM "Mandate" m WHERE m."openingId" = p."id"))`;
 export const NO_ROOM = Prisma.sql`NOT (${ROOM})`;
 
 const live = (who: Prisma.Sql) => Prisma.sql`SELECT 1 FROM "Application" y WHERE y."openingId" = p."id" AND y."userId" = ${who} AND y."withdrawnAt" IS NULL AND y."stoppedAt" IS NULL`;

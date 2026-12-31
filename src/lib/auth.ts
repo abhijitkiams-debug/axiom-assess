@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
+import { opens } from "./access";
 import { prisma } from "./db";
 import { hasLeft, todayIn } from "./people/fields";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, signedOutPath, tokenRevoked, verifySession, type Role, type SessionUser } from "./session";
@@ -39,7 +40,7 @@ export function signedOut(): never {
 export async function requireRole(...roles: Role[]): Promise<SessionUser> {
   const s = await getSession();
   if (!s) signedOut();
-  if (!roles.includes(s.role)) notFound();
+  if (!opens(roles, s.role)) notFound();
   // Temporary passwords (CSV import, admin reset) must be replaced before anything else.
   if (s.mustChangePassword) redirect("/account/password");
   return s;
@@ -48,7 +49,7 @@ export async function requireRole(...roles: Role[]): Promise<SessionUser> {
 /** For route handlers: returns user or null (caller responds 401/403). */
 export async function apiUser(...roles: Role[]): Promise<SessionUser | null> {
   const s = await getSession();
-  if (!s || s.mustChangePassword || (roles.length && !roles.includes(s.role))) return null;
+  if (!s || s.mustChangePassword || (roles.length && !opens(roles, s.role))) return null;
   return s;
 }
 

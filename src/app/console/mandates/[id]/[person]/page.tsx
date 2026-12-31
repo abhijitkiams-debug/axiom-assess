@@ -1,0 +1,97 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import { isHiringAdmin, MANDATE_ROLES } from "@/lib/access";
+import { requireRole } from "@/lib/auth";
+import { listed } from "@/lib/field/details";
+import { listExceptions, mayAsk } from "@/lib/field/exceptions";
+import { fieldLists } from "@/lib/field/lists";
+import { mandateFor } from "@/lib/field/mandates";
+import { personFor, type OnePerson } from "@/lib/field/people";
+import { stageName } from "@/lib/field/stage";
+import { REASONS } from "@/lib/openings/state";
+import { companyToday } from "@/lib/people/access";
+import { showDay } from "@/lib/people/fields";
+import ExceptionRows from "@/components/ExceptionRows";
+import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import PersonForm, { LastSalary } from "@/components/PersonForm";
+import { Badge, Card, Facts, Field, fmtDate, PageHeader } from "@/components/ui";
+import { askFor, passPerson, refusePerson } from "../../../mandate-actions";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Person" };
+
+/** One person in a mandate (field-hiring FR-A5 to FR-A11). A recruiter sees where they stand; ratings, notes and amounts stay with HR. */
+export default async function Person({ params, searchParams: s }: { params: { id: string; person: string }; searchParams: { saved?: string } }) {
+  const u = await requireRole(...MANDATE_ROLES), today = await companyToday(), hr = isHiringAdmin(u);
+  const [m, p] = await Promise.all([mandateFor(u, params.id, today), personFor(u, params.id, params.person, today)]);
+  if (!m || !p) notFound();
+  const [exceptions, items] = await Promise.all([listExceptions(u, today, p.id), fieldLists()]), out = p.stage === "OUT", asks = out ? [] : mayAsk(p);
+  const on = (kind: string, now: string | null = null) => items.filter((i) => i.kind === kind && (!i.off || i.id === now)).map(({ id, name }) => ({ id, name }));
+  const { name, phone, email, stateId, city, birthDate, education, dra, draNumber, monthsAll, monthsCollections, lastOrg, lastOrgType, experience, hasSalary, agencyId } = p;
+  return (
+    <>
+      <PageHeader kicker={<Link href={`/console/mandates/${m.id}`} className="hover:underline">{m.lender}, {m.city}</Link>} title={<span className="break-words">{p.name}</span>}
+        subtitle={p.withdrew ? "They withdrew." : out ? `Out${p.reason ? `: ${REASONS[p.reason].toLowerCase()}` : ""}. ${p.note ?? ""}` : `${stageName(p.stage, p.round?.title ?? null)} since ${showDay(p.since)}.`}
+        actions={p.lateBy > 0 && <Badge tone="red">{p.lateBy} {p.lateBy === 1 ? "day" : "days"} late</Badge>} />
+      {s.saved === "1" && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
+      {p.missing.length > 0 && !out && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Needed before round 1: {listed(p.missing)}.</p>}
+      {!p.inRounds && !p.missing.length && !out && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Nothing more is needed, but they aren’t in round 1 yet. {m.status === "OPEN" ? "Press Save to move them, or to see what is in the way." : "The mandate is on hold. Press Save once it is open again."}</p>}
+      <div className="grid items-start gap-6 xl:grid-cols-[1fr_360px]">
+        <div className="min-w-0 space-y-6">
+          {p.inRounds && <Card title="Rounds" pad={false}><ol className="divide-y divide-ink-100">{p.rounds.map((q) => <Round key={q.id} q={q} />)}</ol></Card>}
+          {out ? <Card title="Details"><Facts rows={[["Phone", phone], ["Email", email], ["City", city], ["State", p.state]]} /></Card>
+            : <PersonForm mandateId={m.id} id={p.id} was={{ name, phone, email, stateId, city, birthDate, education, dra, draNumber, monthsAll, monthsCollections, lastOrg, lastOrgType, experience, hasSalary, agencyId }}
+              required={p.required} states={on("STATE", stateId)} agencies={on("AGENCY", agencyId)} cities={[...new Set(on("CITY").map((c) => c.name))]} nameFixed={p.inRounds && !hr} inRounds={p.inRounds} />}
+        </div>
+        <div className="min-w-0 space-y-6">
+          {!out && <Decide mandateId={m.id} p={p} open={m.status === "OPEN"} />}
+          <Card title="About them">
+            <Facts rows={[["Brought by", p.broughtBy], ["Added", fmtDate(p.addedOn, false)], ["Age", p.age], ...(hr && hasSalary ? [["Last salary", <LastSalary key={Date.now()/* hidden again after every save, which may have replaced it */} mandateId={m.id} id={p.id} />] as [string, ReactNode]] : [])]} />
+            {hr && p.inRounds && <p className="mt-4 text-sm"><Link href={`/console/openings/${p.openingId}/${p.id}`} className="font-semibold text-brand-700 hover:underline">Scorecards, notes and the offer</Link></p>}
+          </Card>
+          {(asks.length > 0 || !!exceptions?.length) && (
+            <Card title="Exceptions" pad={false}>
+              {!!exceptions?.length && <ExceptionRows rows={exceptions} reader={u.id} hr={hr} today={today} />}
+              {asks.length > 0 && (
+                <div className="border-t border-ink-100 p-5 first:border-t-0">
+                  <ActionForm action={askFor} className="space-y-3">
+                    <input type="hidden" name="mandateId" value={m.id} /><input type="hidden" name="id" value={p.id} />
+                    <Field label="Ask for"><select name="rule" className="input" required defaultValue=""><option value="">Choose</option>{asks.map((a) => <option key={a.rule} value={a.rule}>{a.label}</option>)}</select></Field>
+                    <Field label="Why"><textarea name="why" className="input min-h-20" required maxLength={500} /></Field>
+                    <Submit className="btn-outline">Ask HR</Submit>
+                  </ActionForm>
+                </div>
+              )}
+            </Card>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+const Round = ({ q }: { q: OnePerson["rounds"][number] }) => (
+  <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm">
+    <span className="min-w-0"><span className="block break-words font-semibold text-ink-900">{q.title}</span><span className="text-ink-500">{q.startsAt ? `${fmtDate(q.startsAt)}${q.agreed ? "" : ", not confirmed yet"}` : "No time yet"}{q.proof && q.startsAt && `. ${q.picture ? "Picture added" : "No picture yet"}`}</span></span>
+    {q.result && (q.result === "PASS" || q.result === "SHORTLISTED" ? <Badge tone="green">Passed</Badge> : <Badge tone="red">Turned down</Badge>)}
+  </li>
+);
+
+function Decide({ mandateId, p, open }: { mandateId: string; p: OnePerson; open: boolean }) {
+  const r = p.stage === "ROUND" ? p.round : null, needsPicture = !!r?.proof && !r.picture && !p.excepted.includes(`PICTURE:${r.id}`);
+  return (
+    <Card title="Decide">
+      <div className="space-y-5">
+        {r && open && (needsPicture ? <p className="text-sm text-ink-700">{r.title} needs a picture of the interview before they can pass. The interviewer adds it, or HR.</p>
+          : <ActionButton action={passPerson.bind(null, mandateId, p.id)} className="btn-primary" confirm={`Pass ${p.name} in ${r.title}?`}>Pass in {r.title}</ActionButton>)}
+        <ActionForm action={refusePerson} className="space-y-3">
+          <input type="hidden" name="mandateId" value={mandateId} /><input type="hidden" name="id" value={p.id} />
+          <Field label="Reason"><select name="reason" className="input" required defaultValue=""><option value="">Choose</option>{Object.entries(REASONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+          <Field label="Note (optional)" hint="Only HR sees it."><input name="note" className="input" maxLength={500} autoComplete="off" /></Field>
+          <Submit className="btn-outline" confirm={`Turn ${p.name} down?`}>Turn down</Submit>
+        </ActionForm>
+      </div>
+    </Card>
+  );
+}

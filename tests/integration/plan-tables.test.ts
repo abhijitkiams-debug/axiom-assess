@@ -69,7 +69,7 @@ test("the way back is refused while there is something to lose, takes only what 
   const before = await d.query(`SELECT count(*)::int AS n FROM "DriveRound"`);
   const u = undo();
   assert.equal(u.code, 0, u.out);
-  assert.deepEqual(await d.query(`SELECT 1 FROM information_schema.columns WHERE table_name IN ('PlanRound', 'InterviewProof') OR (table_schema = 'public' AND column_name IN ('moves', 'movesPausedAt', 'rule', 'mark', 'keepAt', 'keepText', 'linkById', 'proof', 'interviewerIds'))`), []);
+  assert.deepEqual(await d.query(`SELECT 1 FROM information_schema.columns WHERE table_name IN ('PlanRound', 'InterviewProof') OR (table_schema = 'public' AND column_name IN ('moves', 'movesPausedAt', 'rule', 'mark', 'keepAt', 'keepText', 'linkById', 'proof', 'interviewerIds') AND table_name <> 'FieldException')`), []); // its "rule" came with release 24
   assert.deepEqual(await d.query(`SELECT count(*)::int AS n FROM "DriveRound"`), before);
   await d.query(`INSERT INTO "AuditLog"(id, "actorId", action, entity, "entityId") VALUES ('relinked', 'home-hr', 'application.link', 'application', 'home-application')`);
   const again = prismaCli(["migrate", "deploy"], d.url);

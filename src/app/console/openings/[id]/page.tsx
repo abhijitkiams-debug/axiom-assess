@@ -43,10 +43,10 @@ export default async function Opening({ params, searchParams: s }: { params: { i
     <>
       <PageHeader
         title={o.drive.title}
-        subtitle={<><Badge tone={OPENING_TONE[state]}>{OPENING_LABEL[state]}</Badge><span className="ml-2">{[o.location?.name, `${o.places} ${o.places === 1 ? "place" : "places"}, ${placesFilled(o)} filled`,`${o._count.applications} applied`].filter(Boolean).join(" · ")}</span></>}
+        subtitle={<><Badge tone={OPENING_TONE[state]}>{OPENING_LABEL[state]}</Badge><span className="ml-2">{[o.location?.name, `${o.places} ${o.places === 1 ? "place" : "places"}${o.mandate ? "" : `, ${placesFilled(o)} filled`}`, `${o._count.applications} ${o.mandate ? "added" : "applied"}`].filter(Boolean).join(" · ")}</span></>}
         actions={
           <>
-            <Link href="/console/openings" className="btn-ghost">Openings</Link>
+            {o.mandate ? <Link href={`/console/mandates/${o.mandate.id}`} className="btn-ghost">The mandate</Link> : <Link href="/console/openings" className="btn-ghost">Openings</Link>}
             {state === "OPEN" && move("PAUSED", "Pause", "btn-outline")}
             {(state === "OPEN" || state === "PAUSED") && (onPlan(o) ? <Link href={`${here}/close`} className="btn-outline">Close</Link> : move("CLOSED", "Close", "btn-outline", "Close this job? Nobody else can apply. Applications that lead nowhere are deleted 12 months from today."))}
             {state !== "OPEN" && move("OPEN", state === "DRAFT" ? "Open to applicants" : "Open again", "btn-primary")}
@@ -54,7 +54,7 @@ export default async function Opening({ params, searchParams: s }: { params: { i
         }
       />
       {s.saved && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
-      {state === "OPEN" && !filled(o) && !takesApplications(o, today) && <p className={NOTE}>The last day to apply has passed, so nobody can apply. Move that day to take more applications, or close the job.</p>}
+      {state === "OPEN" && !o.mandate && !filled(o) && !takesApplications(o, today) && <p className={NOTE}>The last day to apply has passed, so nobody can apply. Move that day to take more applications, or close the job.</p>}
       {state !== "CLOSED" && o.retired.length > 0 && <p className={NOTE}>Retired in Structure: {o.retired.join(", ")}. The job still shows it. Choose another under Details if that’s wrong.</p>}
       {(state === "OPEN" || state === "PAUSED") && allFilled(o) && <p className={NOTE}>{filled(o) ? <>Every place is filled, so nobody can apply, and no new interview or offer starts. <Link href={`${here}/close`} className="font-semibold underline">Close the job</Link>, or add a place under Details.</> : "Everyone you were hiring has joined. Close the job if you’re done."}</p>}
       {(state === "OPEN" || state === "PAUSED") && closesOn(o) <= addDays(today, 30) && <p className={NOTE}>Nothing has happened here for 11 months, so this job closes by itself on {showDay(closesOn(o))}. To keep it, save its details again.</p>}
@@ -67,7 +67,7 @@ export default async function Opening({ params, searchParams: s }: { params: { i
           </ActionForm>
         </div>
       )}
-      {state === "OPEN" && (
+      {state === "OPEN" && !o.mandate && (
         <Card title="Share this job" className="mb-6">
           <p className="mb-3 text-sm text-ink-500">Copy the address for each place you post it, and you’ll see where people came from.</p>
           <div className="flex flex-wrap gap-2">
@@ -77,7 +77,7 @@ export default async function Opening({ params, searchParams: s }: { params: { i
         </Card>
       )}
       <Tabs items={[{ href: `${here}?tab=applicants`, label: tab }, { href: `/console/drives/${o.driveId}`, label: "Rounds and results" }, { href: `${here}?tab=numbers`, label: "Numbers" }, { href: `${here}?tab=details`, label: "Details" }]} active={details ? "Details" : s.tab === "numbers" ? "Numbers" : tab} />
-      {details ? <Card title="Details"><OpeningForm o={o} /></Card> : s.tab === "numbers" ? <Numbers id={o.id} /> : <List x={filterFrom(o.id, s)} page={pageOf(s.page)} state={state} />}
+      {details ? <Card title="Details"><OpeningForm o={o} /></Card> : s.tab === "numbers" ? <Numbers id={o.id} /> : <List x={filterFrom(o.id, s)} page={pageOf(s.page)} state={state} mandateId={o.mandate?.id} />}
     </>
   );
 }
@@ -120,15 +120,15 @@ async function Numbers({ id }: { id: string }) {
   );
 }
 
-async function List({ x, page, state }: { x: Filter; page: number; state: OpeningState }) {
+async function List({ x, page, state, mandateId }: { x: Filter; page: number; state: OpeningState; mandateId?: string }) {
   const [{ rows, total, stages, sources }, steps] = await Promise.all([listApplicants({ ...x, page }), x.step ? stepsOf(x.openingId) : []]);
   const here = `/console/openings/${x.openingId}`;
   const from = { ...(x.step && { step: x.step }), ...(x.reason && { reason: x.reason }) }; // a number on the Numbers tab
   const only = [x.step && (steps.find((v) => v.step === x.step)?.label ?? "A round that was removed"), x.reason && `Turned down: ${REASONS[x.reason]}`].filter(Boolean).join(" · ");
   const filter = { ...from, ...(x.q && { q: x.q }), ...(x.stage !== "all" && { stage: x.stage }), ...(x.source !== "all" && { source: x.source }) };
   const filtered = Object.keys(filter).length > 0;
-  const add = (state === "OPEN" || state === "PAUSED") && <Link href={`${here}/add`} className="btn-outline">Add someone</Link>;
-  if (!filtered && !total) return <Empty title="Nobody has applied yet" body={state === "OPEN" ? "Share the job’s address, or add someone yourself." : "Open the job to take applications."} action={add || undefined} />;
+  const add = (state === "OPEN" || (state === "PAUSED" && !mandateId)) && <Link href={mandateId ? `/console/mandates/${mandateId}/new` : `${here}/add`} className="btn-outline">Add someone</Link>;
+  if (!filtered && !total) return <Empty title={mandateId ? "Nobody has been added yet" : "Nobody has applied yet"} body={mandateId ? "Recruiters add people on the mandate’s page." : state === "OPEN" ? "Share the job’s address, or add someone yourself." : "Open the job to take applications."} action={add || undefined} />;
   return (
     <>
       {only && <p className="mb-4 text-sm text-ink-700">Showing only <strong className="font-semibold text-ink-900">{only}</strong>. <Link href={`${here}?tab=applicants`} className="font-medium text-brand-700 hover:underline">Show everyone</Link></p>}

@@ -65,3 +65,9 @@ regressions. Remove an entry when it is fixed.
 - Leave given back by a roster change isn't booked again when the day changes back.
 - Six teams of 1,000 saved in the same moment would use up Postgres's room for locks.
 - Undoing release 15's database change is refused while there are rosters, swaps or overtime answers.
+
+## Field hiring (release 24)
+- A recruiter could sign in as the person before they do, and give the consent for them. Logged. They can't sign the offer.
+- After going back to release 22 and forward again, recruiters have to be made recruiters by hand and holds lifted.
+- Undoing release 24's database change is refused once there are lists, mandates or recruiters.
+- `RECRUITER` can't be taken out of the database's list of roles again; unused, it does no harm.

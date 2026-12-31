@@ -611,3 +611,23 @@ Change: the plan holds a time and asks an interviewer and a candidate; both answ
 Also changed: the app's database connections run with `jit=off`, a speed setting. The company lock is untouched.
 
 Status: 4 findings of the independent review fixed (specs/features/hiring-plan/REVIEW.md, 2, 4, 6 and 7).
+
+## 2026-12-31: Field hiring, release 24: mandates and people
+
+Change: a new role, Recruiter, who sees only the mandates assigned to them (ADR-013, approved by the owner 2026-12-31). They add people, see their phones and emails, and enter a last salary. Off until a Company Admin switches it on in Settings.
+
+| Threat | Mitigation |
+|---|---|
+| A recruiter reads another's mandates or people | One gate (`src/lib/field/reach.ts`) asked by every read, and again inside every write once the mandate is held. Theirs or not, the answer is the same "not found" |
+| A recruiter opens the rest of the console | Their role is let through to Mandates and their own record alone, in the middleware and on each page |
+| Finding out who is known by trying phones or emails | A recruiter is told only that it is known; 60 new ones an hour, counted before anything is looked up |
+| A recruiter signs the offer as the candidate | The password they were shown is marked as such. Approving an offer replaces it whoever has signed in since; a later job treats the account as unproven. In the rounds only HR changes the email |
+| The last salary | Sealed. Entered by recruiters, read by none. HR reads it only where they may see the offers, and each time is logged first |
+| Letting somebody off a rule | A fixed list: sign-offs, consent, phone and email can't be asked for. Nobody answers their own request; the database refuses it too. It ends on its day |
+| A lender's name reaches the public | A mandate is on no public page and no referral link; its title never names the lender |
+| A crafted sheet | The same reader and limits as the other imports |
+| One company sees another | All four new tables are under the company lock; the two-company test covers the new pages and actions |
+
+Remaining: a recruiter could sign in as the person before they do and give the consent for them. It is logged. This is so until email starts.
+
+Status: independent review done, 4 security findings fixed (specs/features/field-hiring/REVIEW.md, 1, 2, 4 and 5).

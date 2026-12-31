@@ -32,7 +32,7 @@ const ENV = {
 };
 Object.assign(process.env, { AUTH_SECRET: ENV.AUTH_SECRET, SETTINGS_KEY: ENV.SETTINGS_KEY });
 
-const ROLES = { admin: "SUPER_ADMIN", hr: "HR", "college-admin": "COLLEGE_ADMIN", interviewer: "INTERVIEWER", viewer: "VIEWER", student: "CANDIDATE", employee: "EMPLOYEE" } as const satisfies Record<string, Role>;
+const ROLES = { admin: "SUPER_ADMIN", hr: "HR", "college-admin": "COLLEGE_ADMIN", interviewer: "INTERVIEWER", viewer: "VIEWER", student: "CANDIDATE", employee: "EMPLOYEE", recruiter: "RECRUITER" } as const satisfies Record<string, Role>;
 type Who = keyof typeof ROLES;
 const EVERYONE = Object.keys(ROLES) as Who[];
 
@@ -251,6 +251,29 @@ const help = (c: CompanyKey) => {
 };
 
 /** More rows than the shared fixture has: things the working calls below use up. */
+/** Field hiring, beside the shared fixture's mandate: one nobody has and past its date (from a sheet), someone late in sourcing, someone to pass, and three sheets. */
+const field = (c: CompanyKey) => {
+  const m = MARK[c];
+  const batch = (step: string, status: string, state: object, file?: unknown) =>
+    `INSERT INTO "ImportBatch"(id, status, state, file, "createdById", "companyId") VALUES ('${c}-mandates-${step}', '${status}', '${JSON.stringify({ kind: "MANDATES", name: `${m} mandates ${step}.csv`, ...state })}', ${file ? `decode('${Buffer.from(seal(file, `import:${c}-mandates-${step}`)).toString("hex")}', 'hex')` : "NULL"}, '${c}-hr', '${c}')`;
+  const someone = (id: string, user: string, days: number) => [
+    `INSERT INTO "Application"(id, "openingId", name, phone, email, source, "consentText", "consentAt", "createdAt", "addedById", "userId", "movedAt", "movedById", "accountMade", "companyId") VALUES ('${c}-${id}', '${c}-field-opening', '${m} ${id}', '+91 92222 ${c === "home" ? 1 : 2}000${days % 10}', '${c}-${id}@example.test', 'Recruiter', 'x', now(), now() - interval '${days} days', '${c}-recruiter', ${user}, ${user === "NULL" ? "NULL, NULL, false" : `now(), '${c}-hr', true`}, '${c}')`,
+    `INSERT INTO "FieldDetail"("applicationId", city, salary, "broughtById", "companyId") VALUES ('${c}-${id}', '${m} town', '${seal("18500", `field-salary:${c}-${id}`)}', '${c}-recruiter', '${c}')`,
+  ];
+  return [
+    ...(c === "home" ? [`INSERT INTO "Setting"(key, value, "updatedAt", "companyId") VALUES ('field.on', 'true', now(), 'home')`] : []),
+    batch("match", "MATCH", {}, { headings: ["Lender", "City", "People", "By", `${m} column`], rows: [{ row: 2, cells: ["x", "y", "2", "31/12/2030", "z"] }] }),
+    batch("preview", "PREVIEW", { all: "FIELD", entityId: `${c}-entity`, locationId: `${c}-location`, openOn: "2026-01-01", order: "dmy" }, { rows: [{ row: 2, cells: { lender: `${m} new lender`, city: `${m} new city`, state: `${m} state`, places: "2", targetOn: "31/12/2030" } }] }),
+    batch("done", "DONE", { made: 1, skipped: [{ row: 3, what: `${m} left out`, why: "x" }] }),
+    `INSERT INTO "Drive"(id, title, "roleId", status, "createdById", "companyId") VALUES ('${c}-field-drive2', '${m} mandate2', '${c}-role', 'RUNNING', '${c}-hr', '${c}')`,
+    `INSERT INTO "Opening"(id, "driveId", description, "entityId", "locationId", "employmentType", places, state, "openedAt", "createdById", "companyId") VALUES ('${c}-field-opening2', '${c}-field-drive2', 'x', '${c}-entity', '${c}-location', 'PERMANENT', 2, 'OPEN', now(), '${c}-hr', '${c}')`,
+    `INSERT INTO "FieldItem"(id, kind, name, "companyId") VALUES ('${c}-lender2', 'LENDER', '${m} second lender', '${c}')`,
+    `INSERT INTO "Mandate"(id, number, "openingId", kind, "cityId", "lenderId", "targetOn", "openOn", "importId", "companyId") VALUES ('${c}-mandate2', 2, '${c}-field-opening2', 'FIELD', '${c}-city', '${c}-lender2', '2026-01-31', '2026-01-01', '${c}-mandates-done', '${c}')`,
+    `INSERT INTO "User"(id, name, role, "passwordHash", email, "companyId") VALUES ('${c}-field-user', '${m} field-in', 'CANDIDATE', 'x', '${c}-field-in@example.test', '${c}')`,
+    ...someone("field-late", "NULL", 60), ...someone("field-in", `'${c}-field-user'`, 3),
+    `INSERT INTO "FieldException"(id, "applicationId", rule, why, "askedById", "answeredById", "answeredAt", yes, until, answer, "companyId") VALUES ('${c}-exception2', '${c}-field-in', 'PICTURE:${c}-field-round', '${m} no phone', '${c}-recruiter', '${c}-hr', now(), true, current_date + 30, '${m} fine', '${c}')`,
+  ];
+};
 const extras = (c: CompanyKey) => {
   const m = MARK[c];
   const fresh = (field: string, column: string, value: string) => `INSERT INTO "EmploymentChange"(id, "employeeId", field, "${column}", "startsOn", reason, "createdById", "companyId") VALUES ('${c}-fresh-${field}', '${c}-fresh', '${field}', '${value}', '2020-01-01', 'Joined', '${c}-hr', '${c}')`;
@@ -289,7 +312,7 @@ before(async () => {
   const hash = await bcrypt.hash(PASSWORD, 10);
   letter = await makeLetter("Company", "An offer letter.");
   for (const c of ["home", "other"] as const) {
-    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c), ...attendance(c), ...policies(c), ...assets(c), ...help(c)]) await d.query(sql);
+    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c), ...attendance(c), ...policies(c), ...assets(c), ...help(c), ...field(c)]) await d.query(sql);
     cookie[c] = {} as Record<Who, string>;
     for (const w of EVERYONE) {
       cookie[c][w] = `iqp_session=${await signSession({ id: `${c}-${w}`, role: ROLES[w], name: `${MARK[c]} ${w}`, email: null, collegeId: null, companyId: c })}`;
@@ -353,6 +376,10 @@ const H = MARK.home;
 /** What each list of the dashboard names. */
 const WAITS: Record<string, string> = {
   applicants: `${H} applicant`,
+  mandates: `${H} second lender`,
+  ungiven: `${H} second lender`,
+  stages: `${H} field-late`,
+  exceptions: `${H} field person`,
   jobs: `${H} job`,
   times: `${H} talk job`,
   nobody: "Nothing is waiting",
@@ -398,7 +425,7 @@ const PAGES: Record<string, Page[]> = {
     { url: () => "/console", by: "admin", see: "/console/waiting/" }, { url: (b) => `/console?entity=${b("entity")}&location=${b("location")}&department=${b("department")}`, by: "hr", see: "Attrition" },
     { url: (b) => `/console?job=${b("opening")}&source=LinkedIn&createdBy=${b("hr")}`, by: "hr", see: `${H} job</option>` }, { url: () => "/console", by: "college-admin", see: `${H} test` },
   ],
-  "/console/waiting/[line]": ["applicants", "rounds", "nobody", "times", "scorecards", "jobs", "approvals", "unanswered", "documents", "joining", "holds", "leave", "fixes", "probation", "letters", "policies", "items", "questions", "resignations", "exits", "signins"]
+  "/console/waiting/[line]": ["mandates", "ungiven", "stages", "exceptions", "applicants", "rounds", "nobody", "times", "scorecards", "jobs", "approvals", "unanswered", "documents", "joining", "holds", "leave", "fixes", "probation", "letters", "policies", "items", "questions", "resignations", "exits", "signins"]
     .flatMap((line) => [{ url: () => `/console/waiting/${line}`, by: "hr" as const, see: WAITS[line] }, { url: (b: Id) => `/console/waiting/${line}?entity=${b("entity")}`, by: "admin" as const, see: "Clear" }]),
   "/console/figures/[figure]": [
     ...["open", "hired", "days", "accepted", "headcount", "joined", "left", "attrition"].flatMap((f) => [{ url: () => `/console/figures/${f}`, by: "hr" as const, see: WAITS[f] }, { url: (b: Id) => `/console/figures/${f}?entity=${b("entity")}&department=${b("department")}`, by: "admin" as const, see: "Clear" }]),
@@ -418,6 +445,22 @@ const PAGES: Record<string, Page[]> = {
   "/console/drives": [{ url: () => "/console/drives", by: "admin", see: `${H} drive` }],
   "/console/drives/[id]": [{ url: (b) => `/console/drives/${b("drive")}`, by: "admin", see: `${H} round` }, { url: (b, a) => `/console/drives/${a("drive")}?tab=leaderboard&college=${b("college")}`, by: "admin", see: `${H} student` }, { url: (b) => `/console/drives/${b("drive")}?tab=colleges`, by: "admin", see: `${H} college` }],
   "/console/drives/[id]/rounds/[roundId]": [{ url: (b) => `/console/drives/${b("drive")}/rounds/${b("round")}`, by: "admin", see: `${H} student` }, { url: (b, a) => `/console/drives/${a("drive")}/rounds/${b("round2")}`, by: "admin", see: `${H} interviewer` }],
+  "/console/mandates": [
+    { url: () => "/console/mandates", by: "recruiter", see: `${H} field-late` }, { url: () => "/console/mandates", by: "hr", see: `${H} second lender` },
+    { url: (b) => `/console/mandates?status=all&lender=${b("lender")}&state=${b("state")}&assignee=${b("recruiter")}`, by: "admin", see: `${H} lender<!-- -->, <!-- -->${H} city` },
+  ],
+  "/console/mandates/new": [{ url: () => "/console/mandates/new", by: "hr", see: `${H} lender` }],
+  "/console/mandates/exceptions": [{ url: () => "/console/mandates/exceptions", by: "hr", see: `${H} why not` }, { url: () => "/console/mandates/exceptions", by: "recruiter", see: `${H} no phone` }],
+  "/console/mandates/setup": [{ url: () => "/console/mandates/setup", by: "hr", see: `${H} agency` }],
+  "/console/mandates/import": [
+    { url: () => "/console/mandates/import", by: "hr", see: `${H} mandates done.csv` }, { url: (b) => `/console/mandates/import?id=${b("mandates-match")}`, by: "admin", see: `${H} column` },
+    { url: (b) => `/console/mandates/import?id=${b("mandates-preview")}`, by: "admin", see: `${H} new lender` }, { url: (b) => `/console/mandates/import?id=${b("mandates-done")}`, by: "hr", see: `${H} left out` },
+  ],
+  "/console/mandates/[id]": [{ url: (b) => `/console/mandates/${b("mandate")}`, by: "recruiter", see: `${H} field person` }, { url: (b) => `/console/mandates/${b("mandate")}?tab=details`, by: "hr", see: `${H} recruiter` }],
+  "/console/mandates/[id]/new": [{ url: (b) => `/console/mandates/${b("mandate")}/new`, by: "recruiter", see: `${H} agency` }],
+  "/console/mandates/[id]/[person]": [
+    { url: (b, a) => `/console/mandates/${a("mandate")}/${b("field-application")}`, by: "recruiter", see: `${H} last organisation` }, { url: (b) => `/console/mandates/${b("mandate")}/${b("field-in")}`, by: "hr", see: `${H} field round` },
+  ],
   "/console/openings": [{ url: () => "/console/openings", by: "hr", see: `${H} job` }, { url: () => "/console/openings?q=job&state=OPEN", by: "admin", see: `${H} location` }],
   "/console/openings/new": [{ url: () => "/console/openings/new", by: "hr", see: `${H} role` }],
   "/console/openings/[id]": [
@@ -842,6 +885,32 @@ const ACTIONS: Record<string, Action[]> = {
   "src/app/my/help-actions.ts": [
     { name: "policiesOn", by: "employee", page: "/my/help", args: ({ b }) => [`${MARK[b("x") === "home-x" ? "home" : "other"]} handbook`], want: /home-company-policy2/, never: /other-company-policy/ },
     { name: "handQuestion", by: "interviewer", page: "/my/desk", args: ({ b, t }) => form({ id: b("help3"), seq: 2, to: `k:${b("help-kind2")}`, why: t }) },
+  ],
+  [`${C}mandate-actions.ts`]: [ // switched on first, as that names the two job roles
+    { name: "switchFieldHiring", args: () => form({ on: "yes" }) },
+    { name: "keepItem", args: ({ b, t }) => form({ kind: "CITY", name: t, parentId: b("state") }) },
+    { name: "keepItem", by: "hr", args: ({ b, t }) => form({ id: b("agency"), kind: "AGENCY", name: t }) },
+    { name: "takeOffItem", by: "hr", args: ({ b }) => [b("agency"), true] },
+    { name: "keepRequired", by: "hr", args: () => form({ "need city": "yes", "need education": "yes" }) },
+    { name: "keepStageDays", args: () => form({ SOURCING: 4, ROUND: 3, OFFER: 3 }) },
+    { name: "keepMandate", by: "hr", args: ({ a, b }) => form({ kind: "FIELD", cityId: a("city"), lenderId: b("lender"), places: 2, assigneeId: b("recruiter"), openOn: "2026-01-01", targetOn: "2030-01-01", priority: "HIGH", entityId: a("entity"), locationId: b("location") }) },
+    { name: "keepMandate", args: ({ a, b }) => form({ id: a("mandate"), kind: "FIELD", cityId: b("city"), lenderId: a("lender"), places: 3, assigneeId: a("recruiter"), openOn: "2026-01-01", targetOn: "2030-01-01", priority: "LOW", entityId: b("entity"), locationId: a("location") }) },
+    { name: "giveMandates", by: "hr", args: ({ a, b }) => form({ mandate: [a("mandate2")], to: b("recruiter") }) },
+    { name: "keepPerson", by: "recruiter", args: ({ a, b, t }) => form({ mandateId: a("mandate"), key: `${t}-0123456789abcdef`, agreed: "yes", name: "New Person", phone: "9333300001", stateId: b("state") }) },
+    { name: "keepPerson", by: "recruiter", args: ({ a, b, t }) => form({ mandateId: a("mandate"), id: b("field-application"), name: t, phone: "9333300002", city: t }) },
+    { name: "askFor", by: "recruiter", args: ({ a, b, t }) => form({ mandateId: a("mandate"), id: b("field-application"), rule: "FIELD:education", why: t }) },
+    { name: "answerAsked", by: "hr", args: ({ b, t }) => form({ id: b("exception"), says: "yes", until: inDays(5).slice(0, 10), note: t }) },
+    { name: "showSalary", by: "hr", args: ({ a, b }) => [a("mandate"), b("field-in")], want: /18500/, never: /18500/ },
+    { name: "passPerson", by: "recruiter", args: ({ a, b }) => [a("mandate"), b("field-in")] },
+    { name: "refusePerson", by: "recruiter", args: ({ a, b, t }) => form({ mandateId: a("mandate"), id: b("field-application"), reason: "SKILLS", note: t }) },
+    { name: "pauseMandate", by: "hr", args: ({ b }) => [b("mandate"), true] },
+    { name: "uploadMandates", args: ({ t }) => form({ file: new File([`Lender,City\n${t},x`], "mandates.csv") }) },
+    { name: "matchMandateColumns", args: ({ a, b }) => form({ id: b("mandates-match"), "column 0": "lender", "column 1": "city", "column 2": "places", "column 3": "targetOn", kind: "FIELD", entityId: a("entity"), locationId: a("location"), openOn: "2026-01-01" }) },
+    { name: "addUnknownNames", args: ({ b }) => [b("mandates-preview")] },
+    { name: "bringInMandates", args: ({ b }) => form({ id: b("mandates-preview"), digest: "x" }), want: /Something has changed since this preview/ },
+    { name: "cancelMandateImport", args: ({ b }) => [b("mandates-preview")] },
+    { name: "undoMandateImport", args: ({ b }) => [b("mandates-done")] },
+    { name: "endMandate", by: "hr", args: ({ b, t }) => form({ id: b("mandate"), why: t, everyone: "yes" }) },
   ],
   [`${C}asset-actions.ts`]: [
     { name: "keepHelpKind", args: ({ b, t }) => form({ id: b("help-kind3"), deskId: b("desk"), name: t, days: 4, firstId: b("boss") }) },
@@ -1307,6 +1376,27 @@ test("employees and managers see only what is theirs to see (AC-B7, FR-B9 to B12
   for (const w of ["employee", "interviewer", "viewer", "student"] as const) assert.doesNotMatch((await act("employee-actions.ts", "showPrivate", ["home-person"], w, w === "employee" ? "/my" : undefined)).text, /home address/, w);
   const landed = await ask("/console", { as: cookie.home.employee });
   assert.doesNotMatch(landed.text, /HOMEMARK (test|student|flag|college)/);
+});
+
+test("a recruiter sees their own mandates and nothing else, never a rating, an amount or another's mandate, and is out when the role is taken away (field-hiring AC-1, AC-6)", opts, async () => {
+  const get = (url: string) => ask(url, { as: cookie.home.recruiter }), at = "/console/mandates";
+  const pages = await Promise.all([at, `${at}/home-mandate`, `${at}/home-mandate/home-field-in`, `${at}/exceptions`].map(get));
+  for (const r of pages) { assert.equal(r.status, 200); assert.equal(r.text.match(/.{60}(18500|second lender|Last salary<|console\/openings).{60}/)?.[0], undefined); }
+  assert.match(pages[1].text, /HOMEMARK field-in/);
+  const nobodys = (await get(`${at}/home-mandate2`)).text; // the loading state goes first, so the status is 200
+  assert.match(nobodys, /NEXT_NOT_FOUND/, "given to nobody");
+  assert.doesNotMatch(nobodys, /second lender/);
+  for (const [url, page] of Object.entries(PAGES).filter(([p]) => p.startsWith("/console") && (!p.startsWith(at) || /new$|setup|import/.test(p)) && p !== `${at}/[id]/new`)) for (const p of page) {
+    const r = await get(p.url(home, home));
+    if (r.status === 200 && !/NEXT_REDIRECT|NEXT_NOT_FOUND/.test(r.text)) failures.push(`${url} opened`);
+  }
+  report("what a recruiter must not open");
+  assert.doesNotMatch((await act("mandate-actions.ts", "showSalary", ["home-mandate", "home-field-in"], "recruiter")).text, /18500/);
+  await d.query(`UPDATE "User" SET role = 'EMPLOYEE' WHERE id = 'home-recruiter'`);
+  const out = await Promise.all([get(at), get(`${at}/home-mandate/home-field-in`), act("mandate-actions.ts", "passPerson", ["home-mandate", "home-field-in"], "recruiter")]);
+  await d.query(`UPDATE "User" SET role = 'RECRUITER' WHERE id = 'home-recruiter'`);
+  for (const r of out) assert.doesNotMatch(r.text, /HOMEMARK (field|lender)/);
+  assert.equal((await d.query(`SELECT 1 FROM "RoundDecision" WHERE "userId" = 'home-field-user'`)).length, 0);
 });
 
 test("a resignation, and what is said about someone's probation, reach their managers and HR and nobody else (time-and-exit AC-B5, BR-8)", opts, async () => {

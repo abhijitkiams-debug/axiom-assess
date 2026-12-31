@@ -79,7 +79,7 @@ export const WITHOUT_TIME = Prisma.sql`SELECT r."id" AS "roundId", w."userId", C
     AND ${inRound(Prisma.sql`w."userId"`)}`;
 type Without = { roundId: string; userId: string; since: Date | null; interviewerIds: string[]; minutes: number | null; place: string | null; tried: string[] };
 
-export type Unplaced = { id: string; name: string; job: string; round: string; place: string | null; since: Date; href: string; why: string };
+export type Unplaced = { id: string; applicationId: string | null; name: string; job: string; round: string; place: string | null; since: Date; href: string; why: string };
 /** Whom nobody can interview, for HR (FR-B10): the plan tries again every half minute, so whoever is still here has no one. `where` narrows by the job's place, on table p. */
 export async function withoutTime(where: Prisma.Sql): Promise<Unplaced[]> {
   const rows = await prisma.$queryRaw<(Omit<Unplaced, "href" | "why"> & { driveId: string; roundId: string; openingId: string | null; applicationId: string | null; named: boolean; hours: boolean; tried: boolean })[]>`
@@ -87,7 +87,7 @@ export async function withoutTime(where: Prisma.Sql): Promise<Unplaced[]> {
       cardinality(o."interviewerIds") > 0 AS named, o.tried && o."interviewerIds" AS tried, EXISTS (SELECT 1 FROM "InterviewHours" h WHERE h."userId" = ANY(o."interviewerIds") AND h."hours" <> '[]'::jsonb) AS hours
     FROM (${WITHOUT_TIME}) o JOIN (${ROUNDS}) ON r."id" = o."roundId" JOIN "User" u ON u."id" = o."userId" LEFT JOIN "Application" y ON y."openingId" = p."id" AND y."userId" = o."userId" WHERE ${where}`;
   return rows.map(({ driveId, roundId, openingId, applicationId, named, hours, tried, ...r }) => ({
-    ...r, href: openingId ? `/console/openings/${openingId}/${applicationId}` : `/console/drives/${driveId}/rounds/${roundId}`,
+    ...r, applicationId, href: openingId ? `/console/openings/${openingId}/${applicationId}` : `/console/drives/${driveId}/rounds/${roundId}`,
     why: !named ? "nobody is named for this round" : !hours ? "whoever is named hasn’t given their hours" : tried ? "whoever was asked didn’t answer or can’t, and nobody else named is free" : "nobody named is free in the next ten working days",
   }));
 }

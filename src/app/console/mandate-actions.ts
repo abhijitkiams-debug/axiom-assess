@@ -1,0 +1,180 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { HIRING_ROLES, MANDATE_ROLES } from "@/lib/access";
+import { requireRole } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { listed, MAY_REQUIRE } from "@/lib/field/details";
+import { answerException, askException } from "@/lib/field/exceptions";
+import { addNames, cancelMandates, confirmMandates, matchMandates, startMandates, undoMandates } from "@/lib/field/import";
+import { retireFieldItem, saveFieldItem, setRequired, setStageDays, switchField, type ListKind, type MandateKind } from "@/lib/field/lists";
+import { assignMandates, cancelMandate, changeMandate, createMandate, holdMandate, type MandateInput, type Priority } from "@/lib/field/mandates";
+import { decidePerson, lastSalary, savePerson } from "@/lib/field/people";
+import { fieldOn } from "@/lib/field/reach";
+import { WAITS, type StageDays } from "@/lib/field/stage";
+import { signInMessage } from "@/lib/openings/messages";
+import { companyToday } from "@/lib/people/access";
+import { Refused, type Actor } from "@/lib/people/changes";
+import { day, optionalDay, text } from "@/lib/people/form";
+import type { Role, SessionUser } from "@/lib/session";
+import { SheetError } from "@/lib/sheets";
+import type { ActionResult } from "./actions";
+
+const HERE = "/console/mandates";
+
+/* Recruiters work on their own mandates, HR on all: src/lib/field asks whose they are at every step. What HR alone may do says so here. */
+
+async function stay(roles: readonly Role[], work: (u: SessionUser, actor: Actor) => Promise<ActionResult>): Promise<ActionResult> {
+  const u = await requireRole(...roles);
+  let done: ActionResult;
+  try {
+    done = await work(u, { id: u.id, today: await companyToday() });
+  } catch (e) {
+    if (!(e instanceof Refused || e instanceof SheetError)) throw e;
+    return { error: e.message };
+  }
+  revalidatePath("/console", "layout"); // the dashboard and the menu too
+  return done;
+}
+const hr = (work: (actor: Actor, u: SessionUser) => Promise<ActionResult>) => stay(HIRING_ROLES, async (u, actor) => {
+  if (!(await fieldOn())) throw new Refused("Field hiring is switched off.");
+  return work(actor, u);
+});
+async function then(work: (actor: Actor) => Promise<string>): Promise<ActionResult> {
+  let to = "";
+  const r = await hr(async (actor) => { to = await work(actor); return undefined; });
+  if (r?.error) return r;
+  redirect(to);
+}
+const mandate = (id: string, more = "saved=1") => `${HERE}/${encodeURIComponent(id)}?${more}`;
+
+/* ------------------------------ Mandates ------------------------------ */
+
+export async function keepMandate(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return then(async (actor) => {
+    const id = text(f, "id", 64), x: MandateInput = {
+      kind: text(f, "kind", 20) as MandateKind, cityId: text(f, "cityId", 64), lenderId: text(f, "lenderId", 64), places: Number(text(f, "places", 9)), assigneeId: text(f, "assigneeId", 64) || null,
+      openOn: day(f, "openOn", "the open date"), targetOn: day(f, "targetOn", "the target date"), priority: text(f, "priority", 20) as Priority, entityId: text(f, "entityId", 64), locationId: text(f, "locationId", 64),
+    };
+    if (!id) return mandate(await createMandate(actor, x));
+    await changeMandate(actor, id, x);
+    return mandate(id, "tab=details&saved=1");
+  });
+}
+export async function giveMandates(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return hr(async (actor) => {
+    const to = text(f, "to", 64);
+    if (!to) throw new Refused("Choose who they go to.");
+    const n = await assignMandates(actor, f.getAll("mandate").map(String), to === "none" ? null : to);
+    return { ok: true, message: `${n} ${n === 1 ? "mandate" : "mandates"} given.` };
+  });
+}
+export async function pauseMandate(id: string, on: boolean): Promise<ActionResult> {
+  return hr(async (actor) => { await holdMandate(actor, String(id), on === true); return { ok: true }; });
+}
+export async function endMandate(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return then(async (actor) => { const id = text(f, "id", 64); await cancelMandate(actor, id, text(f, "why", 2000), f.get("everyone") === "yes"); return mandate(id, "tab=details"); });
+}
+
+/* ------------------------------ People ------------------------------ */
+
+/** What the form shows next: whose phone it is already, whose account the email opens, or how they sign in. */
+export type PersonAnswer = { id?: string; known?: string[]; account?: { id: string; who: string }; moved?: { name: string; message: string } };
+const months = (f: FormData, k: string) => { const s = text(f, k, 8); return s === "" ? null : Math.round(Number(s) * 12); };
+
+export async function keepPerson(_: ActionResult, f: FormData): Promise<ActionResult> {
+  let to = "";
+  const r = await stay(MANDATE_ROLES, async (u, { today }) => {
+    const mandateId = text(f, "mandateId", 64), id = text(f, "id", 64) || null, pick = (k: string) => text(f, k, 64) || null;
+    const saved = await savePerson(u, mandateId, id, {
+      key: text(f, "key", 64), agreed: f.get("agreed") === "yes", name: text(f, "name", 200), phone: text(f, "phone", 60), email: text(f, "email", 300), stateId: pick("stateId"), city: text(f, "city", 200), birthDate: optionalDay(f, "birthDate", "the date of birth"),
+      education: pick("education"), dra: pick("dra"), draNumber: text(f, "draNumber", 200), monthsAll: months(f, "yearsAll"), monthsCollections: months(f, "yearsCollections"), lastOrg: text(f, "lastOrg", 300), lastOrgType: pick("lastOrgType"), experience: pick("experience"),
+      salary: text(f, "salary", 20).replace(/[\s,₹]/g, "") || null, agencyId: pick("agencyId"), phoneOk: f.get("phoneOk") === "yes", accountId: text(f, "accountId", 64) || undefined,
+    }, today);
+    if ("known" in saved) return { data: { known: saved.known } satisfies PersonAnswer };
+    if (saved.movedIn) {
+      const { openingId } = await prisma.mandate.findUniqueOrThrow({ where: { id: mandateId }, select: { openingId: true } });
+      return { ok: true, data: { id: saved.id, moved: { name: saved.movedIn.name, message: (await signInMessage(openingId))(saved.movedIn) } } satisfies PersonAnswer };
+    }
+    if (saved.waits) return { ok: true, message: `Saved. ${saved.waits}`, data: { id: saved.id, account: saved.account ?? undefined } satisfies PersonAnswer };
+    if (!id) to = `${HERE}/${encodeURIComponent(mandateId)}/${encodeURIComponent(saved.id)}?saved=1`;
+    return { ok: true, message: saved.missing.length ? `Saved. Still needed: ${listed(saved.missing)}.` : "Saved.", data: { id: saved.id } satisfies PersonAnswer };
+  });
+  if (to) redirect(to);
+  return r;
+}
+export async function passPerson(mandateId: string, id: string): Promise<ActionResult> {
+  return stay(MANDATE_ROLES, async (u, { today }) => { await decidePerson(u, String(mandateId), String(id), "PASS", today); return { ok: true }; });
+}
+export async function refusePerson(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return stay(MANDATE_ROLES, async (u, { today }) => {
+    await decidePerson(u, text(f, "mandateId", 64), text(f, "id", 64), { reason: text(f, "reason", 20), note: text(f, "note", 1000) }, today);
+    return { ok: true, message: "Turned down." };
+  });
+}
+export async function showSalary(mandateId: string, id: string): Promise<ActionResult> {
+  const u = await requireRole(...HIRING_ROLES);
+  try {
+    return { ok: true, data: await lastSalary(u, String(mandateId), String(id)) }; // without drawing the page again, which would hide it
+  } catch (e) {
+    if (e instanceof Refused) return { error: e.message };
+    throw e;
+  }
+}
+
+/* ------------------------------ Exceptions ------------------------------ */
+
+export async function askFor(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return stay(MANDATE_ROLES, async (u, { today }) => { await askException(u, text(f, "mandateId", 64), text(f, "id", 64), text(f, "rule", 100), text(f, "why", 2000), today); return { ok: true, message: "Asked. HR answers it." }; });
+}
+export async function answerAsked(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return stay(HIRING_ROLES, async (u, { today }) => {
+    const says = text(f, "says", 3);
+    if (says !== "yes" && says !== "no") throw new Refused("Choose Allow or Refuse.");
+    await answerException(u, text(f, "id", 64), { yes: says === "yes", until: says === "yes" ? day(f, "until", "the last day") : null, note: text(f, "note", 2000) }, today);
+    return { ok: true, message: "Answered." };
+  });
+}
+
+/* ------------------------------ Setup ------------------------------ */
+
+export async function keepItem(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return hr(async (actor) => { await saveFieldItem(actor, text(f, "id", 64) || null, { kind: text(f, "kind", 20) as ListKind, name: text(f, "name", 300), parentId: text(f, "parentId", 64) || null }); return { ok: true, message: "Saved." }; });
+}
+export async function takeOffItem(id: string, off: boolean): Promise<ActionResult> {
+  return hr(async (actor) => { await retireFieldItem(actor, String(id), off === true); return { ok: true }; });
+}
+export async function keepRequired(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return hr(async (actor) => { await setRequired(actor, Object.keys(MAY_REQUIRE).filter((k) => f.get(`need ${k}`) === "yes")); return { ok: true, message: "Saved. Whoever is in the rounds already stays there." }; });
+}
+export async function keepStageDays(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return stay(["SUPER_ADMIN"], async (_u, actor) => { await setStageDays(actor, Object.fromEntries(WAITS.map((w) => [w, Number(text(f, w, 9)) || 0])) as StageDays); return { ok: true, message: "Days saved." }; });
+}
+export async function switchFieldHiring(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return stay(["SUPER_ADMIN"], async (_u, actor) => { const on = f.get("on") === "yes"; await switchField(actor, on); return { ok: true, message: on ? "Field hiring is on." : "Field hiring is off." }; });
+}
+
+/* ------------------------------ From a sheet ------------------------------ */
+
+const at = (id: string) => `${HERE}/import?${new URLSearchParams({ id })}`;
+export async function uploadMandates(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return then(async (actor) => {
+    const file = f.get("file");
+    if (!(file instanceof File) || !file.size) throw new Refused("Choose a file.");
+    return at(await startMandates(actor, file, file.name));
+  });
+}
+export async function matchMandateColumns(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return then(async (actor) => {
+    const id = text(f, "id", 64);
+    await matchMandates(actor, id, { columns: Array.from({ length: 200 }, (_x, i) => text(f, `column ${i}`, 40)), kind: (text(f, "kind", 20) || null) as MandateKind | null, entityId: text(f, "entityId", 64), locationId: text(f, "locationId", 64), order: text(f, "order", 3) === "mdy" ? "mdy" : "dmy", openOn: day(f, "openOn", "the open date") });
+    return at(id);
+  });
+}
+export async function addUnknownNames(id: string): Promise<ActionResult> { return hr(async (actor) => { await addNames(actor, String(id)); return { ok: true }; }); }
+export async function bringInMandates(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return then(async (actor) => { const id = text(f, "id", 64); await confirmMandates(actor, id, text(f, "digest", 64)); return at(id); });
+}
+export async function cancelMandateImport(id: string): Promise<ActionResult> { return then(async (actor) => { await cancelMandates(actor, String(id)); return `${HERE}/import`; }); }
+export async function undoMandateImport(id: string): Promise<ActionResult> { return then(async (actor) => { await undoMandates(actor, String(id)); return at(String(id)); }); }

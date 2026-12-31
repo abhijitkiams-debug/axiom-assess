@@ -48,6 +48,7 @@ enum Role {
   INTERVIEWER
   VIEWER
   EMPLOYEE // no more than their own record gives them (src/lib/people/access.ts)
+  RECRUITER // the mandates assigned to them (src/lib/field/reach.ts), and their own record
 }
 
 enum QuestionCategory {
@@ -171,6 +172,8 @@ model User {
   employeeAccess        EmployeeAccess?
   offers                Offer[]               @relation("OfferTo")
   applications          Application[]         @relation("AppliedAs")
+  mandates              Mandate[]
+  brought               FieldDetail[]
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, email])
@@ -609,11 +612,107 @@ model Opening {
   createdAt      DateTime      @default(now())
   applications   Application[]
   referrals      Referral[]
+  mandate        Mandate?
   companyId      String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([entityId])
   @@index([locationId])
   @@index([departmentId])
+}
+
+/// What a lender asked for (specs/features/field-hiring, D1): an opening with more fields. Its places, state and rounds are the opening's.
+model Mandate {
+  id         String       @id @default(cuid())
+  number     Int // read as M-00042
+  openingId  String       @unique
+  opening    Opening      @relation(fields: [openingId], references: [id], onDelete: Cascade)
+  kind       String // FIELD or CALLING
+  cityId     String
+  city       FieldItem    @relation("MandateCity", fields: [cityId], references: [id], onDelete: Restrict)
+  lenderId   String
+  lender     FieldItem    @relation("MandateLender", fields: [lenderId], references: [id], onDelete: Restrict)
+  assigneeId String?
+  assignee   User?        @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  openOn     DateTime     @db.Date
+  targetOn   DateTime     @db.Date
+  priority   String       @default("NORMAL") // HIGH, NORMAL or LOW
+  holds      Json         @default("[]") // [{ from, to: the day it was lifted, or null }]
+  cancelWhy  String?
+  importId   String?
+  import     ImportBatch? @relation(fields: [importId], references: [id], onDelete: SetNull)
+  createdAt  DateTime     @default(now())
+  companyId  String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, number])
+  @@index([cityId])
+  @@index([lenderId])
+  @@index([assigneeId])
+  @@index([importId])
+}
+
+/// HR's lists for field hiring: states, cities within one, lenders, agencies. One name once in a list, however it is typed (an index of its own).
+model FieldItem {
+  id        String        @id @default(cuid())
+  kind      String // STATE, CITY, LENDER or AGENCY
+  name      String
+  parentId  String? // a city's state
+  parent    FieldItem?    @relation("CityOf", fields: [parentId], references: [id], onDelete: Restrict)
+  cities    FieldItem[]   @relation("CityOf")
+  retiredOn DateTime?     @db.Date
+  inCity    Mandate[]     @relation("MandateCity")
+  ofLender  Mandate[]     @relation("MandateLender")
+  livesIn   FieldDetail[] @relation("DetailState")
+  brought   FieldDetail[] @relation("DetailAgency")
+  companyId String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([parentId])
+}
+
+/// What field hiring asks about someone, beside their name, phone and email (FR-A5).
+model FieldDetail {
+  applicationId     String      @id
+  application       Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  stateId           String?
+  state             FieldItem?  @relation("DetailState", fields: [stateId], references: [id], onDelete: Restrict)
+  city              String?
+  birthDate         DateTime?   @db.Date
+  education         String?
+  dra               String?
+  draNumber         String?
+  monthsAll         Int?
+  monthsCollections Int?
+  lastOrg           String?
+  lastOrgType       String?
+  experience        String?
+  salary            String? // last drawn; sealed for "field-salary:<applicationId>" (ADR-008)
+  broughtById       String?
+  broughtBy         User?       @relation(fields: [broughtById], references: [id], onDelete: SetNull)
+  agencyId          String?
+  agency            FieldItem?  @relation("DetailAgency", fields: [agencyId], references: [id], onDelete: Restrict)
+  companyId         String      @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([stateId])
+  @@index([broughtById])
+  @@index([agencyId])
+}
+
+/// One rule, for one person, until one day (FR-A11). The same is asked once at a time (an index of its own).
+model FieldException {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  rule          String // Rule in src/lib/field/exceptions.ts
+  why           String
+  askedById     String
+  askedAt       DateTime    @default(now())
+  answeredById  String?
+  answeredAt    DateTime?
+  yes           Boolean?
+  until         DateTime?   @db.Date
+  answer        String?
+  companyId     String      @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([applicationId])
 }
 
 /// Someone who applied. Not a candidate until HR moves them into round 1: then userId is their account.
@@ -656,6 +755,8 @@ model Application {
   keepText    String? // the words they said yes to when asked to be kept for another job
   keepAt      DateTime?
   linkById    String? // who in HR made the present private link; such a link may not set a password
+  detail      FieldDetail?
+  exceptions  FieldException[]
   companyId  String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([openingId, formKey])
@@ -1054,6 +1155,7 @@ model ImportBatch {
   leave       LeaveEntry[]
   marks       Mark[]
   assets      Asset[]
+  mandates    Mandate[]
   companyId   String     @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 

@@ -131,7 +131,7 @@ t("HR for some places gets those people only, and never themself", async () => {
 
 t("HR without employees, and someone who isn't HR, get none of these", async () => {
   for (const who of [v.none, v.meera]) for (const key of ["leave", "fixes", "probation", "letters", "policies", "items", "questions", "resignations", "exits", "signins"] as const) assert.deepEqual(await rows(who, key), [], key);
-  assert.equal(linesFor(v.none).length, 6);
+  assert.equal(linesFor(v.none).length, 10);
 });
 
 t("filters hold for people too, and every number is its list (AC-B1)", async () => {

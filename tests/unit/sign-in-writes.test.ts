@@ -21,6 +21,7 @@ const GUARDED: Record<string, string> = {
   "lib/people/signins.ts giveSignIns": "behindOffer",
   "lib/openings/deciding.ts moveOne": "behindOffer",
   "lib/people/signins.ts linkSignIn": "behindOffer",
+  "lib/field/people.ts rename": "behindOffer",
 };
 const OTHERWISE: Record<string, string> = {
   "lib/openings/password.ts choosePassword": "one's own: only an account this application made, never signed in to, and through reaches, which asks behindOffer",

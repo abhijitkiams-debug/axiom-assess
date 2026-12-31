@@ -400,3 +400,13 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - Two exclusion constraints, `InterviewBooking_interviewer_time` and `InterviewBooking_student_time`: neither of the two has overlapping interviews, held ones included, whoever makes them (extension `btree_gist`). Done and cancelled ones take no time.
 - Going back to release 21: run `release-held.sql` first, since release 21 doesn't know `HELD`.
 - The app's connections run with `jit=off` (src/lib/db.ts).
+
+## field-hiring (release 24, migration `9l_mandates`; ADR-013)
+- `Mandate { id, number, openingId unique, kind FIELD|CALLING, cityId, lenderId, assigneeId?, openOn, targetOn, priority, holds [{from, to?}], cancelWhy?, importId? }`: what a lender asked for. It is an opening with more fields: its places, state, rounds and people are the opening's. `number` is unique in a company and reads as M-00042.
+- `FieldItem { id, kind STATE|CITY|LENDER|AGENCY, name, parentId? (a city's state), retiredOn? }`: HR's lists. A name stands once in a list, however it is typed. What is used can only be taken off, not deleted.
+- `FieldDetail { applicationId PK, stateId?, city?, birthDate?, education?, dra?, draNumber?, monthsAll?, monthsCollections?, lastOrg?, lastOrgType?, experience?, salary?, broughtById?, agencyId? }`: what field hiring asks about someone. `salary` is sealed as `field-salary:<applicationId>` (ADR-008).
+- `FieldException { id, applicationId, rule, why, askedById, askedAt, answeredById?, answeredAt?, yes?, until?, answer? }`: one rule, for one person, until one day. The database refuses an answer by whoever asked, and a yes without a last day.
+- `Role` gains `RECRUITER`. The database can't take it out again.
+- A person's stage is never stored; `src/lib/field/stage.ts` works it out.
+- `AuditLog` action `recruiter-password`: a recruiter was shown this account's password. Approving an offer and matching a later application both look for it.
+- Going back to release 22: `before-release-22.sql` first (DEPLOYMENT section 6).

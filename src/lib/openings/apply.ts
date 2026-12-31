@@ -17,7 +17,7 @@ import { rateLimit } from "../ratelimit";
 import { safeFileName, sniffResume, withExtension, type ResumeKind } from "../resume";
 import { sealBytes } from "../secrets";
 import { fingerprint, stagesOf } from "./applicants";
-import { COUNTS, databaseFull, holdOpening, refuseFilled, takesApplications } from "./openings";
+import { COUNTS, databaseFull, holdOpening, OF_MANDATE, refuseFilled, refuseMandate, takesApplications } from "./openings";
 import { creditFor, referrerOf } from "./referrals";
 import { OWN_SITE, REFERRED, SOURCES, type Stage } from "./state";
 
@@ -28,7 +28,7 @@ export const APPLY_LIMIT = { address: 20, company: 300 }; // an hour
 
 export type PublicJob = { id: string; title: string; location: string | null; department: string | null; type: string | null; description: string; lastDay: Day | null };
 const JOB = {
-  id: true, description: true, employmentType: true, lastDay: true, state: true, places: true, drive: { select: { title: true, _count: COUNTS } }, location: { select: { name: true } }, department: { select: { name: true } },
+  id: true, description: true, employmentType: true, lastDay: true, state: true, places: true, mandate: OF_MANDATE, drive: { select: { title: true, _count: COUNTS } }, location: { select: { name: true } }, department: { select: { name: true } },
 } as const;
 type Row = { id: string; description: string; employmentType: string | null; lastDay: Date | null; drive: { title: string }; location: { name: string } | null; department: { name: string } | null };
 const shown = (o: Row): PublicJob => ({
@@ -58,7 +58,7 @@ export async function jobFor(slug: string, id: string, ref?: string): Promise<{ 
   const company = isId(id) ? await companyOfSlug(slug) : null;
   if (!company) return null;
   return runAs(company.id, async () => {
-    const o = await prisma.opening.findFirst({ where: { id, state: { in: ["OPEN", "CLOSED"] } }, select: JOB });
+    const o = await prisma.opening.findFirst({ where: { id, state: { in: ["OPEN", "CLOSED"] }, mandate: null }, select: JOB });
     if (!o) return null;
     const today = await companyToday();
     return { company, job: shown(o), open: takesApplications(o, today), referrer: (await referrerOf(id, ref, today))?.name ?? null };
@@ -149,7 +149,7 @@ async function take(company: PublicCompany, openingId: string, f: FormData): Pro
   const sent = (tx: Pick<Tx, "application"> = prisma) => tx.application.count({ where: { openingId, formKey } });
   if (await sent()) return code;
 
-  if (!takesApplications(await prisma.opening.findUniqueOrThrow({ where: { id: openingId }, select: { state: true, lastDay: true, places: true, drive: { select: { _count: COUNTS } } } }), await companyToday())) return refuse(SHUT);
+  if (!takesApplications(await prisma.opening.findUniqueOrThrow({ where: { id: openingId }, select: { state: true, lastDay: true, places: true, mandate: OF_MANDATE, drive: { select: { _count: COUNTS } } } }), await companyToday())) return refuse(SHUT);
   if (!text(f, "consent", 10)) return refuse("Tick the box to agree, then apply.");
   const id = randomUUID();
   const typed = {
@@ -192,6 +192,7 @@ export async function addByHand(actor: Actor, openingId: string, f: FormData): P
   await prisma.$transaction(async (tx) => {
     const o = await holdOpening(tx, openingId);
     if (o.state !== "OPEN" && o.state !== "PAUSED") throw new Refused(o.state === "CLOSED" ? "This job is closed. Open it again first." : "Open this job first.");
+    refuseMandate(o);
     refuseFilled(o);
     await tx.application.create({ data: { ...data, ...(file && { file: { create: file } }) }, select: { id: true } });
     await tx.opening.update({ where: { id: openingId }, data: { activeAt: new Date() }, select: { id: true } });
