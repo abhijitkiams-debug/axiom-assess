@@ -36,3 +36,5 @@ AC-3, AC-8, FR-A9, FR-A10, FR-A13 and the rest of FR-A12 come with release 25; A
 | Rehearsal on a copy of live (backup of 2026-12-31 12:33, no way to the internet) | Four new tables, all locked; 53,338 rows, none changed. Old and new pages answer, for HR and a recruiter; the recruiter is turned away elsewhere. The undo works while unused and is refused once there is a mandate. The way back works: script, release 22 on the new database, script again; no mandate on the public jobs page, the recruiter switched off, the mandate on hold. Release 24 starts again after it |
 
 Not tested: a real phone, a screen reader.
+
+Live, release 24, 2026-12-31: backup of 95 tables first. The migration ran, the four new tables are locked and empty; 53,339 rows, none changed. The sign-in page answered 200 in all 166 tries during the deploy; every mandates page asks for a sign-in. The build sat about 13 minutes on Railway before it moved by itself. Not tried signed in on live.

@@ -16,7 +16,7 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 7 | Exceptions | FR-A11, BR-3, AC-5: each rule; one not on the list; own request; the last day and the day after; another person, another rule | [x] |
 | 8 | Mandates from a sheet | FR-A3, AC-2: 1,000 rows with 20 bad ones; unknown city added; recruiter unknown or switched off; pressed twice; undone, also with people in some | [x] |
 | 9 | Screens; four dashboard lines; a recruiter's first page | FR-A12 in part, FR-A4: loading, empty, error, done; nobody counted twice; a filter keeps in the address | [x] |
-| 10 | Role test and two-company test over all of it; browser at 375 px and keyboard; security and code review; rehearse on a live copy; documents; then release 24 (with your OK) | AC-1, AC-10; every criterion of this release in TESTS.md | [x] built and checked 2026-12-31; not live yet |
+| 10 | Role test and two-company test over all of it; browser at 375 px and keyboard; security and code review; rehearse on a live copy; documents; then release 24 (with your OK) | AC-1, AC-10; every criterion of this release in TESTS.md | [x] live 2026-12-31 |
 
 ## Release 25: offers and the end
 

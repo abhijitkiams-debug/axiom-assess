@@ -1,6 +1,6 @@
 # Review: field hiring
 
-## Release 24: mandates and people
+## Release 24: mandates and people (live 2026-12-31, a0515b6)
 Two independent reviews of the finished work: code and security. No critical finding, three important ones. The fixes were reviewed by nobody but the author.
 
 | # | Finding | Outcome | Proof |
