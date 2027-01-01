@@ -8,14 +8,16 @@ import MyJoining from "@/components/MyJoining";
 import Papers from "@/components/Papers";
 import PhotoForm from "@/components/PhotoForm";
 import PrivateDetails from "@/components/PrivateDetails";
+import Reminders from "@/components/Reminders";
+import { myReminders } from "@/lib/agent/reminders";
 import { Card, Facts, PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
 /** Someone's own record as it is today. Planned changes and reasons are for HR to tell them, so they are not here; a confirmed last day is under Leaving. */
 export default async function MyRecord({ searchParams: s }: { searchParams: { saved?: string } }) {
-  const { viewer, id } = await requireEmployee();
-  const p = await personOn(id, viewer.today);
+  const { user, viewer, id } = await requireEmployee();
+  const [p, reminders] = await Promise.all([personOn(id, viewer.today), myReminders(user.id)]);
   const [joining, papers, held, items, manager, { version }, photo] = await Promise.all([
     myJoining(viewer), filesOf(id), myItems(id),
     prisma.orgItem.findMany({ where: { id: { in: FIELDS.map((f) => p[COLUMN[f]]).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
@@ -39,6 +41,7 @@ export default async function MyRecord({ searchParams: s }: { searchParams: { sa
         <Card title="Your photo"><PhotoForm id={id} name={p.name} photo={photo > 0} /></Card>
         <MyItems items={held} />
         <Papers papers={papers} />
+        <Reminders {...reminders} staff />
         <Card title="Private details"><PrivateDetails key={version} own version={version} canEdit /></Card>
       </div>
     </>

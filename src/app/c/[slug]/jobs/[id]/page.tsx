@@ -5,7 +5,7 @@ import { cache } from "react";
 import ApplyForm from "@/components/ApplyForm";
 import { about, CompanyPage, JobList } from "@/components/PublicJobs";
 import { clientIp } from "@/lib/client-ip";
-import { consentFor, jobFor, openJobs } from "@/lib/openings/apply";
+import { jobFor, openJobs } from "@/lib/openings/apply";
 import { showDay } from "@/lib/people/fields";
 import { rateLimit } from "@/lib/ratelimit";
 
@@ -39,7 +39,7 @@ export default async function Job({ params, searchParams: s }: Props) {
         <>
           {job.lastDay && <p className="mt-1 text-sm text-ink-500">Apply by {showDay(job.lastDay)}</p>}
           <div className="mb-10 mt-8 whitespace-pre-line break-words leading-relaxed text-ink-800">{job.description}</div>
-          <ApplyForm slug={company.slug} id={job.id} from={from} referral={referrer ? { name: referrer, code: refOf(s) } : null} consent={consentFor(company.name)} />
+          <ApplyForm slug={company.slug} id={job.id} from={from} referral={referrer ? { name: referrer, code: refOf(s) } : null} consent={r.consent} />
         </>
       ) : (
         <>

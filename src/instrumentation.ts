@@ -15,5 +15,8 @@ export async function register() {
     // The hiring plan moves people on (hiring-plan FR-A3).
     const { everyCompanysPlans } = await import("./lib/plan/run");
     setInterval(() => void everyCompanysPlans().catch((e) => console.error("[plan] the companies were not read", e instanceof Error ? e.name : "unknown")), 30_000);
+    // The agent writes the day's messages at 9:00 where each company is, or as soon after as the server is up (agent-chases FR-A5).
+    const { everyCompanysAgent } = await import("./lib/agent/run");
+    setInterval(() => void everyCompanysAgent().catch((e) => console.error("[agent] the companies were not read", e instanceof Error ? e.name : "unknown")), 60_000);
   }
 }

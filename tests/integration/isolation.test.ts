@@ -233,6 +233,21 @@ const assets = (c: CompanyKey) => {
   ];
 };
 
+/** The agent: a message on the boss's list, one nobody sent, and one thing each that wasn't answered and was said to be wrong. All of them items the employee has. */
+const agent = (c: CompanyKey) => {
+  const ask = (n: number, why: string, times = 0) => [
+    `INSERT INTO "Asset"(id, "kindId", tag, details, "createdAt", "companyId") VALUES ('${c}-asset${n}', '${c}-asset-kind', '${MARK[c]}-TAG-${n}', '{}', '2026-03-09', '${c}')`,
+    ...["ADDED", "GIVEN"].map((step, i) => `INSERT INTO "AssetEntry"(id, "assetId", seq, step, state, "holderId", "on", "createdById", "createdAt", "companyId") VALUES ('${c}-asset${n}-${i}', '${c}-asset${n}', ${i + 1}, '${step}', '${i ? "WITH" : "STOCK"}', ${i ? `'${c}-next'` : "NULL"}, '2026-03-0${i + 1}', '${c}-hr', '2026-03-09', '${c}')`),
+    `INSERT INTO "AgentAsk"(id, kind, ref, "userId", since, times, why, "companyId") VALUES ('${c}-ask${n}', 'items', '${c}-asset${n}', '${c}-employee', current_date - 20, ${times}, ${why}, '${c}')`,
+  ];
+  const message = (n: number, sender: string) => `INSERT INTO "AgentMessage"(id, "toId", "senderId", "firstSenderId", "askIds", "writtenOn", since, "companyId") VALUES ('${c}-message${n}', '${c}-employee', '${c}-${sender}', '${c}-interviewer', '{${c}-ask${n}}', current_date - 9, current_date - 9, '${c}')`;
+  return [
+    ...ask(11, "NULL"), ...ask(12, "NULL"), ...ask(13, "'THREE'", 3), ...ask(14, "'WRONG'"), message(11, "interviewer"), message(12, "admin"),
+    `INSERT INTO "WorkReminder"("userId", number, "consentText", "consentAt", "companyId") VALUES ('${c}-employee', '${c === "home" ? "919000000011" : "919000000022"}', 'yes', now(), '${c}')`,
+    ...(c === "home" ? [`INSERT INTO "Setting"(key, value, "updatedAt", "companyId") VALUES ('agent', '{"on":true,"since":"2026-12-01","kinds":["items"],"accountable":"home-admin","standIn":"home-hr","words":null}', now(), 'home')`] : []),
+  ];
+};
+
 /** Questions for a desk: one of the employee's that the desk has, one to hand on, one closed today, and a kind to take off. The shared fixture has a private one. */
 const help = (c: CompanyKey) => {
   const m = MARK[c];
@@ -345,7 +360,7 @@ before(async () => {
   const hash = await bcrypt.hash(PASSWORD, 10);
   letter = await makeLetter("Company", "An offer letter.");
   for (const c of ["home", "other"] as const) {
-    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c), ...attendance(c), ...policies(c), ...assets(c), ...help(c), ...field(c)]) await d.query(sql);
+    for (const sql of [...companyRows(c, hash), ...extras(c), ...imports(c), ...offers(c), ...leave(c), ...exits(c), ...attendance(c), ...policies(c), ...assets(c), ...help(c), ...agent(c), ...field(c)]) await d.query(sql);
     cookie[c] = {} as Record<Who, string>;
     for (const w of EVERYONE) {
       cookie[c][w] = `iqp_session=${await signSession({ id: `${c}-${w}`, role: ROLES[w], name: `${MARK[c]} ${w}`, email: null, collegeId: null, companyId: c })}`;
@@ -483,6 +498,11 @@ const PAGES: Record<string, Page[]> = {
   "/console/drives": [{ url: () => "/console/drives", by: "admin", see: `${H} drive` }],
   "/console/drives/[id]": [{ url: (b) => `/console/drives/${b("drive")}`, by: "admin", see: `${H} round` }, { url: (b, a) => `/console/drives/${a("drive")}?tab=leaderboard&college=${b("college")}`, by: "admin", see: `${H} student` }, { url: (b) => `/console/drives/${b("drive")}?tab=colleges`, by: "admin", see: `${H} college` }],
   "/console/drives/[id]/rounds/[roundId]": [{ url: (b) => `/console/drives/${b("drive")}/rounds/${b("round")}`, by: "admin", see: `${H} student` }, { url: (b, a) => `/console/drives/${a("drive")}/rounds/${b("round2")}`, by: "admin", see: `${H} interviewer` }],
+  "/console/to-send": [{ url: () => "/console/to-send", by: "interviewer", see: "Open WhatsApp" }, { url: () => "/console/to-send", by: "recruiter", see: "Nothing to send" }],
+  "/my/to-send": [{ url: () => "/my/to-send", by: "interviewer", see: "Open WhatsApp" }],
+  "/console/agent": [
+    { url: () => "/console/agent", by: "admin", see: `${H}-TAG-13` }, { url: () => "/console/agent", by: "hr", see: `${H}-TAG-14` }, { url: () => "/console/agent?page=99&said=gone", by: "admin", see: /didn’t send it/ },
+  ],
   "/console/mandates": [
     { url: () => "/console/mandates", by: "recruiter", see: `${H} field-late` }, { url: () => "/console/mandates", by: "hr", see: `${H} second lender` },
     { url: (b) => `/console/mandates?status=all&lender=${b("lender")}&state=${b("state")}&assignee=${b("recruiter")}`, by: "admin", see: `${H} lender<!-- -->, <!-- -->${H} city` },
@@ -709,6 +729,7 @@ const ROUTES: Record<string, Route[]> = {
   "/api/question-files/[id]": [{ url: (b) => `/api/question-files/${b("help-file2")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/question-files/${b("help-file3")}`, by: "interviewer", status: 200, see: "%PDF" }],
   "/api/papers": [{ method: "POST", url: () => "/api/papers", body: (b) => parts({ id: b("field-came"), ask: "education", file: new File([new Uint8Array(JPEG)], "x.jpg") }), by: "hr", status: 200, see: /"id":/ }],
   "/api/papers/[id]": [{ url: (b) => `/api/papers/${b("paper-licence")}`, by: "hr", status: 200, see: `%PDF ${H} licence` }, { url: (b) => `/api/papers/${b("paper-licence")}`, by: "recruiter", status: 404 }],
+  "/api/reminders/[id]/open": [{ url: (b) => `/api/reminders/${b("message12")}/open`, by: "admin", status: 303 }, { url: (b) => `/api/reminders/${b("message11")}/open`, by: "interviewer", status: 303 }, { url: (b) => `/api/reminders/${b("message11")}/open?from=agent`, by: null, status: 401 }],
   "/api/packs/[id]": [{ url: (b) => `/api/packs/${b("pack2")}?part=1`, by: "hr", status: 200, see: `%PDF ${H} licence` }, { url: (b) => `/api/packs/${b("pack2")}?part=1`, by: "admin", status: 404 }],
   "/api/photos": [{ method: "POST", url: () => "/api/photos", body: () => parts({ file: new File([new Uint8Array(JPEG)], "me.jpg") }), by: "employee", status: 200, see: /"id":"home-next"/ }],
   "/api/photos/[id]": [{ url: (b) => `/api/photos/${b("person")}`, by: "employee", status: 200, see: `${H} face` }, { url: (b) => `/api/photos/${b("person")}`, by: "hr", status: 200, see: `${H} face` }],
@@ -942,6 +963,20 @@ const ACTIONS: Record<string, Action[]> = {
   "src/app/my/help-actions.ts": [
     { name: "policiesOn", by: "employee", page: "/my/help", args: ({ b }) => [`${MARK[b("x") === "home-x" ? "home" : "other"]} handbook`], want: /home-company-policy2/, never: /other-company-policy/ },
     { name: "handQuestion", by: "interviewer", page: "/my/desk", args: ({ b, t }) => form({ id: b("help3"), seq: 2, to: `k:${b("help-kind2")}`, why: t }) },
+  ],
+  "src/app/agent-actions.ts": [ // stopped last
+    { name: "sayWhat", by: "interviewer", page: "/my/to-send", args: ({ b }) => [b("message11"), "SENT", [b("ask11")]] },
+    { name: "giveMessageBack", page: "/console/agent", args: ({ b }) => [b("message12")] },
+    { name: "askOnceMore", by: "hr", page: "/console/agent", args: ({ b }) => [b("ask13")] },
+    { name: "sayWhat", by: "interviewer", page: "/my/to-send", args: ({ a, b }) => [a("message12"), "WRONG", [b("ask12")]] },
+    { name: "saveAnswerers", page: "/console/settings", args: ({ a, b }) => form({ accountable: b("admin"), standIn: a("hr") }) },
+    { name: "saveAgentWords", page: "/console/settings", args: () => form({ yes: "yes" }) },
+    { name: "saveAgentWords", page: "/console/settings", args: () => form({ yes: "no" }) }, // or the words below to agree to aren't the ones shown
+    { name: "switchAgentKind", by: "hr", page: "/console/agent", args: ({ t }) => form({ kind: "policies", on: t.startsWith("own") ? "no" : "yes" }) },
+    { name: "saveMyNumber", by: "employee", page: "/my", args: () => form({ number: "+91 90000 00011", yes: "on" }) },
+    { name: "removeMyNumber", by: "employee", page: "/my", args: () => [] },
+    { name: "saveMyReminders", by: "student", page: "/me/profile", args: ({ t }) => form({ on: t.startsWith("own") ? "yes" : "no" }) },
+    { name: "switchAgent", page: "/console/agent", args: ({ t }) => form({ on: t.startsWith("own") ? "no" : "yes" }) },
   ],
   "src/app/my/paper-actions.ts": [
     { name: "agreeToPapers", by: "student", page: "/me/papers", args: ({ b }) => [b("field-papers"), "Home words to agree to"] },
@@ -1272,6 +1307,20 @@ test("the same pages work with our own ids", opts, async () => {
   report("own pages");
 });
 
+test("a message opens for its sender alone, the number is on no page, and the Agent page is for who answers for it (agent-chases AC-6, AC-10)", opts, async () => {
+  const opens = async (w: Who, id: string) => (await ask(`/api/reminders/home-${id}/open`, { as: cookie.home[w] })).location;
+  assert.match(await opens("interviewer", "message11"), /^https:\/\/wa\.me\/919000000011\?text=.*item%20to%20confirm/);
+  assert.match(await opens("admin", "message12"), /^https:\/\/wa\.me\/\?text=.*item%20to%20confirm/, "theirs to send, but the number was given to the manager");
+  for (const w of EVERYONE.filter((x) => x !== "interviewer")) assert.match(await opens(w, "message11"), /^\/(console|my)\/to-send\?said=gone$/, w);
+  for (const w of EVERYONE.filter((x) => x !== "admin" && x !== "hr")) assert.match(await opens(w, "message12"), /said=gone$/, w);
+  for (const w of EVERYONE) for (const url of ["/console/to-send", "/my/to-send", "/console/agent"]) {
+    const r = await ask(url, { as: cookie.home[w] });
+    assert.doesNotMatch(r.text, /9190000000|wa\.me/, `${w} ${url}`);
+    if (w !== "interviewer" && url !== "/console/agent") assert.doesNotMatch(r.text, /Open WhatsApp/, `${w} ${url}`);
+    if (w !== "admin" && w !== "hr" && url === "/console/agent") assert.doesNotMatch(r.text, /What it chases|TAG-1/, w);
+  }
+});
+
 test("a manager sees the dates of private leave, not the kind, the note or the document (time-and-exit AC-A8, BR-9)", opts, async () => {
   const seen = await ask("/my/approvals", { as: cookie.home.interviewer });
   assert.match(seen.text, /HOMEMARK person/);
@@ -1459,7 +1508,7 @@ test("a recruiter sees their own mandates and nothing else, never a rating, an a
   const nobodys = (await get(`${at}/home-mandate2`)).text; // the loading state goes first, so the status is 200
   assert.match(nobodys, /NEXT_NOT_FOUND/, "given to nobody");
   assert.doesNotMatch(nobodys, /second lender/);
-  for (const [url, page] of Object.entries(PAGES).filter(([p]) => p.startsWith("/console") && (!p.startsWith(at) || /new$|setup|import/.test(p)) && p !== `${at}/[id]/new`)) for (const p of page) {
+  for (const [url, page] of Object.entries(PAGES).filter(([p]) => p.startsWith("/console") && (!p.startsWith(at) || /new$|setup|import/.test(p)) && ![`${at}/[id]/new`, "/console/to-send"].includes(p))) for (const p of page) {
     const r = await get(p.url(home, home));
     if (r.status === 200 && !/NEXT_REDIRECT|NEXT_NOT_FOUND/.test(r.text)) failures.push(`${url} opened`);
   }

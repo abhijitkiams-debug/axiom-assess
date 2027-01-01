@@ -309,6 +309,7 @@ Third (draft, 2026-12-29): [harassment-cases](../specs/features/harassment-cases
 Fourth (approved, 2026-12-30): [hr-home](../specs/features/hr-home/SPEC.md), the menu in sections, a dashboard and the organisation chart.
 Fifth (approved, 2026-12-30): [field-hiring](../specs/features/field-hiring/SPEC.md), from the owner's field officer document.
 Sixth (approved, 2026-12-30): [hiring-plan](../specs/features/hiring-plan/SPEC.md), each role's rounds and moves that happen by themselves. Comes before field-hiring.
+Seventh (approved 2027-01-01): [agent-chases](../specs/features/agent-chases/SPEC.md), the first of four steps towards an HRMS without an HR team: follow-ups written by Axiom, sent by a person.
 *Done when* a pilot company completes a month without its old attendance sheet and hands payroll a locked input file.
 
 **R3: Pay and settle.** Payroll, statutory files, tax, expenses, full settlement.

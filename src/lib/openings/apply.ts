@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Application } from "@prisma/client";
 import { isId } from "../access";
+import { addedWords, candidateWords } from "../agent/setup";
 import { clientIp } from "../client-ip";
 import { companyOfSlug, type PublicCompany } from "../company";
 import { prisma, runAs } from "../db";
@@ -55,22 +56,24 @@ export async function jobsToday(q = ""): Promise<PublicJob[]> {
 }
 
 /** One job, open or closed. A draft or a paused one is not there. `ref`: the code of an employee's link, to name them. */
-export async function jobFor(slug: string, id: string, ref?: string): Promise<{ company: PublicCompany; job: PublicJob; open: boolean; referrer: string | null } | null> {
+export async function jobFor(slug: string, id: string, ref?: string): Promise<{ company: PublicCompany; job: PublicJob; open: boolean; referrer: string | null; consent: string } | null> {
   const company = isId(id) ? await companyOfSlug(slug) : null;
   if (!company) return null;
   return runAs(company.id, async () => {
     const o = await prisma.opening.findFirst({ where: { id, state: { in: ["OPEN", "CLOSED"] }, mandate: null }, select: JOB });
     if (!o) return null;
     const today = await companyToday();
-    return { company, job: shown(o), open: takesApplications(o, today), referrer: (await referrerOf(id, ref, today))?.name ?? null };
+    return { company, job: shown(o), open: takesApplications(o, today), referrer: (await referrerOf(id, ref, today))?.name ?? null, consent: consentFor(company.name, (await addedWords()) !== null) };
   });
 }
 
 /* Applying */
 
-/** What the person agrees to, kept with their application word for word. */
-export const consentFor = (company: string) =>
-  `I agree that ${company} may keep and use what I send here, including my resume, to consider me for this job. If I don't join, it is deleted within 12 months of the job closing. I can withdraw at any time from my status page.`;
+/** What the person agrees to, kept with their application word for word. `write`: reminders on WhatsApp too, once the lawyer agreed to that (agent/setup). */
+export const consentFor = (company: string, write = false) =>
+  `I agree that ${company} may keep and use what I send here, including my resume, to consider me for this job. If I don't join, it is deleted within 12 months of the job closing. I can withdraw at any time from my status page.${write ? ` ${candidateWords(company)}` : ""}`;
+/** As their form showed it. One opened before the words were added is kept without them. */
+export const consentGiven = async (company: string, ticked: string) => consentFor(company, ticked === "write" && (await addedWords()) !== null);
 
 export type Resume = { bytes: Uint8Array; type: ResumeKind; name: string; size: number; sha256: string };
 
@@ -161,7 +164,7 @@ async function take(company: PublicCompany, openingId: string, f: FormData): Pro
   const referredBy = await referrerOf(openingId, f.get("ref"), await companyToday(), typed.email);
   const data = {
     id, openingId, formKey, statusHash: fingerprint(code), ...typed, referredById: referredBy?.id ?? null,
-    source: referredBy ? REFERRED : Object.entries(SOURCES).find(([k]) => k === f.get("from"))?.[1] ?? OWN_SITE, consentText: consentFor(company.name), consentAt: new Date(),
+    source: referredBy ? REFERRED : Object.entries(SOURCES).find(([k]) => k === f.get("from"))?.[1] ?? OWN_SITE, consentText: await consentGiven(company.name, text(f, "consent", 10)), consentAt: new Date(),
   };
   if (checking >= CHECKS_AT_ONCE) return refuse(BUSY);
   checking++;

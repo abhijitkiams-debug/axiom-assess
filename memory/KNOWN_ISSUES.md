@@ -83,3 +83,12 @@ regressions. Remove an entry when it is fixed.
 - One person with two accounts and one PAN: the second is stopped until HR lets the PAN card go with an exception, or the old papers are gone.
 - Deleting a candidate deletes their papers, and the log only has the line about the candidate.
 - PAN isn't compared with employees who came another way: Axiom doesn't hold theirs.
+
+## The agent (release 30)
+- Someone who took back their number after WhatsApp was opened may still get that one message.
+- A manager writes to people who report to them from their own number, so those people see it.
+- A number opens for the person's own manager only. While somebody else sends, they pick the person in WhatsApp.
+- "This is wrong" takes all things of one kind in that message together, since they read alike.
+
+## Tests
+- `field-pay.test.ts` "only whoever may see the offer reads it" failed once in a full run and passed three times after: it searches the whole log for "4219", and an id or a time can hold those digits by chance. Not fixed (not part of release 30).

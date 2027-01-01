@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { isHiringAdmin, isId } from "../access";
+import { addedWords } from "../agent/setup";
 import { companyId, prisma } from "../db";
 import { checked, MAX_FILE_BYTES, type Checked } from "../offers/files";
 import { notYours } from "../openings/referrals";
@@ -37,7 +38,8 @@ type About = {
 /** Null: this person isn't the reader's at all, or papers are off. Off, only they themself still reach what they sent, to take it back. */
 async function about(u: Who, id: string, db: Db = prisma): Promise<About | null> {
   if (!isId(id)) return null;
-  const setup = await paperSetup(db), on = setup.on && (await fieldOn(db));
+  const saved = await paperSetup(db), on = saved.on && (await fieldOn(db)), more = await addedWords(db);
+  const setup = more ? { ...saved, text: `${saved.text}\n\n${more}` } : saved; // people a recruiter added never see the apply form, so they agree to reminders here
   const v = await viewerFor(u), reach = await reachOf(u);
   // Where they work today decides once they have joined, as it does for their letters (offers/access.ts).
   const [a] = await db.$queryRaw<Omit<About, "own" | "opens" | "adds" | "asked" | "setup" | "today">[]>`

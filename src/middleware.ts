@@ -21,7 +21,7 @@ export async function middleware(req: NextRequest) {
   if (pathname === "/login" && user) return NextResponse.redirect(new URL(homeFor(user.role), req.url));
 
   // /my is for anyone linked to an employee record, whatever their role: its pages check that (src/lib/people/guard.ts).
-  const needs: readonly string[] | null = pathname.startsWith("/account") || /^\/my(\/|$)/.test(pathname) ? [...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"] : /^\/console\/mandates(\/|$)/.test(pathname) ? MANDATE_ROLES : pathname.startsWith("/console") ? CONSOLE_ROLES : pathname.startsWith("/me") ? ["CANDIDATE"] : null;
+  const needs: readonly string[] | null = pathname.startsWith("/account") || /^\/my(\/|$)/.test(pathname) ? [...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"] : /^\/console\/mandates(\/|$)/.test(pathname) ? MANDATE_ROLES : pathname === "/console/to-send" ? [...CONSOLE_ROLES, "RECRUITER"] :pathname.startsWith("/console") ? CONSOLE_ROLES : pathname.startsWith("/me") ? ["CANDIDATE"] : null;
   if (needs) {
     if (!user) {
       const url = new URL("/login", req.url);

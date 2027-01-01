@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import MyNav from "@/components/MyNav";
+import { countToSend } from "@/lib/agent/list";
 import { fixesFor } from "@/lib/attendance/fixes";
 import { hasAttendance } from "@/lib/attendance/marks";
 import { rosterMenu, swapsFor } from "@/lib/attendance/rosters";
@@ -19,7 +20,8 @@ export const metadata = { title: "My record" };
 
 export default async function MyLayout({ children }: { children: React.ReactNode }) {
   const { user, viewer } = await requireEmployee();
-  const [joining, leaving, leave, asks, views, exits, fixes, marks, rules, swaps, roster, shifts, unread, held, desk, replies, questions] = await Promise.all([
+  const [toSend, joining, leaving, leave, asks, views, exits, fixes, marks, rules, swaps, roster, shifts, unread, held, desk, replies, questions] = await Promise.all([
+    countToSend(user.id),
     myTasks(viewer), myExitTasks(viewer), prisma.leavePolicy.count({ where: { startsOn: { not: null } } }), waitingFor(viewer), viewsWanted(viewer), teamExits(viewer), fixesFor(viewer), hasAttendance(viewer), prisma.attendanceRule.count(),
     swapsFor(viewer), rosterMenu(viewer), prisma.shift.count(), toAccept(viewer), myItems(viewer.employeeId!), deskMenu(viewer), unreadReplies(viewer.employeeId!), helpMenu(viewer),
   ]);
@@ -27,6 +29,7 @@ export default async function MyLayout({ children }: { children: React.ReactNode
   const waiting = asks.length + views.length + fixes.length + swaps.length + exits.filter((e) => e.state === "ASKED").length;
   const items = [
     { href: "/my", label: "My record" },
+    ...(toSend ? [{ href: "/my/to-send", label: `To send (${toSend})` }] : []),
     { href: "/my/documents", label: unread ? `Documents (${unread})` : "Documents" },
     ...(marks ? [{ href: "/my/attendance", label: "Attendance" }] : []),
     ...(roster.has ? [{ href: "/my/roster", label: roster.asked ? `My roster (${roster.asked})` : "My roster" }] : []),

@@ -187,6 +187,10 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "FieldIdentity"("applicationId", "consentText", "consentAt", "companyId") VALUES (${id("field-application")}, '${m} consent', now(), '${c}')`,
     `INSERT INTO "Paper"(id, "applicationId", "askId", name, type, size, sha256, data, "addedById", "companyId") VALUES (${id("paper")}, ${id("field-application")}, 'education', '${m} education.jpg', 'jpg', 10, 'x', ${sealed(`${m} paper`, `paper:${c}-paper`)}, ${id("hr")}, '${c}')`,
     `INSERT INTO "Pack"(id, "forWhom", picked, files, parts, "byId", "companyId") VALUES (${id("pack")}, '${m} auditor', '{"by":{"lenderId":"${c}-lender"},"onlyComplete":false,"people":[]}', '[]', 1, ${id("hr")}, '${c}')`,
+    // Release 30: something the agent asks the viewer, one message about it for HR to send, and the viewer's own number.
+    `INSERT INTO "AgentAsk"(id, kind, ref, "userId", since, "companyId") VALUES (${id("ask")}, 'items', ${id("asset")}, ${id("viewer")}, '2027-01-04', '${c}')`,
+    `INSERT INTO "AgentMessage"(id, "toId", "senderId", "firstSenderId", "askIds", "writtenOn", since, "companyId") VALUES (${id("message")}, ${id("viewer")}, ${id("hr")}, ${id("hr")}, '{${c}-ask}', '2027-01-04', '2027-01-04', '${c}')`,
+    `INSERT INTO "WorkReminder"("userId", number, "consentText", "consentAt", "companyId") VALUES (${id("viewer")}, '9190000000${c === "home" ? "01" : "02"}', '${m} yes', now(), '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

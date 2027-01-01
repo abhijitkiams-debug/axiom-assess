@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { companyId, prisma } from "@/lib/db";
 import { fieldOn } from "@/lib/field/reach";
+import { agentSetup, answerers, candidateWords } from "@/lib/agent/setup";
+import { showDay } from "@/lib/people/fields";
+import { saveAgentWords, saveAnswerers } from "@/app/agent-actions";
 import { switchFieldHiring } from "../mandate-actions";
 import { requireRole } from "@/lib/auth";
 import { aiEnabled } from "@/lib/ai";
@@ -24,7 +27,7 @@ export const dynamic = "force-dynamic";
 export default async function Settings() {
   await requireRole("SUPER_ADMIN");
   const s = (await prisma.setting.findFirst({ where: { key: "platform" } }))?.value as { name?: string; supportEmail?: string; certificateSignatory?: string; baseUrl?: string } | undefined;
-  const [field, limits, help, smtp, ai, retention, base, company] = await Promise.all([fieldOn(), homeLimits(), getHelp(), getEmailSettings(), getAiSettings(), getRetention(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } })]);
+  const [agent, people, field, limits, help, smtp, ai, retention, base, company] = await Promise.all([agentSetup(), answerers(), fieldOn(), homeLimits(), getHelp(), getEmailSettings(), getAiSettings(), getRetention(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } })]);
   const named = !unnamed(company);
   const due = retention.days ? await previewPurge(retention.days) : null;
   const logs = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
@@ -114,6 +117,24 @@ export default async function Settings() {
               <Submit className={field ? "btn-outline" : "btn-primary"} confirm={field ? "Switch field hiring off? Recruiters see nothing until it is on again." : undefined}>{field ? "Switch off" : "Switch on"}</Submit>
             </ActionForm>
           </Card>
+          <div id="agent" className="scroll-mt-6">
+            <Card title="The agent">
+              <p className="mb-4 text-sm text-ink-700">Each morning it writes to everyone who has something open, and a person sends each message. These two answer for it: what nobody does or sends comes to them. Switch it on under <Link href="/console/agent" className="font-semibold text-brand-700 hover:underline">Agent</Link>.</p>
+              <ActionForm action={saveAnswerers} className="space-y-3">
+                {([["accountable", "Who answers for it", agent.accountable], ["standIn", "Stand-in, while they are away", agent.standIn]] as const).map(([name, label, now]) => (
+                  <Field key={name} label={label}><select name={name} className="input" required defaultValue={people.some((p) => p.id === now) ? now! : ""}><option value="">Choose</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+                ))}
+                {people.length < 2 && <p className="text-sm text-ink-700">It takes two people who manage everyone’s records. Give a second person that access first.</p>}
+                <Submit>Save people</Submit>
+              </ActionForm>
+              <ActionForm action={saveAgentWords} className="mt-5 border-t border-ink-100 pt-5">
+                <input type="hidden" name="yes" value={agent.words ? "no" : "yes"} />
+                <p className="text-sm text-ink-700">{agent.words ? <>Your lawyer’s yes is noted since {showDay(agent.words)}. Candidates agree to these words when they apply:</> : "Candidates are written to only once they agreed to these words. Show them to your lawyer first. From your yes on, they stand where candidates apply:"}</p>
+                <p className="mb-4 mt-2 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-800">{candidateWords(company.name)}</p>
+                <Submit className="btn-outline" confirm={agent.words ? "Take it back? Candidates are not written to, and new ones aren’t asked." : `Did your lawyer agree to these words?\n\n${candidateWords(company.name)}`}>{agent.words ? "Take it back" : "My lawyer agreed to these words"}</Submit>
+              </ActionForm>
+            </Card>
+          </div>
           <Card title="When the dashboard says late">
             <ActionForm action={saveLimits} className="space-y-3">
               <p className="text-sm text-ink-500">Working days each thing may wait. Weekends and holidays of the place it belongs to don’t count.</p>

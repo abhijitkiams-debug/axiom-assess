@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { EMPTY_PROFILE, ProfileInput, type Profile } from "@/lib/profile";
 import { PageHeader } from "@/components/ui";
 import { ProfileEditor } from "@/components/ProfileEditor";
+import Reminders from "@/components/Reminders";
+import { myReminders } from "@/lib/agent/reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +21,7 @@ export default async function ProfilePage() {
     <main className="mx-auto max-w-3xl px-5 py-10">
       <PageHeader kicker="Profile" title="About you" subtitle="Keep this up to date. The hiring team sees it with your results." />
       <ProfileEditor userId={u.id} resume={resume && { ...resume, uploadedAt: resume.uploadedAt.toISOString() }} initial={initial} />
+      <div className="mt-6"><Reminders {...(await myReminders(u.id))} /></div>
     </main>
   );
 }

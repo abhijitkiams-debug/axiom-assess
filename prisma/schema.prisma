@@ -174,6 +174,10 @@ model User {
   applications          Application[]         @relation("AppliedAs")
   mandates              Mandate[]
   brought               FieldDetail[]
+  agentAsks             AgentAsk[]
+  agentMessages         AgentMessage[]        @relation("AgentMessageTo")
+  agentToSend           AgentMessage[]        @relation("AgentMessageSender")
+  workReminder          WorkReminder?
   companyId String @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, email])
@@ -2189,6 +2193,55 @@ model EmployeePhoto {
   size       Int
   data       Bytes
   companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// One open thing the agent follows up with one person (agent-chases, ADR-015). One open row for each, in the database (9o_agent).
+model AgentAsk {
+  id        String    @id @default(cuid())
+  kind      String // Kind in src/lib/agent/words.ts
+  ref       String // the dashboard line's own ID for it
+  userId    String? // who has to act; empty when they have no sign-in
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  times     Int       @default(0)
+  askedOn   DateTime? @db.Date
+  why       String? // it is the accountable person's: Why in src/lib/agent/who.ts, or THREE, WRONG
+  since     DateTime  @db.Date
+  endedOn   DateTime? @db.Date
+  end       String? // DONE | MOVED | OFF
+  companyId String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([userId])
+}
+
+/// A message for one person to send to another. No text and no number: this is also the log.
+model AgentMessage {
+  id            String    @id @default(cuid())
+  toId          String
+  to            User      @relation("AgentMessageTo", fields: [toId], references: [id], onDelete: Cascade)
+  senderId      String
+  sender        User      @relation("AgentMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  firstSenderId String
+  askIds        String[]
+  writtenOn     DateTime  @db.Date
+  since         DateTime  @db.Date
+  state         String    @default("WAITING") // WAITING | SENT | TOLD | AWAY | WRONG | GONE | STOPPED
+  byId          String?
+  at            DateTime?
+  companyId     String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([senderId])
+  @@index([writtenOn])
+}
+
+/// What a person said about reminders, and the number they gave for them.
+model WorkReminder {
+  userId      String    @id
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  off         Boolean   @default(false)
+  number      String? // digits, with the country code
+  consentText String?
+  consentAt   DateTime?
+  companyId   String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 /// The yes to handing in papers: a row is the consent. Taking it back deletes it, and every paper with it.

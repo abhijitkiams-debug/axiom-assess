@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { isId } from "@/lib/access";
+import { agentTrouble } from "@/lib/agent/desk";
+import { mayAgent } from "@/lib/agent/setup";
 import { prisma } from "@/lib/db";
 import { monthName } from "@/lib/exit/numbers";
 import { fieldStages } from "@/lib/field/figures";
@@ -25,6 +27,7 @@ export default async function Dashboard({ u, s }: { u: SessionUser; s: Record<st
   return (
     <>
       <PageHeader title="Dashboard" subtitle="What waits, who has it, and how we are doing." actions={<a href={withQuery("/api/export/home", x)} className="btn-outline">Download</a>} />
+      <Suspense fallback={null}><AgentTrouble u={u} /></Suspense>
       <HomeFilters path="/console" f={f} keep={{ job, source, createdBy }} />
       <Suspense key={`open ${key}`} fallback={<Loading title="Open items" />}><Open v={v} f={f} /></Suspense>
       <Suspense key={`figures ${key}`} fallback={<Loading title="Last 12 months" />}><Figures v={v} f={f} /></Suspense>
@@ -32,6 +35,12 @@ export default async function Dashboard({ u, s }: { u: SessionUser; s: Record<st
       <Suspense key={`field ${key}`} fallback={null}><FieldHiring u={u} today={v.today} /></Suspense>
     </>
   );
+}
+
+/** Only for who can do something about it, and only when something is wrong (agent-chases FR-E5). */
+async function AgentTrouble({ u }: { u: SessionUser }) {
+  const wrong = (await mayAgent(u)) === "no" ? [] : await agentTrouble();
+  return wrong.length ? <p role="alert" className="mb-4 text-sm text-rose-700">{wrong.join(" ")} <Link href="/console/agent" className="font-semibold underline">Open Agent</Link></p> : null;
 }
 
 const Loading = ({ title }: { title: string }) => (

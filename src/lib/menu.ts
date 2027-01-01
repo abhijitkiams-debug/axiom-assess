@@ -10,7 +10,8 @@ export type MenuFor = {
   allPeople: boolean; // looks after every employee
   linked: boolean; // has a record of their own
   mandates?: boolean; // field hiring is on
-  counts: Partial<Record<"interviews" | "offers" | "exits" | "leave" | "attendance" | "letters", number>>;
+  agent?: boolean; // may open the Agent page
+  counts: Partial<Record<"toSend" | "interviews" | "offers" | "exits" | "leave" | "attendance" | "letters", number>>;
 };
 
 export function menuFor(x: MenuFor): MenuSection[] {
@@ -19,11 +20,12 @@ export function menuFor(x: MenuFor): MenuSection[] {
     may ? [{ href: `/console${path}`, label, icon, ...(waiting?.n && { count: waiting.n, waits: waiting.waits }) }] : [];
   const setup = (path: string, label: string, icon: string) => item(path, label, icon, admin && (SUPER_ONLY_PAGES as readonly string[]).includes(`/console${path}`));
   const record: MenuItem[] = x.linked ? [{ href: "/my", label: "My record", icon: "☺" }] : [], mandates = (may: boolean) => item("/mandates", "Mandates", "⚐", may);
-  if (x.role === "RECRUITER") return [{ name: null, items: [...mandates(true), ...record] }];
+  const toSend = item("/to-send", "To send", "↗", !!x.counts.toSend, { n: x.counts.toSend, waits: "to send" }), agent = item("/agent", "Agent", "↻", !!x.agent);
+  if (x.role === "RECRUITER") return [{ name: null, items: [...mandates(true), ...toSend, ...record] }];
   const sections: MenuSection[] = [
     { name: null, items: [
       ...item("", hiring ? "Dashboard" : "Overview", "◎"), ...item("/interviews", "My interviews", "◷", hiring || x.role === "INTERVIEWER", { n: x.counts.interviews, waits: "to answer" }),
-      ...record,
+      ...toSend, ...agent, ...record,
     ] },
     { name: "Hiring", items: [
       ...item("/openings", "Openings", "⊕", hiring), ...mandates(hiring && !!x.mandates), ...item("/drives", "Drives", "⇶", !team), ...item("/candidates", "Candidates", "☰", !team),

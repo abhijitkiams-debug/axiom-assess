@@ -1,0 +1,22 @@
+# TASKS: The agent chases (release 30)
+
+Status: Approved (owner, 2027-01-01)
+Plan: [PLAN.md](PLAN.md), which holds the files and interfaces. Results go in TESTS.md. Each task: tests first, seen to fail, then the code, then the tests of that part and the type check.
+
+| # | Task | How it's verified | Done |
+|---|---|---|---|
+| 1 | Migration `9o_agent`: three tables, the lock, one open ask for a thing and person, one open message from a sender to a person; `undo.sql` | Run, undone and run again; a link to another company refused; a second open ask or message refused; everything of an account gone with it; release 26 runs on it | [x] |
+| 2 | Who must act and who tells them (`who.ts`), for all 15 kinds; then measure | AC-1, AC-2, FR-A2, FR-A4, FR-B7, FR-D5: each person found equals the line's "who"; manager away, left, without sign-in, none; desk without a lead; candidate in a mandate, a job and a campus drive; two owners; candidate who has joined; no consent, no sign-in, no reminders. 1,000 people, 50 policies: the run's reading under 30 seconds, the list's under 1; if not, the policies line learns to look at a few people only | [x] |
+| 3 | From when, words, page, text and WhatsApp address (`words.ts`) | AC-1, AC-5, FR-C1 to C4: the day before and the day for each kind; every wording as in DESIGN section 3; 1 and several; kinds mixed; exit and joining read the same; initials, one-word names, `&`, `#`, emoji, Hindi; numbers with and without a country code; every text searched for what FR-C3 forbids | [x] |
+| 4 | Settings: the two people, switches, the candidate words; the sentence on the apply form and above the papers' yes | FR-E1, D8, DESIGN rows 5 and 7: only who manages everyone; not on without both people, company name and web address; candidate kinds refused before the yes; field kinds only with field hiring; consent words of today unchanged while it is off | [x] |
+| 5 | The day's run and its clock (`run.ts`) | AC-3, AC-8, AC-9, FR-A5 to A8, section 9 of the spec: 8:59 and 9:00 in two time zones; weekend, holiday of their place, leave; 2 working days across both; the 3rd and never a 4th; unsent ones don't count; new thing joins the next; interview time in between; done and open again; line fails; server down at 9:00; 20 a list, oldest first; two runs at once; a made-up week after which only the agent's tables and the log differ; review focus 3 and 5 | [x] |
+| 6 | The sender's list, opening, and what became of it (`list.ts`, the redirect) | AC-4, AC-6, FR-B3 to B7, BR-2: done while the list is open; sent pressed twice and by two; told, away, wrong with one and with three things; unsent after 2 working days; somebody else's message by direct request; number taken back a moment before; stopped in between; review focus 1 and 2 | [x] |
+| 7 | The Agent page's work (`desk.ts`): what waits, give back, ask again, Stop and start, log, 30 days | AC-7, AC-10, BR-3, BR-4, BR-6, FR-E2 to E5: each role; nothing outside the agent's own files reads its tables; Stop empties every list and the next run writes nothing; starting again begins at the first message; figures against a made-up month counted by hand; no number, text or name in the log's tables; not run for a working day | [x] |
+| 8 | A person's own number and "no reminders"; the purge | FR-D1 to D5, BR-7, AC-6: own record only; words kept; taken back, and off the lists at once; the private number never used; day 90 and 91; number gone after the last day; a deleted candidate leaves nothing | [x] |
+| 9 | Screens: To send in both places, Agent, My record, profile, Settings, menus, the dashboard's line | AC-12, FR-B1, FR-B2, FR-B8: loading, empty, error, done; 375 px and keyboard; focus after Sent; a recruiter's and an interviewer's way in; impeccable has the last word | [x] |
+| 10 | Role and two-company tests over every new page, action, address and table; AC-11; a browser walk through the five journeys; security and code review; rehearse on a live copy; documents, CHANGELOG; then release 30, switched off (with your OK) | AC-13: switched off, every page as in release 26. Every criterion in TESTS.md; the whole suite; review in REVIEW.md and docs/SECURITY_REVIEW.md. WhatsApp itself is opened up to its own page, and nothing is sent to anybody | [ ] built and rehearsed; waits for the owner\'s OK to release |
+
+## Not in this release
+- Managers decide, clear cases by written policy, the agent answers: each its own spec.
+- Hindi, sending by itself, email.
+- Switching it on: yours, once people are in Axiom. First policies and items.

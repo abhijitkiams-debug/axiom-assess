@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { purgeAgent } from "./agent/reminders";
 import { purgePlaces } from "./attendance/marks";
 import { activeCompanies, everyCompany } from "./company";
 import { prisma, runAs } from "./db";
@@ -91,6 +92,7 @@ export async function purgeEveryCompany() {
     await runAs(id, async () => purgeQuestions(await companyToday())).catch((e) => console.error(`[retention] old questions for a desk were not cleared for ${id}`, e));
     await runAs(id, async () => purgePhotos(await companyToday())).catch((e) => console.error(`[retention] photos of people who left were not cleared for ${id}`, e));
     await runAs(id, () => purgePlaces()).catch((e) => console.error(`[retention] old places of attendance were not cleared for ${id}`, e));
+    await runAs(id, async () => purgeAgent(await companyToday())).catch((e) => console.error(`[retention] what the agent kept was not cleared for ${id}`, e));
     await runAs(id, async () => purgePapers(await companyToday())).catch((e) => console.error(`[retention] papers were not cleared for ${id}`, e)); // before the applications, which would take them along unsaid
     await runAs(id, async () => purgeOpenings(await companyToday())).catch((e) => console.error(`[retention] old applications were not cleared for ${id}`, e));
   }

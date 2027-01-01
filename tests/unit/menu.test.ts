@@ -66,3 +66,11 @@ test("field hiring: a recruiter has mandates and their own record, and nothing e
   assert.deepEqual(who("HR", { mandates: true })[1].items.map((i) => i.label), ["Openings", "Mandates", "Drives", "Candidates"]);
   assert.deepEqual(links(who("INTERVIEWER", { mandates: true })), ["/", "/assessments", "/interviews"], "nobody else's menu changes");
 });
+
+test("agent-chases: To send is there while something is, for a recruiter too; the Agent for those who may open it", () => {
+  const all = (role: Role, x: Partial<MenuFor> = {}) => who(role, x).flatMap((s) => s.items);
+  assert.deepEqual(all("RECRUITER", { counts: { toSend: 2 } }).map((i) => [i.label, i.count, i.waits]), [["Mandates", undefined, undefined], ["To send", 2, "to send"]]);
+  assert.equal(all("INTERVIEWER", { counts: { toSend: 1 } }).some((i) => i.href === "/console/to-send"), true);
+  assert.equal(all("SUPER_ADMIN", { counts: { toSend: 0 } }).some((i) => /to-send|agent/.test(i.href)), false);
+  assert.deepEqual(who("HR", { agent: true })[0].items.map((i) => i.label), ["Dashboard", "My interviews", "Agent"]);
+});

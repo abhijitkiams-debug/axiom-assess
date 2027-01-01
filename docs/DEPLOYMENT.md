@@ -183,6 +183,9 @@ throwaway project before the first drive.
   script once more. Nothing is lost; with release 24 back, make them recruiters
   again on Users and open the mandates. `undo.sql` is refused once there is
   anything to lose.
+- **From release 30 (the agent) back to 26:** redeploy `c5f07e7`; it runs on the
+  new database and leaves the three new tables alone. `9o_agent/undo.sql` takes
+  them away, but refuses once there are messages or work numbers to lose.
 - **From release 26 (papers) back to 25:** redeploy release 25; it runs on the
   new database and shows nothing of papers, which stay sealed. People waiting at
   Selection form show at Offer. Release 25 doesn't delete papers on their day:

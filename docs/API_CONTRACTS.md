@@ -206,6 +206,8 @@ Papers and packs (field-hiring, release 26). Everything answers 404 while papers
 - `GET /api/papers/[id]`: one paper, logged first. The person and HR for the place; anyone else gets 404, the recruiter who added it too.
 - `GET /api/packs/[id]?part=n`: one ZIP of a pack, logged first, for its maker only. Refused once a paper in it has changed, gone or expired.
 - `src/app/my/paper-actions.ts`: `agreeToPapers`, `takeBackPapers`, only the person. `src/app/console/mandate-actions.ts`: `acceptPaper`, `askPaperAgain`, `paperNotCovered`, `keepNumbers`, showing the numbers, making a pack; the switch and the words are Company Admin's.
+- `GET /api/reminders/[id]/open`: for the message's sender only. Looks again at what is open, then 303 to WhatsApp with the text and, where allowed, the number; otherwise back to To send. Never cached, no referrer. 401 signed out.
+- `src/app/agent-actions.ts`: `sayWhat` (sent, told, away, wrong) for the sender; `switchAgent`, `switchAgentKind`, `giveMessageBack`, `askOnceMore` for who answers for the agent; `saveAnswerers`, `saveAgentWords` for Company Admin; `saveMyNumber`, `removeMyNumber`, `saveMyReminders` for the person.
 
 ## Leave (time-and-exit release 12, live 2026-12-28)
 - `POST /api/leave-files`: `ask` (the request) and `file` (PDF, JPG or PNG up to 5 MB). The person themselves, or HR who manage them.

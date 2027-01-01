@@ -675,3 +675,24 @@ Remaining:
 - An outside review is advised before papers are switched on.
 
 Status: independent reviews done (security, code, database); what they found is in specs/features/field-hiring/REVIEW.md. The fixes were reviewed by nobody but the author.
+
+## 2027-01-01: The agent, release 30: reminders a person sends, and numbers for work messages
+
+Change: once a day Axiom writes reminders; a person opens each in their own WhatsApp and presses send (agent-chases SPEC D1 to D8, ADR-015; approved by the owner 2027-01-01). Released switched off.
+
+| Threat | Mitigation |
+|---|---|
+| A reminder gives something private away | Fixed wording for each of 15 kinds, with counts and the two people's names only. A test searches every text. Exit and joining tasks read the same; the help desk and harassment are no kind at all |
+| Somebody sends or reads another's messages | Only the sender's own; any other "isn't there". What nobody sent goes to the two who answer for the agent, who must manage everyone's records already |
+| A private number reaches a manager | Never the one in the private part. Only one a person gave for this, with the words they agreed to, and only to their own manager. It is in no page and no log, only in the address WhatsApp is opened with |
+| Candidates are written to without consent | Only after they agreed to words a lawyer has seen, and only while that yes stands |
+| The link is used to send people elsewhere | It leads to WhatsApp or back to To send, nowhere else. Never cached, no referrer |
+| The agent does too much | It changes nothing but its own three tables and the log; a test compares the whole database after a made-up week. Three messages at most, 20 on a list. One press stops everything |
+| It keeps things for good | No text and no number in its records; 90 days. A number goes when its person leaves |
+| One company sees another | All three tables are under the company lock; the two-company test covers each page, route and action |
+
+Remaining:
+- The sender's own number is seen by whoever gets the message, and WhatsApp carries its text.
+- Somebody who takes back their number after WhatsApp was opened may still get that message.
+
+Status: independent reviews done (security, code); what they found is in specs/features/agent-chases/REVIEW.md. The fixes were reviewed by nobody but the author.

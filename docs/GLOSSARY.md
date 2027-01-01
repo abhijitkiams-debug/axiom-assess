@@ -97,5 +97,8 @@ specs, code names and UI text.
 | Verification due | A police verification still owed after an accepted offer. Late from day 8. | `verificationsDue` |
 | No new cases | Someone whose police verification has expired, until HR accepts a new one. | `noNewCases` |
 | Audit pack | The accepted papers of the people of one lender, state or person, as a download with a list. | `Pack` |
+| Agent | Once a day it finds what is open and writes the reminders. It decides nothing and sends nothing. | `src/lib/agent` |
+| To send | The messages waiting for one person to send from their own WhatsApp. | `AgentMessage` |
+| Accountable person | Who answers for the agent, with a stand-in. What nobody does or sends comes to them. | setting `agent` |
 | Replaced | The place of someone who backed out, opened again. Not a new request. | `Replacement` |
 | Kept apart | TDS and the agency's fee: recorded with the salary, never in a letter. | `OfferPay.apart` |

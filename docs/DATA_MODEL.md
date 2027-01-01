@@ -423,6 +423,13 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `FieldIdentity { applicationId PK, consentText, consentAt, pan?, panPrint?, aadhaar? }`: the row is the yes. `pan` is sealed (ADR-008) as `field-pan:<applicationId>`, `aadhaar` holds the last four digits, sealed as `field-aadhaar:<applicationId>`. `panPrint` is a keyed fingerprint, to find the same PAN on somebody else.
 - `Paper { id, applicationId, askId, name, type, size, sha256, data?, issuedOn?, expiresOn?, state, why?, addedById, addedAt, answeredById?, answeredAt? }`: `state` is `WAITING`, `ACCEPTED` or `AGAIN`. For each paper at most one accepted and one other. `data` is sealed as `paper:<id>`, and empty only on one asked for again. Hangs on `FieldIdentity` and goes with it.
 - `Pack { id, forWhom, picked, files, parts, byId, at }`: what went out, by IDs and fingerprints. The database refuses a change.
+
+### Release 30, migration `9o_agent`
+- `AgentAsk { id, kind, ref, userId?, since, times, askedOn?, why?, endedOn?, end? }`: one open thing asked of one person, and how often. One open row for each thing and person. `why` says why it waits for the accountable person instead.
+- `AgentMessage { id, toId, senderId, firstSenderId, askIds, writtenOn, since, state, byId?, at? }`: one message to send; never its text. One waiting message from a sender to a person. `senderId` differs from `firstSenderId` once nobody sent it in time.
+- `WorkReminder { userId PK, number?, consentText?, consentAt?, off }`: a person's own number for work messages, only with the words they agreed to, and "no reminders".
+- All three are under the company lock, and go with the account. Messages and ended asks are deleted after 90 days, a number when its person leaves.
+- Settings: `agent` (on, since, kinds, the two people, the day of the lawyer's yes) and `agent.ran`.
 - `Mandate.verification`: whether this lender wants a police verification.
 - `Setting` key `field.papers` = `{ on, since, text, months, list }`: the switch, the words, how long, and which papers from whom.
 - Who is missing what, what has expired and who may get no new cases are worked out, never stored.

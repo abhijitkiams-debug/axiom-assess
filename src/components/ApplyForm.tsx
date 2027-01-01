@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { MAY_WRITE } from "@/lib/agent/words";
 import CopyLink from "./CopyLink";
 import { Notice } from "./forms";
 import { Field } from "./ui";
@@ -70,7 +71,7 @@ export default function ApplyForm({ slug, id, from, referral, consent }: { slug:
       <Field label="A link (optional)" hint="Your LinkedIn, portfolio or GitHub."><input name="link" className="input" inputMode="url" autoComplete="url" autoCapitalize="none" maxLength={300} /></Field>
       <Field label="A short note (optional)"><textarea name="note" className="input" rows={4} maxLength={2000} /></Field>
       <label className="flex items-start gap-3 text-sm text-ink-700">
-        <input type="checkbox" name="consent" value="yes" required className="mt-1" />
+        <input type="checkbox" name="consent" value={consent.includes(MAY_WRITE) ? "write" : "yes"} required className="mt-1" />
         <span>{consent}</span>
       </label>
       <button className="btn-primary w-full sm:w-auto" disabled={busy}>{busy ? "Sending…" : "Apply"}</button>

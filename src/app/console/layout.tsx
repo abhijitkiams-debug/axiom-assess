@@ -1,4 +1,6 @@
 import Sidebar, { MobileNav } from "@/components/Sidebar";
+import { countToSend } from "@/lib/agent/list";
+import { mayAgent } from "@/lib/agent/setup";
 import { fixesFor } from "@/lib/attendance/fixes";
 import { swapsFor } from "@/lib/attendance/rosters";
 import { requireRole } from "@/lib/auth";
@@ -23,8 +25,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const linked = (await prisma.employee.count({ where: { userId: user.id } })) > 0;
   const calendarLink = isHiringAdmin(user) || user.role === "INTERVIEWER";
   const menu = menuFor({
-    role: user.role, employees, allPeople: viewer?.scope === "all", linked, mandates: await fieldOn(),
-    counts: { interviews: calendarLink ? await toAnswer(user.id) : 0, offers, exits, leave: leave.length, attendance: corrections.length + swaps.length, letters: letters.length },
+    role: user.role, employees, allPeople: viewer?.scope === "all", linked, mandates: await fieldOn(), agent: (await mayAgent(user)) !== "no",
+    counts: { toSend: await countToSend(user.id),interviews: calendarLink ? await toAnswer(user.id) : 0, offers, exits, leave: leave.length, attendance: corrections.length + swaps.length, letters: letters.length },
   });
   const roleLabel = {
     SUPER_ADMIN: "Company Admin",
