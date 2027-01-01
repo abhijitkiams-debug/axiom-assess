@@ -34,4 +34,6 @@ The tests of the tables were written before the migration but not seen to fail f
 | All tests, on the final code | 1,622 of 1,622 pass. In the full run one failed: `isolation` still expected a number to open for somebody who isn't the person's manager. Corrected to the new rule, and that file passes, 30 of 30. Only that test changed after the run |
 | Rehearsal on a copy of live (backup of 2027-01-01 11:03, no way to the internet) | `9o_agent` adds three locked, empty tables; 53,339 rows, none changed. Undo works while unused and is refused once there is something to lose. Release 26 runs on the new database and changes nothing. Every page answers, switched off and on. Switched on, the server's own clock ran it; on a made-up Monday at 9:30 it wrote one message, and not twice |
 | Found there | The agent refuses to start on live until the company's name is saved: it is still "Our company". As meant |
+| Live, 2027-01-01, not signed in | Deploy succeeded; the sign-in page answered 200 all 45 times during it. Three new locked, empty tables; 53,340 rows, every other table as before. New pages send to sign-in. Agent off |
+
 Not tested: WhatsApp itself beyond its opening page, a real phone, a screen reader. Nobody has used it signed in on live.

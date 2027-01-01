@@ -1,7 +1,7 @@
 # FEATURE SPECIFICATION
 
-Status: Approved
-<!-- Approved by the owner on 2027-01-01, with the defaults in its open questions. The release still needs the owner's OK. -->
+Status: Done
+<!-- Approved by the owner on 2027-01-01, with the defaults in its open questions. Release 30 is live, switched off: c123053, Railway deploy eb5427fc, 2027-01-01. -->
 
 Parent: [docs/HRMS_PRD.md](../../../docs/HRMS_PRD.md) (FR-093). Builds on the dashboard of [hr-home](../hr-home/SPEC.md): its lines are what the agent works through. First of four steps towards an HRMS that runs without an HR team (section 4).
 
