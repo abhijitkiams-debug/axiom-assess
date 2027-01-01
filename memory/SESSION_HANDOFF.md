@@ -28,11 +28,11 @@ Last updated: 2027-01-01
 - Release 8 (offers) is live: 1f0d1a0, Railway deploy 386c20c3, 2026-12-27.
 - Releases 1, 2, 3, 5, 6 and 7 are live (release 7: e088587, Railway deploy 38e26f39, 2026-12-25). Deploy settings are in `.railway/railway.ts` instead of `railway.json` since 2026-12-26 (DEPLOYMENT 8.7).
 - Live runs Postgres 18 and its login is a superuser.
-- Live backups (real student data) are in `~/axiom-backups`, outside the repo. Delete them once release 3 has run cleanly for a week (owner, 2026-12-25).
+- One live backup (real student data) is kept in `~/axiom-backups`, outside the repo: `axiom-live-20270101-1103.dump`, from just before release 26. The 24 older ones were deleted on 2027-01-01 (owner).
 
 ## Next step
 1. The owner moves their own people in and compares the check sheet (task 42 stays open until then). The four HRMS layouts still need checking against real exports. Then give people sign-ins (Employees, Sign-ins).
-2. Delete the live backups in `~/axiom-backups` from 2027-01-01, if release 3 has run cleanly.
+2. Ask the owner when the kept live backup should go; suggested: when the next release's backup replaces it.
 3. Release 4 waits for a customer; the owner names the Platform Owner before it.
 4. The owner makes a first offer on live: it needs one legal entity, one location and two people who can approve. The lawyer still has to say whether signing in Axiom is enough.
 5. The next HRMS part is leave, exit and attendance (owner, 2026-12-28: all three, in that order). `specs/features/time-and-exit/SPEC.md` is approved (2026-12-28). DESIGN, PLAN, TASKS and ADR-010 are approved (2026-12-28). Release 12 is live; release 13 is live; release 14, attendance, is live; it still needs a try on a real phone and a sample file from the attendance device. Release 15, rosters, is live. Left: task 31, one full month beside the old sheet, with the owner. Before a policy is switched on, the owner's written policy and a labour lawyer's read of SPEC section 9 are needed. Four releases: 12 leave, 13 probation and exit, 14 attendance, 15 rosters. Before HR shares a first job address, the owner sets the public name and web address in Settings, adds a location and a job role, and has a lawyer read the consent wording.
