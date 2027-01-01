@@ -183,6 +183,10 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "OfferPay"("versionId", terms, apart, "savedAt", "companyId") VALUES (${id("version2")}, ${pay("terms", { base: 1, variable: 0, pf: null })}, ${pay("apart", { tds: null, fee: null })}, now() - interval '1 day', '${c}')`,
     `INSERT INTO "FirstVisit"("offerId", "mandateId", "on", "caseNumber", "recordedById", "companyId") VALUES (${id("offer2")}, ${id("mandate")}, current_date, '${m} case', ${id("hr")}, '${c}')`,
     `INSERT INTO "Replacement"(id, "mandateId", "offerId", "byId", "companyId") VALUES (${id("replacement")}, ${id("mandate")}, ${id("offer2")}, ${id("hr")}, '${c}')`,
+    // Release 26: the yes of the person in the mandate, one paper that waits, and a pack.
+    `INSERT INTO "FieldIdentity"("applicationId", "consentText", "consentAt", "companyId") VALUES (${id("field-application")}, '${m} consent', now(), '${c}')`,
+    `INSERT INTO "Paper"(id, "applicationId", "askId", name, type, size, sha256, data, "addedById", "companyId") VALUES (${id("paper")}, ${id("field-application")}, 'education', '${m} education.jpg', 'jpg', 10, 'x', ${sealed(`${m} paper`, `paper:${c}-paper`)}, ${id("hr")}, '${c}')`,
+    `INSERT INTO "Pack"(id, "forWhom", picked, files, parts, "byId", "companyId") VALUES (${id("pack")}, '${m} auditor', '{"by":{"lenderId":"${c}-lender"},"onlyComplete":false,"people":[]}', '[]', 1, ${id("hr")}, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

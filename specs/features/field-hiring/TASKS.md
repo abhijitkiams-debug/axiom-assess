@@ -30,12 +30,27 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 16 | Screens for all of it | Loading, empty, error, done; HR finds the rest of the offer from the mandate | [x] |
 | 17 | Role and two-company tests; speed again with a year of data; browser and keyboard; security and code review; rehearse on a live copy; documents; then release 25 (with your OK) | AC-1, AC-3, AC-8, AC-10; every criterion of Part A in TESTS.md | [x] |
 
+## Release 26: papers and the audit pack
+
+Status: Approved (owner, 2026-12-31). Design: [DESIGN-PART-B.md](DESIGN-PART-B.md). Released switched off; switching it on waits for the lawyer.
+
+| # | Task | How it's verified | Done |
+|---|---|---|---|
+| 18 | Migration `9n_papers`: three tables, one column, the lock | Run, undone and run again; undo refused once used; a paper without a yes and a link to another company refused; release 25 runs on it, used | [x] |
+| 19 | The switch, consent words, months, and the list of papers | FR-B2, D6: not on without words and months; verification asked for by one mandate and not the next; each rule for who must send what, by kind of mandate, DRA and verification; off means release 25, compared page by page | [x] |
+| 20 | The yes, uploading, opening, accepting, asking again | FR-B1, FR-B3, BR-6, AC-1, AC-7: every role by direct request; upload before the yes; yes taken back; HR can't say yes for them; a recruiter can't open what they added; logged before it is sent; the resume taken over; two uploads at once | [x] |
+| 21 | Aadhaar and PAN | D8, D9, FR-A7, AC-7: covers by finger, mouse and keys; a JPEG with a small copy, a comment and text inside; PDF and PNG refused; "Not covered" deletes at once; a made-up number searched for in every table, log and download; the same PAN twice at the same moment; same person in two mandates | [x] |
+| 22 | The stage, draft offers, exceptions; the joining list left out | Section 5, AC-4, AC-5, BR-7: entered and left by hand and by the plan; weekend, hold, midnight; a paper asked for again after the offer; switched on with people at every stage, nobody moves back; 50,000 people with 400,000 papers under 2 seconds | [x] |
+| 23 | Verification due, expiring, no new cases | FR-B4, FR-B5: day 7 and 8; 31, 30, 8, 7, 1 days, the day itself and after; replaced; more time until one day; people without an offer | [x] |
+| 24 | When papers go | BR-5, DESIGN-PART-B section 9: each row of the table; the last day of the months and the day before; hired again; a mandate cancelled; account and offer kept; run twice | [x] |
+| 25 | The audit pack | FR-B6, AC-6: measured first, 500 people while others work; what is in it against what was picked, file by file; parts; a file that can't be opened; papers changed since; HR with one place; no log line, no pack; pressed twice | [x] |
+| 26 | Screens; role and two-company tests; browser at 375 px and by keyboard, on a slow line; security and code review; rehearse on a live copy; documents; then release 26, switched off (with your OK) | AC-1, AC-6, AC-7, AC-10; every criterion of Part B in TESTS.md | [x] |
+
 ## Later releases
 Each gets its numbered tasks here before it begins. What must hold for each:
 
 | Release | Covers | Must hold |
 |---|---|---|
-| 26. Papers and the audit pack | FR-B1 to FR-B6, D6, D9, BR-5 to BR-7 | AC-4 for its stage; AC-6, AC-7; consent only from the person; a pack of 500 people in parts; papers gone on their day |
 | 27. Access, training, first visit | FR-C1 to FR-C4, D3 to D5, BR-2, BR-3 | AC-1 for trainer and State Manager; AC-4 for all ten stages; AC-9 by hand |
 | 28. Agencies, plans, exits | FR-D1 to FR-D7, D11, D12, BR-4 | AC-1 for agencies; shut out at the next click; 90 days; nothing ends by itself |
 | 29. Access by itself | FR-E1 to FR-E5 | Own design first; AC-9 also when a system can't be reached |

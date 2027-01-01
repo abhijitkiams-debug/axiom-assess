@@ -92,5 +92,10 @@ specs, code names and UI text.
 | First visit | A field officer's first visit, or a calling agent's first call, with its case number. It fills the place. | `FirstVisit` |
 | Filled | As many first visits as places, those opened again not counted. It takes nobody new then, and HR closes it. | `placesFilled` |
 | Backed out | Said yes, and left before 30 days in the job or before the first visit. Leaving on day 30 is not. | `backedOut` in `src/lib/field/visits.ts` |
+| Selection form | The stage after the rounds: the person says yes and hands in their papers. Only while papers are switched on. | `PAPERS` |
+| Paper | One identity or education paper somebody hands in for a mandate. Accepted, waiting, or asked for again. | `Paper` |
+| Verification due | A police verification still owed after an accepted offer. Late from day 8. | `verificationsDue` |
+| No new cases | Someone whose police verification has expired, until HR accepts a new one. | `noNewCases` |
+| Audit pack | The accepted papers of the people of one lender, state or person, as a download with a list. | `Pack` |
 | Replaced | The place of someone who backed out, opened again. Not a new request. | `Replacement` |
 | Kept apart | TDS and the agency's fee: recorded with the salary, never in a letter. | `OfferPay.apart` |

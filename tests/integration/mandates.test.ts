@@ -109,7 +109,7 @@ test("the list: places, days, people by stage; each sees their own; the filters 
   assert.ok(one);
   const row = (await list(RAVI)).rows.find((r) => r.id === id)!;
   assert.deepEqual([row.code, row.city, row.state, row.lender, row.places, row.filled, row.status, row.daysOpen, row.toTarget], [`M-0000${m.number}`, "Surat", "Gujarat", "A Bank", 2, 0, "OPEN", 20, -5]);
-  assert.deepEqual(row.stages, { SOURCING: 1, ROUND: 1, OFFER: 0, FIRST_VISIT: 1, DONE: 0, OUT: 0 });
+  assert.deepEqual(row.stages, { SOURCING: 1, ROUND: 1, PAPERS: 0, OFFER: 0, FIRST_VISIT: 1, DONE: 0, OUT: 0 });
   assert.equal((await list(HEMA)).rows[0].priority, "HIGH", "the urgent ones first");
   const ids = async (u: typeof HEMA | typeof RAVI, f: object) => (await list(u, f)).rows.map((r) => r.id);
   assert.ok((await ids(HEMA, { assignee: "none" })).length === 1);

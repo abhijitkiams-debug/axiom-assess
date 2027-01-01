@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { assessmentsForCandidate, sweepExpired, windowState } from "@/lib/engine/attempt";
 import { parseProctoring } from "@/lib/engine/config";
 import { overallSubjectPct } from "@/lib/engine/subjects";
+import { myPapers, papersOf } from "@/lib/field/papers";
 import { totalQuestions } from "@/lib/subjects";
 import { missingOf, myJoining } from "@/lib/offers/joining";
 import { candidateOffer } from "@/lib/offers/offers";
@@ -28,6 +29,7 @@ export default async function CandidateHome() {
   const u = await requireRole("CANDIDATE");
   await sweepExpired();
   const [list, offer, asks, interviews] = await Promise.all([assessmentsForCandidate(u.id), companyToday().then((today) => candidateOffer(u.id, today)), keepAsks({ userId: u.id }), mine({ candidate: u.id })]);
+  const papers = (await Promise.all((await myPapers(u)).map((m) => papersOf(u, m.id)))).filter(Boolean);
   const joining = offer && (offer.state === "ACCEPTED" || offer.state === "JOINED") ? await myJoining(await viewerFor(u)) : null;
   const wanted = joining && (joining.state === "JOINED" && joining.letter && !joining.signedId ? "Your appointment letter is ready to sign."
     : missingOf(joining).length ? `${joining.state === "ACCEPTED" ? `You join on ${showDay(joining.joinOn)}. ` : ""}We still need some details or documents from you.` : null);
@@ -48,6 +50,20 @@ export default async function CandidateHome() {
           <Link href="/me/offer" className={offer.state === "SENT" || wanted ? "btn-primary" : "btn-outline"}>{offer.state === "SENT" ? "Read and answer" : wanted ? "Continue" : "Open offer"}</Link>
         </section>
       )}
+
+      {papers.map((p) => {
+        const again = p!.asks.filter((a) => a.papers.some((x) => x.state === "AGAIN") && !a.papers.some((x) => x.state === "WAITING")).length, open = !p!.consent || again > 0 || p!.asks.some((a) => a.missing && !a.excepted), expired = p!.asks.some((a) => a.expired);
+        if (!p!.asking) return <p key={p!.id} className="mt-8 text-sm text-ink-700">We still keep the papers you sent. <Link href="/me/papers" className="font-semibold text-brand-700 hover:underline">Your papers</Link></p>;
+        return (
+          <section key={p!.id} className="card mt-8 flex flex-wrap items-center justify-between gap-4 p-6">
+            <div className="min-w-0">
+              <h2 className="font-display text-xl font-semibold">Your papers</h2>
+              <p className="mt-1 text-sm text-ink-700">{!p!.consent ? "You passed the interviews. Next, we need some papers from you." : again ? `We need ${again === 1 ? "one of them" : `${again} of them`} again.` : open ? "Some are still to come." : expired ? "Something has expired. Please send a newer one." : "We have everything we need."}</p>
+            </div>
+            <Link href="/me/papers" className={open ? "btn-primary" : "btn-outline"}>{!p!.consent ? "Start" : open ? "Continue" : "Open papers"}</Link>
+          </section>
+        );
+      })}
 
       {interviews.length > 0 && <div className="mt-8"><YourInterviews list={interviews} answer={(id) => answerMyInterview.bind(null, id)} times={(id) => myOtherTimes.bind(null, id)} named /></div>}
 

@@ -5,6 +5,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { givenOtherwise } from "../drive-access";
+import { dropPapers, paperSetup } from "../field/paper-list";
 import type { Tx } from "../people/changes";
 import { toDay, type Day } from "../people/fields";
 import { dropDrafts, UNTOUCHED } from "../plan/drafts";
@@ -38,6 +39,24 @@ export async function purgeOpenings(today: Day): Promise<void> {
   });
   const rows = await prisma.$queryRaw<{ id: string; openingId: string }[]>`SELECT a."id", a."openingId" FROM "Application" a WHERE ${due(today)} ORDER BY a."deleteOn", a."id"`;
   for (const a of rows) await alone(a.id, (tx) => purgeOne(tx, a.id, a.openingId, today));
+}
+
+/**
+ * Papers go before the person does (field-hiring BR-5, DESIGN-PART-B section 9): not hired, on the day fixed for the mandate; worked here, so many months
+ * after the last day of whatever record they have. Also while papers are switched off.
+ */
+const papersDue = (today: Day, months: number | null) => Prisma.sql`(a."deleteOn" <= ${today}::date AND NOT EXISTS (SELECT 1 FROM "Offer" o WHERE o."candidateId" = a."userId" AND o."driveId" = p."driveId" AND o."state" NOT IN ${OVER}))
+  OR (EXISTS (SELECT 1 FROM "Offer" o WHERE o."candidateId" = a."userId" AND o."driveId" = p."driveId" AND o."state" = 'JOINED')
+    AND NOT EXISTS (SELECT 1 FROM "EmploymentPeriod" q JOIN "Employee" e ON e."id" = q."employeeId"
+      WHERE (a."userId" IN (e."userId", e."candidateId") OR e."id" IN (SELECT o."employeeId" FROM "Offer" o WHERE o."candidateId" = a."userId" AND o."driveId" = p."driveId"))
+        AND (q."lastDay" IS NULL OR ${months}::int IS NULL OR (q."lastDay" + make_interval(months => ${months}::int))::date > ${today}::date)))`;
+export async function purgePapers(today: Day): Promise<void> {
+  const { months } = await paperSetup(), rows = (db: Tx | typeof prisma, id?: string) => db.$queryRaw<{ id: string; openingId: string }[]>`
+    SELECT a."id", a."openingId" FROM "FieldIdentity" i JOIN "Application" a ON a."id" = i."applicationId" JOIN "Opening" p ON p."id" = a."openingId" WHERE (${papersDue(today, months)}) AND ${id ? Prisma.sql`a."id" = ${id}` : Prisma.sql`true`}`;
+  for (const a of await rows(prisma)) await alone(a.id, async (tx) => {
+    await holdOpening(tx, a.openingId);
+    if ((await rows(tx, a.id)).length) await dropPapers(tx, a.id);
+  });
 }
 
 /** One that fails is tried again in an hour, and doesn't stop the rest. */

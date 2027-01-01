@@ -418,3 +418,12 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `Replacement { id, mandateId, offerId? unique, byId, at }`: the place of someone who backed out, opened again. It stays counted when the offer is cleared away.
 - Whether a mandate is filled, how many places are, and who backed out are worked out, never stored.
 - Going back to release 24 needs no script first. It takes off-role people for ours; `off-role-people.sql` lists them.
+
+### Release 26, migration `9n_papers`
+- `FieldIdentity { applicationId PK, consentText, consentAt, pan?, panPrint?, aadhaar? }`: the row is the yes. `pan` is sealed (ADR-008) as `field-pan:<applicationId>`, `aadhaar` holds the last four digits, sealed as `field-aadhaar:<applicationId>`. `panPrint` is a keyed fingerprint, to find the same PAN on somebody else.
+- `Paper { id, applicationId, askId, name, type, size, sha256, data?, issuedOn?, expiresOn?, state, why?, addedById, addedAt, answeredById?, answeredAt? }`: `state` is `WAITING`, `ACCEPTED` or `AGAIN`. For each paper at most one accepted and one other. `data` is sealed as `paper:<id>`, and empty only on one asked for again. Hangs on `FieldIdentity` and goes with it.
+- `Pack { id, forWhom, picked, files, parts, byId, at }`: what went out, by IDs and fingerprints. The database refuses a change.
+- `Mandate.verification`: whether this lender wants a police verification.
+- `Setting` key `field.papers` = `{ on, since, text, months, list }`: the switch, the words, how long, and which papers from whom.
+- Who is missing what, what has expired and who may get no new cases are worked out, never stored.
+- Going back to release 25 needs no script. It doesn't delete papers on their day.

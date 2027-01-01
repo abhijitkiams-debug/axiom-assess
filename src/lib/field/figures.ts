@@ -11,7 +11,7 @@ import type { Day } from "../people/fields";
 import { daysBetween } from "../time/calendar";
 import { codeOf, FROM, STATUS } from "./mandates";
 import { reachOf, within, type Reach, type Reader } from "./reach";
-import { OPEN_NOW, staged, STAGE_NAME, STAGES, type Stage } from "./stage";
+import { OPEN_NOW, staged, STAGE_NAME, STAGES, stagesNow, type Stage } from "./stage";
 
 const NOW_AT = STAGES.filter((s) => s !== "OUT");
 /** Days open, up to and including. */
@@ -49,7 +49,7 @@ export async function fieldStages(u: Reader, today: Day): Promise<FieldFigures["
   const r = await reachOf(u);
   if (!r) return null;
   const at = await prisma.$queryRaw<{ stage: Stage; n: number }[]>`SELECT s.stage, count(*)::int AS n FROM ${stagesOf(r, await companyZone(), today)} GROUP BY 1`;
-  return NOW_AT.map((stage) => ({ stage, n: at.find((s) => s.stage === stage)?.n ?? 0 }));
+  return (await stagesNow()).filter((s) => s !== "OUT").map((stage) => ({ stage, n: at.find((s) => s.stage === stage)?.n ?? 0 }));
 }
 
 export async function fieldFigures(u: Reader, today: Day): Promise<FieldFigures | null> {

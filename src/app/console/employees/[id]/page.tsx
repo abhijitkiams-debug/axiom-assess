@@ -2,12 +2,15 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { noNewCases } from "@/lib/field/due";
+import { papersOfEmployee } from "@/lib/field/papers";
 import { findPerson, mayManage, personOn, seen } from "@/lib/people/access";
 import { requirePeople } from "@/lib/people/guard";
 import { historyOf } from "@/lib/people/record";
 import { COLUMN, FIELD_LABEL, FIELDS, isDay, showDay, STATUS_LABEL, toDay, TYPE_LABEL, type Field } from "@/lib/people/fields";
 import { ActionButton } from "@/components/forms";
 import { filesOf } from "@/lib/offers/joining";
+import AskedPapers from "@/components/AskedPapers";
 import Opened from "@/components/Opened";
 import Papers from "@/components/Papers";
 import PrivateDetails from "@/components/PrivateDetails";
@@ -25,7 +28,7 @@ export const dynamic = "force-dynamic";
 const show = (d: Date | null) => showDay(d && toDay(d));
 
 export default async function Employee({ params, searchParams: s }: { params: { id: string }; searchParams: { on?: string; do?: string; entry?: string; saved?: string; joined?: string } }) {
-  const { viewer } = await requirePeople();
+  const { viewer, user } = await requirePeople();
   const now = await findPerson(viewer, params.id);
   if (!now) notFound();
   const { today } = viewer;
@@ -52,6 +55,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
   const back = now.status === "left" && latest.joinedOn > now.joinedOn; // already rehired, from a later date
   const gone = now.status === "left" && !back;
   const [exits, probation, letters] = manage ? await Promise.all([exitsOf(now.id), probationOf(now.id), lettersOf(now.id, false)]) : [[], null, []];
+  const papers = manage ? await papersOfEmployee(user, now.id) : [], stopped = await noNewCases(papers.map((x) => x.id), today);
   const exit = exits.find((x) => x.open && x.joinedOn.getTime() === latest.joinedOn.getTime());
   const panel = manage && isPanel(s.do) ? s.do : null;
   const From = panel === "probation" || panel === "letter" || panel === "write" ? Opened : Fragment; // opened from a card further down
@@ -64,7 +68,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
   return (
     <>
       <PageHeader
-        title={<span className="flex flex-wrap items-center gap-3 break-words">{now.name}<Badge tone={peopleTone(now.status)} className="font-sans leading-4 tracking-normal">{STATUS_LABEL[now.status]}</Badge></span>}
+        title={<span className="flex flex-wrap items-center gap-3 break-words">{now.name}<Badge tone={peopleTone(now.status)} className="font-sans leading-4 tracking-normal">{STATUS_LABEL[now.status]}</Badge>{stopped.size > 0 && <Badge tone="red" className="font-sans leading-4 tracking-normal">No new cases: verification expired</Badge>}</span>}
         subtitle={[now.number, structure.get(now.designationId ?? ""), structure.get(now.locationId ?? "")].filter(Boolean).join(" · ")}
         actions={
           <>
@@ -150,6 +154,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
           <LettersCard letters={letters.filter((l) => l.purpose === "GENERAL")} works={(now.status === "active" || now.status === "notice") && !latest.employerId} base={base} />
           <ExitsCard exits={exits} />
           <Papers papers={await filesOf(now.id)} hr />
+          {papers.map((x) => <AskedPapers key={x.id} p={x} today={today} title="Papers from their mandate" />)}
         </div>
       )}
       {full && <Card title="Private details" className="mt-6"><PrivateDetails key={version} id={now.id} version={version} canEdit={manage} /></Card>}

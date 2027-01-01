@@ -12,8 +12,10 @@ import { heldBy, PATIENCE, unconfirmed } from "../desks/assets";
 import { openQuestions } from "../desks/questions";
 import { probationsDue } from "../exit/probation";
 import { letterAsks } from "../exit/requests";
+import { expiring, takenBack, toCheck, verificationsDue, type Person } from "../field/due";
 import { asked } from "../field/exceptions";
 import { codeOf, NOT_GIVEN } from "../field/mandates";
+import { PAPER_NAME } from "../field/paper-list";
 import { fieldOn } from "../field/reach";
 import { latePeople, stageName } from "../field/stage";
 import { withoutTime } from "../interview-times/times";
@@ -36,7 +38,7 @@ export type Row = { id: string; what: string; detail: string | null; who: string
 export type Places = { entity?: string; location?: string; department?: string };
 export type Section = "Hiring" | "Onboarding" | "Time and payroll" | "Training and performance" | "People" | "Exit";
 export type Line = { key: LineKey; section: Section; one: string; many: string; about: string; limit: LimitKey | null; people: boolean; rows: (c: Context) => Promise<Row[]> };
-export type LineKey = "mandates" | "ungiven" | "stages" | "exceptions" | "applicants" | "rounds" | "nobody" | "times" | "scorecards" | "jobs" | "approvals" | "unanswered" | "documents" | "joining" | "holds" | "leave" | "fixes" | "probation" | "letters" | "policies" | "items" | "questions" | "resignations" | "exits" | "signins";
+export type LineKey = "mandates" | "ungiven" | "stages" | "exceptions" | "papers" | "verifications" | "expiring" | "takenback" | "applicants" | "rounds" | "nobody" | "times" | "scorecards" | "jobs" | "approvals" | "unanswered" | "documents" | "joining" | "holds" | "leave" | "fixes" | "probation" | "letters" | "policies" | "items" | "questions" | "resignations" | "exits" | "signins";
 
 type Looked = { id: string; name: string; locationId: string | null; manager: string | null; userId: string | null; workEmail: string | null; lastDay: Day | null; status: string };
 /** What several lines of one page need, asked for once. */
@@ -106,6 +108,8 @@ const mandateRows = async (c: Context, only: Prisma.Sql) => (!(await fieldOn()) 
   SELECT m."id", m."number", l."name" AS lender, t."name" AS city, u."name" AS who, m."openOn"::text AS "openOn", m."targetOn"::text AS "targetOn"
   FROM "Mandate" m JOIN "Opening" p ON p."id" = m."openingId" JOIN "FieldItem" l ON l."id" = m."lenderId" JOIN "FieldItem" t ON t."id" = m."cityId" LEFT JOIN "User" u ON u."id" = m."assigneeId" WHERE ${only} AND ${at("p", c.f)}`)
   .map(({ number, lender, city, ...m }) => ({ ...m, what: `${codeOf(number)}, ${lender}, ${city}`, detail: null, href: `/console/mandates/${m.id}` }));
+/** Someone in a mandate whose papers are what waits. */
+const inMandate = (x: Person, more: string | null) => ({ id: x.id, what: x.name, detail: [codeOf(x.number), more].filter(Boolean).join(", "), who: "HR", href: `/console/mandates/${x.mandateId}/${x.id}` });
 
 const LINES: Line[] = [
   {
@@ -133,11 +137,31 @@ const LINES: Line[] = [
     rows: async (c) => {
       if (!(await fieldOn())) return [];
       const rows = await prisma.$queryRaw<{ id: string; what: string; number: number; rule: string; round: string | null; who: string | null; since: Day; place: string | null }[]>`
-        SELECT e."id", a."name" AS what, m."number", e."rule", q."title" AS round, x."name" AS who, ${inZone(Prisma.sql`e."askedAt"`, c)} AS since, p."locationId" AS place
+        SELECT e."id", a."name" AS what, m."number", e."rule", COALESCE(q."title", ${PAPER_NAME}) AS round, x."name" AS who, ${inZone(Prisma.sql`e."askedAt"`, c)} AS since, p."locationId" AS place
         FROM "FieldException" e JOIN "Application" a ON a."id" = e."applicationId" JOIN "Opening" p ON p."id" = a."openingId" JOIN "Mandate" m ON m."openingId" = p."id" LEFT JOIN "User" x ON x."id" = e."askedById" LEFT JOIN "DriveRound" q ON e."rule" = 'PICTURE:' || q."id"
         WHERE e."answeredAt" IS NULL AND ${at("p", c.f)}`;
       return timed(c, c.limits.exceptions, rows.map(({ number, rule, round, who, ...r }) => ({ ...r, detail: `${codeOf(number)}, ${asked(rule, round)}, asked by ${who ?? "someone"}`, who: "HR", href: "/console/mandates/exceptions" })));
     },
+  },
+  {
+    key: "papers", section: "Hiring", one: "person with papers to check", many: "people with papers to check", limit: null, people: false,
+    about: "Accept each paper, or ask for it again. HR who may see offers there opens them.",
+    rows: async (c) => (await toCheck({ mandates: "all" }, c.v.today, at("p", c.f))).map((x) => ({ ...inMandate(x, [x.papers && many(x.papers, "paper"), x.samePan && "their PAN is known for someone else"].filter(Boolean).join(", ")), since: x.since, word: "Since", late: false, lateBy: 0 })),
+  },
+  {
+    key: "verifications", section: "Hiring", one: "police verification overdue", many: "police verifications overdue", limit: null, people: false,
+    about: "More than 7 days after the offer was accepted. Give more time, hold the joining, or withdraw the offer.",
+    rows: async (c) => dated(c, "Due", (await verificationsDue({ mandates: "all" }, c.v.today, at("p", c.f))).filter((x) => x.left < 0).map((x) => ({ ...inMandate(x, null), since: x.dueOn }))),
+  },
+  {
+    key: "expiring", section: "Hiring", one: "paper expired or about to", many: "papers expired or about to", limit: null, people: false,
+    about: "Within 30 days, and until a new one is accepted. Someone whose police verification has expired gets no new cases.",
+    rows: async (c) => dated(c, "Expires", (await expiring({ mandates: "all" }, c.v.today, at("p", c.f))).map((x) => ({ ...inMandate(x, x.paper), id: `${x.id} ${x.askId}`, since: x.expiresOn }))),
+  },
+  {
+    key: "takenback", section: "Hiring", one: "yes to papers taken back during an offer", many: "yeses to papers taken back during an offer", limit: null, people: false,
+    about: "Their papers are deleted. Talk to them, and decide about the offer or the job.",
+    rows: async (c) => (await takenBack(c.v.today, at("p", c.f))).map((x) => ({ ...inMandate(x, null), since: x.since, word: "Since", late: false, lateBy: 0 })),
   },
   {
     key: "applicants", section: "Hiring", one: "applicant to answer", many: "applicants to answer", limit: "applicants", people: false,

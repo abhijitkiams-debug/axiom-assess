@@ -201,6 +201,12 @@ Mandates (field-hiring, release 24): `src/app/console/mandate-actions.ts`. Compa
 
 Offers and the end (field-hiring, release 25). For HR and Company Admins whose scope covers the place, and never about themselves or someone they referred: `keepVisit(form)`, `dropVisit(id)`, `replacePerson(id)` in `src/app/console/mandate-actions.ts`; `savePayment(form)` and `showPay(offerId, versionId)` in `src/app/console/offer-actions.ts`. `showPay` writes who opened it first, then answers with the salary; it is the only way to read one. A recruiter has none of these; `/console/mandates/figures` and `/console/mandates/backed-out` show them their own mandates, without what HR wrote.
 
+Papers and packs (field-hiring, release 26). Everything answers 404 while papers are switched off, except that people can take their own yes back.
+- `POST /api/papers`: `id` (the application), `ask`, `file` (PDF up to 5 MB, or JPEG up to 2 MB; an Aadhaar as JPEG only), and with it `pan`, `last4`, `draNumber`, `issuedOn`, `expiresOn` where that paper needs them. The person, HR for the place, or the recruiter of the mandate, after the yes. A refusal says why in `error`.
+- `GET /api/papers/[id]`: one paper, logged first. The person and HR for the place; anyone else gets 404, the recruiter who added it too.
+- `GET /api/packs/[id]?part=n`: one ZIP of a pack, logged first, for its maker only. Refused once a paper in it has changed, gone or expired.
+- `src/app/my/paper-actions.ts`: `agreeToPapers`, `takeBackPapers`, only the person. `src/app/console/mandate-actions.ts`: `acceptPaper`, `askPaperAgain`, `paperNotCovered`, `keepNumbers`, showing the numbers, making a pack; the switch and the words are Company Admin's.
+
 ## Leave (time-and-exit release 12, live 2026-12-28)
 - `POST /api/leave-files`: `ask` (the request) and `file` (PDF, JPG or PNG up to 5 MB). The person themselves, or HR who manage them.
 - `GET /api/leave-files/[id]`: one document, always as a download, logged first. The person and HR in scope; anyone else, the manager too, gets 404.

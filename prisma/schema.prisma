@@ -641,6 +641,7 @@ model Mandate {
   importId   String?
   import     ImportBatch? @relation(fields: [importId], references: [id], onDelete: SetNull)
   createdAt  DateTime     @default(now())
+  verification Boolean    @default(false) // this lender wants a police verification
   visits     FirstVisit[]
   replaced   Replacement[]
   companyId  String       @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
@@ -790,6 +791,7 @@ model Application {
   linkById    String? // who in HR made the present private link; such a link may not set a password
   detail      FieldDetail?
   exceptions  FieldException[]
+  identity    FieldIdentity?
   companyId  String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([openingId, formKey])
@@ -2187,6 +2189,59 @@ model EmployeePhoto {
   size       Int
   data       Bytes
   companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// The yes to handing in papers: a row is the consent. Taking it back deletes it, and every paper with it.
+model FieldIdentity {
+  applicationId String      @id
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  consentText   String
+  consentAt     DateTime
+  pan           String? // sealed for "field-pan:<applicationId>" (ADR-008)
+  panPrint      String? // a keyed fingerprint, to find the same PAN on somebody else
+  aadhaar       String? // the last four digits, sealed for "field-aadhaar:<applicationId>"
+  papers        Paper[]
+  companyId     String      @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([panPrint])
+}
+
+/// Sealed for "paper:<id>" (ADR-008). At most one accepted and one other for each of the list.
+model Paper {
+  id            String        @id @default(cuid())
+  applicationId String
+  identity      FieldIdentity @relation(fields: [applicationId], references: [applicationId], onDelete: Cascade)
+  askId         String // PaperAsk in src/lib/field/papers.ts
+  name          String
+  type          String // pdf | jpg | png | docx
+  size          Int
+  sha256        String
+  data          Bytes? // empty once an uncovered Aadhaar was deleted
+  issuedOn      DateTime?     @db.Date
+  expiresOn     DateTime?     @db.Date
+  state         String        @default("WAITING") // WAITING | ACCEPTED | AGAIN
+  why           String?
+  addedById     String
+  addedAt       DateTime      @default(now())
+  answeredById  String?
+  answeredAt    DateTime?
+  companyId     String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([applicationId])
+}
+
+/// What was handed to an auditor. By IDs and fingerprints, never names. It can't be changed.
+model Pack {
+  id        String   @id @default(cuid())
+  forWhom   String
+  picked    Json
+  files     Json // [{ part, applicationId, paperId, sha256, size }]
+  parts     Int
+  byId      String
+  at        DateTime @default(now())
+  companyId String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([at])
 }
 
 model Retest {

@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { lettersOf } from "@/lib/exit/letters";
 import { askable, myAsks } from "@/lib/exit/requests";
+import { papersOfEmployee } from "@/lib/field/papers";
 import { personOn } from "@/lib/people/access";
 import { offRole } from "@/lib/people/ours";
 import { showDay } from "@/lib/people/fields";
 import { requireEmployee } from "@/lib/people/guard";
 import { isOpen, policiesFor, type MyPolicy } from "@/lib/policies/policies";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import AskedPapers from "@/components/AskedPapers";
 import Opened from "@/components/Opened";
 import { Badge, Card, Empty, Field, fmtDate, PageHeader, Search } from "@/components/ui";
 import { askForLetter, takeBackAsk } from "../document-actions";
@@ -17,10 +19,10 @@ export const metadata = { title: "My documents" };
 const HERE = "/my/documents", ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 text-sm";
 
 export default async function MyDocuments({ searchParams: s }: { searchParams: { q?: string; ask?: string; accepted?: string; asked?: string } }) {
-  const { viewer, id } = await requireEmployee();
+  const { user, viewer, id } = await requireEmployee();
   const q = typeof s.q === "string" ? s.q.slice(0, 120) : "";
   const agency = viewer.employed && (await offRole([await personOn(id, viewer.today)])).size > 0;
-  const [all, found, letters, asks, kinds] = await Promise.all([policiesFor(viewer), q.trim() ? policiesFor(viewer, q) : null, lettersOf(id, true), myAsks(viewer), viewer.employed && !agency ? askable() : []]);
+  const [all, found, letters, asks, kinds, papers] = await Promise.all([policiesFor(viewer), q.trim() ? policiesFor(viewer, q) : null, lettersOf(id, true), myAsks(viewer), viewer.employed && !agency ? askable() : [], papersOfEmployee(user, id)]);
   const open = all.filter(isOpen), list = found ?? all.filter((p) => !isOpen(p));
   const pending = asks.filter((a) => a.state !== "DONE");
   return (
@@ -95,6 +97,7 @@ export default async function MyDocuments({ searchParams: s }: { searchParams: {
             </ul>
           )}
         </Card>
+        {papers.map((p) => <AskedPapers key={p.id} p={p} today={viewer.today} title="Your papers" />)}
       </div>
     </>
   );

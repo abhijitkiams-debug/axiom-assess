@@ -11,6 +11,7 @@ import { KIND_OF } from "../accounts";
 import { prisma } from "../db";
 import { notWithdrawn } from "../drive-access";
 import { progress, type Decision } from "../drives";
+import { waitsForPapers } from "../field/paper-list";
 import { carryPay, inLetter, termsFor, type Terms } from "../field/pay-parts";
 import { sameText } from "../groups";
 import { parseIdentifier } from "../identifier";
@@ -219,6 +220,8 @@ export async function createOffer(v: Viewer, actor: Actor, to: { candidateId: st
   if (to.driveId && !(await selectedIn(to.candidateId, to.driveId))) throw new Refused("This person isn't selected in that drive.");
   const full = to.driveId && (await whyFilled(to.driveId));
   if (full) throw new Refused(full);
+  const papers = to.driveId && (await waitsForPapers(to.candidateId, to.driveId, actor.today));
+  if (papers) throw new Refused(papers);
   // Their first visit still fills a place in this mandate, so another would fill two (field-hiring BR-1).
   if (to.driveId && (await prisma.offer.count({ where: { driveId: to.driveId, candidateId: to.candidateId, visit: { isNot: null }, replaced: null } }))) throw new Refused("They fill a place here from the time before. Replace them on their page in the mandate first, then make a new offer.");
   const p = await prepare(v, actor, x, undefined, to.driveId && (await prisma.mandate.count({ where: { opening: { driveId: to.driveId } } })) ? null : undefined);
@@ -274,6 +277,8 @@ export const inputOf = (o: Offer): OfferInput => {
 
 export async function submit(v: Viewer, actor: Actor, id: string, revision: number): Promise<void> {
   const o = await start(v, actor, id, revision, "submit");
+  const papers = o.driveId && (await waitsForPapers(o.candidateId, o.driveId, actor.today));
+  if (papers) throw new Refused(papers);
   await check(v, actor, o);
   await save(actor, o, "submit", { state: "WAITING" }, (tx) => tx.offerVersion.update({ where: { id: o.now.id }, data: { submittedAt: new Date(), editorIds: editors(o, actor) }, select: { id: true } }));
 }

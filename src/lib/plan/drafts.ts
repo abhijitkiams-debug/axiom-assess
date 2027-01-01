@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import { papersMissing } from "../field/paper-list";
 import { LIVE } from "../offers/terms";
 import { holdOpening } from "../openings/openings";
 import type { Actor, Tx } from "../people/changes";
@@ -24,6 +25,7 @@ const selected = (today: string, which: Prisma.Sql) => Prisma.sql`SELECT y."user
     AND y."withdrawnAt" IS NULL AND y."stoppedAt" IS NULL AND y."movesPausedAt" IS NULL
     AND NOT EXISTS (SELECT 1 FROM "DriveRound" r WHERE r."driveId" = d."id" AND NOT EXISTS (SELECT 1 FROM "RoundDecision" x WHERE x."roundId" = r."id" AND x."userId" = u."id" AND x."decision" IN ('SHORTLISTED', 'PASS')))
     AND NOT EXISTS (SELECT 1 FROM "Offer" o WHERE o."driveId" = d."id" AND o."candidateId" = u."id")
+    AND NOT EXISTS (SELECT 1 FROM "Mandate" m, "Application" a WHERE m."openingId" = p."id" AND a."id" = y."id" AND ${papersMissing(Prisma.sql`${today}::date`)})
   ORDER BY y."createdAt", y."id"`;
 export const withoutOffer = (today: string) => prisma.$queryRaw<Selected[]>(selected(today, Prisma.sql`TRUE`));
 

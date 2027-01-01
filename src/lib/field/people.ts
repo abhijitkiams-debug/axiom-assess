@@ -18,8 +18,10 @@ import { secrets } from "../people/signins";
 import { rateLimit } from "../ratelimit";
 import { open, seal } from "../secrets";
 import { DRA, EDUCATION, EXPERIENCE, listed, missing, ORG_TYPE, type DetailKey, type Details } from "./details";
+import { noAadhaar } from "./identity";
 import { required } from "./lists";
 import { codeOf, over } from "./mandates";
+import { owes, paperSetup } from "./paper-list";
 import { reachOf, within, type Reader } from "./reach";
 import { detailsOf, excepted } from "./rules";
 import { latePeople, staged, STAGES, type Stage } from "./stage";
@@ -60,7 +62,12 @@ const HELD = "This mandate is on hold.";
 
 const choice = (v: string | null, of: object, what: string) => (v === null || v === "" ? null : typeof v === "string" && Object.hasOwn(of, v) ? v : refuse(`Choose ${what} from the list.`));
 const refuse = (why: string): never => { throw new Refused(why); };
-const words = (v: unknown, most: number, what: string) => (typeof v !== "string" ? "" : v.trim().replace(/\s+/g, " ").length > most ? refuse(`${what} is too long. Use at most ${most} characters.`) : v.trim().replace(/\s+/g, " "));
+function words(v: unknown, most: number, what: string): string {
+  const s = typeof v !== "string" ? "" : v.trim().replace(/\s+/g, " ");
+  if (s.length > most) refuse(`${what} is too long. Use at most ${most} characters.`);
+  noAadhaar(s);
+  return s;
+}
 const months = (v: number | null) => (v === null || (Number.isInteger(v) && v >= 0 && v <= 720) ? v : refuse("Enter the years of experience as a number from 0 to 60."));
 const ageOn = (birth: Day, today: Day) => Number(today.slice(0, 4)) - Number(birth.slice(0, 4)) - (today.slice(5) < birth.slice(5) ? 1 : 0);
 
@@ -175,7 +182,7 @@ export async function savePerson(u: Reader, mandateId: string, id: string | null
 async function rename(tx: Tx, u: Reader, was: { userId: string | null; accountMade: boolean; email: string | null }, to: { name: string; email: string | null }) {
   if (!isHiringAdmin(u)) refuse("They are in the rounds, so only HR can change the name and email.");
   if (!was.userId || !was.accountMade) refuse("They sign in with an account they had before, so the name and email can't be changed here.");
-  if ((await behindOffer([was.userId!], tx)).size) refuse("They have an offer, so the name and email stay as they are.");
+  if ((await behindOffer([was.userId!], tx)).size) refuse("They have an offer or papers here, so the name and email stay as they are.");
   const email = to.email!.toLowerCase();
   if (email !== was.email?.toLowerCase() && (await tx.user.count({ where: { email: sameText(email), id: { not: was.userId! } } }))) refuse("That email belongs to another account.");
   await tx.user.update({ where: { id: was.userId! }, data: { name: to.name, email }, select: { id: true } });
@@ -184,6 +191,7 @@ async function rename(tx: Tx, u: Reader, was: { userId: string | null; accountMa
 /** Passed in the round they are in, or turned down with a reason, wherever they stand (BR-4). */
 export async function decidePerson(u: Reader, mandateId: string, id: string, x: "PASS" | { reason: string; note: string }, today: Day): Promise<void> {
   const actor: Actor = { id: u.id, today };
+  if (x !== "PASS") noAadhaar(x.note);
   const openingId = await prisma.$transaction(async (tx) => {
     const m = await theirs(tx, u, mandateId);
     const [at] = isId(id) ? await tx.$queryRaw<{ stage: Stage; roundId: string | null; userId: string | null }[]>`SELECT s.stage, s."roundId", a."userId" FROM (${staged("UTC", Prisma.sql`m."id" = ${mandateId} AND a."id" = ${id}`)}) s JOIN "Application" a ON a."id" = s."id"` : [];
@@ -239,16 +247,18 @@ export async function personFor(u: Reader, mandateId: string, id: string, today:
     where: { id }, select: {
       name: true, phone: true, email: true, userId: true, createdAt: true, movedAt: true, reason: true, stopNote: true, withdrawnAt: true,
       detail: { include: { state: { select: { name: true } }, agency: { select: { name: true } }, broughtBy: { select: { name: true } } } },
-      opening: { select: { driveId: true, drive: { select: { rounds: { orderBy: { order: "asc" }, select: { id: true, title: true, proof: true } } } } } },
+      identity: { select: { papers: { where: { state: { not: "AGAIN" } }, select: { askId: true } } } },
+      opening: { select: { mandate: { select: { kind: true, verification: true } }, driveId: true, drive: { select: { rounds: { orderBy: { order: "asc" }, select: { id: true, title: true, proof: true } } } } } },
     },
   });
   const rounds = a.opening.drive.rounds, about = { userId: a.userId ?? "", roundId: { in: rounds.map((q) => q.id) } };
-  const [decisions, bookings, need, let_, late] = await Promise.all([
+  const [decisions, bookings, need, let_, late, setup] = await Promise.all([
     prisma.roundDecision.findMany({ where: about, select: { roundId: true, decision: true, decidedAt: true } }),
     prisma.interviewBooking.findMany({ where: { studentId: about.userId, roundId: about.roundId, status: { not: "CANCELLED" } }, orderBy: { startsAt: "asc" }, select: { roundId: true, startsAt: true, status: true, proof: { select: { createdAt: true } } } }),
-    required(), excepted(id, today), latePeople(r, today, Prisma.sql`m."id" = ${mandateId} AND a."id" = ${id}`),
+    required(), excepted(id, today), latePeople(r, today, Prisma.sql`m."id" = ${mandateId} AND a."id" = ${id}`), paperSetup(),
   ]);
   const { detail } = a, details = detailsOf(a), { birthDate } = details;
+  const papers = setup.on && ["PAPERS", "OFFER", "FIRST_VISIT", "DONE"].includes(at.stage) ? owes(setup.list, { ...a.opening.mandate!, dra: details.dra === "CERTIFIED" }).filter((q) => !let_.has(`PAPER:${q.id}`) && !a.identity?.papers.some((p) => p.askId === q.id)) : [];
   const seen = rounds.map((q) => {
     const b = bookings.filter((y) => y.roundId === q.id).at(-1);
     return { ...q, result: decisions.find((y) => y.roundId === q.id)?.decision ?? null, startsAt: b?.startsAt ?? null, agreed: !!b && b.status !== "HELD", picture: !!b?.proof && b.proof.createdAt >= b.startsAt };
@@ -256,7 +266,7 @@ export async function personFor(u: Reader, mandateId: string, id: string, today:
   return {
     id, ...details, state: detail?.state?.name ?? null, age: birthDate && ageOn(birthDate, today), agencyId: detail?.agencyId ?? null, broughtBy: detail?.agency?.name ?? detail?.broughtBy?.name ?? null,
     addedOn: a.createdAt, inRounds: !!a.movedAt, stage: at.stage, since: at.since, lateBy: late[0]?.lateBy ?? 0, round: seen.find((q) => q.id === at.roundId) ?? null, rounds: seen,
-    missing: a.movedAt ? [] : missing(details, need, let_), required: need, excepted: [...let_], reason: a.reason as Reason | null, withdrew: !!a.withdrawnAt, note: hr ? a.stopNote : null, userId: hr ? a.userId : null, openingId: at.openingId, driveId: a.opening.driveId,
+    missing: a.movedAt ? [] : missing(details, need, let_), /** Not there yet, and nobody let them go on without. */ papers: papers.map((q) => ({ id: q.id, name: q.name })), required: need, excepted: [...let_], reason: a.reason as Reason | null, withdrew: !!a.withdrawnAt, note: hr ? a.stopNote : null, userId: hr ? a.userId : null, openingId: at.openingId, driveId: a.opening.driveId,
   };
 }
 export type OnePerson = NonNullable<Awaited<ReturnType<typeof personFor>>>;

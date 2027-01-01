@@ -10,9 +10,12 @@ import { answerException, askException } from "@/lib/field/exceptions";
 import { addNames, cancelMandates, confirmMandates, matchMandates, startMandates, undoMandates } from "@/lib/field/import";
 import { retireFieldItem, saveFieldItem, setRequired, setStageDays, switchField, type ListKind, type MandateKind } from "@/lib/field/lists";
 import { assignMandates, cancelMandate, changeMandate, createMandate, holdMandate, type MandateInput, type Priority } from "@/lib/field/mandates";
+import { makePack, pickFrom } from "@/lib/field/packs";
+import { savePaperAsk, savePaperWords, switchPapers } from "@/lib/field/paper-list";
+import { answerPaper, openNumbers, saveNumbers } from "@/lib/field/papers";
 import { decidePerson, lastSalary, savePerson } from "@/lib/field/people";
 import { fieldOn } from "@/lib/field/reach";
-import { WAITS, type StageDays } from "@/lib/field/stage";
+import { WAITS } from "@/lib/field/stage";
 import { recordVisit, removeVisit, replace } from "@/lib/field/visits";
 import { signInMessage } from "@/lib/openings/messages";
 import { companyToday, viewerFor } from "@/lib/people/access";
@@ -57,6 +60,7 @@ export async function keepMandate(_: ActionResult, f: FormData): Promise<ActionR
     const id = text(f, "id", 64), x: MandateInput = {
       kind: text(f, "kind", 20) as MandateKind, cityId: text(f, "cityId", 64), lenderId: text(f, "lenderId", 64), places: Number(text(f, "places", 9)), assigneeId: text(f, "assigneeId", 64) || null,
       openOn: day(f, "openOn", "the open date"), targetOn: day(f, "targetOn", "the target date"), priority: text(f, "priority", 20) as Priority, entityId: text(f, "entityId", 64), locationId: text(f, "locationId", 64),
+      ...(f.has("asks verification") && { verification: f.get("verification") === "yes" }), // not on the form while papers are off
     };
     if (!id) return mandate(await createMandate(actor, x));
     await changeMandate(actor, id, x);
@@ -158,7 +162,46 @@ export async function keepRequired(_: ActionResult, f: FormData): Promise<Action
   return hr(async (actor) => { await setRequired(actor, Object.keys(MAY_REQUIRE).filter((k) => f.get(`need ${k}`) === "yes")); return { ok: true, message: "Saved. Whoever is in the rounds already stays there." }; });
 }
 export async function keepStageDays(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return stay(["SUPER_ADMIN"], async (_u, actor) => { await setStageDays(actor, Object.fromEntries(WAITS.map((w) => [w, Number(text(f, w, 9)) || 0])) as StageDays); return { ok: true, message: "Days saved." }; });
+  // The selection form isn't on the page while papers are off, and keeps its days.
+  return stay(["SUPER_ADMIN"], async (_u, actor) => { await setStageDays(actor, Object.fromEntries(WAITS.filter((w) => f.has(w)).map((w) => [w, Number(text(f, w, 9)) || 0]))); return { ok: true, message: "Days saved." }; });
+}
+export async function switchAskingPapers(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return stay(["SUPER_ADMIN"], async (_u, actor) => { const on = f.get("on") === "yes"; await switchPapers(actor, on); return { ok: true, message: on ? "Papers are on." : "Papers are off." }; });
+}
+export async function keepPaperWords(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return stay(["SUPER_ADMIN"], async (_u, actor) => { await savePaperWords(actor, { text: text(f, "words", 5000), months: Number(text(f, "months", 9)) || 0 }); return { ok: true, message: "Saved. Whoever agreed before keeps the words they agreed to." }; });
+}
+export async function keepPaperAsk(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return hr(async (actor) => { await savePaperAsk(actor, text(f, "id", 64) || null, { name: text(f, "name", 200), why: text(f, "why", 500), when: text(f, "when", 20) }); return { ok: true, message: "Saved." }; });
+}
+
+/* ------------------------------ Papers ------------------------------ */
+
+/* src/lib/field/papers asks who may, at every step. The yes itself is in src/app/my/paper-actions.ts: only the person can say it. */
+export async function acceptPaper(id: string): Promise<ActionResult> { return hr(async (_a, u) => { await answerPaper(u, String(id), { yes: true }); return { ok: true }; }); }
+export async function askPaperAgain(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return hr(async (_a, u) => { await answerPaper(u, text(f, "id", 64), { yes: false, why: text(f, "why", 500) }); return { ok: true, message: "Asked for again." }; });
+}
+/** The first eight digits or the QR code can be read. */
+export async function paperNotCovered(id: string): Promise<ActionResult> {
+  return hr(async (_a, u) => { await answerPaper(u, String(id), { yes: false, why: "The first eight digits or the QR code could be read, so we deleted the picture. Please cover them and send it again." }); return { ok: true }; });
+}
+export async function keepNumbers(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return hr(async (_a, u) => { await saveNumbers(u, text(f, "id", 64), { pan: text(f, "pan", 20), last4: text(f, "last4", 20) }); return { ok: true, message: "Saved." }; });
+}
+export async function showNumbers(id: string): Promise<ActionResult> {
+  const n = await openNumbers(await requireRole(...HIRING_ROLES), String(id)); // without drawing the page again, which would hide them
+  return n ? { ok: true, data: n } : { error: "There is nothing here for you to open. Reload the page." };
+}
+export async function makeAuditPack(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const r = await hr(async (_a, u) => {
+    const by = pickFrom(text(f, "pick", 100));
+    if (!by) throw new Refused("Choose a lender, a state or a person first.");
+    await makePack(u, text(f, "id", 64), by, { forWhom: text(f, "forWhom", 500), onlyComplete: f.get("which") !== "all" });
+    return undefined;
+  });
+  if (r?.error) return r;
+  redirect("/console/packs?made=1");
 }
 export async function switchFieldHiring(_: ActionResult, f: FormData): Promise<ActionResult> {
   return stay(["SUPER_ADMIN"], async (_u, actor) => { const on = f.get("on") === "yes"; await switchField(actor, on); return { ok: true, message: on ? "Field hiring is on." : "Field hiring is off." }; });

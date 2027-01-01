@@ -7,7 +7,7 @@ import { startProbations } from "./exit/probation";
 import { purgeLeaveFiles, runLeave } from "./leave/entries";
 import { recount } from "./leave/requests";
 import { purgeOffers } from "./offers/offers";
-import { purgeOpenings } from "./openings/cleanup";
+import { purgeOpenings, purgePapers } from "./openings/cleanup";
 import { companyToday } from "./people/access";
 import { purgeImports } from "./people/import";
 import { purgePhotos } from "./people/photo";
@@ -91,6 +91,7 @@ export async function purgeEveryCompany() {
     await runAs(id, async () => purgeQuestions(await companyToday())).catch((e) => console.error(`[retention] old questions for a desk were not cleared for ${id}`, e));
     await runAs(id, async () => purgePhotos(await companyToday())).catch((e) => console.error(`[retention] photos of people who left were not cleared for ${id}`, e));
     await runAs(id, () => purgePlaces()).catch((e) => console.error(`[retention] old places of attendance were not cleared for ${id}`, e));
+    await runAs(id, async () => purgePapers(await companyToday())).catch((e) => console.error(`[retention] papers were not cleared for ${id}`, e)); // before the applications, which would take them along unsaid
     await runAs(id, async () => purgeOpenings(await companyToday())).catch((e) => console.error(`[retention] old applications were not cleared for ${id}`, e));
   }
 }

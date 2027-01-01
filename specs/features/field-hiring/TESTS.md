@@ -72,3 +72,37 @@ Tests of before that had to change, each by design: a mandate offer now needs a 
 Not tested: a real phone, a screen reader.
 
 Live, release 25, 2026-12-31: backup of 99 tables first. The migration ran, the three new tables are locked and empty; 53,339 rows, none changed. The sign-in page answered 200 in all 45 tries during the deploy; every page tried asks for a sign-in. Not tried signed in on live.
+
+## Release 26: papers and the audit pack (Part B)
+
+`papers`, `dates`, `stage`, `packs`, `tables26` = `tests/integration/papers.test.ts`, `paper-dates.test.ts`, `paper-stage.test.ts`, `packs.test.ts`, `paper-tables.test.ts`; `list` = `tests/unit/field-papers.test.ts`.
+
+| Criterion | Tested by |
+|---|---|
+| The switch: off to begin with, on only with words and months | `papers` "off to begin with"; `stage` "switched on with people at every stage"; `dates` "switched off, nothing is due"; `packs` "switched off, there is no pack" |
+| FR-B1 the yes comes first, and only they give it | `papers` "only they say yes", "the yes can be taken back until an offer is accepted"; `tables26` "no paper without a yes" |
+| FR-B2, D6 which paper from whom | `list` "each paper is owed by whom the list says"; `papers` "one mandate asks for a verification, the next doesn't"; `stage` "the code and the database agree on who owes what" |
+| FR-B3 accepted, or asked for again | `papers` "accepted, asked again with a reason, replaced", "nobody accepts the papers of someone they referred", "asking again" |
+| D8, BR-6 who opens, each time logged | `papers` "who adds, who opens, who sees", "after joining it is theirs", "whoever could give them a new password" |
+| D9, AC-7 Aadhaar | `papers` "a covered JPEG and nothing else in it", "no reason or note keeps a whole Aadhaar number", "the made-up Aadhaar number that was tried everywhere"; `list` "a whole Aadhaar number is found"; covers: browser |
+| FR-A7 one PAN, one person | `papers` "a PAN belongs to one person", "a PAN somebody else has stays with HR", "a number HR has checked"; `list` "a PAN of a person" |
+| BR-7, AC-4 the stage and its days | `stage` "left once the yes and the last required paper are there", "the time doesn't run from before", "late after three working days" |
+| AC-5 no offer before the papers | `stage` "no draft from the plan and none from HR", "an exception lets one named paper go" |
+| FR-B4 verification due, days 7 and 8 | `dates` "a verification is owed from the day the offer was accepted" |
+| FR-B5 expiring, no new cases | `dates` "papers show 30 and 7 days before they expire" |
+| BR-5 when papers go | `dates` "whoever withdraws", "not hired", "worked here"; `tables26` "whoever is cleared away takes the papers along" |
+| FR-B6, AC-6 the pack | `packs`, all; `tables26` "a pack that was made can't be changed afterwards" |
+| AC-1 roles and companies | `papers` "who adds, who opens, who sees"; `packs` "only HR who may see the offers there"; `isolation.test.ts`, `companies.test.ts`, `lock.test.ts` |
+| AC-10 phone, keyboard | Browser, below |
+
+| Check | Result |
+|---|---|
+| Speed: 50,000 people, 400,000 papers | Papers to check 0.03 s, expiring 0.15 s, verification due 0.05 s, a pack's list for 10,000 people 0.6 s, the figures 1.5 s, everyone late 1.8 s. The limit is 2 s. Measuring found one query that took over a minute; rewritten |
+| Pack of 500 people, 4,000 files, 1.1 GB | Made in 0.24 s, 8 parts in 16 s, the slowest 2.9 s; the server's memory stays level. Someone else's saving and list: 0.02 s (95 of 100) before and during, worst 0.28 s |
+| Each rule broken on purpose | 56 rules, all caught. Ten were missed at first and got a test |
+| Browser, 1360 and 375 px, with made-up people | The yes by keyboard; an Aadhaar's covers by mouse, keys and finger, and what was kept is black there; no connection, a slow one; a wrong PAN and somebody else's; HR accepts, asks again, "Not covered", shows the numbers, sees whose PAN it is; an expired verification; the offer that waits; a pack looked at, made and opened; setup as HR and Company Admin; a recruiter; the dashboard; switching off. No error on the server |
+| Type check, lint, build | Clean |
+| All tests, on the final code | 1,525 of 1,525 pass, none skipped |
+| Rehearsal on a copy of live (backup of 2026-12-31 19:27, no way to the internet) | Three new tables, all locked and empty; 53,339 rows, none changed. Undone and run again while unused; the undo is refused once used. Old and new pages answer for Company Admin, a recruiter and the person. Release 25 runs on the new database, used, and changed nothing but the login IDs of three made-up candidates, which every start gives |
+
+Not tested: a real phone, a screen reader, a real Aadhaar card.

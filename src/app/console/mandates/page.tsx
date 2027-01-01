@@ -3,6 +3,7 @@ import { isHiringAdmin, MANDATE_ROLES } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { fieldLists, MANDATE_KINDS } from "@/lib/field/lists";
 import { assignees, codeOf, listMandates, MANDATE_STATUS, mandateFilter, type MandateFilter, type MandateRow } from "@/lib/field/mandates";
+import { paperSetup } from "@/lib/field/paper-list";
 import { reachOf } from "@/lib/field/reach";
 import { latePeople, STAGE_NAME, STAGES, stageName } from "@/lib/field/stage";
 import { companyToday, PAGE } from "@/lib/people/access";
@@ -34,13 +35,13 @@ export default async function Mandates({ searchParams: s }: { searchParams: Reco
     </>
   );
   const today = await companyToday(), f = mandateFilter(s), q = query(f), asked = Object.values(q).some(Boolean);
-  const [list, late, items, people] = await Promise.all([listMandates(u, f, today), latePeople(reach, today), fieldLists(), hr ? assignees() : []]);
+  const [list, late, items, people, papers] = await Promise.all([listMandates(u, f, today), latePeople(reach, today), fieldLists(), hr ? assignees() : [], paperSetup()]);
   const { rows, total } = list ?? { rows: [], total: 0 }, shown = s.people === "all" ? late : late.slice(0, FEW);
   const table = <Table rows={rows} hr={hr} />;
   return (
     <>
       <PageHeader title="Mandates" subtitle={hr ? "What lenders need, city by city, and how far each one is." : "The ones given to you. Add people, and take them through the rounds."}
-        actions={<><Link href={`${HERE}/figures`} className="btn-ghost">Figures</Link><Link href={`${HERE}/backed-out`} className="btn-ghost">Backed out</Link><Link href={`${HERE}/exceptions`} className="btn-ghost">Exceptions</Link>{hr && <><Link href={`${HERE}/setup`} className="btn-ghost">Setup</Link><Link href={`${HERE}/import`} className="btn-outline">Import</Link><Link href={`${HERE}/new`} className="btn-primary">New mandate</Link></>}</>} />
+        actions={<><Link href={`${HERE}/figures`} className="btn-ghost">Figures</Link><Link href={`${HERE}/backed-out`} className="btn-ghost">Backed out</Link><Link href={`${HERE}/exceptions`} className="btn-ghost">Exceptions</Link>{papers.on && <Link href={`${HERE}/papers`} className="btn-ghost">Papers</Link>}{hr && <><Link href={`${HERE}/setup`} className="btn-ghost">Setup</Link><Link href={`${HERE}/import`} className="btn-outline">Import</Link><Link href={`${HERE}/new`} className="btn-primary">New mandate</Link></>}</>} />
       {late.length > 0 && (
         <Card title={`${n(late.length, "person", "people")} past a stage’s time`} className="mb-6" pad={false}>
           <OpenRows rows={shown.map((p) => ({ id: p.id, what: p.name, detail: `${codeOf(p.number)}, ${stageName(p.stage, p.round)}`, who: hr ? p.assignee ?? "HR" : null, since: p.since, word: "Since", late: true, lateBy: p.lateBy, href: `${HERE}/${p.mandateId}/${p.id}` }))} />

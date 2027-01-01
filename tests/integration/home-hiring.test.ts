@@ -136,7 +136,7 @@ t("a hold counts from when it was last set, not from a change of its reason", as
 });
 
 t("HR without employees sees the jobs only; HR for one place sees that place's offers", async () => {
-  assert.deepEqual(linesFor(none).map((l) => l.key), ["mandates", "ungiven", "stages", "exceptions", "applicants", "rounds", "nobody", "times", "scorecards", "jobs"]);
+  assert.deepEqual(linesFor(none).map((l) => l.key), ["mandates", "ungiven", "stages", "exceptions", "papers", "verifications", "expiring", "takenback", "applicants", "rounds", "nobody", "times", "scorecards", "jobs"]);
   assert.deepEqual(await ids(none, "unanswered"), [], "asked for by its name, it is empty");
   assert.deepEqual(await ids(pune, "unanswered"), ["ran"]);
   assert.deepEqual(await ids(pune, "applicants"), await ids(admin, "applicants"), "every HR user sees all jobs today");

@@ -47,3 +47,30 @@ Two independent reviews of the finished work: code and security. No critical fin
 **Left as they are**
 - A salary first recorded after an offer was approved can still be corrected, for typing mistakes. Each save is logged.
 - Someone who had accepted in a mandate before this release shows at Offer until a salary is recorded. Live has no such person: field hiring is off there.
+
+## Release 26: papers and the audit pack
+Three independent reviews of the finished work: security, code, database. No way in for an outsider was found. The fixes, and the queries rewritten for speed after them, were reviewed by nobody but the author.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | With papers switched off, nobody could take their yes back | Fixed |
+| 2 | A number could be changed after HR had accepted its card | Fixed: only HR changes it then |
+| 3 | HR couldn't correct a PAN of someone who was turned down | Fixed |
+| 4 | An accepted Aadhaar picture that was asked for again stayed | Fixed: it goes at once |
+| 5 | A paper that had expired could be accepted | Fixed: refused |
+| 6 | Changing another number quietened the warning about a shared PAN | Fixed: only another PAN does |
+| 7 | HR elsewhere could give the person a new password and open their papers as them | Fixed: refused from the yes on |
+| 8 | Someone hired again counted for the mandate of their first job, also in packs | Fixed: the period they joined for |
+| 9 | A paper that expired after a pack was made still went out as complete | Fixed: the download is refused |
+| 10 | The DRA number stayed when its certificate went | Fixed |
+| 11 | A yes taken back didn't show when the offer had been accepted meanwhile | Fixed |
+| 12 | A whole Aadhaar number written with dots, slashes or dashes got into notes | Fixed |
+| 13 | A second account could take the place of one's own yes on the papers page | Fixed |
+| 14 | Found by measuring: what waits for HR took over a minute for 50,000 people | Fixed: 0.03 s |
+
+**Left as they are**
+- Someone whose offer was already sent when papers are switched on can accept without a yes (design, rows 4 and 6).
+- Changing a sent offer can put someone back at Selection form.
+- One person with two accounts and one PAN needs an exception for the PAN card.
+- Deleting a candidate deletes their papers with one log line, about the candidate.
+- Papers are checked just before an offer is saved, not inside the same step. A paper refused in that instant doesn't stop the offer; submitting asks again.

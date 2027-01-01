@@ -183,6 +183,12 @@ throwaway project before the first drive.
   script once more. Nothing is lost; with release 24 back, make them recruiters
   again on Users and open the mandates. `undo.sql` is refused once there is
   anything to lose.
+- **From release 26 (papers) back to 25:** redeploy release 25; it runs on the
+  new database and shows nothing of papers, which stay sealed. People waiting at
+  Selection form show at Offer. Release 25 doesn't delete papers on their day:
+  don't stay on it for long once papers have been switched on. `undo.sql` is
+  refused once there is a yes, a paper, a pack or a mandate that asks for a
+  verification.
 - **From release 25 (field offers) back to 24:** redeploy release 24; it runs on
   the new database, and what was recorded stays. Release 24 takes everyone an
   agency employs for your own people, for leave and attendance too:

@@ -103,7 +103,7 @@ export async function linkSignIn(actor: Actor, id: string, userId: string): Prom
     if (s.role === "SUPER_ADMIN" && !(await isAdmin(tx, actor))) throw new Refused("Only a Company Admin can link a Company Admin’s account.");
     const candidate = s.role === "CANDIDATE";
     // The offer they joined on is theirs to read here too, so only another one is in the way.
-    if (candidate && (await behindOffer([userId], tx)).get(userId)?.some((b) => b.employeeId !== id)) throw new Refused("That account has an open offer. It can be linked once the offer has ended.");
+    if (candidate && (await behindOffer([userId], tx)).get(userId)?.some((b) => b.employeeId !== id)) throw new Refused("That account has an open offer, or papers in a mandate. It can be linked once those have ended.");
     // Until they have joined, a new password in the hands of whoever referred them would decide for them (openings BR-5).
     if (candidate && !(await tx.employee.count({ where: { id, candidateId: userId } }))) await notYours(actor.id, { users: [userId] }, tx);
     const { active } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { active: true } });

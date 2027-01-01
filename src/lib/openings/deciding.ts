@@ -119,8 +119,8 @@ export async function moveOne(tx: Tx, actor: Actor, openingId: string, { id, con
   const email = a.email.toLowerCase(); // signing in looks for small letters
   const userId = m.accountId ?? (await tx.user.create({ data: { ...key.data, role: "CANDIDATE", name: a.name, email, profile: { create: { phone: a.phone } } }, select: { id: true } })).id;
   if (m.unproven) {
-    // A new password would open their letter, so it takes someone who may see that offer. Once given, the account counts as checked.
-    if ((await behindOffer([userId], tx)).size) throw new Refused("That account has an offer in another job. Whoever manages that offer has to give them a new password first.");
+    // A new password would open their letter or their papers, so it takes someone who may see those. Once given, the account counts as checked.
+    if ((await behindOffer([userId], tx)).size) throw new Refused("That account has an offer in another job, or papers there. Whoever manages that job has to give them a new password first.");
     await tx.user.update({ where: { id: userId }, data: { ...key.data, passwordChangedAt: new Date() }, select: { id: true } }); // whoever was signed in is signed out
     await tx.application.updateMany({ where: { userId, linkById: null }, data: { linkById: actor.id } }); // and no earlier link sets another
     await tx.auditLog.create({ data: { actorId: actor.id, action: "reset-password", entity: "user", entityId: userId } });

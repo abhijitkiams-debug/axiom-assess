@@ -9,15 +9,18 @@ import type { Day } from "../people/fields";
 import { VISITED } from "../plan/inround";
 import type { DayKind } from "../time/calendar";
 import { placeDays } from "../time/place";
+import { PAPERS_CAME, papersMissing, paperSetup, PAPERS_SINCE } from "./paper-list";
 import { within, type Reach } from "./reach";
 
 /** Those of this release. DONE: their first visit is recorded, so they fill a place (BR-1). */
-export const STAGES = ["SOURCING", "ROUND", "OFFER", "FIRST_VISIT", "DONE", "OUT"] as const;
+export const STAGES = ["SOURCING", "ROUND", "PAPERS", "OFFER", "FIRST_VISIT", "DONE", "OUT"] as const;
 export type Stage = (typeof STAGES)[number];
-export const STAGE_NAME: Record<Stage, string> = { SOURCING: "Sourcing", ROUND: "In the rounds", OFFER: "Offer", FIRST_VISIT: "First visit due", DONE: "Place filled", OUT: "Out" };
+/** While papers are off nobody is asked for them, and no page names that stage. */
+export const stagesNow = async (): Promise<Stage[]> => { const { on } = await paperSetup(); return STAGES.filter((s) => on || s !== "PAPERS"); };
+export const STAGE_NAME: Record<Stage, string> = { SOURCING: "Sourcing", ROUND: "In the rounds", PAPERS: "Selection form", OFFER: "Offer", FIRST_VISIT: "First visit due", DONE: "Place filled", OUT: "Out" };
 export const stageName = (stage: Stage, round: string | null) => (stage === "ROUND" && round) || STAGE_NAME[stage];
 /** Where somebody has to do something, with the working days it may take until Company Admin says otherwise. */
-export const STAGE_DAYS = { SOURCING: 3, ROUND: 2, OFFER: 2, FIRST_VISIT: 3 } as const;
+export const STAGE_DAYS = { SOURCING: 3, ROUND: 2, PAPERS: 3, OFFER: 2, FIRST_VISIT: 3 } as const;
 export type Waits = keyof typeof STAGE_DAYS;
 export type StageDays = Record<Waits, number>;
 export const WAITS = Object.keys(STAGE_DAYS) as Waits[];
@@ -39,7 +42,7 @@ const dayAt = (zone: string, day: Prisma.Sql) => Prisma.sql`(${day}::timestamp A
  * their place was opened again.
  */
 export const LAST_OFFER = Prisma.sql`LEFT JOIN LATERAL (
-    SELECT f."id", f."state", f."endReason", v."answeredAt", COALESCE(f."endedAt", v."answeredAt", f."createdAt") AS ended, COALESCE(v."answeredAt", f."createdAt") AS answered,
+    SELECT f."id", f."state", f."endReason", f."employeeId", v."answeredAt", COALESCE(f."endedAt", v."answeredAt", f."createdAt") AS ended, COALESCE(v."answeredAt", f."createdAt") AS answered,
       EXISTS (SELECT 1 FROM "OfferPay" y WHERE y."versionId" = v."id") AS paid, w."id" AS "periodId", COALESCE(w."joinedOn", j."joinOn") AS "joinedOn", w."lastDay", i."on" AS visited, b."at" AS replaced
     FROM (SELECT * FROM "Offer" o WHERE a."userId" IS NOT NULL AND o."candidateId" = a."userId" AND o."driveId" = p."driveId" ORDER BY o."createdAt" DESC, o."id" LIMIT 1) f
       LEFT JOIN "OfferVersion" v ON v."offerId" = f."id" AND v."number" = f."live" LEFT JOIN "Joining" j ON j."offerId" = f."id"
@@ -67,7 +70,9 @@ export const staged = (zone: string, where: Prisma.Sql = Prisma.sql`true`, today
       (f."state" IN ('ACCEPTED', 'JOINED') AND f.paid, 'FIRST_VISIT', GREATEST(f.answered, ${dayAt(zone, Prisma.sql`f."joinedOn"`)})),
       (f."state" IN ('ACCEPTED', 'JOINED'), 'OFFER', COALESCE(d.at, a."movedAt")),
       (r."id" IS NOT NULL, 'ROUND', COALESCE(d.at, a."movedAt")),
-      (true, 'OFFER', COALESCE(d.at, a."movedAt"))) t(fits, stage, at) WHERE t.fits LIMIT 1) s
+      -- Whoever has an offer with the approver or further on stays there, so switching papers on moves nobody back.
+      (COALESCE(f."state", '') NOT IN ('WAITING', 'SENT') AND ${papersMissing(Prisma.sql`COALESCE(${today}::date, (now() AT TIME ZONE ${zone})::date)`)}, 'PAPERS', GREATEST(COALESCE(d.at, a."movedAt"), ${PAPERS_SINCE})),
+      (true, 'OFFER', GREATEST(COALESCE(d.at, a."movedAt"), ${PAPERS_CAME}))) t(fits, stage, at) WHERE t.fits LIMIT 1) s
   WHERE ${where}`;
 
 /** From that day until the day it was lifted, which counts again. */

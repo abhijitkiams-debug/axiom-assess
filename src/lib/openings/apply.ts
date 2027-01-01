@@ -5,6 +5,7 @@ import { isId } from "../access";
 import { clientIp } from "../client-ip";
 import { companyOfSlug, type PublicCompany } from "../company";
 import { prisma, runAs } from "../db";
+import { dropPapers } from "../field/paper-list";
 import { MAX_FILE_BYTES, readForm } from "../offers/files";
 import { PdfError } from "../offers/pdf";
 import { inPdfWorker } from "../offers/pdf-run";
@@ -250,6 +251,7 @@ export async function leave(tx: Tx, a: Application, turnedDown = false): Promise
     if (a.userId) await dropDrafts(tx, null, (await tx.opening.findUniqueOrThrow({ where: { id: a.openingId }, select: { driveId: true } })).driveId, [a.userId]);
     if (a.userId && a.accountMade) await tx.candidateProfile.updateMany({ where: { userId: a.userId }, data: { phone: null } }); // copied there from here
     await tx.applicationFile.deleteMany({ where: { applicationId: id } });
+    await dropPapers(tx, id);
     if (a.userId) await tx.interviewProof.deleteMany({ where: { booking: { studentId: a.userId, round: { drive: { opening: { id: a.openingId } } } } } });
     // Their other applications go below, and a referral may be on one of those.
     await tx.application.update({ where: { id }, data: { withdrawnAt: new Date(), phone: null, link: null, note: null, referredById: (await creditFor(id, tx))?.id ?? null }, select: { id: true } });

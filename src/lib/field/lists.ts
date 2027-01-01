@@ -94,10 +94,10 @@ export const setRequired = (actor: Actor, keys: string[]): Promise<void> => peop
   await log(tx, actor, "required", "field", { to });
 });
 
-/** Company Admin alone. */
-export const setStageDays = (actor: Actor, x: StageDays): Promise<void> => peopleWrite(async (tx) => {
-  if (WAITS.some((w) => !Number.isInteger(x[w]) || x[w] < 1 || x[w] > 60)) throw new Refused("Enter whole days, from 1 to 60.");
-  const from = await stageDays(tx), to = Object.fromEntries(WAITS.map((w) => [w, x[w]]));
+/** Company Admin alone. One that isn't given stays: the page leaves out the selection form while papers are off. */
+export const setStageDays = (actor: Actor, x: Partial<StageDays>): Promise<void> => peopleWrite(async (tx) => {
+  const from = await stageDays(tx), to = { ...from, ...x };
+  if (WAITS.some((w) => !Number.isInteger(to[w]) || to[w] < 1 || to[w] > 60)) throw new Refused("Enter whole days, from 1 to 60.");
   await save(tx, STAGE_KEY, to);
   await log(tx, actor, "days", "field", { from, to });
 });

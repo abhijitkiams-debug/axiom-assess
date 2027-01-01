@@ -6,7 +6,7 @@ import { MANDATE_KINDS } from "@/lib/field/lists";
 import { MANDATE_STATUS, mandateFor, PRIORITIES, type OneMandate } from "@/lib/field/mandates";
 import { peopleIn } from "@/lib/field/people";
 import type { Reader } from "@/lib/field/reach";
-import { STAGE_NAME, stageName, STAGES } from "@/lib/field/stage";
+import { STAGE_NAME, stageName, stagesNow } from "@/lib/field/stage";
 import { REASONS } from "@/lib/openings/state";
 import { companyToday, PAGE } from "@/lib/people/access";
 import { showDay } from "@/lib/people/fields";
@@ -42,12 +42,12 @@ export default async function Mandate({ params, searchParams: s }: { params: { i
 }
 
 async function People({ m, s, u, today, here }: { m: OneMandate; s: Asked; u: Reader; today: string; here: string }) {
-  const stage = STAGES.find((x) => x === s.stage), q = typeof s.q === "string" ? s.q.slice(0, 80) : "", page = pageOf(s.page), all = STAGES.reduce((n, x) => n + m.stages[x], 0), ready = m.stages.FIRST_VISIT + m.filled;
+  const stages = await stagesNow(), stage = stages.find((x) => x === s.stage), q = typeof s.q === "string" ? s.q.slice(0, 80) : "", page = pageOf(s.page), all = stages.reduce((n, x) => n + m.stages[x], 0), ready = m.stages.FIRST_VISIT + m.filled;
   const { rows, total } = (await peopleIn(u, m.id, today, { stage, q, page })) ?? { rows: [], total: 0 }, link = (x: Record<string, string | undefined>) => withQuery(here, { stage, q, ...x });
   return (
     <>
-      <nav aria-label="Stages" className="card mb-6 grid grid-cols-2 divide-ink-100 overflow-hidden sm:grid-cols-4 lg:grid-cols-7 lg:divide-x">
-        {[undefined, ...STAGES].map((x) => (
+      <nav aria-label="Stages" className="card mb-6 grid grid-cols-2 divide-ink-100 overflow-hidden sm:grid-cols-4 lg:grid-flow-col lg:grid-cols-none lg:auto-cols-fr lg:divide-x">
+        {[undefined, ...stages].map((x) => (
           <Link key={x ?? "all"} href={link({ stage: x })} aria-current={x === stage ? "page" : undefined} className={cx("px-5 py-4 text-sm hover:bg-ink-50", x === stage && "bg-ink-50 font-semibold")}>
             <span className="block font-display text-2xl font-semibold tabular-nums text-ink-900">{x ? m.stages[x] : all}</span><span className="text-ink-600">{x ? STAGE_NAME[x] : "Everyone"}</span>
           </Link>
@@ -87,7 +87,7 @@ async function People({ m, s, u, today, here }: { m: OneMandate; s: Asked; u: Re
 }
 
 function Details({ m, today }: { m: OneMandate; today: string }) {
-  const inside = m.stages.SOURCING + m.stages.ROUND + m.stages.OFFER, filled = m.status === "FILLED";
+  const inside = m.stages.SOURCING + m.stages.ROUND + m.stages.PAPERS + m.stages.OFFER, filled = m.status === "FILLED";
   if (m.closed) return <Card title="Details" className="max-w-2xl"><Facts rows={[["For", MANDATE_KINDS[m.kind]], ["People", m.places], ["Assignee", m.assignee], ["Priority", PRIORITIES[m.priority]], ["Open date", showDay(m.openOn)], ["Target date", showDay(m.targetOn)]]} /></Card>;
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[1fr_360px]">

@@ -158,6 +158,7 @@ export async function otherApprovers(v: Viewer, place?: Place): Promise<number> 
  * Of these people, those with a letter behind their sign-in: offers that were approved and have not ended, and those they joined on, whose
  * documents stay. Whoever could give them a new password could read it all, so that takes someone who may see every one of these offers.
  * An offer never approved is left out: refusing would give it away. The place of someone who joined is where they are today.
+ * The same goes for identity papers handed in for a mandate, from their yes on (field-hiring FR-B1).
  */
 export type Behind = { userId: string; employeeId: string | null; entityId: string | null; locationId: string | null };
 export async function behindOffer(userIds: string[], db: Pick<typeof prisma, "$queryRaw"> = prisma): Promise<Map<string, Behind[]>> {
@@ -166,7 +167,9 @@ export async function behindOffer(userIds: string[], db: Pick<typeof prisma, "$q
       CASE WHEN o."employeeId" IS NULL THEN v."entityId" ELSE t."entityId" END AS "entityId", CASE WHEN o."employeeId" IS NULL THEN v."locationId" ELSE t."locationId" END AS "locationId"
     FROM "Offer" o JOIN "OfferVersion" v ON v."offerId" = o."id" AND v."number" = o."live"
     LEFT JOIN employees_as_of((SELECT (now() AT TIME ZONE c."timeZone")::date FROM "Company" c WHERE c."id" = app_company())) t ON t."id" = o."employeeId"
-    WHERE o."candidateId" = ANY(${userIds}) AND o."state" = ANY(${[...LIVE, "JOINED"]}) AND EXISTS (SELECT 1 FROM "OfferVersion" a WHERE a."offerId" = o."id" AND a."approvedAt" IS NOT NULL)`;
+    WHERE o."candidateId" = ANY(${userIds}) AND o."state" = ANY(${[...LIVE, "JOINED"]}) AND EXISTS (SELECT 1 FROM "OfferVersion" a WHERE a."offerId" = o."id" AND a."approvedAt" IS NOT NULL)
+    UNION ALL SELECT a."userId", NULL, p."entityId", p."locationId" FROM "FieldIdentity" i JOIN "Application" a ON a."id" = i."applicationId" JOIN "Opening" p ON p."id" = a."openingId"
+    WHERE a."userId" = ANY(${userIds}) AND NOT EXISTS (SELECT 1 FROM "Offer" o WHERE o."candidateId" = a."userId" AND o."driveId" = p."driveId" AND o."state" = 'JOINED')`;
   return Map.groupBy(rows, (r) => r.userId);
 }
 export const mayChangeSignIn = (v: Pick<Viewer, "scope">, behind: Behind[] = []) => behind.every((b) => inScope(v.scope, b));

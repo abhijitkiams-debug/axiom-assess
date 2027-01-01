@@ -4,6 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { companyId, prisma } from "../db";
+import { paperSetup } from "../field/paper-list";
 import { peopleWrite, Refused, type Actor, type Tx } from "../people/changes";
 import { hasLeft, TYPE_LABEL, type Day, type EmploymentType } from "../people/fields";
 
@@ -81,7 +82,9 @@ export async function startJoining(tx: Tx, offerId: string, today: Day): Promise
   const joinOn = v.joinOn!; // an offer can't be approved without one
   // shortcut: accepted again on new terms, they keep the documents and tasks they had, also when the employment type changed; ask for documents by hand until that is common.
   if (o.joining) return void (await tx.joining.update({ where: { id: o.joining.id }, data: { joinOn, moveReason: null }, select: { id: true } }));
-  const { documents, tasks } = await joiningSetup(tx);
+  const { documents: list, tasks } = await joiningSetup(tx);
+  // Someone in a mandate handed in their papers before the offer (field-hiring DESIGN-PART-B, row 4).
+  const documents = (await paperSetup(tx)).on && (await tx.mandate.count({ where: { opening: { drive: { offers: { some: { id: offerId } } } } } })) ? [] : list;
   const owners = await tx.employee.findMany({ where: { id: { in: tasks.flatMap((t) => t.ownerId ?? []) } }, select: { id: true, periods: true } });
   const here = new Set(owners.filter((e) => !hasLeft(e.periods, today)).map((e) => e.id));
   await tx.joining.create({

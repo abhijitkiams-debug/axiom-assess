@@ -11,7 +11,7 @@ export async function requirePeople() {
   const u = await requireRole(...HIRING_ROLES);
   const viewer = await viewerFor(u);
   if (!viewer.scope) notFound();
-  return { viewer, actor: { id: u.id, today: viewer.today }, admin: u.role === "SUPER_ADMIN" };
+  return { user: u, viewer, actor: { id: u.id, today: viewer.today }, admin: u.role === "SUPER_ADMIN" };
 }
 
 /** For /my: whoever signs in to a record of their own, whatever their role. To anyone else those pages don't exist. Asked once per page. */

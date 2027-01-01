@@ -75,3 +75,11 @@ regressions. Remove an entry when it is fixed.
 ## Field hiring (release 25)
 - Gone back to release 24, off-role people count as ours for leave and attendance until 25 is back (docs/DEPLOYMENT.md lists how to find them).
 - The salary offered is recorded for offers in mandates only. Payroll doesn't read it yet.
+
+## Field hiring (release 26, papers)
+- Gone back to release 25, papers aren't deleted on their day, and those of someone who withdraws there wait for that day until 26 is back.
+- Someone whose offer was already sent when papers are switched on can accept without a yes (DESIGN-PART-B rows 4 and 6).
+- Changing an offer that was sent can put someone back at Selection form.
+- One person with two accounts and one PAN: the second is stopped until HR lets the PAN card go with an exception, or the old papers are gone.
+- Deleting a candidate deletes their papers, and the log only has the line about the candidate.
+- PAN isn't compared with employees who came another way: Axiom doesn't hold theirs.

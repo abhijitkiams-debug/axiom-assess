@@ -650,3 +650,28 @@ Change: Axiom keeps the salary offered, for the first time (owner's answer 3, 20
 Remaining: a salary first recorded after approval can be corrected; each save is logged.
 
 Status: independent review done; findings 4, 6, 9, 10 and 13 in specs/features/field-hiring/REVIEW.md are fixed.
+
+## 2026-12-31: Field hiring, release 26: consent, identity papers, PAN and Aadhaar, audit packs
+
+Change: people from a mandate hand in identity papers after the rounds, with a yes first (owner's answer 3, 2026-12-30; SPEC D8, D9; DESIGN-PART-B, ADR-014). Released switched off. Switching it on is Company Admin's, and waits for the lawyer.
+
+| Threat | Mitigation |
+|---|---|
+| A whole Aadhaar number is kept | Four digits only. Pictures are covered on the phone, the server keeps nothing of the file but the picture, HR checks each and a refused one is deleted at once. Names, reasons and notes with a whole number in them are refused; a test tries a made-up one everywhere and searches the database for it |
+| A paper is opened by someone who shouldn't | Only the person, and HR whose scope covers the place and who isn't that person. A recruiter can add and not open, also not what they added. Each opening is logged first |
+| Someone else's PAN is tried out | 20 tries an hour. The answer names nobody; HR sees a name only of people whose papers they may open |
+| HR elsewhere gives a new password and reads the papers as the person | Refused from the yes on: only HR who may see the papers can change that sign-in |
+| Papers without consent, or after it | The database refuses a paper without a yes, and deletes all of them with it |
+| Papers are kept for good | A last day is needed before the switch. Cleared daily, also while switched off |
+| A checked number is swapped | Once HR has accepted the card, only HR changes the number |
+| A pack holds more than was asked for, or leaves no trace | Made and logged in one step before the first byte; only its maker downloads; refused if a paper has changed, gone or expired. Someone who left, or was hired again elsewhere, is not in it |
+| One company sees another | Three new tables under the company lock; the two-company test covers the new pages, routes and actions |
+
+Remaining:
+- Whoever goes round the page can send an uncovered picture. It is sealed until HR refuses it.
+- That the QR code of an old card holds the whole number is assumed, not confirmed. It is covered either way.
+- Whoever adds a candidate sees the first password and could say yes for them. Logged, until email can prove whose address it is.
+- A paper stays in old backups until they are deleted.
+- An outside review is advised before papers are switched on.
+
+Status: independent reviews done (security, code, database); what they found is in specs/features/field-hiring/REVIEW.md. The fixes were reviewed by nobody but the author.

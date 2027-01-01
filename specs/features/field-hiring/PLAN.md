@@ -116,3 +116,58 @@ backedOut(r: Reach, today: Day): Promise<Gone[]>;  replace(u: SessionUser, appli
 
 ## Order
 Tasks 1 to 10, then release 24 with your OK. Tasks 11 to 17, then release 25 with your OK. Then Part B, starting with its own list of tasks. I build one task after another in this session, with a fresh reviewer before each release, as before.
+
+## Release 26 in detail
+
+Status: Approved (owner, 2026-12-31). Design: [DESIGN-PART-B.md](DESIGN-PART-B.md).
+
+**What changed since this plan was approved:** building and releasing no longer wait for the lawyer or for room. It goes live switched off. Only the switch waits for the lawyer. The room is there: 4.1 GB free on 2026-12-31.
+
+| New | Does |
+|---|---|
+| `src/lib/field/papers.ts` | The list and who owes what; the yes; add, open, accept, ask again |
+| `src/lib/field/identity.ts` | PAN and its fingerprint, the last four, Aadhaar's check digit |
+| `src/lib/field/due.ts` | Verification due, expiring, expired |
+| `src/lib/field/packs.ts`, `src/app/api/packs/[id]/route.ts` | Pick, check, save, send in parts |
+| `src/app/api/papers/route.ts`, `/[id]/route.ts` | The one way in and the one way out |
+| `src/components/{CoverPicture,Papers}.tsx`, pages in DESIGN-PART-B section 10 | Screens |
+
+| Changed | How |
+|---|---|
+| `src/lib/field/{stage,exceptions,rules,lists,mandates}.ts` | The new stage, its exceptions, the switch, verification asked for |
+| `src/lib/plan/drafts.ts`, `src/lib/offers/{offers,setup}.ts` | An offer waits for the papers; no joining list for people from a mandate |
+| `src/lib/openings/{apply,cleanup}.ts`, `src/lib/retention-server.ts` | What deletes people deletes papers |
+| `src/lib/people/photo-clean.ts`, `src/components/redraw.ts` | The most bytes and pixels are given, instead of one size for all |
+| `/me`, `/my/documents`, the employee's page, `src/lib/home/lines.ts` | Lead there; what waits |
+
+```ts
+// field/papers.ts
+type When = "ALWAYS" | "FIELD" | "DRA" | "MANDATE" | "NO";
+type PaperAsk = { id: string; name: string; why: string; when: When };                       // aadhaar-front, aadhaar-back, pan, licence, dra and police mean something to the code
+owes(list: PaperAsk[], x: { kind: "FIELD" | "CALLING"; dra: boolean; verification: boolean }, excepted: string[]): PaperAsk[];   // pure; the same in SQL for the stage
+sayYes(u: SessionUser, applicationId: string, words: string): Promise<void>;                 // only their own; refused when the words have changed
+takeBack(u: SessionUser, applicationId: string): Promise<void>;
+addPaper(u: SessionUser, applicationId: string, askId: string, f: Checked, x: { issuedOn?: Day; expiresOn?: Day }): Promise<string>;
+openPaper(u: SessionUser, id: string): Promise<{ bytes: Uint8Array; type: FileType; name: string } | null>;   // logs first
+answerPaper(u: SessionUser, id: string, x: { yes: true } | { yes: false; why: string; delete?: true }): Promise<void>;
+
+// field/identity.ts
+savePan(u: SessionUser, applicationId: string, pan: string): Promise<void>;  isAadhaar(text: string): boolean;   // the second is pure
+
+// field/packs.ts
+type Pick = { lenderId: string } | { stateId: string } | { applicationId: string };
+lookAt(v: Viewer, p: Pick): Promise<{ people: Ready[]; hidden: number; bytes: number; parts: number }>;
+makePack(v: Viewer, p: Pick, x: { forWhom: string; onlyComplete: boolean }): Promise<string>;                    // with its log line, in one step
+sendPart(v: Viewer, id: string, part: number): Promise<ReadableStream | null>;
+```
+
+| Most likely to go wrong | Caught by |
+|---|---|
+| A whole Aadhaar number gets in by a side door | A made-up one sent through every field, file name, QR code and picture's hidden part, then searched for everywhere |
+| Papers left behind by one of the ways a person goes | Every way listed in task 24, each run, rows counted after |
+| Switching on moves people back | People at every stage, before and after |
+| "Who owes what" differs between code and SQL | Every combination of kind, DRA, verification and exception compared |
+| A pack fills the memory and stops the site | Measured with 500 people while others work, before the page is built |
+| The cover can't be used on a small phone | Tried at 375 px by touch and keys; a real phone is yours to try |
+
+Order: 18 to 26, one after another. Then release 26, switched off, with your OK.

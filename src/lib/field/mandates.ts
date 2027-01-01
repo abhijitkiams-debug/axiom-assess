@@ -27,6 +27,8 @@ export const MANDATE_STATUS = { OPEN: "Open", HOLD: "On hold", FILLED: "Filled",
 export type MandateStatus = keyof typeof MANDATE_STATUS;
 export type MandateInput = {
   kind: MandateKind; cityId: string; lenderId: string; places: number; assigneeId: string | null; openOn: Day; targetOn: Day; priority: Priority; entityId: string; locationId: string;
+  /** Whether its lender wants a police verification of everyone (D6). Not said: no, or as it was. */
+  verification?: boolean;
 };
 
 export const codeOf = (number: number) => `M-${String(number).padStart(5, "0")}`;
@@ -89,7 +91,7 @@ export async function createMandatesIn(tx: Tx, actor: Actor, all: MandateInput[]
     const of = rows.filter((r) => r.x.kind === kind);
     if (!(await copyPlan(tx, of.map((r) => r.driveId), of[0].roleId))) throw new Refused(`${MANDATE_KINDS[kind]} has no hiring plan. Add its rounds under Job roles first.`);
   }
-  await tx.mandate.createMany({ data: rows.map(({ x, ...r }) => ({ id: r.id, number: r.number, openingId: r.openingId, kind: x.kind, cityId: x.cityId, lenderId: x.lenderId, assigneeId: x.assigneeId, openOn: new Date(x.openOn), targetOn: new Date(x.targetOn), priority: x.priority, importId })) });
+  await tx.mandate.createMany({ data: rows.map(({ x, ...r }) => ({ id: r.id, number: r.number, openingId: r.openingId, kind: x.kind, cityId: x.cityId, lenderId: x.lenderId, assigneeId: x.assigneeId, openOn: new Date(x.openOn), targetOn: new Date(x.targetOn), priority: x.priority, verification: x.verification === true, importId })) });
   await tx.auditLog.createMany({ data: rows.map((r) => ({ actorId: actor.id, action: "mandate.create", entity: "mandate", entityId: r.id, meta: { number: r.number, assigneeId: r.x.assigneeId } })) });
   return rows.map((r) => r.id);
 }
@@ -109,7 +111,7 @@ export const changeMandate = (actor: Actor, id: string, x: MandateInput): Promis
   const at = await checked(tx, actor, x, { ...m, entityId: m.opening.entityId, locationId: m.opening.locationId });
   await tx.drive.update({ where: { id: m.opening.driveId }, data: { title: titled(x.kind, at.city, m.number) }, select: { id: true } });
   await tx.opening.update({ where: { id: m.openingId }, data: { description: about(x.kind, at), entityId: x.entityId, locationId: x.locationId, places: x.places, activeAt: new Date() }, select: { id: true } });
-  await tx.mandate.update({ where: { id }, data: { cityId: x.cityId, lenderId: x.lenderId, assigneeId: x.assigneeId, openOn: new Date(x.openOn), targetOn: new Date(x.targetOn), priority: x.priority } });
+  await tx.mandate.update({ where: { id }, data: { cityId: x.cityId, lenderId: x.lenderId, assigneeId: x.assigneeId, openOn: new Date(x.openOn), targetOn: new Date(x.targetOn), priority: x.priority, verification: x.verification } });
   await log(tx, actor, "update", id, { ...x });
 });
 
@@ -205,7 +207,7 @@ export async function mandateFor(u: Reader, id: string, today: Day) {
   const r = isId(id) ? await reachOf(u) : null;
   const [row] = r ? await rowsOf(Prisma.sql`${within(r)} AND m."id" = ${id}`, today) : [];
   if (!row) return null;
-  const m = await prisma.mandate.findUniqueOrThrow({ where: { id }, select: { cityId: true, lenderId: true, cancelWhy: true, holds: true, opening: { select: { entityId: true, locationId: true } } } });
+  const m = await prisma.mandate.findUniqueOrThrow({ where: { id }, select: { cityId: true, lenderId: true, verification: true, cancelWhy: true, holds: true, opening: { select: { entityId: true, locationId: true } } } });
   return { ...row, ...m, holds: m.holds as { from: Day; to: Day | null }[] };
 }
 export type OneMandate = NonNullable<Awaited<ReturnType<typeof mandateFor>>>;

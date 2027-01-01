@@ -79,9 +79,9 @@ test("which details are required, and never without phone and email", opts, () =
 }));
 
 test("days for each stage, 1 to 60", opts, () => asHome(async () => {
-  assert.deepEqual(await stageDays(), { SOURCING: 3, ROUND: 2, OFFER: 2, FIRST_VISIT: 3 });
+  assert.deepEqual(await stageDays(), { SOURCING: 3, ROUND: 2, PAPERS: 3, OFFER: 2, FIRST_VISIT: 3 });
   await setStageDays(ACTOR, { SOURCING: 5, ROUND: 1, OFFER: 60, FIRST_VISIT: 4 });
-  assert.deepEqual(await stageDays(), { SOURCING: 5, ROUND: 1, OFFER: 60, FIRST_VISIT: 4 });
+  assert.deepEqual(await stageDays(), { SOURCING: 5, ROUND: 1, PAPERS: 3, OFFER: 60, FIRST_VISIT: 4 });
   for (const bad of [0, 61, 1.5, NaN]) await refused(setStageDays(ACTOR, { SOURCING: bad, ROUND: 1, OFFER: 1, FIRST_VISIT: 1 }), /from 1 to 60/);
 }));
 

@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "crypto";
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "crypto";
 
 // Token = base64url( 0x01 | iv(12) | tag(16) | AES-256-GCM(JSON{d,exp?,aid?}) ). The version byte is the AAD.
 const VERSION = 1;
@@ -63,6 +63,10 @@ export function openBytes(sealed: Uint8Array, purpose: string): Buffer {
   d.setAuthTag(sealed.subarray(13, 29));
   return Buffer.concat([d.update(sealed.subarray(29)), d.final()]);
 }
+
+/** The same for the same value and purpose, to find it again without opening anything. Without the key it can't be undone by trying every value, as a plain hash could. */
+export const keyedPrint = (value: string, purpose: string): string =>
+  createHmac("sha256", Buffer.from(hkdfSync("sha256", key(), "", `print ${purpose}`, 32))).update(value).digest("base64url");
 
 /** "••••", plus the last 4 characters only for long secrets (API keys); empty when unset. */
 export function redact(secret?: string): string {
