@@ -146,6 +146,7 @@ const exits = (c: CompanyKey) => {
     account("leaver-user", `${c}-leaver-own@example.test`), account("leaver-other", `${c}-leaver@example.test`),
     ...person("trial"), ...person("trial2"), ...person("trial3"), ...person("settled"), ...person("asker"), ...person("leaver", "current_date + 20", `'${c}-leaver-user'`),
     probation("trial"), probation("trial2"), probation("settled", true),
+    `UPDATE "EmploymentPeriod" SET "joinedOn" = current_date - 30 WHERE id = '${c}-trial-period'`, // "joined in the last 12 months" has to stay true
     exit("exit-boss", "boss"), exit("exit3", "asker"), exit("exit2", "leaver", true),
     task("exit-task2", `'PERSON', '${c}-boss'`), task("exit-task2b", "'HR', NULL"), task("exit-task2c", "'HR', NULL"),
     file("own-letter", "next", "CONFIRMATION", true), file("draft-letter", "settled", "CONFIRMATION"), file("draft-letter2", "settled", "CONFIRMATION"), file("leaving-letter", "leaver", "LEAVING"),
