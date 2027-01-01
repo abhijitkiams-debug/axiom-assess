@@ -48,7 +48,7 @@ Two independent reviews of the finished work: code and security. No critical fin
 - A salary first recorded after an offer was approved can still be corrected, for typing mistakes. Each save is logged.
 - Someone who had accepted in a mandate before this release shows at Offer until a salary is recorded. Live has no such person: field hiring is off there.
 
-## Release 26: papers and the audit pack
+## Release 26: papers and the audit pack (live 2027-01-01, 0c1e0a3)
 Three independent reviews of the finished work: security, code, database. No way in for an outsider was found. The fixes, and the queries rewritten for speed after them, were reviewed by nobody but the author.
 
 | # | Finding | Outcome |

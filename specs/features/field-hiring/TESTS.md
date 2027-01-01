@@ -106,3 +106,5 @@ Live, release 25, 2026-12-31: backup of 99 tables first. The migration ran, the 
 | Rehearsal on a copy of live (backup of 2026-12-31 19:27, no way to the internet) | Three new tables, all locked and empty; 53,339 rows, none changed. Undone and run again while unused; the undo is refused once used. Old and new pages answer for Company Admin, a recruiter and the person. Release 25 runs on the new database, used, and changed nothing but the login IDs of three made-up candidates, which every start gives |
 
 Not tested: a real phone, a screen reader, a real Aadhaar card.
+
+Live, release 26, 2027-01-01: backup of 102 tables first. The migration ran, the three new tables are locked and empty; 53,339 rows, none changed. The sign-in page answered 200 in all 48 tries during the deploy; every page tried asks for a sign-in. Papers are switched off. Not tried signed in on live.
