@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
-import { HIRING_ROLES } from "@/lib/access";
+import { requireAccess } from "@/lib/auth";
+import { HIRING_ROLES, sees } from "@/lib/access";
+import { attemptsIn } from "@/lib/drive-access";
+import { peopleIn, sightOf } from "@/lib/sight";
 import { DSA_SECTION, DSA_SECTIONS, DSA_VARIANTS, isDsaSection, resultSections } from "@/lib/engine/dsa";
 import type { SubjectScores } from "@/lib/engine/subjects";
 import { Badge, Card, Empty, PageHeader, statusTone } from "@/components/ui";
@@ -12,23 +14,25 @@ export const dynamic = "force-dynamic";
 const PAGE = 20;
 
 export default async function DsaVariants({ searchParams }: { searchParams: { v?: string; s?: string; page?: string } }) {
-  await requireRole(...HIRING_ROLES);
+  const u = await requireAccess("QUESTIONS", "SEE", ...HIRING_ROLES);
+  const scope = sightOf(u), tests = sees(u, "TESTS"); // who sits a test is theirs only with that module
   const v = DSA_VARIANTS.find((x) => String(x) === searchParams.v) ?? 1;
   const sec = isDsaSection(searchParams.s) ? searchParams.s : "MEDIUM_DSA";
   const page = Math.max(1, Math.floor(Number(searchParams.page)) || 1);
+  const theirs = !tests ? { id: { in: [] as string[] } } : scope ? { user: peopleIn(scope) } : {}, mayShow = await attemptsIn(scope);
   // dsa-lld-bank FR-8: counts for every section, one page of one section's questions (pools hold ~340 each).
   const [questions, sectionCounts, perVariant, people] = await Promise.all([
     prisma.question.findMany({ where: { dsaVariant: v, dsaSection: sec }, orderBy: [{ source: "desc" }, { code: "asc" }], skip: (page - 1) * PAGE, take: PAGE, select: { id: true, code: true, stem: true, active: true, source: true } }),
     prisma.question.groupBy({ by: ["dsaSection", "active"], where: { dsaVariant: v }, _count: true }),
-    prisma.candidateVariant.groupBy({ by: ["variant"], _count: true }),
+    prisma.candidateVariant.groupBy({ by: ["variant"], where: theirs, _count: true }),
     prisma.candidateVariant.findMany({
-      where: { variant: v },
+      where: { variant: v, ...theirs },
       orderBy: { createdAt: "asc" },
       include: {
         user: {
           select: {
             id: true, name: true, loginId: true, email: true,
-            attempts: { where: { assessment: { kind: "DSA_LLD" }, replacedAt: null }, orderBy: { startedAt: "desc" }, take: 1, select: { id: true, status: true, subjectScores: true, combinedScore: true, assessment: { select: { title: true } } } },
+            attempts: { where: { AND: [mayShow], assessment: { kind: "DSA_LLD" }, replacedAt: null }, orderBy: { startedAt: "desc" }, take: 1, select: { id: true, status: true, subjectScores: true, combinedScore: true, assessment: { select: { title: true } } } },
           },
         },
       },
@@ -49,7 +53,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
         {DSA_VARIANTS.map((x) => (
           <Link key={x} href={`?v=${x}`} aria-current={x === v ? "page" : undefined} className={`card p-4 transition hover:shadow-lift ${x === v ? "ring-2 ring-brand-400" : ""}`}>
             <div className="font-display text-lg font-semibold">Test {x}</div>
-            <div className="text-sm text-ink-500">{count(x)} {count(x) === 1 ? "candidate" : "candidates"}</div>
+            {tests && <div className="text-sm text-ink-500">{count(x)} {count(x) === 1 ? "candidate" : "candidates"}</div>}
           </Link>
         ))}
       </nav>
@@ -90,7 +94,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
           )}
         </Card>
 
-        <Card title={`Candidates on Test ${v} · ${done} of ${people.length} finished`} pad={false}>
+        {tests && <Card title={`Candidates on Test ${v} · ${done} of ${people.length} finished`} pad={false}>
           {people.length === 0 ? (
             <div className="p-5"><Empty title="No one on this variant yet" body="Candidates get a variant when HR picks one or at their first login to an open DSA + LLD test." /></div>
           ) : (
@@ -115,7 +119,7 @@ export default async function DsaVariants({ searchParams }: { searchParams: { v?
               </table>
             </div>
           )}
-        </Card>
+        </Card>}
       </div>
     </>
   );

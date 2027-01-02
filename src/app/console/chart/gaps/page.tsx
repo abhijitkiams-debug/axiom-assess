@@ -4,7 +4,7 @@ import { ActionForm, Submit } from "@/components/forms";
 import { Card, Field, PageHeader } from "@/components/ui";
 import { managerChoices } from "@/lib/people/access";
 import { gapsFor, MANY, type GapPerson } from "@/lib/people/chart";
-import { requirePeople } from "@/lib/people/guard";
+import { requirePeople, shapes } from "@/lib/people/guard";
 import { giveNewManager } from "../../employee-actions";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ const MOST = 100; // to tick at once; the next ones appear when these are done
 const LINK = "font-semibold text-brand-600 hover:underline";
 
 export default async function ChartGaps() {
-  const { viewer } = await requirePeople();
+  const { viewer, user } = await requirePeople("EMPLOYEES");
   const g = await gapsFor(viewer);
   const managers = [
     ...g.leaving.map((m) => ({ key: m.id, title: `${m.left ? "Manager has left" : "Manager is leaving"}: ${m.name}`, whole: m.mine, team: m.team })),
@@ -62,7 +62,7 @@ export default async function ChartGaps() {
         )}
         {g.headless.length > 0 && (
           <Card title={`Departments without a head (${g.headless.length})`}>
-            <ul className="space-y-2 text-sm">{g.headless.map((d) => <li key={d.id} className="flex flex-wrap justify-between gap-x-4"><span className="min-w-0 break-words font-medium text-ink-900">{d.name}</span><Link href={`/console/structure?kind=DEPARTMENT&edit=${d.id}`} className={LINK}>Choose a head<span className="sr-only"> for {d.name}</span></Link></li>)}</ul>
+            <ul className="space-y-2 text-sm">{g.headless.map((d) => <li key={d.id} className="flex flex-wrap justify-between gap-x-4"><span className="min-w-0 break-words font-medium text-ink-900">{d.name}</span>{shapes(user, viewer) && <Link href={`/console/structure?kind=DEPARTMENT&edit=${d.id}`} className={LINK}>Choose a head<span className="sr-only"> for {d.name}</span></Link>}</li>)}</ul>
           </Card>
         )}
       </div>

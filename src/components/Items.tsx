@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { keepItem, moveItem } from "@/app/my/desk-actions";
 import { CONDITIONS, isSelf, listItems, SHOWS, type Item, type Show } from "@/lib/desks/assets";
 import { STATES, STEPS, type AssetState, type Step } from "@/lib/desks/line";

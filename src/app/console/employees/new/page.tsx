@@ -10,7 +10,7 @@ import { createEmployee } from "../../employee-actions";
 export const dynamic = "force-dynamic";
 
 export default async function NewEmployee() {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("EMPLOYEES");
   const [items, people] = await Promise.all([structureChoices(), managerChoices(viewer)]);
   const missing = !items.LEGAL_ENTITY?.length ? "LEGAL_ENTITY" : !items.LOCATION?.length ? "LOCATION" : null;
   return (

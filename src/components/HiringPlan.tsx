@@ -4,6 +4,7 @@ import { useId, useRef, useState, useTransition } from "react";
 import type { ActionResult } from "@/app/console/actions";
 import { saveHiringPlan, saveRoundSettings } from "@/app/console/plan-actions";
 import { Notice } from "@/components/forms";
+import { useReadOnly } from "@/components/ReadOnly";
 import { Card, Field } from "@/components/ui";
 import { LENGTHS } from "@/lib/interviews";
 import { willHappen, type RoundPlan, type RoundSettings } from "@/lib/plan/rules";
@@ -132,6 +133,7 @@ export function HiringPlan({ roleId, rounds, tests, staff }: { roleId: string; r
 export function RoundPlanForm({ roundId, kind, settings, range, staff, planned, first, last, fixed, waiting }: { planned: boolean; roundId: string; kind: RoundPlan["kind"]; settings: RoundSettings; range?: Range; staff: Who[]; first: boolean; last: boolean; fixed: boolean; waiting: number }) {
   const [x, setX] = useState(settings);
   const { state, pending, save, clear } = useSave();
+  if (useReadOnly()) return null;
   return (
     <form onSubmit={(e) => { e.preventDefault(); save(() => saveRoundSettings({ roundId, ...x })); }} className="space-y-4">
       {fixed && <p className="text-sm text-ink-500">People are already in these rounds, so only {kind === "TEST" ? "the days allowed" : "who may interview and the days allowed"} can change.</p>}

@@ -716,3 +716,25 @@ Remaining:
 - Axiom can't tell whether an added letter is about the right person; HR has to look.
 
 Status: independent reviews done (security, code); what they found is in specs/features/employee-timeline/REVIEW.md. The fixes were reviewed by nobody but the author.
+
+## 2027-01-02: Release 33: roles a company makes itself
+
+Change: a Company Admin makes roles from 15 modules (No access, See, Manage) and three ticks, and gives each user a role and a reach (roles-and-users SPEC, approved by the owner 2027-01-02; ADR-016). Migration `9q_roles`, three tables.
+
+| Threat | Mitigation |
+|---|---|
+| A page or action nobody thought of opens | Made roles are one new kind of account that no older check contains, so everything is shut until it names its module. A test lists every page, route and action, and fails for one without |
+| Today's eight roles change | The same test holds what each of them opens against a record made on the release before |
+| Somebody raises their own rights | Only a Company Admin writes roles, users and reach, never their own. The last Company Admin can't be removed |
+| A role approves what it may only prepare | Offers, leave, corrections and resignations are refused. So are the ways round: recording leave, settling days, an employee's password, putting somebody under oneself by hand, by file or by undoing, a last day by file while a resignation waits (`staff-limits`) |
+| A role reads beyond its reach | Organisations, openings, mandates and employees' places are in the query itself. Nothing chosen means nobody |
+| Salary, identity papers or lists leak | Three ticks, off by default, checked where the file or list is made |
+| Rights stay after they were taken away | The role is read from the database at each request, not from the sign-in |
+| One company sees another | The three tables have the company lock; the two-company test covers them |
+| The log tells who somebody is | Ids, role and reach only |
+
+Remaining:
+- Made roles with wide rights are the Company Admin's to answer for. The preview says what a role opens.
+- Two admins changing one user at the same time: the last one wins. Both are in the log.
+
+Status: independent reviews done (security, code); what they found is in specs/features/roles-and-users/REVIEW.md. A second security review read the fixes and found three more, two medium and one low. Those are fixed, each with a test; these last three fixes were reviewed by nobody but the author.

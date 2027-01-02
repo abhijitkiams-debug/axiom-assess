@@ -10,11 +10,11 @@ import { latePeople, staged, stageDays } from "../../src/lib/field/stage";
 import { setStageDays } from "../../src/lib/field/lists";
 import { startJoining } from "../../src/lib/offers/setup";
 import { createOffer, submit } from "../../src/lib/offers/offers";
-import { setEmployeeAccess, viewerFor } from "../../src/lib/people/access";
+import { viewerFor } from "../../src/lib/people/access";
 import { draftOffer, withoutOffer } from "../../src/lib/plan/drafts";
 import { came, fieldBasics, mandate, offered, someone } from "../helpers/field";
 import { ADMIN, BOSS, chosen, DAY, HR, jpg, papersOn, RAVI, WORDS } from "../helpers/papers";
-import { asHome, peopleDb, refused } from "../helpers/people";
+import { asHome, peopleDb, refused, setEmployeeAccess } from "../helpers/people";
 import { hasTestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };

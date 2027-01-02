@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import Link from "@/components/Link";
+import { isHiringAdmin, manages } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { policyOn, ruleOn } from "@/lib/leave/balance";
 import { leaveOf } from "@/lib/leave/entries";
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 /** One person's leave, for HR who may see them in full. */
 export default async function PersonLeave({ params, searchParams: s }: { params: { id: string }; searchParams: { on?: string } }) {
-  const { viewer } = await requirePeople();
+  const { viewer, user } = await requirePeople("TIME", "SEE");
   const p = await findPerson(viewer, params.id, "full");
   if (!p) notFound();
   const { today } = viewer, manage = mayManage(viewer, p);
@@ -43,11 +44,11 @@ export default async function PersonLeave({ params, searchParams: s }: { params:
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">
           <Balances leave={leave} on={on} today={today} />
-          <Requests leave={leave} today={today} hr={manage} readOnly={!manage} />
+          <Requests leave={leave} today={today} hr={manage} readOnly={!manage || !isHiringAdmin(user)} />
         </div>
-        {manage && (
+        {manage && manages(user, "TIME") && (
           <div className="min-w-0 space-y-6">
-            {offered.length > 0 && <Card title="Record leave"><p className="mb-4 text-sm text-ink-500">Counts at once, without an approval.</p><LeaveForm types={offered.map(({ id, name, halfDays }) => ({ id, name, halfDays }))} action={recordLeave} plan={planLeaveFor} formKey={randomUUID()} employeeId={p.id} /></Card>}
+            {isHiringAdmin(user) && offered.length > 0 && <Card title="Record leave"><p className="mb-4 text-sm text-ink-500">Counts at once, without an approval.</p><LeaveForm types={offered.map(({ id, name, halfDays }) => ({ id, name, halfDays }))} action={recordLeave} plan={planLeaveFor} formKey={randomUUID()} employeeId={p.id} /></Card>}
             {kept.length > 0 && (
               <Card title="Give or correct days">
                 <ActionForm action={changeBalance} className="space-y-4">

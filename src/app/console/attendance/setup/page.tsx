@@ -19,7 +19,7 @@ type Query = Partial<Record<"tab" | "edit" | "saved", string>>;
 
 /** Which groups mark and how, the shifts they work and the sites they work at. For those who look after everyone. */
 export default async function AttendanceSetup({ searchParams: s }: { searchParams: Query }) {
-  const { viewer } = await requireMover();
+  const { viewer } = await requireMover("TIME");
   const tab: Tab = s.tab && s.tab in TABS ? (s.tab as Tab) : "rules";
   return (
     <>

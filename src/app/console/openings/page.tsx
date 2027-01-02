@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { diskUsed, FULL, listOpenings, placesFilled } from "@/lib/openings/openings";
+import { openingsOf, startsOpenings } from "@/lib/openings/reach";
 import { OPENING_LABEL, OPENING_STATES, OPENING_TONE, type OpeningState } from "@/lib/openings/state";
 import { companyToday, PAGE } from "@/lib/people/access";
 import { showDay, toDay } from "@/lib/people/fields";
@@ -13,16 +14,16 @@ export const metadata = { title: "Openings" };
 const CELL = "max-md:block max-md:!border-0 max-md:!py-0.5"; // as on the Employees page
 
 export default async function Openings({ searchParams: s }: { searchParams: { q?: string; state?: string; page?: string } }) {
-  await requireRole(...HIRING_ROLES);
+  const u = await requireAccess("OPENINGS", "SEE", ...HIRING_ROLES), starts = startsOpenings(u);
   const state = OPENING_STATES.find((x) => x === s.state) ?? "all";
   const q = typeof s.q === "string" ? s.q.slice(0, 120) : "";
   const page = pageOf(s.page);
-  const [{ rows, total, counts }, today, disk] = await Promise.all([listOpenings({ q, state, page }), companyToday(), diskUsed()]);
+  const [{ rows, total, counts }, today, disk] = await Promise.all([listOpenings({ q, state, page, within: openingsOf(u) }), companyToday(), u.role === "STAFF" ? 0 : diskUsed()]);
   const link = (x: { state: OpeningState | "all"; page?: number }) => `/console/openings?${new URLSearchParams({ ...(q && { q }), ...(x.state !== "all" && { state: x.state }), ...(x.page && { page: String(x.page) }) })}`;
   const label = (x: OpeningState) => `${OPENING_LABEL[x]} ${counts[x] ?? 0}`;
   return (
     <>
-      <PageHeader title="Openings" subtitle="Jobs people outside can apply for. You decide who moves into the rounds." actions={<Link href="/console/openings/new" className="btn-primary">New job</Link>} />
+      <PageHeader title="Openings" subtitle="Jobs people outside can apply for. You decide who moves into the rounds." actions={starts && <Link href="/console/openings/new" className="btn-primary">New job</Link>} />
       {disk >= 0.7 && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Storage is {Math.round(disk * 100)}% full. {disk >= FULL ? "Nobody can apply until there is more room." : `At ${FULL * 100}% nobody can apply.`} Add disk space on Railway, then update DATABASE_DISK_GB.</p>}
       <form role="search" className="mb-4 flex gap-2">
         {state !== "all" && <input type="hidden" name="state" value={state} />}
@@ -33,7 +34,7 @@ export default async function Openings({ searchParams: s }: { searchParams: { q?
       {rows.length === 0 ? (
         q || state !== "all"
           ? <Empty title="No jobs match" body="Try another title, location or state." action={<Link href="/console/openings" className="btn-outline">Show all jobs</Link>} />
-          : <Empty title="No jobs yet" body="Create one and share its address." action={<Link href="/console/openings/new" className="btn-primary">New job</Link>} />
+          : !starts ? <Empty title="No jobs yet" body="The jobs you have access to show here." /> : <Empty title="No jobs yet" body="Create one and share its address." action={<Link href="/console/openings/new" className="btn-primary">New job</Link>} />
       ) : (
         <Card pad={false}>
           <table className="table block md:table">

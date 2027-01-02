@@ -20,6 +20,7 @@ export async function middleware(req: NextRequest) {
 
   if (pathname === "/login" && user) return NextResponse.redirect(new URL(homeFor(user.role), req.url));
 
+  // A company-made role gets as far as the page, which names its module (ADR-016).
   // /my is for anyone linked to an employee record, whatever their role: its pages check that (src/lib/people/guard.ts).
   const needs: readonly string[] | null = pathname.startsWith("/account") || /^\/my(\/|$)/.test(pathname) ? [...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"] : /^\/console\/mandates(\/|$)/.test(pathname) ? MANDATE_ROLES : pathname === "/console/to-send" ? [...CONSOLE_ROLES, "RECRUITER"] :pathname.startsWith("/console") ? CONSOLE_ROLES : pathname.startsWith("/me") ? ["CANDIDATE"] : null;
   if (needs) {
@@ -28,7 +29,7 @@ export async function middleware(req: NextRequest) {
       url.searchParams.set("next", pathname + req.nextUrl.search); // keep ?college= from a test link
       return NextResponse.redirect(url);
     }
-    if (!opens(needs, user.role)) return NextResponse.redirect(new URL(homeFor(user.role), req.url));
+    if (!opens(needs, user.role) && !(user.role === "STAFF" && pathname.startsWith("/console"))) return NextResponse.redirect(new URL(homeFor(user.role), req.url));
   }
 
   if (pathname.startsWith("/api/") && !PUBLIC_API.includes(pathname) && !user) {

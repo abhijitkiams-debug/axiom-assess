@@ -109,6 +109,19 @@ t("a candidate hears from whoever owns their job, if that person may see it and 
   await during(`UPDATE "Mandate" SET "assigneeId" = NULL`, `UPDATE "Mandate" SET "assigneeId" = 'ravi'`, async () => assert.equal((await said("mandates"))[0].split(": ")[1], "OWN"));
 });
 
+t("a role the company made is asked what its modules open, and sends for its own mandates only", async () => {
+  const made = (levels: string) => `INSERT INTO "StaffRole"(id, name, levels) VALUES ('made', 'Made', '${levels}') ON CONFLICT (id) DO UPDATE SET levels = EXCLUDED.levels`;
+  const as = async (who: string, was: string, levels: string, fn: () => Promise<void>) => {
+    await w.query(made(levels)); await w.query(`INSERT INTO "StaffAccess"("userId", "roleId", "allOpenings") VALUES ('${who}', 'made', true)`);
+    await during(`UPDATE "User" SET role = 'STAFF' WHERE id = '${who}'`, `UPDATE "User" SET role = '${was}' WHERE id = '${who}'`, fn);
+    await w.query(`DELETE FROM "StaffAccess"`);
+  };
+  await as("neha", "INTERVIEWER", '{"INTERVIEWS":"SEE"}', async () => assert.equal(await one("scorecards"), "neha by -"));
+  await as("neha", "INTERVIEWER", '{"TIME":"MANAGE"}', async () => assert.equal(await one("scorecards"), "NO_PAGE"));
+  await as("ravi", "RECRUITER", '{"FIELD":"MANAGE"}', async () => { assert.equal(await one("mandates"), "ravi by -"); assert.match(await one("expiring"), /by ravi$/); });
+  await as("ravi", "RECRUITER", '{"FIELD":"SEE"}', async () => { assert.equal(await one("mandates"), "NO_PAGE"); assert.match(await one("expiring"), /by -$/); });
+});
+
 t("a candidate who didn't agree to messages isn't written to", async () => {
   await prisma.application.updateMany({ data: { consentText: "I agree." } });
   for (const k of ["documents", "verifications", "expiring"] as const) assert.equal(await one(k), "NO_CONSENT", k);

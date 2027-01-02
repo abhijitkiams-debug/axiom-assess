@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { showDay } from "@/lib/people/fields";
@@ -22,7 +22,7 @@ const people = (n: number) => `${n.toLocaleString("en-IN")} ${n === 1 ? "person"
 
 /** One policy for HR: its draft, who has accepted it among the people they look after, and every version. */
 export default async function PolicyPage({ params, searchParams: s }: { params: { id: string }; searchParams: Query }) {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("LETTERS", "SEE");
   const [p] = await policyList(viewer, params.id);
   if (!p) notFound();
   const writes = mayPublish(viewer), base = `/console/policies/${p.id}`, { draft } = p;
@@ -131,7 +131,7 @@ function Accepting({ rows, yes, s, base, id, today, mine }: { mine: boolean; row
   const signer = rows.find((r) => r.employeeId === s.paper && r.manage && r.state !== "accepted");
   return (
     <section aria-label="Who has accepted">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold text-ink-900">Who has accepted</h2>{tabs.length > 0 && <a href={`/api/export/policies?policy=${id}`} className="btn-ghost btn-sm">Download</a>}</div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold text-ink-900">Who has accepted</h2>{tabs.length > 0 && <Link href={`/api/export/policies?policy=${id}`} className="btn-ghost btn-sm">Download</Link>}</div>
       {tabs.length === 0 ? <Empty title="Nobody has to accept it yet" body="It has not started, or it reaches nobody you look after." /> : (
         <>
           {signer && (

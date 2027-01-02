@@ -9,6 +9,7 @@ import { checked, type Checked } from "../offers/files";
 import { fill, knownBlanks } from "../offers/letter";
 import { cleanTyped, recordTerms, type FromTemplate, type Typed } from "../offers/offers";
 import { unprintable } from "../offers/pdf";
+import { readsLetter } from "../offers/reach";
 import { findPeople, inScope, mayManage, personOn, type Viewer } from "../people/access";
 import { log, peopleWrite, Refused, type Tx } from "../people/changes";
 import { showDay } from "../people/fields";
@@ -124,9 +125,9 @@ export async function releaseMany(v: Viewer, ids: string[]): Promise<{ released:
 
 /** Is this number ours? The letter it belongs to, within the people this HR user looks after. */
 export async function findNumber(v: Viewer, number: string) {
-  const f = v.scope && number.trim() ? await prisma.employeeFile.findFirst({ where: { number: number.trim() }, select: { id: true, name: true, number: true, employeeId: true, createdAt: true, releasedAt: true, exit: { select: { state: true } } } }) : null;
+  const f = v.scope && number.trim() ? await prisma.employeeFile.findFirst({ where: { number: number.trim() }, select: { id: true, name: true, purpose: true, number: true, employeeId: true, createdAt: true, releasedAt: true, exit: { select: { state: true } } } }) : null;
   const p = f && (await theirs(v, f.employeeId));
-  return p ? { id: f.id, name: f.name, number: f.number!, person: p.name, employeeId: p.id, madeAt: f.createdAt, releasedAt: f.releasedAt, stands: !f.exit || f.exit.state === "CONFIRMED" } : null;
+  return p ? { id: f.id, name: f.name, number: f.number!, person: p.name, employeeId: p.id, madeAt: f.createdAt, releasedAt: f.releasedAt, stands: !f.exit || f.exit.state === "CONFIRMED", opens: !v.staff || readsLetter(v.staff, f.purpose) } : null;
 }
 
 /* ------------------------------ Several at once ------------------------------ */

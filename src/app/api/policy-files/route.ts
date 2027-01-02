@@ -5,7 +5,7 @@ import { recordPaper, saveDraft } from "@/lib/policies/policies";
 
 /** From HR: the draft of a policy, written or a PDF, or a copy someone signed on paper. The library checks what this HR user may do. */
 export async function POST(req: Request) {
-  return offerUpload(req, async (v, _, f) => {
+  return offerUpload(req, ["LETTERS"], async (v, _, f) => {
     if (f.get("what") === "paper") {
       const scan = await readUpload(f.get("file"), ["pdf", "jpg", "png"]);
       if ("error" in scan) return refuse(scan.error);

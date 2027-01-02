@@ -102,3 +102,9 @@ specs, code names and UI text.
 | Accountable person | Who answers for the agent, with a stand-in. What nobody does or sends comes to them. | setting `agent` |
 | Replaced | The place of someone who backed out, opened again. Not a new request. | `Replacement` |
 | Kept apart | TDS and the agency's fee: recorded with the salary, never in a letter. | `OfferPay.apart` |
+| Module | A part of Axiom a role opens: Campus drives, Openings, Time and leave and so on, 15 in all. | `src/lib/modules.ts` |
+| See, Manage | The two levels of a module. Manage includes See. No access is neither. | `StaffRole.levels` |
+| Reach | Whose records someone opens: organisations, jobs, mandates, employees. It belongs to the person, not the role. | `StaffAccess`, `EmployeeAccess` |
+| Tick | What is never part of a module: Salary offered, Personal papers, Downloads. | `StaffRole.ticks` |
+| Axiom's roles | Company Admin, HR, Field recruiter, Interviewer, Viewer, Organisation Admin. They can be copied, not changed. | `src/lib/roles/fixed.ts` |
+| Given to | The people a job is given to, where their role reaches only jobs given to them. | `OpeningPerson` |

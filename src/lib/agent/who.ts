@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import { HIRING_ROLES, MANDATE_ROLES } from "../access";
 import { prisma } from "../db";
 import type { Row } from "../home/lines";
+import { may, staffFrom, type Level, type Module, type Staff } from "../modules";
 import { inScope, type Scope, type Viewer } from "../people/access";
 import type { Day } from "../people/fields";
 import type { Role } from "../session";
@@ -28,9 +29,15 @@ type Offered = { entityId: string | null; locationId: string | null };
 type Act = { row: Row; ref?: string; employeeId?: string | null; userId?: string | null; desk?: boolean; candidate?: { userId: string | null; driveId: string | null; offer?: Offered } };
 type Task = { id: string; owner: string; ownerId: string | null; deskId: string | null; managed: string | null; managerId: string | null };
 
-const INTERVIEWS: readonly Role[] = [...HIRING_ROLES, "INTERVIEWER"];
+type Opener = { roles: readonly Role[]; module: Module; level: Level };
+const INTERVIEWS: Opener = { roles: [...HIRING_ROLES, "INTERVIEWER"], module: "INTERVIEWS", level: "SEE" }, FIELD: Opener = { roles: MANDATE_ROLES, module: "FIELD", level: "MANAGE" };
 /** Who can open the page a kind is done on, where not everyone with a record can. */
-const OPENS: Partial<Record<Kind, readonly Role[]>> = { times: INTERVIEWS, scorecards: INTERVIEWS, nobody: INTERVIEWS, jobs: HIRING_ROLES, mandates: MANDATE_ROLES, stages: MANDATE_ROLES };
+const OPENS: Partial<Record<Kind, Opener>> = { times: INTERVIEWS, scorecards: INTERVIEWS, nobody: INTERVIEWS, jobs: { roles: HIRING_ROLES, module: "OPENINGS", level: "MANAGE" }, mandates: FIELD, stages: FIELD };
+type Account = { role: Role; staff: Staff | null };
+const opens = (o: Opener, u: Account) => o.roles.includes(u.role) || may(u, o.module, o.level);
+/** A company-made role writes to a candidate only where it reaches every one of that kind, and may see what the message is about. */
+const owns = (u: Account, campus: boolean, offer: boolean) =>
+  HIRING_ROLES.some((r) => r === u.role) || (may(u, offer ? "OFFERS" : "INTERVIEWS", "SEE") && may(u, campus ? "CAMPUS" : "OPENINGS", "MANAGE") && (campus ? u.staff?.organisations : u.staff?.openings) === null);
 
 /** Over employees_as_of() t: on leave the whole of that day. Half a day off is a day they are here. */
 export const AWAY = (day: Day) => Prisma.sql`((SELECT count(*) FROM "LeaveDay" l JOIN "LeaveRequest" r ON r."id" = l."requestId" WHERE l."employeeId" = t."id" AND l."day" = ${day}::date AND r."state" = 'APPROVED') >= 2)`;
@@ -100,8 +107,8 @@ export async function whoFor(kind: Kind, all: Row[], today: Day): Promise<Asked[
   const byAccount = new Map([...people.values()].flatMap((p) => (p.userId ? [[p.userId, p] as const] : []))), byCandidate = new Map([...people.values()].flatMap((p) => (p.candidateId ? [[p.candidateId, p] as const] : [])));
   const drives = [...new Set(acts.flatMap((a) => a.candidate?.driveId ?? []))], candidates = [...new Set(acts.flatMap((a) => a.candidate?.userId ?? []))];
   const [jobs, agreed] = !acts.some((a) => a.candidate) ? [[], []] : await Promise.all([
-    prisma.$queryRaw<{ id: string; ownerId: string; place: string | null; mandate: boolean; assigneeId: string | null }[]>`
-      SELECT d."id", COALESCE(p."createdById", d."createdById") AS "ownerId", p."locationId" AS place, m."id" IS NOT NULL AS mandate, m."assigneeId" FROM "Drive" d LEFT JOIN "Opening" p ON p."driveId" = d."id" LEFT JOIN "Mandate" m ON m."openingId" = p."id" WHERE d."id" = ANY(${drives})`,
+    prisma.$queryRaw<{ id: string; ownerId: string; place: string | null; campus: boolean; mandate: boolean; assigneeId: string | null }[]>`
+      SELECT d."id", p."id" IS NULL AS campus, COALESCE(p."createdById", d."createdById") AS "ownerId", p."locationId" AS place, m."id" IS NOT NULL AS mandate, m."assigneeId" FROM "Drive" d LEFT JOIN "Opening" p ON p."driveId" = d."id" LEFT JOIN "Mandate" m ON m."openingId" = p."id" WHERE d."id" = ANY(${drives})`,
     prisma.$queryRaw<{ key: string }[]>`
       SELECT a."userId" || ' ' || p."driveId" AS key FROM "Application" a JOIN "Opening" p ON p."id" = a."openingId" LEFT JOIN "FieldIdentity" i ON i."applicationId" = a."id"
       WHERE a."userId" = ANY(${candidates}) AND (strpos(a."consentText", ${MAY_WRITE}) > 0 OR strpos(i."consentText", ${MAY_WRITE}) > 0)`,
@@ -113,7 +120,8 @@ export async function whoFor(kind: Kind, all: Row[], today: Day): Promise<Asked[
     return { ...a, person: p, asked: a.employeeId ? p?.userId ?? null : c ? p?.userId ?? c.userId : a.userId ?? null };
   });
   const users = new Map((await prisma.user.findMany({
-    where: { id: { in: [...new Set([...found.flatMap((a) => a.asked ?? []), ...jobs.flatMap((j) => [j.ownerId, j.assigneeId ?? []].flat())])] } }, select: { id: true, role: true, active: true, workReminder: { select: { off: true } }, employeeAccess: { select: { everyone: true, entityIds: true, locationIds: true } } } })).map((u) => [u.id, u]));
+    where: { id: { in: [...new Set([...found.flatMap((a) => a.asked ?? []), ...jobs.flatMap((j) => [j.ownerId, j.assigneeId ?? []].flat())])] } }, select: { id: true, role: true, active: true, workReminder: { select: { off: true } }, employeeAccess: { select: { everyone: true, entityIds: true, locationIds: true } },
+      staffAccess: { include: { role: { select: { name: true, levels: true, ticks: true } } } } } })).map((u) => [u.id, { ...u, staff: u.staffAccess && staffFrom(u.staffAccess.role, u.staffAccess, []) }]));
 
   /** Their manager today, or the next one up who is here and can sign in. */
   const above = (p: Person): string | null => {
@@ -127,17 +135,17 @@ export async function whoFor(kind: Kind, all: Row[], today: Day): Promise<Asked[
   /** Whoever owns a candidate's job, if they are here and may see what it is about (BR-5). */
   const owner = (c: NonNullable<Act["candidate"]>): string | null => {
     const job = jobOf.get(c.driveId ?? ""), u = users.get((job?.mandate ? job.assigneeId : job?.ownerId) ?? ""), p = byAccount.get(u?.id ?? "");
-    if (!job || !u?.active || p?.away || p?.status === "left" || !(job.mandate ? MANDATE_ROLES : HIRING_ROLES as readonly Role[]).some((r) => r === u.role)) return null;
+    if (!job || !u?.active || p?.away || p?.status === "left" || !(job.mandate ? opens(FIELD, u) : owns(u, job.campus, !!c.offer))) return null;
     const scope: Scope | null = u.role === "SUPER_ADMIN" || u.employeeAccess?.everyone ? "all" : u.employeeAccess;
     return job.mandate || !c.offer || inScope(scope, c.offer) ? u.id : null;
   };
   return found.map(({ row, ref = row.id, desk = false, candidate: c, person: p, asked, employeeId }) => {
-    const u = users.get(asked ?? ""), staff = !c || !!p, opens = pageOf([{ kind, day: row.since, staff, desk }]);
+    const u = users.get(asked ?? ""), staff = !c || !!p, needs = OPENS[kind], page = pageOf([{ kind, day: row.since, staff, desk }]);
     const why = (): Why | null => {
       if (ripe(kind, row, today) === "over") return "OVER";
       if (!employeeId && !c && !asked) return "OWN";
       if (!u?.active || (employeeId && !here(p))) return "NO_SIGNIN";
-      if (opens.startsWith("/me") ? u.role !== "CANDIDATE" || u.id !== c?.userId : OPENS[kind] && !OPENS[kind].includes(u.role)) return "NO_PAGE";
+      if (page.startsWith("/me") ? u.role !== "CANDIDATE" || u.id !== c?.userId : needs && !opens(needs, u)) return "NO_PAGE";
       if (u.workReminder?.off) return "NO_REMINDERS";
       return !staff && !yes.has(`${c!.userId} ${c!.driveId}`) ? "NO_CONSENT" : null;
     };

@@ -3,6 +3,7 @@ import { useEffect, useState, useTransition } from "react";
 import type { ActionResult } from "@/app/console/actions";
 import { fillRoster, publishRoster, saveRoster } from "@/app/my/attendance-actions";
 import { Notice } from "@/components/forms";
+import { useReadOnly } from "@/components/ReadOnly";
 import { Badge, Card, cx } from "@/components/ui";
 import { saysShift } from "@/lib/attendance/day";
 import type { Cell, Week } from "@/lib/attendance/rosters";
@@ -17,7 +18,7 @@ type Edit = { employeeId: string; day: string; was: string; value: string };
 
 /** One team's week: fill it, change days, publish it. Drafts are seen by nobody else. */
 export default function RosterGrid({ team, week }: { team: string; week: Week }) {
-  const [busy, start] = useTransition();
+  const [busy, start] = useTransition(), looks = useReadOnly();
   const [state, setState] = useState<ActionResult>();
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   // Someone else changed that day after it was edited here: theirs stands, and the cell says so.
@@ -57,10 +58,10 @@ export default function RosterGrid({ team, week }: { team: string; week: Week })
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        {week.empty > 0 && <button type="button" className="btn-outline" disabled={busy || waits} onClick={() => run(() => fillRoster(team, week.monday))}>Fill {week.empty} empty {week.empty === 1 ? "day" : "days"}</button>}
+        {week.empty > 0 && !looks && <button type="button" className="btn-outline" disabled={busy || waits} onClick={() => run(() => fillRoster(team, week.monday))}>Fill {week.empty} empty {week.empty === 1 ? "day" : "days"}</button>}
         {waits && <button type="button" className="btn-primary" disabled={busy} onClick={save}>{busy ? "Saving…" : `Save ${dirty.length} ${dirty.length === 1 ? "change" : "changes"}`}</button>}
         {waits && <button type="button" className="btn-ghost" disabled={busy} onClick={() => setEdits({})}>Undo them</button>}
-        {week.drafts > 0 && !waits && <button type="button" className="btn-primary" disabled={busy} onClick={() => { if (window.confirm(`Publish ${week.drafts} ${week.drafts === 1 ? "day" : "days"}? Each person sees their own days, and attendance and leave go by them from then on. Leave on a day that is now off goes back to the person.`)) run(() => publishRoster(team, week.monday)); }}>{busy ? "Saving…" : "Publish the week"}</button>}
+        {week.drafts > 0 && !waits && !looks && <button type="button" className="btn-primary" disabled={busy} onClick={() => { if (window.confirm(`Publish ${week.drafts} ${week.drafts === 1 ? "day" : "days"}? Each person sees their own days, and attendance and leave go by them from then on. Leave on a day that is now off goes back to the person.`)) run(() => publishRoster(team, week.monday)); }}>{busy ? "Saving…" : "Publish the week"}</button>}
         <span className="text-sm text-ink-500">{waits ? "Not saved yet." : week.drafts > 0 ? `${week.drafts} ${week.drafts === 1 ? "day is" : "days are"} still a draft.` : week.empty > 0 ? "Filling takes each person’s usual days and shift." : "Nothing waits to be published."}</span>
       </div>
       <Notice state={state} />
@@ -82,7 +83,7 @@ export default function RosterGrid({ team, week }: { team: string; week: Week })
                       <td key={c.day} className={cx(CELL, !c.here && "max-md:!hidden")}>
                         <span className="w-14 shrink-0 text-xs text-ink-500 md:hidden" aria-hidden>{weekday(c.day)} {Number(c.day.slice(8))}</span>
                         <div className="min-w-0 flex-1 md:min-w-24">
-                          {!c.here ? <span className="text-ink-500" title="Not working here then">—</span> : !c.open ? <span className="block py-1.5 text-ink-500">{said(c)}</span> : (
+                          {!c.here ? <span className="text-ink-500" title="Not working here then">—</span> : looks || !c.open ? <span className="block py-1.5 text-ink-500">{said(c)}</span> : (
                             <select className={cx("input !rounded-lg !bg-[right_0.5rem_center] !py-1.5 !pl-2.5 !pr-7 md:!bg-[right_0.25rem_center] md:!pl-2 md:!pr-5 md:!text-xs", mine && "!border-brand-400 bg-brand-50", value === "0" && "text-ink-500")} aria-label={`${r.name}, ${weekday(c.day)} ${showDay(c.day)}`} aria-describedby={notes.length ? at : undefined} value={value} disabled={busy} onChange={(e) => edit(r.id, c, e.target.value)}>
                               {c.state !== "published" && <option value="">Empty</option>}
                               <option value="0">Day off</option>

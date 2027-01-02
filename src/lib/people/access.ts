@@ -6,8 +6,9 @@
 import { Prisma } from "@prisma/client";
 import { companyId, prisma } from "../db";
 import { isId } from "../access";
+import { may, type Level, type Module } from "../modules";
 import type { SessionUser } from "../session";
-import { Refused, type Actor } from "./changes";
+import { Refused } from "./changes";
 import { COLUMN, todayIn, type Day, type EmploymentType, type Kind, type Status } from "./fields";
 
 /** A row of employees_as_of(). */
@@ -26,15 +27,17 @@ export type Viewer = {
   employed: boolean;
   selves: string[]; // records that are, or by their work email look like, their own: never theirs to manage (BR-5)
   reports: string[]; // everyone under them today, directly or not
+  staff?: Pick<SessionUser, "id" | "role" | "staff">; // a company-made role, for what goes by its modules as well
 };
 
 export const companyZone = async (db: Pick<typeof prisma, "company"> = prisma): Promise<string> => (await db.company.findUniqueOrThrow({ where: { id: companyId() }, select: { timeZone: true } })).timeZone;
 export const companyToday = async (): Promise<Day> => todayIn(await companyZone());
 
-export async function viewerFor(u: Pick<SessionUser, "id" | "role" | "email">, on?: Day): Promise<Viewer> {
+/** `module`: what they came for. Without one a company-made role looks after nobody, so what is under /my stays as it is for everyone. */
+export async function viewerFor(u: Pick<SessionUser, "id" | "role" | "email" | "staff">, on?: Day, module?: Module): Promise<Viewer> {
   const today = on ?? (await companyToday());
   const [grant, mine] = await Promise.all([
-    u.role === "HR" ? prisma.employeeAccess.findUnique({ where: { userId: u.id } }) : null,
+    u.role === "HR" || (module && may(u, module, "SEE")) ? prisma.employeeAccess.findUnique({ where: { userId: u.id } }) : null,
     prisma.employee.findMany({ where: { OR: [{ userId: u.id }, ...(u.email ? [{ workEmail: u.email.toLowerCase() }] : [])] }, select: { id: true } }),
   ]);
   const own = await Promise.all(mine.map((r) => personOn(r.id, today))); // one by one: that is quick, everyone at once is not
@@ -53,8 +56,12 @@ export async function viewerFor(u: Pick<SessionUser, "id" | "role" | "email">, o
     employed: me?.status === "active" || me?.status === "notice",
     selves: own.map((r) => r.id),
     reports: reports.map((r) => r.id),
+    ...(u.role === "STAFF" && { staff: { id: u.id, role: u.role, staff: u.staff } }),
   };
 }
+
+/** For what someone may do for themself or for those they look after: a company-made role looks after people here only with the module at this level. */
+export const viewerWith = (u: Pick<SessionUser, "id" | "role" | "email" | "staff">, module: Module, level: Level = "MANAGE"): Promise<Viewer> => viewerFor(u, undefined, may(u, module, level) ? module : undefined);
 
 type Target = Pick<Person, "id" | "entityId" | "locationId" | "status">;
 /** An empty list means any; when both are chosen, both must match. Someone with no place yet is in nobody's chosen places. */
@@ -99,8 +106,8 @@ export async function personOn(id: string, day: Day): Promise<Person> {
 }
 
 /** Unretired structure to choose from. */
-export async function structureChoices() {
-  const items = await prisma.orgItem.findMany({ where: { retiredOn: null }, orderBy: { name: "asc" }, select: { id: true, kind: true, name: true } });
+export async function structureChoices(chosen: string[] = []) {
+  const items = await prisma.orgItem.findMany({ where: { OR: [{ retiredOn: null }, { id: { in: chosen } }] }, orderBy: { name: "asc" }, select: { id: true, kind: true, name: true } });
   return { ...Object.groupBy(items, (i) => i.kind) }; // a plain object: React won't send groupBy's own kind to the browser
 }
 
@@ -118,6 +125,22 @@ export async function managerFrom(v: Viewer, label: string, otherwise = "Choose 
   const [m] = await prisma.$queryRaw<{ id: string }[]>`SELECT t."id" FROM employees_as_of(${v.today}::date) t WHERE lower(t."number") = lower(${number}) AND ${pickable(v)}`;
   if (!m) throw new Refused(otherwise);
   return m.id;
+}
+
+/** A manager answers leave and more for everyone under them. A company-made role never does by itself (ADR-016, D2), so it puts nobody under the person who has it. */
+export function notUnder(v: Viewer, managerId: string | null): void {
+  if (v.staff && managerId && (v.selves.includes(managerId) || v.reports.includes(managerId))) throw new Refused("That puts them under you, so somebody else has to do it. Ask HR or a Company Admin.");
+}
+/** The same for taking back or moving a change of manager: an earlier one may then hold again. */
+export async function notBack(v: Viewer, employeeId: string, changeId: string): Promise<void> {
+  if (!v.staff) return;
+  for (const r of await prisma.employmentChange.findMany({ where: { employeeId, field: "MANAGER", current: true, id: { not: changeId } }, select: { managerId: true } })) notUnder(v, r.managerId);
+}
+/** A manager for someone, as chosen. */
+export async function bossFrom(v: Viewer, label: string): Promise<string> {
+  const id = await managerFrom(v, label);
+  notUnder(v, id);
+  return id;
 }
 
 export const PAGE = 50;
@@ -161,21 +184,3 @@ export async function listDirectory(v: Viewer, q: string, page: number): Promise
   return { rows, total: n };
 }
 
-/** Company Admin decides which HR user may see employees; null takes it away. The caller checks that it is Company Admin asking. */
-export async function setEmployeeAccess(actor: Actor, userId: string, x: { everyone: boolean; entityIds: string[]; locationIds: string[] } | null) {
-  const grant = x && { everyone: x.everyone, entityIds: x.everyone ? [] : [...new Set(x.entityIds)], locationIds: x.everyone ? [] : [...new Set(x.locationIds)] };
-  if (grant && !grant.everyone) {
-    if (!grant.entityIds.length && !grant.locationIds.length) throw new Refused("Choose at least one legal entity or location, or everyone.");
-    for (const [kind, ids, label] of [["LEGAL_ENTITY", grant.entityIds, "legal entities"], ["LOCATION", grant.locationIds, "locations"]] as const) {
-      if ((await prisma.orgItem.count({ where: { kind, id: { in: ids } } })) !== ids.length) throw new Refused(`Choose ${label} from the list.`);
-    }
-  }
-  await prisma.$transaction(async (tx) => {
-    // Held until saved, so a role change at the same moment cannot leave the access behind.
-    const [user] = await tx.$queryRaw<{ role: string }[]>`SELECT "role"::text AS role FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
-    if (user?.role !== "HR") throw new Refused("Employee access is for HR users. Reload the page.");
-    if (grant) await tx.employeeAccess.upsert({ where: { userId }, create: { userId, grantedById: actor.id, ...grant }, update: { grantedById: actor.id, ...grant } });
-    else await tx.employeeAccess.deleteMany({ where: { userId } });
-    await tx.auditLog.create({ data: { actorId: actor.id, action: "employee.access", entity: "user", entityId: userId, meta: grant ?? { none: true } } });
-  });
-}

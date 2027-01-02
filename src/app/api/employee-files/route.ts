@@ -11,7 +11,7 @@ import { day, refuse, text } from "@/lib/people/form";
  * makeLetterFor and addDocument check that they are this HR's.
  */
 export async function POST(req: Request) {
-  return offerUpload(req, async (v, _, f) => {
+  return offerUpload(req, ["LETTERS"], async (v, _, f) => {
     const employeeId = text(f, "employeeId", 64);
     if (f.has("what")) {
       const x = { what: text(f, "what", 20), day: day(f, "day", "the day on the document"), name: text(f, "name", 80), seen: f.get("seen") === "1" };

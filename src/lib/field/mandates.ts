@@ -37,7 +37,7 @@ const FILLED = Prisma.sql`${VISITED} >= p."places"`;
 export const STATUS = Prisma.sql`CASE WHEN ${FILLED} THEN 'FILLED' WHEN p."state" = 'CLOSED' THEN 'CANCELLED' WHEN p."state" = 'PAUSED' THEN 'HOLD' ELSE 'OPEN' END`;
 export const over = (filled: boolean) => `This mandate is ${filled ? "filled and closed" : "cancelled"}.`;
 /** Who a mandate can be given to. */
-export const CAN_BE_GIVEN = { active: true, role: { in: ["RECRUITER", "HR", "SUPER_ADMIN"] } } satisfies Prisma.UserWhereInput;
+export const CAN_BE_GIVEN = { active: true, OR: [{ role: { in: ["RECRUITER", "HR", "SUPER_ADMIN"] } }, { role: "STAFF", staffAccess: { role: { levels: { path: ["FIELD"], equals: "MANAGE" } } } }] } satisfies Prisma.UserWhereInput;
 export const assignees = () => prisma.user.findMany({ where: CAN_BE_GIVEN, orderBy: [{ role: "desc" }, { name: "asc" }], select: { id: true, name: true, role: true } });
 
 const log = (tx: Tx, actor: Actor, action: string, id: string, meta: Prisma.InputJsonObject = {}) =>
@@ -165,8 +165,9 @@ export type MandateRow = {
   id: string; openingId: string; driveId: string; number: number; code: string; kind: MandateKind; city: string; state: string; lender: string; places: number; filled: number; /** Places opened again, by HR. */ replaced: number; closed: boolean; assigneeId: string | null; assignee: string | null;
   openOn: Day; targetOn: Day; priority: Priority; status: MandateStatus; daysOpen: number; /** Below 0: past it. */ toTarget: number; stages: Record<Stage, number>;
 };
-/** Nobody can sign in as them any more, or it was never given. */
-export const NOT_GIVEN = Prisma.sql`(u."id" IS NULL OR NOT u."active" OR u."role" NOT IN ('RECRUITER', 'HR', 'SUPER_ADMIN'))`;
+/** Nobody can sign in as them any more, or it was never given: the reverse of CAN_BE_GIVEN. */
+export const NOT_GIVEN = Prisma.sql`(u."id" IS NULL OR NOT u."active" OR NOT (u."role" IN ('RECRUITER', 'HR', 'SUPER_ADMIN') OR (u."role" = 'STAFF' AND EXISTS (
+  SELECT 1 FROM "StaffAccess" sa JOIN "StaffRole" sr ON sr."id" = sa."roleId" WHERE sa."userId" = u."id" AND sr."levels"->>'FIELD' = 'MANAGE'))))`;
 export const FROM = Prisma.sql`"Mandate" m JOIN "Opening" p ON p."id" = m."openingId" JOIN "FieldItem" c ON c."id" = m."cityId" JOIN "FieldItem" s ON s."id" = c."parentId" JOIN "FieldItem" l ON l."id" = m."lenderId" LEFT JOIN "User" u ON u."id" = m."assigneeId"`;
 
 async function rowsOf(where: Prisma.Sql, today: Day, tail = Prisma.empty): Promise<MandateRow[]> {

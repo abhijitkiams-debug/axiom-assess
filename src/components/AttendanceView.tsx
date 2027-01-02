@@ -4,6 +4,7 @@ import type { DayRow, MarkRow } from "@/lib/attendance/days";
 import type { Fixed } from "@/lib/attendance/views";
 import { showDay } from "@/lib/people/fields";
 import { ActionForm, Submit } from "@/components/forms";
+import { Looked } from "@/components/ReadOnly";
 import { Badge, Card, Field } from "@/components/ui";
 import { settle } from "@/app/console/attendance-actions";
 
@@ -69,7 +70,8 @@ export function Fixes({ rows, title, end }: { rows: Fixed[]; title: string; end?
 
 /** HR ticks days in `children` and says how they count. */
 export function Settle({ children }: { children: ReactNode }) {
-  return (
+  return (<>
+    <Looked>{children}</Looked>
     <ActionForm action={settle}>
       {children}
       <Card title="Settle the days ticked" className="mt-6">
@@ -82,5 +84,5 @@ export function Settle({ children }: { children: ReactNode }) {
         <div className="mt-4"><Submit>Settle</Submit></div>
       </Card>
     </ActionForm>
-  );
+  </>);
 }

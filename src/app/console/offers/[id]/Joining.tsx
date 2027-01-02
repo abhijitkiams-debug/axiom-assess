@@ -8,9 +8,11 @@ import { Badge, Card, cx, Facts, Field, fmtDate } from "@/components/ui";
 import { deskChoices } from "@/lib/desks/desks";
 import type { Offer } from "@/lib/offers/access";
 import { CHECKS, missingOf, readyToJoin, staleTerms, suggestRehire, type Joining } from "@/lib/offers/joining";
+import { checksDocuments, mayDo, readsFile } from "@/lib/offers/reach";
 import { listTemplates } from "@/lib/offers/templates";
 import { managerChoices, pickLabel, structureChoices, type Viewer } from "@/lib/people/access";
 import { showDay, toDay } from "@/lib/people/fields";
+import type { SessionUser } from "@/lib/session";
 import { acceptDocument, askAgain, holdJoining, liftHold, moveJoining, recordNoShow, removeJoiningTask, saveCheck, saveJoiningTask } from "../../offer-actions";
 
 /* From accepted to the first day, and the letter after it. Shown on the offer, to whoever may see the offer. */
@@ -19,7 +21,8 @@ const REVIEW = { WAITING: ["To check", "amber"], ACCEPTED: ["Accepted", "green"]
 const LINK = "font-semibold text-brand-700 hover:underline";
 type Props = { o: Offer; j: Joining; base: string; viewer: Viewer };
 
-export async function JoiningCards({ o, j, base, viewer }: Props) {
+export async function JoiningCards({ o, j, base, viewer, user }: Props & { user: Pick<SessionUser, "role" | "staff"> }) {
+  const works = mayDo(user, "follow"), appoints = mayDo(user, "appoint"), checks = checksDocuments(user), letters = readsFile(user, "APPOINTMENT"), documents = readsFile(user, "DOCUMENT");
   const before = o.state === "ACCEPTED";
   const ready = readyToJoin(j) && !(await staleTerms(o, j.joinOn)).length;
   const missing = missingOf(j);
@@ -36,10 +39,10 @@ export async function JoiningCards({ o, j, base, viewer }: Props) {
               ["Background check", <>{CHECKS[j.check]}{j.checkNote && <span className="block whitespace-pre-line font-normal text-ink-700">{j.checkNote}</span>}</>],
               ...(j.hold ? [["On hold", j.hold] as [string, string]] : []),
             ]} />
-            <div className="mt-5 flex flex-wrap gap-2">
+            {works && <div className="mt-5 flex flex-wrap gap-2">
               {open("move", "Move date")}{open("check", "Background check")}
               {j.hold ? <ActionButton action={liftHold.bind(null, o.id, o.revision)}>Lift hold</ActionButton> : open("hold", "Put on hold")}
-            </div>
+            </div>}
             <p className="mt-4 text-sm text-ink-500">
               {j.hold ? "Lift the hold to record them as joined." : j.joinOn > viewer.today ? `You can record them as joined from ${showDay(j.joinOn)}.` : "Press Joined once they are here."} What they fill in goes on their employee record then.
             </p>
@@ -49,12 +52,12 @@ export async function JoiningCards({ o, j, base, viewer }: Props) {
             {j.signedId ? (
               <>
                 <p className="text-sm text-ink-700">{j.recordedById ? "Recorded as signed on paper" : `Signed by ${j.signedName}`} on {fmtDate(j.signedAt)}.</p>
-                <p className="mt-3 flex flex-wrap gap-4 text-sm">{j.letter && !j.recordedById && <a href={`/api/offer-files/${j.letter.id}`} className={LINK}>Download letter</a>}<a href={`/api/offer-files/${j.signedId}`} className={LINK}>Download signed copy</a></p>
+                {letters && <p className="mt-3 flex flex-wrap gap-4 text-sm">{j.letter && !j.recordedById && <a href={`/api/offer-files/${j.letter.id}`} className={LINK}>Download letter</a>}<a href={`/api/offer-files/${j.signedId}`} className={LINK}>Download signed copy</a></p>}
               </>
             ) : (
               <>
-                <p className="text-sm text-ink-700">{j.letter ? <>Waiting for them to sign. They find it where they sign in. <a href={`/api/offer-files/${j.letter.id}`} className={LINK}>Download letter</a></> : "They have none yet."}</p>
-                <div className="mt-4 flex flex-wrap gap-2">{open("letter", j.letter ? "Replace letter" : "Give a letter")}{open("signed", "Signed on paper")}</div>
+                <p className="text-sm text-ink-700">{j.letter ? <>Waiting for them to sign. They find it where they sign in. {letters && <a href={`/api/offer-files/${j.letter.id}`} className={LINK}>Download letter</a>}</> : "They have none yet."}</p>
+                {appoints && <div className="mt-4 flex flex-wrap gap-2">{open("letter", j.letter ? "Replace letter" : "Give a letter")}{open("signed", "Signed on paper")}</div>}
               </>
             )}
           </Card>
@@ -71,10 +74,10 @@ export async function JoiningCards({ o, j, base, viewer }: Props) {
                     {files.map((f) => (
                       <div key={f.id} className="mt-2">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                          <a href={`/api/offer-files/${f.id}`} className={`min-w-0 [overflow-wrap:anywhere] ${LINK}`}>{f.name}</a>
+                          {documents ? <a href={`/api/offer-files/${f.id}`} className={`min-w-0 [overflow-wrap:anywhere] ${LINK}`}>{f.name}</a> : <span className="text-ink-700">Sent</span>}
                           <Badge tone={REVIEW[f.review][1]}>{REVIEW[f.review][0]}</Badge>
-                          {f.review !== "ACCEPTED" && <ActionButton action={acceptDocument.bind(null, o.id, o.revision, f.id)}>Accept<span className="sr-only"> {f.name}</span></ActionButton>}
-                          {f.review !== "AGAIN" && <Link href={`${base}?do=again&file=${f.id}`} scroll={false} className="btn-ghost btn-sm">Ask again<span className="sr-only"> for {f.name}</span></Link>}
+                          {checks && f.review !== "ACCEPTED" && <ActionButton action={acceptDocument.bind(null, o.id, o.revision, f.id)}>Accept<span className="sr-only"> {f.name}</span></ActionButton>}
+                          {checks && f.review !== "AGAIN" && <Link href={`${base}?do=again&file=${f.id}`} scroll={false} className="btn-ghost btn-sm">Ask again<span className="sr-only"> for {f.name}</span></Link>}
                         </div>
                         {f.reviewReason && <p className="mt-1 break-words text-ink-700">{f.reviewReason}</p>}
                       </div>
@@ -86,7 +89,7 @@ export async function JoiningCards({ o, j, base, viewer }: Props) {
           )}
         </Card>
       </div>
-      <Card title={late ? `Tasks, ${late} late` : "Tasks"} action={open("task", "Add task")} pad={false}>
+      <Card title={late ? `Tasks, ${late} late` : "Tasks"} action={works && open("task", "Add task")} pad={false}>
         {j.tasks.length === 0 ? <p className="p-5 text-sm text-ink-500">No tasks for this person.</p> : (
           <ul className="divide-y divide-ink-100">
             {j.tasks.map((t) => (
@@ -97,7 +100,7 @@ export async function JoiningCards({ o, j, base, viewer }: Props) {
                 </div>
                 {!t.done && t.due < viewer.today && <Badge tone="red">Late</Badge>}
                 <ActionButton action={tickJoiningTask.bind(null, t.id, !t.done)}>{t.done ? "Not done" : "Done"}<span className="sr-only"> {t.name}</span></ActionButton>
-                <Link href={`${base}?do=task&task=${t.id}`} scroll={false} className="btn-ghost btn-sm">Edit<span className="sr-only"> {t.name}</span></Link>
+                {works && <Link href={`${base}?do=task&task=${t.id}`} scroll={false} className="btn-ghost btn-sm">Edit<span className="sr-only"> {t.name}</span></Link>}
               </li>
             ))}
           </ul>

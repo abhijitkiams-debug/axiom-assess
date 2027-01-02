@@ -2,18 +2,21 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { filesKept, findOffer, offerHistory, otherApprovers, type Offer } from "@/lib/offers/access";
 import { joiningOf } from "@/lib/offers/joining";
+import { manages, sees } from "@/lib/access";
 import { typedFor } from "@/lib/offers/offers";
+import { checksDocuments, mayDo, readsFile } from "@/lib/offers/reach";
 import { fieldLists } from "@/lib/field/lists";
 import { listTemplates } from "@/lib/offers/templates";
 import { can, OFFER_LABEL, OFFER_TONE, type Action } from "@/lib/offers/terms";
 import { managerChoices, pickLabel, structureChoices, type Viewer } from "@/lib/people/access";
 import { showDay, toDay, TYPE_LABEL, type EmploymentType } from "@/lib/people/fields";
-import { requirePeople } from "@/lib/people/guard";
+import { requireOffer } from "@/lib/people/guard";
 import { getBaseUrl } from "@/lib/settings";
 import CopyLink from "@/components/CopyLink";
 import { ActionForm, Submit } from "@/components/forms";
 import OfferForm, { OfferUpload } from "@/components/OfferForm";
 import Opened from "@/components/Opened";
+import { Part } from "@/components/ReadOnly";
 import ResetPasswordButton from "@/components/ResetPasswordButton";
 import ShowPay from "@/components/ShowPay";
 import { Badge, Card, Facts, Field, fmtDate, PageHeader } from "@/components/ui";
@@ -33,16 +36,17 @@ const PANELS: Record<string, Action[]> = { edit: ["edit", "revise"], back: ["sen
 const JOINING_PANELS: Record<string, Action> = { move: "prepare", check: "prepare", hold: "prepare", joined: "join", noshow: "join", again: "follow", task: "follow", letter: "appoint", signed: "appoint" };
 
 export default async function OfferPage({ params, searchParams: s }: { params: { id: string }; searchParams: { do?: string; saved?: string; file?: string; task?: string } }) {
-  const { viewer } = await requirePeople();
+  const { viewer, user } = await requireOffer();
   const o = await findOffer(viewer, params.id);
   if (!o) notFound();
   const v = o.now;
   const base = `/console/offers/${o.id}`;
-  const may = (a: Action) => can(a, o.state, !!o.endedAt);
-  const [history, others, origin, kept, j] = await Promise.all([offerHistory(o), otherApprovers(viewer, v), getBaseUrl(), filesKept(o), may("follow") ? joiningOf(o) : null]);
+  const may = (a: Action) => can(a, o.state, !!o.endedAt) && mayDo(user, a);
+  const [history, others, origin, kept, j] = await Promise.all([offerHistory(o), otherApprovers(viewer, v), getBaseUrl(), filesKept(o), can("follow", o.state) && sees(user, "JOINING") ? joiningOf(o) : null]);
   const joinOn = j ? showDay(j.joinOn) : day(v.joinOn);
-  const joining = j && s.do && Object.hasOwn(JOINING_PANELS, s.do) && may(JOINING_PANELS[s.do]) ? s.do : null;
+  const joining = j && s.do && Object.hasOwn(JOINING_PANELS, s.do) && may(JOINING_PANELS[s.do]) && (s.do !== "again" || checksDocuments(user)) ? s.do : null;
   const arrived = may("join") && !!j && j.joinOn <= viewer.today;
+  const reads = readsFile(user, "LETTER"); // it says the salary
   const letter = v.letter && kept.has(v.letter.id) ? v.letter : null;
   const signed = v.signed && kept.has(v.signed.id) ? v.signed : null;
   const mandate = o.drive?.opening?.mandate, mayPay = !!mandate && may("pay") && !(v.approvedAt && v.pay && v.pay.savedAt <= v.approvedAt); // approved, it stands
@@ -60,14 +64,14 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
         subtitle={[v.title, v.location.name, joinOn && `${o.state === "JOINED" ? "joined" : "joins"} ${joinOn}`,`version ${o.live}`].filter(Boolean).join(" · ")}
         actions={
           <>
-            <Link href="/console/offers" className="btn-ghost">Offers</Link>
+            {sees(user, "OFFERS") ? <Link href="/console/offers" className="btn-ghost">Offers</Link> : <Link href="/console/joining" className="btn-ghost">Joining</Link>}
             {may("withdraw") && open("withdraw", "Withdraw", "btn-ghost")}
             {may("answer") && open("paper", "Signed on paper")}
             {may("extend") && open("extend", "Change last day")}
             {may("revise") && open("edit", "New version")}
             {arrived && open("noshow", "Did not join")}
             {arrived && !j.hold && open("joined", "Joined", "btn-primary")}
-            {o.state === "JOINED" && <Link href={`/console/employees/${o.employeeId}`} className="btn-outline">Employee record</Link>}
+            {o.state === "JOINED" && sees(user, "EMPLOYEES") && <Link href={`/console/employees/${o.employeeId}`} className="btn-outline">Employee record</Link>}
             {may("edit") && open("edit", "Edit")}
             {may("sendBack") && open("back", "Send back")}
             {may("submit") && <ActionForm action={submitOffer} className={inline}>{who}<Submit pending="Submitting…">Submit for approval</Submit></ActionForm>}
@@ -77,13 +81,15 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
       />
       {s.saved && !panel && !joining &&<p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {o.state === "DRAFT" && v.returnReason && <p className={NOTE}>Sent back: {v.returnReason}</p>}
-      {o.state === "DRAFT" && v.letterInput && !v.letterId && <p className={NOTE}>The letter isn’t made yet, because something it asks for is empty. <Link href={`${base}?do=edit`} className="font-semibold underline">Edit the offer</Link> to fill it in.</p>}
+      {o.state === "DRAFT" && v.letterInput && !v.letterId && <p className={NOTE}>The letter isn’t made yet, because something it asks for is empty.{may("edit") && <> <Link href={`${base}?do=edit`} className="font-semibold underline">Edit the offer</Link> to fill it in.</>}</p>}
       {o.state === "DRAFT" && !v.editorIds.length && <p className={NOTE}>The hiring plan started this draft from the job. Check it, then add the joining date, the last day to answer and the letter with the salary.</p>}
       {o.state === "WAITING" && prepared && <p className={NOTE}>You prepared or changed this offer, so someone else has to approve it.{others === 0 && " Nobody else can yet: a second Company Admin can, or an HR user given access to this place."}</p>}
       {o.state === "EXPIRED" && o.endedAt && <p className={NOTE}>This offer expired over 30 days ago, so its letter is cleared. To offer again, withdraw it and make a new one.</p>}
       {panel && <Panel key={panel}panel={panel} o={o} base={base} who={who} viewer={viewer} />}
-      {joining && <Opened key={`${joining} ${s.file ?? ""} ${s.task ?? ""}`}><JoiningPanel panel={joining} o={o} j={j!} base={base} viewer={viewer} file={s.file} task={s.task} /></Opened>}
-      {j && <JoiningCards o={o} j={j} base={base} viewer={viewer} />}
+      <Part edits={manages(user, "JOINING")}>
+        {joining && <Opened key={`${joining} ${s.file ?? ""} ${s.task ?? ""}`}><JoiningPanel panel={joining} o={o} j={j!} base={base} viewer={viewer} file={s.file} task={s.task} /></Opened>}
+        {j && <JoiningCards o={o} j={j} base={base} viewer={viewer} user={user} />}
+      </Part>
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
@@ -91,18 +97,19 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
             <Facts rows={[
               ["Job title", v.title], ["Legal entity", v.entity.name], ["Location", v.location.name], ["Department", v.department?.name], ["Grade", v.grade?.name], ["Designation", v.designation?.name], ["Cost centre", v.costCentre?.name],
               ["Manager", v.manager?.name], ["Employment type", v.employmentType && TYPE_LABEL[v.employmentType as EmploymentType]], ...(v.employer ? [["On whose payroll", `${v.employer.name}, an agency`] as [string, string]] : []), ["Joining date", day(v.joinOn)], ["Answer by", o.answerBy && showDay(o.answerBy)],
-              ["Letter", letter ? <FileLink id={letter.id} label="Download letter" /> : v.letter && "Cleared"], ["Signed copy", signed ? <FileLink id={signed.id} label="Download signed copy" /> : v.signed && "Cleared"],
+              ["Letter", letter ? (reads ? <FileLink id={letter.id} label="Download letter" /> : "Ready. It says the salary, which your role can’t open.") : v.letter && "Cleared"],
+              ["Signed copy", signed ? (reads ? <FileLink id={signed.id} label="Download signed copy" /> : "Kept") : v.signed && "Cleared"],
             ]} />
             <p className="mt-4 text-sm text-ink-500">Each download is logged. Letters are cleared 30 days after an offer ends.</p>
           </Card>
-          {mandate && (
+          {mandate && reads && (
             <Card title="Salary" action={mayPay && open("pay", v.pay ? "Change" : "Record", "btn-outline btn-sm")}>
               {v.pay ? <ShowPay key={v.pay.savedAt.getTime()} offerId={o.id} versionId={v.id} /> : <p className="text-sm text-ink-700">{v.approvedAt ? "None was recorded when this was approved. Record it now." : "Not recorded yet. It can’t go for approval without one."}</p>}
               <p className="mt-4 text-sm text-ink-500">Each time someone looks at it is written down.</p>
             </Card>
           )}
           <Card title="Person">
-            <Facts rows={[["Email", o.candidate.email], ["Login ID", o.candidate.loginId], ["Phone", o.candidate.profile?.phone], ["Hired from", o.drive ? <Link href={`/console/drives/${o.drive.id}`} className={LINK}>{o.drive.title}</Link> : "Outside a drive"], ["Last sign-in", o.candidate.lastLoginAt ? fmtDate(o.candidate.lastLoginAt) : "Never"]]} />
+            <Facts rows={[["Email", o.candidate.email], ["Login ID", o.candidate.loginId], ["Phone", o.candidate.profile?.phone], ["Hired from", o.drive ? (sees(user, "CAMPUS") ? <Link href={`/console/drives/${o.drive.id}`} className={LINK}>{o.drive.title}</Link> : o.drive.title) : "Outside a drive"], ["Last sign-in", o.candidate.lastLoginAt ? fmtDate(o.candidate.lastLoginAt) : "Never"]]} />
             <Link href={`/console/candidates/${o.candidateId}`} className={`mt-4 inline-block text-sm ${LINK}`}>Open candidate</Link>
           </Card>
         </div>
@@ -114,7 +121,7 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
               {(!o.candidate.lastLoginAt || o.candidate.mustChangePassword) && (
                 <div className="mt-4 border-t border-ink-100 pt-4">
                   <p className="mb-2 text-sm text-ink-700">{o.candidate.mustChangePassword ? "They have no password of their own. Any temporary one given before approval has stopped working, so give them a new one." : "They have never signed in. Give them a password if they don’t have one."} They set their own before they can sign.</p>
-                  <ResetPasswordButton action={resetPassword.bind(null, o.candidateId)} />
+                  <Part edits={manages(user, "CANDIDATES")}><ResetPasswordButton action={resetPassword.bind(null, o.candidateId)} /></Part>
                 </div>
               )}
             </Card>
@@ -136,7 +143,7 @@ export default async function OfferPage({ params, searchParams: s }: { params: {
                 {old.map((x) => (
                   <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
                     <span className="min-w-0 break-words"><span className="font-medium">Version {x.number}</span> <span className="text-ink-500">{[x.title, x.location.name, day(x.joinOn), x.answer && "accepted"].filter(Boolean).join(" · ")}</span></span>
-                    <span className="flex gap-3">{x.letter && kept.has(x.letter.id) && <FileLink id={x.letter.id} label="Letter" />}{x.signed && kept.has(x.signed.id) && <FileLink id={x.signed.id} label="Signed copy" />}</span>
+                    {reads && <span className="flex gap-3">{x.letter && kept.has(x.letter.id) && <FileLink id={x.letter.id} label="Letter" />}{x.signed && kept.has(x.signed.id) && <FileLink id={x.signed.id} label="Signed copy" />}</span>}
                   </li>
                 ))}
               </ul>

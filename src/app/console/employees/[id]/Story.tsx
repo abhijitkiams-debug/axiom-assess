@@ -1,5 +1,5 @@
-import Link from "next/link";
 import Documents from "@/components/Documents";
+import Link from "@/components/Link";
 import { ActionButton } from "@/components/forms";
 import Timeline from "@/components/Timeline";
 import { Badge, Card, cx } from "@/components/ui";

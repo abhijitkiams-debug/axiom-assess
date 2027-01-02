@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
+import { reachesOpening } from "@/lib/openings/reach";
 import { prisma } from "@/lib/db";
 import { AT_ONCE } from "@/lib/openings/applicants";
 import { entry, matchAccounts } from "@/lib/openings/deciding";
@@ -20,9 +21,9 @@ const STUCK = {
 
 /** Whose accounts these are, before anything happens (openings, DESIGN section 5). */
 export default async function Move({ params, searchParams }: { params: { id: string }; searchParams: { a?: string | string[] } }) {
-  await requireRole(...HIRING_ROLES);
+  const u = await requireAccess("OPENINGS", "MANAGE", ...HIRING_ROLES);
   const o = await openingFor(params.id);
-  if (!o) notFound();
+  if (!o || !(await reachesOpening(u, o.id))) notFound();
   const ids = [searchParams.a ?? []].flat().slice(0, AT_ONCE);
   const here = await prisma.application.findMany({ where: { id: { in: ids }, openingId: o.id }, select: { id: true } });
   const [first, found] = await Promise.all([entry(o.driveId), matchAccounts(here.map((a) => a.id))]);

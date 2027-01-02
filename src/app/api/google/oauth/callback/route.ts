@@ -3,13 +3,13 @@ import { audit, getSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { open, seal } from "@/lib/secrets";
 import { exchangeCode, googleConfigured } from "@/lib/google-calendar";
-import { CALENDAR_ROLES } from "@/lib/calendar-server";
+import { interviews } from "@/lib/access";
 
 const back = (q: string) => new NextResponse(null, { status: 303, headers: { Location: `/account/calendar?${q}`, "cache-control": "no-store" } });
 
 export async function GET(req: Request) {
   const u = await getSession();
-  if (!u || u.mustChangePassword || !(CALENDAR_ROLES as readonly string[]).includes(u.role)) return new NextResponse(null, { status: 303, headers: { Location: "/login" } });
+  if (!u || u.mustChangePassword || !interviews(u)) return new NextResponse(null, { status: 303, headers: { Location: "/login" } });
   const q = new URL(req.url).searchParams;
   const code = q.get("code");
   const state = q.get("state");

@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { HIRING_ROLES, manages } from "@/lib/access";
+import { requireAccess } from "@/lib/auth";
 import { loadComments } from "@/lib/comments-server";
 import { prisma } from "@/lib/db";
 import { applicantFor } from "@/lib/openings/applicants";
 import { otherJobs } from "@/lib/openings/closing";
+import { openingsOf, reachesOpening } from "@/lib/openings/reach";
 import { yours } from "@/lib/openings/referrals";
 import { REASONS, STAGE_LABEL, STAGE_TONE } from "@/lib/openings/state";
 import { companyToday } from "@/lib/people/access";
 import { trailOf } from "@/lib/plan/trail";
 import { addApplicantEmail, addKeptPerson, markSame, saveReferrer } from "../../../opening-actions";
 import { pausePlanFor } from "../../../plan-actions";
+import { Part } from "@/components/ReadOnly";
 import { Decide, StatusLink } from "@/components/Applicants";
 import { CommentThread } from "@/components/CommentThread";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
@@ -21,11 +23,14 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Applicant" };
 
 export default async function ApplicantPage({ params }: { params: { id: string; applicationId: string } }) {
-  const u = await requireRole(...HIRING_ROLES);
+  const u = await requireAccess("OPENINGS", "SEE", ...HIRING_ROLES);
   const a = await applicantFor(params.applicationId, await companyToday());
-  if (!a || a.openingId !== params.id) notFound();
+  if (!a || a.openingId !== params.id || !(await reachesOpening(u, a.openingId))) notFound();
+  // Of another job, only where they reach that one too.
+  const others = new Set((await prisma.opening.findMany({ where: { AND: [{ id: { in: a.alike.map((b) => b.openingId) } }, openingsOf(u)] }, select: { id: true } })).map((o) => o.id));
+  a.alike = a.alike.filter((b) => b.openingId === a.openingId || others.has(b.openingId));
   const [jobs, thread, [mine], trail, onPlan] = await Promise.all([
-    a.keepAt ? otherJobs(a.id) : [],
+    a.keepAt ? otherJobs(a.id, openingsOf(u)) : [],
     loadComments(u, a.userId ? { candidateId: a.userId } : { applicationId: a.id }), yours(u.id, { applications: [a.id] }), trailOf(a.id),
     prisma.driveRound.count({ where: { driveId: a.opening.driveId, moves: { not: null } } }),
   ]);
@@ -78,7 +83,7 @@ export default async function ApplicantPage({ params }: { params: { id: string; 
               </ol>
             </Card>
           )}
-          <Card title="Comments" pad={false}><CommentThread {...(a.userId ? { candidateId: a.userId } : { applicationId: a.id })} comments={thread.rows} /></Card>
+          <Card title="Comments" pad={false}><Part edits={manages(u, "CANDIDATES")}><CommentThread {...(a.userId ? { candidateId: a.userId } : { applicationId: a.id })} comments={thread.rows} /></Part></Card>
         </div>
         <div className="min-w-0 space-y-6">
           {a.sameAs ? (

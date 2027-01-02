@@ -1,12 +1,14 @@
 /** The console menu in sections (hr-home FR-A1, FR-A4). Pure. It only shows the way: every page asks for itself who may open it (BR-1). */
-import { isHiringAdmin, isTeamRole, SUPER_ONLY_PAGES } from "./access";
+import { isHiringAdmin, isTeamRole, manages, sees, SUPER_ONLY_PAGES } from "./access";
+import type { Module, Staff } from "./modules";
 import type { Role } from "./session";
 
 export type MenuItem = { href: string; label: string; icon: string; count?: number; waits?: string }; // icon: a single glyph keeps the bundle light
 export type MenuSection = { name: string | null; items: MenuItem[] }; // null: the top, without a heading
 export type MenuFor = {
   role: Role;
-  employees: boolean; // may open employee pages
+  staff?: Staff | null; // what a company-made role opens
+  employees: boolean; // looks after somebody
   allPeople: boolean; // looks after every employee
   linked: boolean; // has a record of their own
   agent?: boolean; // may open the Agent page
@@ -14,7 +16,10 @@ export type MenuFor = {
 };
 
 export function menuFor(x: MenuFor): MenuSection[] {
-  const hiring = isHiringAdmin(x), team = isTeamRole(x), admin = x.role === "SUPER_ADMIN";
+  const hiring = isHiringAdmin(x), admin = x.role === "SUPER_ADMIN";
+  const people = (m: Module) => x.employees && sees(x, m), everyone = (m: Module) => x.allPeople && sees(x, m);
+  const own = (m: Module) => sees(x, m) || x.role === "COLLEGE_ADMIN"; // an Organisation Admin's pages, of their own organisation
+  const setsUp = x.employees && (hiring || (x.allPeople && manages(x, "EMPLOYEES")));
   const item = (path: string, label: string, icon: string, may = true, waiting?: { n?: number; waits: string }): MenuItem[] =>
     may ? [{ href: `/console${path}`, label, icon, ...(waiting?.n && { count: waiting.n, waits: waiting.waits }) }] : [];
   const setup = (path: string, label: string, icon: string) => item(path, label, icon, admin && (SUPER_ONLY_PAGES as readonly string[]).includes(`/console${path}`));
@@ -23,27 +28,27 @@ export function menuFor(x: MenuFor): MenuSection[] {
   if (x.role === "RECRUITER") return [{ name: null, items: [...mandates(true), ...toSend, ...record] }];
   const sections: MenuSection[] = [
     { name: null, items: [
-      ...item("", hiring ? "Dashboard" : "Overview", "◎"), ...item("/interviews", "My interviews", "◷", hiring || x.role === "INTERVIEWER", { n: x.counts.interviews, waits: "to answer" }),
+      ...item("", hiring || x.role === "STAFF" ? "Dashboard" : "Overview", "◎"), ...item("/interviews", "My interviews", "◷", sees(x, "INTERVIEWS") || x.role === "INTERVIEWER", { n: x.counts.interviews, waits: "to answer" }),
       ...toSend, ...agent, ...record,
     ] },
     { name: "Hiring", items: [
-      ...item("/openings", "Openings", "⊕", hiring), ...mandates(hiring), ...item("/drives", "Drives", "⇶", !team), ...item("/candidates", "Candidates", "☰", !team),
-      ...item("/offers", "Offers", "✎", x.employees, { n: x.counts.offers, waits: "to approve" }),
+      ...item("/openings", "Openings", "⊕", sees(x, "OPENINGS")), ...mandates(sees(x, "FIELD")), ...item("/drives", "Drives", "⇶", own("CAMPUS")), ...item("/candidates", "Candidates", "☰", own("CANDIDATES")),
+      ...item("/offers", "Offers", "✎", people("OFFERS"), { n: x.counts.offers, waits: "to approve" }),
     ] },
     { name: "Tests", items: [
-      ...item("/assessments", "Assessments", "▤"), ...item("/questions", "Question bank", "◇", hiring), ...item("/subjects", "Subjects", "◈", hiring), ...item("/colleges", "Colleges", "▦", hiring),
-      ...item("/monitor", "Live monitor", "●", !team), ...item("/violations", "Proctoring review", "⚑", !team), ...item("/results", "Results", "▲", !team), ...item("/analytics", "Analytics", "◔", !team),
+      ...item("/assessments", "Assessments", "▤", own("TESTS") || isTeamRole(x)), ...item("/questions", "Question bank", "◇", sees(x, "QUESTIONS")), ...item("/subjects", "Subjects", "◈", sees(x, "QUESTIONS")), ...item("/colleges", "Colleges", "▦", hiring),
+      ...item("/monitor", "Live monitor", "●", own("TESTS")), ...item("/violations", "Proctoring review", "⚑", own("TESTS")), ...item("/results", "Results", "▲", own("TESTS")), ...item("/analytics", "Analytics", "◔", own("TESTS")),
     ] },
-    { name: "Onboarding", items: item("/joining", "Joining", "⇥", x.employees) },
+    { name: "Onboarding", items: item("/joining", "Joining", "⇥", people("JOINING")) },
     { name: "People", items: [
-      ...item("/employees", "Employees", "❖", x.employees), ...item("/chart", "Organisation chart", "⑃", x.employees), ...item("/structure", "Structure", "⊞", x.employees), ...item("/groups", "Groups", "◍", x.employees), ...item("/policies", "Policies", "§", x.employees),
-      ...item("/letters", "Letters", "¶", x.employees, { n: x.counts.letters, waits: "to answer" }), ...item("/assets", "Assets", "▣", x.allPeople), ...item("/desks", "Desks", "◫", x.allPeople),
+      ...item("/employees", "Employees", "❖", people("EMPLOYEES")), ...item("/chart", "Organisation chart", "⑃", people("EMPLOYEES")), ...item("/structure", "Structure", "⊞", setsUp), ...item("/groups", "Groups", "◍", setsUp), ...item("/policies", "Policies", "§", people("LETTERS")),
+      ...item("/letters", "Letters", "¶", people("LETTERS"), { n: x.counts.letters, waits: "to answer" }), ...item("/assets", "Assets", "▣", everyone("ASSETS")), ...item("/desks", "Desks", "◫", everyone("ASSETS")),
     ] },
     { name: "Time and payroll", items: [
-      ...item("/attendance", "Attendance", "◴", x.employees, { n: x.counts.attendance, waits: "to answer" }), ...item("/leave", "Leave", "☀", x.employees, { n: x.counts.leave, waits: "to answer" }),
+      ...item("/attendance", "Attendance", "◴", people("TIME"), { n: x.counts.attendance, waits: "to answer" }), ...item("/leave", "Leave", "☀", people("TIME"), { n: x.counts.leave, waits: "to answer" }),
     ] },
-    { name: "Training and performance", items: item("/probation", "Probation", "◐", x.employees) },
-    { name: "Exit", items: item("/exits", "Exits", "⇤", x.employees, { n: x.counts.exits, waits: "to answer" }) },
+    { name: "Training and performance", items: item("/probation", "Probation", "◐", people("PROBATION")) },
+    { name: "Exit", items: item("/exits", "Exits", "⇤", people("EXITS"), { n: x.counts.exits, waits: "to answer" }) },
     { name: "Setup", items: [...setup("/admins", "Users", "◉"), ...setup("/settings", "Settings", "⚙"), ...setup("/pilots", "Pilot requests", "✉")] },
   ];
   return sections.filter((s) => s.items.length > 0);

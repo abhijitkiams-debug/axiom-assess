@@ -1,8 +1,10 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { collegeScope, requireRole } from "@/lib/auth";
-import { notThroughOpening } from "@/lib/drive-access";
+import { requireAccess } from "@/lib/auth";
+import { attemptsIn } from "@/lib/drive-access";
+import { may } from "@/lib/modules";
+import { sightOf } from "@/lib/sight";
 import { trailFor } from "@/lib/drives-server";
 import { DECISION_LABEL } from "@/lib/drives";
 import { offersFor } from "@/lib/offers/access";
@@ -10,7 +12,7 @@ import { LIVE, OFFER_LABEL, OFFER_TONE } from "@/lib/offers/terms";
 import { viewerFor } from "@/lib/people/access";
 import { jobsFor } from "@/lib/openings/resume";
 import { REC_LABEL, avgRating, type Recommendation } from "@/lib/interviews";
-import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole } from "@/lib/access";
+import { CONSOLE_ROLES, isSuperAdmin, isTeamRole, manages, sees } from "@/lib/access";
 import { ActionForm, Submit } from "@/components/forms";
 import { HrResumeUpload, JobRolesEditor } from "@/components/StudentHrTools";
 import DeleteForever from "@/components/DeleteForever";
@@ -26,31 +28,32 @@ export const dynamic = "force-dynamic";
 const kb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 export default async function CandidateProfilePage({ params, searchParams }: { params: { id: string }; searchParams: { before?: string } }) {
-  const u = await requireRole(...CONSOLE_ROLES);
+  const u = await requireAccess("CANDIDATES", "SEE", ...CONSOLE_ROLES);
   const view = await loadCandidateView(u, params.id);
   if (view !== "full" && view !== "fields") notFound(); // 404, not 403: do not reveal the candidate exists
   const team = isTeamRole(u);
+  const tests = u.role !== "STAFF" || may(u, "TESTS", "SEE"); // each part of the page asks its own module
   const [c, row, resume, attempts] = await Promise.all([
     prisma.user.findUnique({ where: { id: params.id }, select: { name: true, email: true, loginId: true, department: true, batch: true, college: { select: { name: true } }, jobRoles: { select: { roleId: true, role: { select: { name: true } } } } } }),
     prisma.candidateProfile.findUnique({ where: { userId: params.id } }),
     view === "full" ? prisma.resumeFile.findUnique({ where: { userId: params.id }, select: { name: true, size: true, uploadedAt: true } }) : null, // never the bytes
     // Team roles see only attempts on their team assessments; hiring admins and the college admin (already scoped by the view) see all.
-    prisma.attempt.findMany({
-      where: { candidateId: params.id, ...(team ? { assessmentId: { in: await teamAssessmentIds(u.id) } } : await notThroughOpening(collegeScope(u))) },
+    !tests ? [] : prisma.attempt.findMany({
+      where: { candidateId: params.id, ...(team ? { assessmentId: { in: await teamAssessmentIds(u.id) } } : await attemptsIn(sightOf(u))) },
       orderBy: { startedAt: "desc" },
       select: { id: true, status: true, iq: true, startedAt: true, replacedAt: true, assessment: { select: { title: true } } },
     }),
   ]);
   if (!c) notFound();
-  const hr = isHiringAdmin(u);
+  const hr = manages(u, "CANDIDATES");
   const jobs = await jobsFor(u, params.id);
   const roleOptions = hr ? await prisma.jobRole.findMany({ where: { OR: [{ active: true }, { students: { some: { userId: params.id } } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, active: true } }) : [];
-  const viewer = hr ? await viewerFor(u) : null;
+  const viewer = sees(u, "OFFERS") ? await viewerFor(u, undefined, "OFFERS") : null;
   const offers = viewer ? await offersFor(viewer, { candidateId: params.id }) : null; // null: they see nothing of offers
-  const trails = team ? [] : await trailFor(params.id, collegeScope(u)); // hiring-drives: per-student trail
+  const trails = team ? [] : await trailFor(params.id, sightOf(u)); // hiring-drives: per-student trail
   const selectedIn = trails.find((t) => t.student.selected);
   // interview-scheduling: interviewer recommendations on the trail, HR / Super Admin only.
-  const recs = hr && trails.length
+  const recs = sees(u, "INTERVIEWS") && trails.length
     ? new Map((await prisma.interviewBooking.findMany({ where: { studentId: params.id, scorecard: { isNot: null } }, select: { id: true, roundId: true, scorecard: { select: { recommendation: true, ratings: true } } } })).map((x) => [x.roundId, x]))
     : new Map<string, { id: string; scorecard: { recommendation: Recommendation; ratings: unknown } | null }>();
   const beforeRaw = new Date(searchParams.before ?? "");
@@ -118,7 +121,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
           {offers && (viewer?.scope || offers.length > 0) && (
             <Card title="Offers">
               {offers.length > 0 && <ul className="mb-3 space-y-2 text-sm">{offers.map((o) => <li key={o.id}>{o.mayOpen && <Link href={`/console/offers/${o.id}`} className="mr-2 font-semibold text-brand-700 hover:underline">Open offer</Link>}<Badge tone={OFFER_TONE[o.state]}>{OFFER_LABEL[o.state]}</Badge></li>)}</ul>}
-              {viewer?.scope && !offers.some((o) => LIVE.includes(o.state) || o.state === "EXPIRED" || (o.state === "JOINED" && !o.left)) && <Link href={`/console/offers/new?${new URLSearchParams({ candidate: params.id, ...(selectedIn && { drive: selectedIn.drive.id }) })}`} className="btn-outline btn-sm">Make offer</Link>}
+              {viewer?.scope && manages(u, "OFFERS") && !offers.some((o) => LIVE.includes(o.state) || o.state === "EXPIRED" || (o.state === "JOINED" && !o.left)) && <Link href={`/console/offers/new?${new URLSearchParams({ candidate: params.id, ...(selectedIn && { drive: selectedIn.drive.id }) })}`} className="btn-outline btn-sm">Make offer</Link>}
             </Card>
           )}
           {jobs.length > 0 && (
@@ -126,7 +129,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
               <ul className="space-y-3 text-sm">
                 {jobs.map((j) => (
                   <li key={j.id}>
-                    {hr ? <Link href={`/console/openings/${j.openingId}/${j.id}`} className="break-words font-semibold text-brand-700 hover:underline">{j.title}</Link> : <span className="break-words font-medium text-ink-900">{j.title}</span>}
+                    {sees(u, "OPENINGS") ? <Link href={`/console/openings/${j.openingId}/${j.id}`} className="break-words font-semibold text-brand-700 hover:underline">{j.title}</Link> : <span className="break-words font-medium text-ink-900">{j.title}</span>}
                     <p className="text-ink-500">{j.source} · {fmtDate(j.on, false)}{j.file && <> · <a href={`/api/application-files/${j.id}`} className="font-semibold text-brand-700 hover:underline">Download resume</a></>}</p>
                   </li>
                 ))}
@@ -189,7 +192,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
               </ul>
             </Card>
           )}
-          <Card title="Attempts" pad={false}>
+          {tests && <Card title="Attempts" pad={false}>
             {attempts.length === 0 ? (
               <div className="p-5"><Empty title="No attempts yet" body="Tests this candidate takes appear here." /></div>
             ) : (
@@ -207,7 +210,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
                 ))}
               </ul>
             )}
-          </Card>
+          </Card>}
         </div>
       </div>
       {isSuperAdmin(u) && (

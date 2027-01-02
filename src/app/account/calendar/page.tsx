@@ -5,7 +5,7 @@ import { homeFor } from "@/lib/session";
 import { Logo } from "@/components/Logo";
 import { ActionButton } from "@/components/forms";
 import { googleConfigured } from "@/lib/google-calendar";
-import { CALENDAR_ROLES } from "@/lib/calendar-server";
+import { interviews } from "@/lib/access";
 import { disconnectCalendar } from "@/app/console/interview-actions";
 
 export const metadata = { title: "Google Calendar" };
@@ -14,7 +14,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: { c
   const s = await getSession();
   if (!s) signedOut();
   if (s.mustChangePassword) redirect("/account/password");
-  if (!(CALENDAR_ROLES as readonly string[]).includes(s.role)) notFound();
+  if (!interviews(s)) notFound();
   const c = await prisma.calendarConnection.findUnique({ where: { userId: s.id }, select: { googleEmail: true, revokedAt: true } });
   const ready = googleConfigured();
   return (

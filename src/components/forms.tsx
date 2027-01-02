@@ -2,9 +2,11 @@
 import { useFormState, useFormStatus } from "react-dom";
 import { useEffect, useTransition, type ReactNode } from "react";
 import type { ActionResult } from "@/app/console/actions";
+import { useReadOnly } from "./ReadOnly";
 
 export function Submit({ children, className = "btn-primary", pending, disabled, confirm }: { children: ReactNode; className?: string; pending?: string; disabled?: boolean; confirm?: string }) {
   const { pending: p } = useFormStatus();
+  if (useReadOnly()) return null;
   return (
     <button className={className} disabled={p || disabled} onClick={confirm ? (e) => { if (!window.confirm(confirm)) e.preventDefault(); } : undefined}>
       {p ? pending ?? "Saving…" : children}
@@ -34,6 +36,7 @@ export function ActionForm({
   encType?: string;
 }) {
   const [state, formAction] = useFormState(action, undefined);
+  if (useReadOnly()) return null;
   return (
     <form action={formAction} className={className} encType={encType}>
       {children}
@@ -67,6 +70,7 @@ export function ActionButton({
   onResult?: (r: unknown) => void;
 }) {
   const [pending, start] = useTransition();
+  if (useReadOnly()) return null;
   return (
     <button
       type="button"

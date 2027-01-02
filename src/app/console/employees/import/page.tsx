@@ -28,7 +28,7 @@ const people = (n: number) => `${n.toLocaleString("en-IN")} ${n === 1 ? "person"
 const rows = (n: number) => `${n.toLocaleString("en-IN")} ${n === 1 ? "row" : "rows"}`;
 
 export default async function MoveIn({ searchParams: s }: { searchParams: Query }) {
-  const { viewer } = await requireMover();
+  const { viewer } = await requireMover("EMPLOYEES");
   if (!s.id) return <Start />;
   const b = await loadImport(s.id);
   if (!b || !(b.status in STEP)) notFound();

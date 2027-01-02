@@ -1,20 +1,20 @@
 import Link from "next/link";
 import { isHiringAdmin } from "@/lib/access";
-import { collegeScope } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { notThroughOpening } from "@/lib/drive-access";
+import { attemptsIn } from "@/lib/drive-access";
 import { sweepExpired, windowState } from "@/lib/engine/attempt";
 import type { SessionUser } from "@/lib/session";
+import { ownCollege, peopleIn, sightOf, testsIn } from "@/lib/sight";
 import { questionBreakdown } from "@/lib/subjects";
 import { Badge, Card, Empty, Stat, fmtDate, integrityTone, statusTone } from "./ui";
 
 /** Who is testing now, how they scored, and what needs review: a college's Overview, and the top of Analytics for HR. */
 export default async function TestOverview({ u }: { u: SessionUser }) {
   await sweepExpired();
-  const college = collegeScope(u);
-  const candWhere = { role: "CANDIDATE" as const, ...(college ? { collegeId: college } : {}) };
-  const attemptWhere = { replacedAt: null, ...(await notThroughOpening(college)) }; // retest: current attempts only
-  const assessmentWhere = college ? { OR: [{ collegeId: college }, { assignments: { some: { collegeId: college } } }] } : {};
+  const scope = sightOf(u);
+  const candWhere = { role: "CANDIDATE" as const, ...peopleIn(scope) };
+  const attemptWhere = { replacedAt: null, ...(await attemptsIn(scope)) }; // retest: current attempts only
+  const assessmentWhere = testsIn(scope);
   const weekAgo = new Date(Date.now() - 7 * 86_400_000);
 
   const [candidates, live, doneWeek, iqAgg, flagged, assessments, recent, questions] = await Promise.all([
@@ -31,7 +31,7 @@ export default async function TestOverview({ u }: { u: SessionUser }) {
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Candidates" value={candidates.toLocaleString()} hint={isHiringAdmin(u) ? `${questions.toLocaleString()} active IQ questions in the bank` : "At your college"} />
+        <Stat label="Candidates" value={candidates.toLocaleString()} hint={isHiringAdmin(u) ? `${questions.toLocaleString()} active IQ questions in the bank` : ownCollege(scope) ? "At your college" : "That you can open"} />
         <Stat label="Testing now" value={live} tone="mint" hint={<Link className="text-brand-600 hover:underline" href="/console/monitor">Open live monitor →</Link>} />
         <Stat label="Finished, last 7 days" value={doneWeek} tone="ink" hint={`${iqAgg._count} scored attempts in all`} />
         <Stat label="Average IQ" value={iqAgg._avg.iq ? Math.round(iqAgg._avg.iq) : "—"} tone="amber" hint={<Link className="text-brand-600 hover:underline" href="/console/violations">Review {flagged} with integrity under 80 →</Link>} />

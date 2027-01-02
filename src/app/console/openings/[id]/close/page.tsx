@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
+import { reachesOpening } from "@/lib/openings/reach";
 import { companyId, prisma } from "@/lib/db";
 import { standing, type Standing } from "@/lib/openings/closing";
 import { filled, onPlan, openingFor } from "@/lib/openings/openings";
@@ -18,9 +19,9 @@ export const metadata = { title: "Close this job" };
 
 /** For a job on the hiring plan: who joined, who is still in the rounds, who wasn't decided on (hiring-plan FR-A6). */
 export default async function CloseJob({ params }: { params: { id: string } }) {
-  const u = await requireRole(...HIRING_ROLES);
+  const u = await requireAccess("OPENINGS", "MANAGE", ...HIRING_ROLES);
   const o = await openingFor(params.id);
-  if (!o) notFound();
+  if (!o || !(await reachesOpening(u, o.id))) notFound();
   const here = `/console/openings/${o.id}`;
   if (!onPlan(o) || (o.state !== "OPEN" && o.state !== "PAUSED")) redirect(here);
   const [x, base, company] = await Promise.all([standing(o.id), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true } })]);

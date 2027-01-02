@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { collegeScope, requireRole } from "@/lib/auth";
-import { CONSOLE_ROLES, isHiringAdmin, isTeamRole } from "@/lib/access";
+import { requireAccess } from "@/lib/auth";
+import { CONSOLE_ROLES, isTeamRole, manages } from "@/lib/access";
+import { sightOf } from "@/lib/sight";
 import { isTeamMember, loadCandidateView, teamAssessmentIds } from "@/lib/access-server";
 import { loadComments } from "@/lib/comments-server";
 import { CommentThread } from "@/components/CommentThread";
-import { notThroughOpening } from "@/lib/drive-access";
+import { attemptInSight } from "@/lib/drive-access";
 import { EVENT_RULES } from "@/lib/engine/config";
 import { CATEGORY_LABEL, type Category } from "@/lib/bank/types";
 import { aiEnabled } from "@/lib/ai";
@@ -22,7 +23,7 @@ import { extendAttempt, generateProctorSummary, invalidateAttempt, reviewEvent, 
 export const dynamic = "force-dynamic";
 
 export default async function AttemptReview({ params }: { params: { id: string } }) {
-  const u = await requireRole(...CONSOLE_ROLES);
+  const u = await requireAccess("TESTS", "SEE", ...CONSOLE_ROLES);
   // Team roles see scores and integrity only: no events, snapshots, identity photo, AI summary or actions (DESIGN §3).
   const team = isTeamRole(u);
   const at = await prisma.attempt.findUnique({
@@ -37,8 +38,8 @@ export default async function AttemptReview({ params }: { params: { id: string }
   if (team) {
     if (!(await isTeamMember(u.id, at.assessmentId))) notFound();
   } else {
-    const scope = collegeScope(u);
-    if (scope && !(await prisma.attempt.count({ where: { AND: [{ id: at.id }, await notThroughOpening(scope)] } }))) notFound();
+    const scope = sightOf(u);
+    if (scope && !(await attemptInSight(scope, at.id))) notFound();
   }
   // Comments: staff with the "full" candidate view only (never College Admins).
   const showComments = (await loadCandidateView(u, at.candidateId)) === "full";
@@ -72,7 +73,7 @@ export default async function AttemptReview({ params }: { params: { id: string }
         }
       />
       {at.replacedAt && <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Replaced by re-test on {fmtDate(at.replacedAt)}. This attempt no longer counts in results; it is kept as history.</p>}
-      {isHiringAdmin(u) && !live && !at.replacedAt && (
+      {manages(u, "TESTS") && !live && !at.replacedAt && (
         <Card title="Re-test" className="mb-4">
           <RetestOne assessmentId={at.assessmentId} userId={at.candidateId} defaultUntil={toIstInput(new Date(Date.now() + 24 * 3600_000))} minUntil={toIstInput(new Date())} maxUntil={toIstInput(new Date(Date.now() + 30 * 24 * 3600_000))} />
         </Card>

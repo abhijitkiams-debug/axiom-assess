@@ -41,6 +41,6 @@ test("leaderboard filter by college, branch, batch (case-insensitive)", () => {
 });
 
 test("interview notes: HR sees them, a College Admin (scoped to a college) never does", () => {
-  assert.equal(noteFor("Strong problem solving", undefined), "Strong problem solving");
-  assert.equal(noteFor("Strong problem solving", "college1"), undefined);
+  assert.equal(noteFor("Strong problem solving", false), "Strong problem solving");
+  assert.equal(noteFor("Strong problem solving", true), undefined);
 });

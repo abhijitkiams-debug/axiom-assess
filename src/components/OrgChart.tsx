@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { redirect } from "next/navigation";
 import type { Viewer } from "@/lib/people/access";
 import { chartOn, departmentsOn, type Chart, type ChartDepartment, type ChartPerson } from "@/lib/people/chart";
@@ -30,7 +30,7 @@ export default async function OrgChart({ viewer, base, s }: { viewer: Viewer; ba
         actions={<span className="no-print contents">
           {me && !byDepartment && <Link href={link({ who: me })} className="btn-ghost">Show me</Link>}
           {hr && <Link href="/console/chart/gaps" className="btn-outline">Gaps</Link>}
-          {shown > 0 && <a href={`/api/export/chart${past ? `?on=${day}` : ""}`} className="btn-outline">Download</a>}
+          {shown > 0 && <Link href={`/api/export/chart${past ? `?on=${day}` : ""}`} className="btn-outline">Download</Link>}
           {shown > 0 && !byDepartment && (open.all ? <><Link href={link({})} className="btn-outline">Close all</Link><PrintButton /></> : <Link href={link({ open: "all" })} prefetch={false} className="btn-outline">Print</Link>)}
         </span>} />
       <div className="no-print">

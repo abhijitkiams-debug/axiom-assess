@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireRunner } from "@/lib/field/guard";
 import { COLUMNS, listMandateImports, mandateImport, neverRead, previewMandates, type Skipped } from "@/lib/field/import";
 import { MANDATE_KINDS, readyField } from "@/lib/field/lists";
 import { companyToday, structureChoices } from "@/lib/people/access";
@@ -25,7 +24,7 @@ type Import = NonNullable<Awaited<ReturnType<typeof mandateImport>>>;
 
 /** Mandates from a sheet (field-hiring FR-A3): upload, match, look it over, confirm, undo. */
 export default async function ImportMandates({ searchParams: s }: { searchParams: { id?: string } }) {
-  const u = await requireRole(...HIRING_ROLES);
+  const u = await requireRunner();
   const today = await companyToday();
   await readyField({ id: u.id, today });
   if (!s.id) return <Start />;

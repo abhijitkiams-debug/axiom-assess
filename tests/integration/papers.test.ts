@@ -9,12 +9,11 @@ import { checked } from "../../src/lib/offers/files";
 import { askException, answerException } from "../../src/lib/field/exceptions";
 import { decidePerson, savePerson, type PersonInput } from "../../src/lib/field/people";
 import { signInsKept } from "../../src/lib/offers/access";
-import { setEmployeeAccess } from "../../src/lib/people/access";
 import { sealBytes } from "../../src/lib/secrets";
 import { JPEG, withPart } from "../fixtures/photo";
 import { came, fieldBasics, offered, passed, someone } from "../helpers/field";
 import { AADHAAR, ADMIN, as, BOSS, chosen, HR, jpg, kept, papersOn, RAVI, SARA, WORDS } from "../helpers/papers";
-import { asHome, peopleDb, refused } from "../helpers/people";
+import { asHome, peopleDb, refused, setEmployeeAccess } from "../helpers/people";
 import { hasTestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };

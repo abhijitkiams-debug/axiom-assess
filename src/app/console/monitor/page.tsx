@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { collegeScope, requireRole } from "@/lib/auth";
-import { notThroughOpening } from "@/lib/drive-access";
+import { requireAccess } from "@/lib/auth";
+import { attemptsIn } from "@/lib/drive-access";
+import { sightOf } from "@/lib/sight";
 import { sweepExpired, type AnswerMap } from "@/lib/engine/attempt";
 import AutoRefresh from "@/components/AutoRefresh";
 import { Badge, Bar, Empty, PageHeader, integrityTone } from "@/components/ui";
@@ -9,11 +10,10 @@ import { Badge, Bar, Empty, PageHeader, integrityTone } from "@/components/ui";
 export const dynamic = "force-dynamic";
 
 export default async function Monitor() {
-  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  const u = await requireAccess("TESTS", "SEE", "SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   await sweepExpired();
-  const scope = collegeScope(u);
   const live = await prisma.attempt.findMany({
-    where: { status: "IN_PROGRESS", ...(await notThroughOpening(scope)) },
+    where: { status: "IN_PROGRESS", ...(await attemptsIn(sightOf(u))) },
     orderBy: [{ integrityScore: "asc" }, { startedAt: "asc" }],
     include: { candidate: { select: { name: true, rollNumber: true, college: { select: { code: true } } } }, assessment: { select: { title: true } } },
   });

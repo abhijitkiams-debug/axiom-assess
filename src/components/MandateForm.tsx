@@ -7,7 +7,7 @@ import { ActionForm, Submit } from "./forms";
 import { Field } from "./ui";
 
 /** Who mandates can go to. HR is named as such, as two people may share a name. */
-export const AssigneeOptions = ({ people }: { people: Awaited<ReturnType<typeof assignees>> }) => <>{people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.role !== "RECRUITER" && " (HR)"}</option>)}</>;
+export const AssigneeOptions = ({ people }: { people: Awaited<ReturnType<typeof assignees>> }) => <>{people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.role !== "RECRUITER" && p.role !== "STAFF" && " (HR)"}</option>)}</>;
 
 /** A new mandate, or the details of one. What it already has stays on offer, though taken off the list since. */
 export default async function MandateForm({ m, today }: { m?: OneMandate; today: string }) {

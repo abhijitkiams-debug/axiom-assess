@@ -34,7 +34,7 @@ const next = (id?: string): never => {
 };
 
 export async function uploadPeople(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer, actor } = await requireMover();
+  const { viewer, actor } = await requireMover("EMPLOYEES");
   return answer(viewer, async () => {
     const file = f.get("file");
     if (!(file instanceof File) || !file.size) throw new Refused("Choose a file.");
@@ -43,7 +43,7 @@ export async function uploadPeople(_: ActionResult, f: FormData): Promise<Action
 }
 
 export async function matchPeople(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer, actor } = await requireMover();
+  const { viewer, actor } = await requireMover("EMPLOYEES");
   return answer(viewer, async () => {
     const id = text(f, "id");
     const order = text(f, "order");
@@ -56,7 +56,7 @@ export async function matchPeople(_: ActionResult, f: FormData): Promise<ActionR
 }
 
 export async function matchWords(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer, actor } = await requireMover();
+  const { viewer, actor } = await requireMover("EMPLOYEES");
   return answer(viewer, async () => {
     const id = text(f, "id");
     const words: Record<string, Record<string, string>> = {};
@@ -70,7 +70,7 @@ export async function matchWords(_: ActionResult, f: FormData): Promise<ActionRe
 }
 
 export async function confirmPeople(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer, actor } = await requireMover();
+  const { viewer, actor } = await requireMover("EMPLOYEES");
   return answer(viewer, async () => {
     const id = text(f, "id");
     try {
@@ -84,14 +84,14 @@ export async function confirmPeople(_: ActionResult, f: FormData): Promise<Actio
 }
 
 export async function cancelPeople(id: string): Promise<ActionResult> {
-  const { viewer, actor } = await requireMover();
+  const { viewer, actor } = await requireMover("EMPLOYEES");
   return answer(viewer, async () => { await cancelImport(actor, String(id)); return next(); });
 }
 export async function undoPeople(id: string): Promise<ActionResult> {
-  const { viewer, actor } = await requireMover();
+  const { viewer, actor } = await requireMover("EMPLOYEES");
   return answer(viewer, async () => { await undoImport(viewer, actor, String(id)); return next(String(id)); });
 }
 export async function checkPeople(id: string): Promise<ActionResult> {
-  const { viewer, actor } = await requireMover();
+  const { viewer, actor } = await requireMover("EMPLOYEES");
   return answer(viewer, async () => { await markChecked(actor, String(id)); return next(String(id)); });
 }

@@ -183,6 +183,13 @@ throwaway project before the first drive.
   script once more. Nothing is lost; with release 24 back, make them recruiters
   again on Users and open the mandates. `undo.sql` is refused once there is
   anything to lose.
+- **From release 33 (roles of your own) back to 31:** nobody has a company-made
+  role yet: just redeploy release 31; it ignores the new tables. Somebody has:
+  run `prisma/migrations/9q_roles/before-going-back.sql`, redeploy at once, and
+  run it once more. Those accounts become employees where they are employees,
+  and are switched off otherwise; nobody gains anything. Roles and what each was
+  given stay. With release 33 back, give them their role on Users and switch
+  them on. `9q_roles/undo.sql` is refused while there is such an account or role.
 - **From release 31 (the timeline) back to 30:** redeploy `ef3a8a4`; it runs on
   the new database. Added documents and promotion letters stay, and show there
   as plain letters. Field hiring is off again there until it is switched on in

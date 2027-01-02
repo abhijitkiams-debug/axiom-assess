@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { openRoundTests, type Decision } from "@/lib/drives";
+import { openingsIn, type Sight } from "@/lib/sight";
 
 /**
  * Who is in round 1 of a drive (ADR-009): its colleges' students with its role; for an opening, those HR moved in who haven't withdrawn.
@@ -32,21 +33,33 @@ export const givenOtherwise = Prisma.sql`(
       OR EXISTS (SELECT 1 FROM "RoundDecision" x JOIN "DriveRound" b ON b."id" = x."roundId" WHERE x."userId" = u."id" AND b."driveId" = d."id"))))`;
 
 /**
- * What a College Admin may see of their students' attempts: all but those made only because the student applied for a job here
- * (openings, DESIGN section 3). A test their college also gave them, or a campus drive did, stays. HR sees everything.
+ * Which attempts somebody may see. Of a college's student: all but those made only because the student applied for a job here
+ * (openings, DESIGN section 3). A test their college also gave them, or a campus drive did, stays. And those made for an opening they reach. HR sees everything.
  */
-export async function notThroughOpening(collegeId: string | undefined): Promise<Prisma.AttemptWhereInput> {
-  if (!collegeId) return {};
-  const hidden = await prisma.$queryRaw<{ id: string }[]>`
+export async function attemptsIn(s: Sight): Promise<Prisma.AttemptWhereInput> {
+  if (!s || (!s.organisations && !s.openings)) return {};
+  const hidden = s.organisations?.length === 0 ? [] : await prisma.$queryRaw<{ id: string }[]>`
     SELECT t."id" FROM "Attempt" t JOIN "User" u ON u."id" = t."candidateId"
-    WHERE u."collegeId" = ${collegeId}
+    WHERE ${s.organisations ? Prisma.sql`u."collegeId" = ANY(${s.organisations})` : Prisma.sql`u."collegeId" IS NOT NULL`}
       AND EXISTS (SELECT 1 FROM "Application" a JOIN "Opening" p ON p."id" = a."openingId" JOIN "DriveRound" r ON r."driveId" = p."driveId" WHERE a."userId" = u."id" AND r."assessmentId" = t."assessmentId" AND a."movedAt" <= t."startedAt")
       AND NOT ${givenOtherwise}`;
-  return { candidate: { collegeId }, id: { notIn: hidden.map((h) => h.id) } };
+  const ofPeople = { candidate: { collegeId: s.organisations ? { in: s.organisations } : { not: null } }, id: { notIn: hidden.map((h) => h.id) } };
+  if (s.openings?.length === 0) return ofPeople;
+  // All their openings in one condition, as one for each is slow. Without those whose test belongs to another opening than the one they applied for.
+  const opening = openingsIn(s), theirs = s.openings ? Prisma.sql`p."id" = ANY(${s.openings})` : Prisma.sql`NOT EXISTS (SELECT 1 FROM "Mandate" m WHERE m."openingId" = p."id")`;
+  const elsewhere = await prisma.$queryRaw<{ id: string }[]>`
+    WITH given AS (SELECT p."id", r."assessmentId" FROM "Opening" p JOIN "DriveRound" r ON r."driveId" = p."driveId" WHERE r."assessmentId" IS NOT NULL AND ${theirs})
+    SELECT t."id" FROM "Attempt" t WHERE t."assessmentId" IN (SELECT "assessmentId" FROM given)
+      AND EXISTS (SELECT 1 FROM "Application" a JOIN "Opening" p ON p."id" = a."openingId" WHERE a."userId" = t."candidateId" AND ${theirs})
+      AND NOT EXISTS (SELECT 1 FROM "Application" a JOIN given g ON g."id" = a."openingId" WHERE a."userId" = t."candidateId" AND g."assessmentId" = t."assessmentId")`;
+  return { OR: [
+    ofPeople,
+    { candidate: { applications: { some: { opening } } }, assessment: { driveRounds: { some: { drive: { opening } } } }, id: { notIn: elsewhere.map((e) => e.id) } },
+  ] };
 }
 
 /** An attempt they may act on (monitor, proctoring review); null when it is out of their sight. */
-export const attemptInSight = async (collegeId: string | undefined, id: string) => prisma.attempt.findFirst({ where: { AND: [{ id }, await notThroughOpening(collegeId)] } });
+export const attemptInSight = async (s: Sight, id: string) => prisma.attempt.findFirst({ where: { AND: [{ id }, await attemptsIn(s)] } });
 
 /** hiring-drives AC-2.1: test ids a student may open through running drives (on top of the normal assignment rules). */
 export async function driveTestsFor(u: { id: string; collegeId: string | null }): Promise<string[]> {

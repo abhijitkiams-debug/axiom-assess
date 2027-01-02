@@ -4,13 +4,15 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { reachesPerson } from "@/lib/access-server";
+import { requireAccess, type SessionUser } from "@/lib/auth";
 import { companyId, prisma } from "@/lib/db";
 import { AT_ONCE, deleteApplicants, newStatusLink, notSamePerson, samePerson, setEmail } from "@/lib/openings/applicants";
 import { addByHand } from "@/lib/openings/apply";
 import { addKept } from "@/lib/openings/closing";
 import { moveIn, turnDown, unanswered, undoTurnDown } from "@/lib/openings/deciding";
 import { saveOpening, setOpeningState } from "@/lib/openings/openings";
+import { reachesApplications, reachesOpening, startsOpenings } from "@/lib/openings/reach";
 import { correctReferrer, yours } from "@/lib/openings/referrals";
 import { OPENING_STATES } from "@/lib/openings/state";
 import { companyToday } from "@/lib/people/access";
@@ -23,13 +25,16 @@ import type { ActionResult } from "./actions";
 
 const WRONG = "That didn’t work. Reload the page and try again.";
 
-/* Openings are for Company Admin and every HR user. The rules are in src/lib/openings. */
+/* Openings are for Company Admin, every HR user, and a company-made role that manages openings, in those it reaches. The rules are in src/lib/openings. */
 
-async function stay(work: (actor: Actor) => Promise<ActionResult>): Promise<ActionResult> {
-  const u = await requireRole(...HIRING_ROLES);
+/** Each action says whose opening or applicants it touches, before anything else. */
+type Of = { opening: string } | { applications: string[] } | "new";
+async function stay(of: Of, work: (actor: Actor, u: SessionUser) => Promise<ActionResult>): Promise<ActionResult> {
+  const u = await requireAccess("OPENINGS", "MANAGE", ...HIRING_ROLES);
   let done: ActionResult;
   try {
-    done = await work({ id: u.id, today: await companyToday() });
+    if (!(of === "new" ? startsOpenings(u) : "opening" in of ? await reachesOpening(u, of.opening, "MANAGE") : await reachesApplications(u, of.applications, "MANAGE"))) throw new Refused(of === "new" ? "Only someone with every opening can start a new job." : `${"opening" in of ? "Opening" : "Application"} not found. Reload the page.`);
+    done = await work({ id: u.id, today: await companyToday() }, u);
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
     return { error: e.message };
@@ -37,9 +42,9 @@ async function stay(work: (actor: Actor) => Promise<ActionResult>): Promise<Acti
   revalidatePath("/console/openings", "layout");
   return done;
 }
-async function change(work: (actor: Actor) => Promise<string>): Promise<ActionResult> {
+async function change(of: Of, work: (actor: Actor, u: SessionUser) => Promise<string>): Promise<ActionResult> {
   let to = "";
-  const r = await stay(async (actor) => { to = await work(actor); return undefined; });
+  const r = await stay(of, async (actor, u) => { to = await work(actor, u); return undefined; });
   if (r?.error) return r;
   redirect(to);
 }
@@ -47,7 +52,8 @@ const page = (id: string) => `/console/openings/${encodeURIComponent(id)}?saved=
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export async function keepOpening(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return change(async (actor) => page(await saveOpening(actor, text(f, "id", 64) || null, {
+  const id = text(f, "id", 64) || null;
+  return change(id ? { opening: id } : "new", async (actor) => page(await saveOpening(actor, id, {
     title: text(f, "title", 500), roleId: text(f, "roleId", 64), description: text(f, "description", 20_000),
     entityId: text(f, "LEGAL_ENTITY", 64) || null, locationId: text(f, "LOCATION", 64) || null, departmentId: text(f, "DEPARTMENT", 64) || null,
     employmentType: (text(f, "EMPLOYMENT_TYPE", 20) || null) as EmploymentType | null, places: Number(text(f, "places", 9)), lastDay: optionalDay(f, "lastDay", "the last day to apply"),
@@ -55,8 +61,8 @@ export async function keepOpening(_: ActionResult, f: FormData): Promise<ActionR
 }
 
 export async function moveOpening(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return change(async (actor) => {
-    const id = text(f, "id", 64);
+  const id = text(f, "id", 64);
+  return change({ opening: id }, async (actor) => {
     await setOpeningState(actor, id, OPENING_STATES.find((s) => s === f.get("to")) ?? refuse(WRONG));
     return page(id);
   });
@@ -65,16 +71,14 @@ export async function moveOpening(_: ActionResult, f: FormData): Promise<ActionR
 /* The people who applied */
 
 export async function addApplicant(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return change(async (actor) => {
-    const id = text(f, "id", 64);
-    return `/console/openings/${encodeURIComponent(id)}/${await addByHand(actor, id, f)}`;
-  });
+  const id = text(f, "id", 64);
+  return change({ opening: id }, async (actor) => `/console/openings/${encodeURIComponent(id)}/${await addByHand(actor, id, f)}`);
 }
 
 const chosen = z.object({ openingId: z.string().max(64), ids: z.array(z.string().max(64)).min(1).max(AT_ONCE), to: z.enum(["down", "back", "delete"]), reason: z.string().max(20).optional(), note: z.string().max(1000).optional() });
 export async function decideApplicants(input: unknown): Promise<ActionResult> {
-  return stay(async (actor) => {
-    const p = chosen.safeParse(input);
+  const p = chosen.safeParse(input);
+  return stay({ opening: p.data?.openingId ?? "" }, async (actor) => {
     if (!p.success) return { error: WRONG };
     const { openingId, ids, to, reason = "", note } = p.data;
     if (to === "back") return { ok: true, message: `${people(await undoTurnDown(actor, openingId, ids))} back where they were.` };
@@ -86,8 +90,8 @@ export async function decideApplicants(input: unknown): Promise<ActionResult> {
 
 /** Once the job is closed (FR-A17). */
 export async function answerEveryone(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return stay(async (actor) => {
-    const id = text(f, "id", 64);
+  const id = text(f, "id", 64);
+  return stay({ opening: id }, async (actor) => {
     const waiting = await unanswered(id);
     const mine = new Set((await yours(actor.id, { applications: waiting })).map((a) => a.id)); // left out, since nobody can untick them here
     const { done } = await turnDown(actor, id, waiting.filter((a) => !mine.has(a)), "FILLED", "", true);
@@ -97,17 +101,26 @@ export async function answerEveryone(_: ActionResult, f: FormData): Promise<Acti
 
 /** Someone who said yes to being kept goes into another job (hiring-plan FR-A6). */
 export async function addKeptPerson(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return change(async (actor) => {
+  const id = text(f, "id", 64);
+  return change({ applications: [id] }, async (actor, u) => {
     const to = text(f, "openingId", 64) || refuse("Choose a job.");
-    return `/console/openings/${encodeURIComponent(to)}/${await addKept(actor, text(f, "id", 64), to)}`;
+    if (!(await reachesOpening(u, to, "MANAGE"))) refuse("Choose a job.");
+    return `/console/openings/${encodeURIComponent(to)}/${await addKept(actor, id, to)}`;
   });
+}
+
+async function mayJoin(u: SessionUser, openingId: string, picks: { id: string; confirmedAccountId?: string }[]): Promise<boolean> {
+  const byHand = new Set((await prisma.application.findMany({ where: { id: { in: picks.map((p) => p.id) }, openingId, addedById: { not: null } }, select: { id: true } })).map((a) => a.id));
+  return (await Promise.all(picks.map((p) => !p.confirmedAccountId || !byHand.has(p.id) || reachesPerson(u, p.confirmedAccountId)))).every(Boolean);
 }
 
 /** Each ticked value is an application, and for an account that exists also that account: ticking it says it is the same person. */
 export async function moveApplicants(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return stay(async (actor) => {
-    const id = text(f, "id", 64);
+  const id = text(f, "id", 64);
+  return stay({ opening: id }, async (actor, u) => {
     const picks = f.getAll("person").map((v) => { const [a, confirmedAccountId] = String(v).split(" "); return { id: a, confirmedAccountId }; });
+    // Typing a candidate's email and moving them in would open their whole record. So where somebody added the applicant by hand, whoever doesn't reach that candidate yet can't.
+    if (u.role === "STAFF" && !(await mayJoin(u, id, picks))) return { error: "Someone here already has an account you don’t have access to. Ask HR to move them in." };
     const { moved, failed } = await moveIn(actor, id, picks, f.get("late") === "yes");
     const names = new Map((await prisma.application.findMany({ where: { id: { in: failed.map((x) => x.id) } }, select: { id: true, name: true } })).map((a) => [a.id, a.name]));
     const why = failed.map((x) => `${names.get(x.id) ?? "Someone"}: ${x.why}`).join("\n");
@@ -120,25 +133,28 @@ export async function moveApplicants(_: ActionResult, f: FormData): Promise<Acti
 }
 
 export async function addApplicantEmail(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return stay(async (actor) => { await setEmail(actor, text(f, "id", 64), email(f, "email") ?? refuse("Enter their email.")); return { ok: true, message: "Email added." }; });
+  const id = text(f, "id", 64);
+  return stay({ applications: [id] }, async (actor) => { await setEmail(actor, id, email(f, "email") ?? refuse("Enter their email.")); return { ok: true, message: "Email added." }; });
 }
 
 export async function saveReferrer(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return stay(async (actor) => { await correctReferrer(actor, text(f, "id", 64), text(f, "who", 200), text(f, "reason", 500)); return { ok: true, message: "Saved." }; });
+  const id = text(f, "id", 64);
+  return stay({ applications: [id] }, async (actor) => { await correctReferrer(actor, id,text(f, "who", 200), text(f, "reason", 500)); return { ok: true, message: "Saved." }; });
 }
 
 /** `otherId` null: this application is someone else's after all. */
 export async function markSame(id: string, otherId: string | null): Promise<ActionResult> {
-  return stay(async (actor) => {
-    if (typeof id !== "string" || (otherId !== null && typeof otherId !== "string")) return { error: WRONG };
+  if (typeof id !== "string" || (otherId !== null && typeof otherId !== "string")) return { error: WRONG };
+  return stay({ applications: [id] }, async (actor) => {
     await (otherId === null ? notSamePerson(actor, id) : samePerson(actor, id, otherId));
     return { ok: true };
   });
 }
 
 export async function giveStatusLink(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return stay(async (actor) => {
-    const code = await newStatusLink(actor, text(f, "id", 64));
+  const id = text(f, "id", 64);
+  return stay({ applications: [id] }, async (actor) => {
+    const code = await newStatusLink(actor, id);
     const { slug } = await prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { slug: true } });
     return { ok: true, data: { link: `${await getBaseUrl()}/c/${slug}/application/${code}` } };
   });

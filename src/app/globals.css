@@ -26,5 +26,10 @@ body { @apply bg-ink-50 text-ink-900 antialiased; font-feature-settings: "ss01",
   .kicker { @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600; }
 }
 
+/* Where somebody only looks, a card whose form isn't drawn would be a title and nothing else. */
+[data-looking] .card:has(> div:last-child:empty) { display: none; }
+/* Days to tick and settle are then a list to read. */
+[data-looking] input[type="checkbox"][name="row"] { display: none; }
+
 .grain { background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,.06) 1px, transparent 0); background-size: 22px 22px; }
 @media print { .no-print { display: none !important; } body { background: white; } }

@@ -21,20 +21,20 @@ const many = (x: Many): Many => ({
 });
 
 export async function turnDownAsk(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("LETTERS");
   const r = await tell(async () => { await declineAsk(viewer, text(f, "id", 64), text(f, "reason", 1000)); return { ok: true }; });
   revalidatePath("/console", "layout");
   return "error" in r ? r : redirect("/console/letters?saved=1");
 }
 export async function checkLetters(x: Many): Promise<Or<Awaited<ReturnType<typeof checkMany>>>> {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("LETTERS");
   return tell(() => checkMany(viewer, many(x)));
 }
 export async function makeLetters(x: Many): Promise<Or<{ made: string[]; left: Left[] }>> {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("LETTERS");
   return tell(() => issueMany(viewer, many(x)));
 }
 export async function releaseSeveral(ids: string[]): Promise<Or<{ released: number; left: Left[] }>> {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("LETTERS");
   return tell(() => releaseMany(viewer, strings(ids)));
 }

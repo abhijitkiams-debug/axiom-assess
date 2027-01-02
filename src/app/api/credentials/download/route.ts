@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { apiUser, collegeScope } from "@/lib/auth";
+import { apiAccess } from "@/lib/auth";
+import { tick } from "@/lib/modules";
+import { sightOf } from "@/lib/sight";
 import { tokenCounterKey } from "@/lib/students";
 import { prisma } from "@/lib/db";
 import { EXPIRED, liveCredentials, openCredentials } from "@/lib/credentials";
@@ -12,8 +14,8 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 
 /** POST only, token in the JSON body: it must never appear in a URL, access log or Referer. Never log the payload. */
 export async function POST(req: Request) {
-  const u = await apiUser("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
-  if (!u) return fail("Not found", 404);
+  const u = await apiAccess("CANDIDATES", "MANAGE", "SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  if (!u || !tick(u, "DOWNLOADS")) return fail("Not found", 404);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return fail("Request too large.", 413);
   const text = await req.text().catch(() => "");
   if (text.length > MAX_BODY) return fail("Request too large.", 413);
@@ -33,7 +35,7 @@ export async function POST(req: Request) {
   const used = await prisma.auditLog.count({ where: { action: "download-credentials", entity: "credentials-token", entityId: key } });
   if (used > MAX_DOWNLOADS) return fail("This download link has been used too many times. Upload again to get new credentials.", 429);
 
-  const rows = await liveCredentials(students, collegeScope(u));
+  const rows = await liveCredentials(students, sightOf(u));
   if (!rows.length) return fail("All of these students have already changed their password.", 410);
 
   const colleges = await prisma.college.findMany({ where: { id: { in: [...new Set(rows.map((s) => s.collegeId))] } }, select: { id: true, name: true } });

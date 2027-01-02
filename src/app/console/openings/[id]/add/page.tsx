@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
+import { reachesOpening } from "@/lib/openings/reach";
 import { openingFor } from "@/lib/openings/openings";
 import { addApplicant } from "../../../opening-actions";
 import { ActionForm, Submit } from "@/components/forms";
@@ -12,9 +13,9 @@ export const metadata = { title: "Add someone" };
 
 /** Someone who came another way: a call, a visit, an agency (openings FR-A9). */
 export default async function AddApplicant({ params }: { params: { id: string } }) {
-  await requireRole(...HIRING_ROLES);
+  const u = await requireAccess("OPENINGS", "MANAGE", ...HIRING_ROLES);
   const o = await openingFor(params.id);
-  if (!o) notFound();
+  if (!o || !(await reachesOpening(u, o.id))) notFound();
   const back = `/console/openings/${o.id}`;
   return (
     <>

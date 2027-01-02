@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { apiUser, audit, collegeScope } from "@/lib/auth";
+import { apiAccess, audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { notThroughOpening } from "@/lib/drive-access";
+import { attemptsIn } from "@/lib/drive-access";
+import { tick } from "@/lib/modules";
+import { ownCollege, sightOf, testsIn } from "@/lib/sight";
 import { rankings } from "@/lib/engine/attempt";
 import type { AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
@@ -19,15 +21,15 @@ const esc = (v: unknown) => {
 };
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
-  const u = await apiUser("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
-  if (!u) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const a = await prisma.assessment.findUnique({ where: { id: params.id }, include: { assignments: { select: { collegeId: true } } } });
-  const scope = collegeScope(u);
-  if (!a || (scope && a.collegeId !== scope && !a.assignments.some((x) => x.collegeId === scope))) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const u = await apiAccess("TESTS", "SEE", "SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  if (!u || !tick(u, "DOWNLOADS")) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const scope = sightOf(u);
+  const a = await prisma.assessment.findFirst({ where: { AND: [{ id: params.id }, testsIn(scope)] } });
+  if (!a) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const sp = new URL(req.url).searchParams;
   // Server authority: a College Admin's ?college= is ignored (the forced scope wins).
-  const filter = parseGroupFilter({ college: sp.get("college"), batch: sp.get("batch"), dept: sp.get("dept"), role: sp.get("role") }, scope);
-  const rows = await rankings(a.id, filter, await notThroughOpening(scope));
+  const filter = parseGroupFilter({ college: sp.get("college"), batch: sp.get("batch"), dept: sp.get("dept"), role: sp.get("role") }, ownCollege(scope));
+  const rows = await rankings(a.id, filter, await attemptsIn(scope));
   const college = filter.collegeId ? await prisma.college.findUnique({ where: { id: filter.collegeId }, select: { code: true } }) : null;
   const dsa = a.kind === "DSA_LLD";
   // DSA + LLD: sections stand in for subjects, "Overall" is the total out of 100, Variant goes last (dsa-lld FR-7).

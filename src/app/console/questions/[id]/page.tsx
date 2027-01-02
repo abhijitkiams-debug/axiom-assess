@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { HIRING_ROLES } from "@/lib/access";
 import { CATEGORY_LABEL, type QOption } from "@/lib/bank/types";
 import { DSA_SECTION } from "@/lib/engine/dsa";
@@ -12,7 +12,7 @@ import { Badge, Card, PageHeader } from "@/components/ui";
 import { toggleQuestion } from "../../actions";
 
 export default async function QuestionPage({ params }: { params: { id: string } }) {
-  await requireRole(...HIRING_ROLES);
+  await requireAccess("QUESTIONS", "SEE", ...HIRING_ROLES);
   const q = await prisma.question.findUnique({ where: { id: params.id }, include: { subject: { select: { name: true } } } });
   if (!q) notFound();
   const dsaLabel = q.dsaSection ? `DSA + LLD · Test ${q.dsaVariant} · ${DSA_SECTION[q.dsaSection].label}` : null;

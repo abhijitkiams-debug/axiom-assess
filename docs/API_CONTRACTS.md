@@ -70,7 +70,7 @@ Role changes to the routes above: HR has the Company Admin's phase 1 access ever
 ### Server actions (new)
 All re-check role (and team or college scope) on the server and write an audit entry with ids only.
 - `src/app/console/people-actions.ts`:
-  - Company Admin: `createStaffUser`, `changeStaffRole` / `changeStaffRoleForm`, `setUserActive`. Guards (`staffChangeAllowed`): no self-demote or self-deactivate, the last active Company Admin cannot be demoted or deactivated, candidates are not managed here, staff roles have no college, College Admins need an active college.
+  - Company Admin: `setUserActive`; adding and changing users is in `role-actions.ts` (see Roles and users). Guards (`staffChangeAllowed`): no self-demote or self-deactivate, the last active Company Admin cannot be demoted or deactivated, candidates are not managed here, staff roles have no college, College Admins need an active college.
   - Company Admin and HR: `addTeamMember` / `addTeamMemberForm` (target must be an active Interviewer or Viewer), `removeTeamMember`.
   - Company Admin, HR, Interviewer, Viewer with the "full" view of the candidate: `addComment` (1-2,000 chars, optional `attemptId` that must belong to the candidate and, for team roles, to a team assessment; 30 per minute per user), `editComment` (author only, within 15 minutes), `deleteComment` (author within 15 minutes, or Company Admin and HR any time; soft delete).
 - `src/app/me/profile/actions.ts`: `saveProfile` (Candidate; validated with `ProfileInput`).
@@ -95,7 +95,7 @@ All re-check role on the server, return `{ error }` or `{ ok, message }`, and au
 - Errors use plain sentences, e.g. "This student already has an interview in this round. Reschedule it instead.", "Couldn't reach Google Calendar. The interview was not moved. Try again."
 
 ## Employees (hrms-foundation release 5, live 2026-12-25)
-Server actions in `src/app/console/employee-actions.ts`. All need Company Admin or HR with employee access, except `saveHrAccess` (Company Admin). A person outside your access answers "Employee not found", the same as one who never existed. Changes to a record send the `version` they started from; if it moved, nothing is saved and the message says so.
+Server actions in `src/app/console/employee-actions.ts`. All need Company Admin or HR with employee access. A person outside your access answers "Employee not found", the same as one who never existed. Changes to a record send the `version` they started from; if it moved, nothing is saved and the message says so.
 
 | Action | Does |
 |---|---|
@@ -106,7 +106,6 @@ Server actions in `src/app/console/employee-actions.ts`. All need Company Admin 
 | `saveLeaving`, `rehireEmployee`, `moveTeam` | Notice and last day; a new period; a new manager for several people, all or none |
 | `showPrivate`, `savePrivateDetails` | Logged, then shown; saved |
 | `saveStructureItem`, `retireStructureItem` | The structure lists. Once leave goes by departments, only someone who looks after everyone can move one |
-| `saveHrAccess` | Which employees an HR user may see |
 
 ## Moving in (hrms-foundation release 6, live 2026-12-25)
 Server actions in `src/app/console/import-actions.ts`. All need Company Admin, or HR who may see everyone. An import of another company answers as if it never existed.
@@ -321,6 +320,20 @@ Organisation chart (release 20):
 | `POST /api/photos` | The signed-in employee's own photo: a JPEG, cleaned and sealed |
 | `GET /api/photos/[id]` | The photo of an employee, for those who may see them on the chart; otherwise 404 |
 | `giveNewManager` (`console/employee-actions.ts`) | Several people, one manager, from a date, with a reason. All or none. HR for each of them, never for themself |
+
+## Roles and users (release 33)
+Actions in `src/app/console/role-actions.ts`; the rules are in `src/lib/roles`. The first three are a Company Admin's alone, and never about themself.
+
+| Action | Does |
+|---|---|
+| `saveMadeRole` | Makes or changes a role: `id?`, `revision`, `name`, one field per module (`SEE`, `MANAGE` or empty), `tick[]`. A module brings See of what it needs. Changed by someone else meanwhile: nothing is saved |
+| `removeMadeRole` | Removes a role nobody has |
+| `saveStaffUser` | Adds or changes a user: `id?`, `name`, `email`, `role` (`HR` and so on, or `made:<id>`), and the reach. A new one's password is in `data.password`, once. An employee's email gives their account the role and a new password |
+| `saveOpeningPeople` | Who an opening is given to: `id`, `person[]`. For whoever manages every opening |
+
+Every page, route and action names its module: `requireAccess(module, level, ...roles)`, `apiAccess`. `tests/fixtures/module-access.json` lists which module opens which place, and `role-access.json` what each fixed role opens; a place missing there fails the test. What is shut or out of reach answers 404, or "not found".
+
+HR's and a Company Admin's alone, whatever a made role holds: `giveSignIn`, `giveManySignIns`, `endSignIn`, `recordLeave`, `planLeaveFor`, `settle`, and answering offers, leave, corrections and resignations. A made role that names itself or its own team as somebody's manager is refused.
 
 ## Events / Webhooks / Jobs
 The hourly job in `src/lib/retention-server.ts` also deletes questions closed longer ago than the company keeps them. It also starts probations for those who have joined, writes leave that has become due, recounts leave ahead and deletes old leave documents. Email is sent in process from the action (no queue); see TECH_DEBT.

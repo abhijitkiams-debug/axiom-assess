@@ -18,7 +18,7 @@ const when = (days: number) => (days === 0 ? "On the joining date" : `${Math.abs
 
 /** What everyone who accepts is asked for, and what is done for them. Each joining keeps the lists as they were when it started. */
 export default async function JoiningSetup({ searchParams: s }: { searchParams: { document?: string; task?: string; saved?: string } }) {
-  const { viewer } = await requireMover();
+  const { viewer } = await requireMover("JOINING");
   const [{ documents, tasks }, people, desks] = await Promise.all([joiningSetup(), managerChoices(viewer), deskChoices()]);
   const names = new Map((await prisma.employee.findMany({ where: { id: { in: tasks.flatMap((t) => t.ownerId ?? []) } }, select: { id: true, number: true, name: true } })).map((p) => [p.id, pickLabel(p)]));
   const [d, t] = [documents.find((x) => x.id === s.document), tasks.find((x) => x.id === s.task)];

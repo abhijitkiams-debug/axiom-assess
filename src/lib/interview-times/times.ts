@@ -5,8 +5,8 @@
  * any more, MISSED the candidate didn't come: HR decides. Empty: HR cancelled it. Its askedAt then says when that was.
  */
 import { Prisma, type InterviewBooking } from "@prisma/client";
-import { isHiringAdmin, isId } from "../access";
-import { CALENDAR_ROLES } from "../calendar-server";
+import { interviews, isHiringAdmin, isId } from "../access";
+import { INTERVIEWS } from "../calendar-server";
 import { prisma } from "../db";
 import type { BookingStatus } from "../interviews";
 import { notYours, yours } from "../openings/referrals";
@@ -47,7 +47,7 @@ export const holdPeople = (tx: Tx, ids: string[]) => tx.$queryRaw`SELECT 1 FROM 
 /** Those of these who can interview now, and when. Without hours nobody is ever picked. */
 async function staff(db: Db, ids: string[], now: Date, except?: string): Promise<(Interviewer & { link: string | null })[]> {
   const rows = await db.user.findMany({
-    where: { id: { in: ids }, active: true, role: { in: [...CALENDAR_ROLES] } },
+    where: { id: { in: ids }, active: true, ...INTERVIEWS },
     select: { id: true, name: true, interviewHours: { select: { hours: true, most: true, link: true } }, bookingsAsInterviewer: taken(now, except),
       employee: { select: { periods: { orderBy: { joinedOn: "desc" }, take: 1, select: { lastDay: true } }, leaveDays: { where: { day: { gte: new Date(dayOf(now)) }, request: { state: "APPROVED" } }, select: { day: true, part: true } } } } },
   });
@@ -261,10 +261,10 @@ export async function answer(who: By, id: string, x: { say: "yes" | "none" | "ot
 }
 
 /** The candidate didn't come (FR-B8). It is said once the interview has begun, by its interviewer or HR; what follows is HR's to decide. */
-export async function missed(u: Pick<SessionUser, "id" | "role">, id: string, now = new Date()): Promise<{ driveId: string; roundId: string }> {
+export async function missed(u: Pick<SessionUser, "id" | "role" | "staff">, id: string, now = new Date()): Promise<{ driveId: string; roundId: string }> {
   return prisma.$transaction(async (tx) => {
     const b = isId(id) ? await tx.interviewBooking.findUnique({ where: { id }, include: { round: { select: { driveId: true } }, scorecard: { select: { bookingId: true } } } }) : null;
-    if (!b || b.status !== "BOOKED" || b.scorecard || !(isHiringAdmin(u) || (u.role === "INTERVIEWER" && b.interviewerId === u.id))) throw new Refused(NOT_FOUND);
+    if (!b || b.status !== "BOOKED" || b.scorecard || !(isHiringAdmin(u) || (interviews(u) && b.interviewerId === u.id))) throw new Refused(NOT_FOUND);
     if (isHiringAdmin(u)) await notYours(u.id, { users: [b.studentId] }, tx);
     if (b.startsAt > now) throw new Refused("You can say this once the interview starts.");
     if (await tx.roundDecision.count({ where: { roundId: b.roundId, userId: b.studentId } })) throw new Refused("HR has already decided this round.");

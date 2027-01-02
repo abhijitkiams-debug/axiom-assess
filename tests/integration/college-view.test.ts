@@ -5,13 +5,14 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { prisma } from "../../src/lib/db";
-import { attemptInSight, notThroughOpening } from "../../src/lib/drive-access";
+import { attemptInSight, attemptsIn } from "../../src/lib/drive-access";
 import { trailFor } from "../../src/lib/drives-server";
 import { rankings } from "../../src/lib/engine/attempt";
+import { sightOf } from "../../src/lib/sight";
 import { asHome, peopleDb } from "../helpers/people";
 import { hasTestDb } from "../helpers/test-db";
 
-/** Why a place that narrows to a college needs no such condition. Anything new must use notThroughOpening or be explained here. */
+/** Why a place that narrows to a college needs no such condition. Anything new must use attemptsIn or be explained here. */
 const NEEDS_NONE: Record<string, string> = {
   "app/api/export/drive/[id]/route.ts": "an opening has no colleges, so its board is not found",
   "app/console/drives/page.tsx": "lists drives that have the college",
@@ -20,16 +21,24 @@ const NEEDS_NONE: Record<string, string> = {
   "app/console/assessments/page.tsx": "lists tests given to the college; the number of attempts counts every college",
   "app/console/actions.ts": "sign-ins and lists of students; an attempt comes from attemptInSight",
   "app/api/credentials/download/route.ts": "sign-ins, no tests",
-  "lib/auth.ts": "defines it",
+  "app/console/assessments/new/page.tsx": "only the groups to give a test to",
+  "app/console/attempts/[id]/page.tsx": "the attempt comes from attemptInSight",
+  "app/console/drive-actions.ts": "never an Organisation Admin's",
+  "app/console/retest-actions.ts": "each attempt is asked of attemptInSight",
+  "lib/access-server.ts": "whether they reach one person, test, round or drive, never an attempt",
+  "lib/home/lines.ts": "never an Organisation Admin's, and no attempts",
+  "lib/openings/reach.ts": "never an Organisation Admin's, and no attempts",
+  "lib/sight.ts": "defines it",
 };
 
 test("every place that shows attempts to a College Admin leaves out those made for a job", () => {
   const files = (dir: string): string[] => readdirSync(join("src", dir)).flatMap((f) => (statSync(join("src", dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
-  const scoped = files("").filter((f) => /\.tsx?$/.test(f) && readFileSync(join("src", f), "utf8").includes("collegeScope("));
-  assert.deepEqual(scoped.filter((f) => !NEEDS_NONE[f] && !readFileSync(join("src", f), "utf8").includes("notThroughOpening(")), []);
+  const scoped = files("").filter((f) => /\.tsx?$/.test(f) && readFileSync(join("src", f), "utf8").includes("sightOf("));
+  assert.deepEqual(scoped.filter((f) => !NEEDS_NONE[f] && !readFileSync(join("src", f), "utf8").includes("attemptsIn(")), []);
   assert.deepEqual(Object.keys(NEEDS_NONE).filter((f) => !scoped.includes(f)), [], "no longer there: take it off the list");
 });
 
+const own = (collegeId: string) => sightOf({ id: "x", role: "COLLEGE_ADMIN", collegeId });
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
 before(async () => {
@@ -57,12 +66,25 @@ before(async () => {
 after(async () => { await d?.close(); });
 
 test("an attempt made for a job is left out; the same test taken for the campus stays", opts, () => asHome(async () => {
-  const where = await notThroughOpening("c1");
+  const where = await attemptsIn(own("c1"));
   assert.deepEqual((await prisma.attempt.findMany({ where, select: { id: true } })).map((a) => a.id).sort(), ["both-shared", "campus-shared", "indrive-shared", "named-shared", "past-shared"]);
   assert.deepEqual((await rankings("shared", { collegeId: "c1" }, where)).map((r) => r.candidate.id).sort(), ["both", "campus", "indrive", "named", "past"]);
-  assert.deepEqual(await notThroughOpening(undefined), {}, "HR sees everything");
-  assert.equal((await prisma.attempt.count({ where: await notThroughOpening(undefined) })), 8);
-  assert.deepEqual([await attemptInSight("c1", "applied-job"), await attemptInSight("c2", "campus-shared")], [null, null], "nor can they end it, extend it or review it");
-  for (const [c, id] of [["c1", "campus-shared"], [undefined, "applied-job"]] as const) assert.equal((await attemptInSight(c, id))?.id, id);
-  assert.deepEqual((await trailFor("applied", "c1")).map((t) => t.drive.title), []);
+  assert.deepEqual(await attemptsIn(undefined), {}, "HR sees everything");
+  assert.equal((await prisma.attempt.count({ where: await attemptsIn(undefined) })), 8);
+  assert.deepEqual([await attemptInSight(own("c1"), "applied-job"), await attemptInSight(own("c2"), "campus-shared")], [null, null], "nor can they end it, extend it or review it");
+  for (const [c, id] of [[own("c1"), "campus-shared"], [undefined, "applied-job"]] as const) assert.equal((await attemptInSight(c, id))?.id, id);
+  assert.deepEqual((await trailFor("applied", own("c1"))).map((t) => t.drive.title), []);
+}));
+
+test("a company-made role sees the attempts of its organisations and of its openings, each by itself (roles-and-users AC-3)", opts, () => asHome(async () => {
+  const of = async (organisations: string[] | null, openings: string[] | null) => (await prisma.attempt.findMany({
+    where: await attemptsIn(sightOf({ id: "me", role: "STAFF", collegeId: null, staff: { role: "R", levels: { TESTS: "SEE" }, ticks: [], organisations, openings, allMandates: false } })), select: { id: true },
+  })).map((a) => a.id).sort();
+  const campus = ["both-shared", "campus-shared", "indrive-shared", "named-shared", "past-shared"], job = ["applied-job", "applied-shared", "both-job", "both-shared", "indrive-shared", "named-shared"];
+  assert.deepEqual(await of([], []), []);
+  assert.deepEqual(await of(["c2"], []), []);
+  assert.deepEqual([await of(["c1"], []), await of(["c1", "c2"], []), await of(null, [])], [campus, campus, campus]);
+  assert.deepEqual([await of([], ["o1"]), await of([], null), await of([], ["o9"])], [job, job, []]);
+  assert.equal((await of(["c1"], ["o1"])).length, 8);
+  assert.equal((await of(null, null)).length, 8);
 }));

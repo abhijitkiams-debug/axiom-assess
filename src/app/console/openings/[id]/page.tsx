@@ -1,34 +1,39 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { HIRING_ROLES, manages, sees } from "@/lib/access";
+import { requireAccess } from "@/lib/auth";
 import { companyId, prisma } from "@/lib/db";
 import { AT_ONCE, filterFrom, listApplicants, type Filter } from "@/lib/openings/applicants";
+import { tick } from "@/lib/modules";
 import { closesOn } from "@/lib/openings/cleanup";
 import { unanswered } from "@/lib/openings/deciding";
 import { numbersFor, stepsOf } from "@/lib/openings/numbers";
 import { allFilled, filled, onPlan, openingFor, placesFilled, takesApplications } from "@/lib/openings/openings";
+import { reachesOpening, startsOpenings } from "@/lib/openings/reach";
 import { OPENING_LABEL, OPENING_TONE, REASONS, SOURCES, STAGE_LABEL, STAGES, type OpeningState } from "@/lib/openings/state";
 import { companyToday } from "@/lib/people/access";
-import { addDays, showDay } from "@/lib/people/fields";
+import { addDays, showDay, toDay } from "@/lib/people/fields";
+import { openingChoices } from "@/lib/roles/users";
+import type { SessionUser } from "@/lib/session";
 import { getBaseUrl } from "@/lib/settings";
 import { answerEveryone, moveOpening } from "../../opening-actions";
+import { saveOpeningPeople } from "../../role-actions";
 import Applicants from "@/components/Applicants";
 import CopyLink from "@/components/CopyLink";
 import OpeningForm from "@/components/OpeningForm";
 import { ActionForm, Submit } from "@/components/forms";
-import { Badge, Card, Empty, fmtDate, PageHeader, Pager, pageOf, Tabs } from "@/components/ui";
+import { Badge, Card, Empty, Facts, fmtDate, PageHeader, Pager, pageOf, Tabs } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
 const NOTE = "mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900";
 
 export default async function Opening({ params, searchParams: s }: { params: { id: string }; searchParams: { saved?: string; tab?: string; q?: string; stage?: string; source?: string; step?: string; reason?: string; page?: string } }) {
-  await requireRole(...HIRING_ROLES);
+  const u = await requireAccess("OPENINGS", "SEE", ...HIRING_ROLES), edits = manages(u, "OPENINGS");
   const o = await openingFor(params.id);
-  if (!o) notFound();
+  if (!o || !(await reachesOpening(u, o.id))) notFound();
   const state = o.state as OpeningState;
-  const [today, base, company, silent] = await Promise.all([companyToday(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { slug: true } }), state === "CLOSED" ? unanswered(o.id) : []]);
+  const [today, base, company, silent] = await Promise.all([companyToday(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { slug: true } }), edits && state === "CLOSED" ? unanswered(o.id) : []]);
   const details = s.tab === "details" || (state === "DRAFT" && !s.tab);
   const address = `${base}/c/${company.slug}/jobs/${o.id}`;
   const here = `/console/openings/${o.id}`;
@@ -46,9 +51,9 @@ export default async function Opening({ params, searchParams: s }: { params: { i
         subtitle={<><Badge tone={OPENING_TONE[state]}>{OPENING_LABEL[state]}</Badge><span className="ml-2">{[o.location?.name, `${o.places} ${o.places === 1 ? "place" : "places"}${o.mandate ? "" : `, ${placesFilled(o)} filled`}`, `${o._count.applications} ${o.mandate ? "added" : "applied"}`].filter(Boolean).join(" · ")}</span></>}
         actions={
           <>
-            {o.mandate ? <Link href={`/console/mandates/${o.mandate.id}`} className="btn-ghost">The mandate</Link> : <Link href="/console/openings" className="btn-ghost">Openings</Link>}
+            {o.mandate ? sees(u, "FIELD") && <Link href={`/console/mandates/${o.mandate.id}`} className="btn-ghost">The mandate</Link> : <Link href="/console/openings" className="btn-ghost">Openings</Link>}
             {state === "OPEN" && move("PAUSED", "Pause", "btn-outline")}
-            {(state === "OPEN" || state === "PAUSED") && (onPlan(o) ? <Link href={`${here}/close`} className="btn-outline">Close</Link> : move("CLOSED", "Close", "btn-outline", "Close this job? Nobody else can apply. Applications that lead nowhere are deleted 12 months from today."))}
+            {edits && (state === "OPEN" || state === "PAUSED") && (onPlan(o) ? <Link href={`${here}/close`} className="btn-outline">Close</Link> : move("CLOSED", "Close", "btn-outline", "Close this job? Nobody else can apply. Applications that lead nowhere are deleted 12 months from today."))}
             {state !== "OPEN" && move("OPEN", state === "DRAFT" ? "Open to applicants" : "Open again", "btn-primary")}
           </>
         }
@@ -56,7 +61,7 @@ export default async function Opening({ params, searchParams: s }: { params: { i
       {s.saved && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {state === "OPEN" && !o.mandate && !filled(o) && !takesApplications(o, today) && <p className={NOTE}>The last day to apply has passed, so nobody can apply. Move that day to take more applications, or close the job.</p>}
       {state !== "CLOSED" && o.retired.length > 0 && <p className={NOTE}>Retired in Structure: {o.retired.join(", ")}. The job still shows it. Choose another under Details if that’s wrong.</p>}
-      {(state === "OPEN" || state === "PAUSED") && allFilled(o) && <p className={NOTE}>{filled(o) ? <>Every place is filled, so nobody can apply, and no new interview or offer starts. <Link href={`${here}/close`} className="font-semibold underline">Close the job</Link>, or add a place under Details.</> : "Everyone you were hiring has joined. Close the job if you’re done."}</p>}
+      {edits && (state === "OPEN" || state === "PAUSED") && allFilled(o) && <p className={NOTE}>{filled(o) ? <>Every place is filled, so nobody can apply, and no new interview or offer starts. <Link href={`${here}/close`} className="font-semibold underline">Close the job</Link>, or add a place under Details.</> : "Everyone you were hiring has joined. Close the job if you’re done."}</p>}
       {(state === "OPEN" || state === "PAUSED") && closesOn(o) <= addDays(today, 30) && <p className={NOTE}>Nothing has happened here for 11 months, so this job closes by itself on {showDay(closesOn(o))}. To keep it, save its details again.</p>}
       {silent.length > 0 && (
         <div className={NOTE}>
@@ -77,8 +82,32 @@ export default async function Opening({ params, searchParams: s }: { params: { i
         </Card>
       )}
       <Tabs items={[{ href: `${here}?tab=applicants`, label: tab }, { href: `/console/drives/${o.driveId}`, label: "Rounds and results" }, { href: `${here}?tab=numbers`, label: "Numbers" }, { href: `${here}?tab=details`, label: "Details" }]} active={details ? "Details" : s.tab === "numbers" ? "Numbers" : tab} />
-      {details ? <Card title="Details"><OpeningForm o={o} /></Card> : s.tab === "numbers" ? <Numbers id={o.id} /> : <List x={filterFrom(o.id, s)} page={pageOf(s.page)} state={state} mandateId={o.mandate?.id} />}
+      {details ? <Card title="Details">{edits ? <OpeningForm o={o} /> : (
+        <Facts rows={[["Job role", o.drive.role.name], ["Location", o.location?.name], ["Legal entity", o.entity?.name], ["Department", o.department?.name], ["Places to fill", o.places], ["Last day to apply", o.lastDay && showDay(toDay(o.lastDay))], ["Description", o.description && <span className="whitespace-pre-wrap font-normal">{o.description}</span>]]} />
+      )}</Card> : null}
+      {details ? !o.mandate && startsOpenings(u) && <GivenTo id={o.id} me={u.id} /> : s.tab === "numbers" ? <Numbers id={o.id} /> : <List u={u} x={filterFrom(o.id, s)} page={pageOf(s.page)} state={state} mandateId={o.mandate?.id} />}
     </>
+  );
+}
+
+/** Whose the job is, among those whose role works only the jobs given to them. Everyone else has it already, or never will. */
+async function GivenTo({ id, me }: { id: string; me: string }) {
+  const [given, choices] = await Promise.all([prisma.openingPerson.findMany({ where: { openingId: id }, select: { user: { select: { id: true, name: true, email: true } } } }), openingChoices()]);
+  const has = given.map((g) => g.user), all = [...has, ...choices.filter((c) => !has.some((h) => h.id === c.id))].filter((p) => p.id !== me);
+  if (!all.length) return null;
+  return (
+    <Card title="Given to" className="mt-6">
+      <ActionForm action={saveOpeningPeople}>
+        <input type="hidden" name="id" value={id} />
+        <fieldset>
+          <legend className="text-sm text-ink-500">These people open only the jobs you give them.</legend>
+          <div className="mt-3 max-h-56 overflow-y-auto">
+            {all.map((p) => <label key={p.id} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" name="person" value={p.id} defaultChecked={has.includes(p)} className="h-4 w-4 accent-brand-600" /><span>{p.name} <span className="text-ink-500">{p.email}</span></span></label>)}
+          </div>
+        </fieldset>
+        <div className="mt-4"><Submit className="btn-outline">Save</Submit></div>
+      </ActionForm>
+    </Card>
   );
 }
 
@@ -120,14 +149,14 @@ async function Numbers({ id }: { id: string }) {
   );
 }
 
-async function List({ x, page, state, mandateId }: { x: Filter; page: number; state: OpeningState; mandateId?: string }) {
+async function List({ u, x, page, state, mandateId }: { u: SessionUser; x: Filter; page: number; state: OpeningState; mandateId?: string }) {
   const [{ rows, total, stages, sources }, steps] = await Promise.all([listApplicants({ ...x, page }), x.step ? stepsOf(x.openingId) : []]);
   const here = `/console/openings/${x.openingId}`;
   const from = { ...(x.step && { step: x.step }), ...(x.reason && { reason: x.reason }) }; // a number on the Numbers tab
   const only = [x.step && (steps.find((v) => v.step === x.step)?.label ?? "A round that was removed"), x.reason && `Turned down: ${REASONS[x.reason]}`].filter(Boolean).join(" · ");
   const filter = { ...from, ...(x.q && { q: x.q }), ...(x.stage !== "all" && { stage: x.stage }), ...(x.source !== "all" && { source: x.source }) };
   const filtered = Object.keys(filter).length > 0;
-  const add = (state === "OPEN" || (state === "PAUSED" && !mandateId)) && <Link href={mandateId ? `/console/mandates/${mandateId}/new` : `${here}/add`} className="btn-outline">Add someone</Link>;
+  const add = manages(u, mandateId ? "FIELD" : "OPENINGS") && (state === "OPEN" || (state === "PAUSED" && !mandateId)) && <Link href={mandateId ? `/console/mandates/${mandateId}/new` : `${here}/add`} className="btn-outline">Add someone</Link>;
   if (!filtered && !total) return <Empty title={mandateId ? "Nobody has been added yet" : "Nobody has applied yet"} body={mandateId ? "Recruiters add people on the mandate’s page." : state === "OPEN" ? "Share the job’s address, or add someone yourself." : "Open the job to take applications."} action={add || undefined} />;
   return (
     <>
@@ -146,7 +175,7 @@ async function List({ x, page, state, mandateId }: { x: Filter; page: number; st
           <button className="btn-dark">Show</button>
         </form>
         {add}
-        <a href={`/api/export/applicants/${x.openingId}?${new URLSearchParams(filter)}`} download className="btn-ghost">Download list</a>
+        {tick(u, "DOWNLOADS") && <a href={`/api/export/applicants/${x.openingId}?${new URLSearchParams(filter)}`} download className="btn-ghost">Download list</a>}
       </div>
       {rows.length === 0 ? <Empty title="Nobody matches" body="Try another name, stage or source." action={<Link href={`${here}?tab=applicants`} className="btn-outline">Show everyone</Link>} /> : (
         <Card pad={false}>

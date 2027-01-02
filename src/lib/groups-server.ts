@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { mergeValues, type CollegeGroups } from "./groups";
+import { peopleIn, type Sight } from "./sight";
 
 /** Active colleges with their branches/batches: configured values merged with what candidates actually have. */
 export async function collegeGroups(collegeIds?: string[]): Promise<CollegeGroups[]> {
@@ -24,12 +25,12 @@ export async function collegeGroups(collegeIds?: string[]): Promise<CollegeGroup
 }
 
 /** Filter choices drawn from candidates with a scored attempt. */
-export async function groupOptions(where: { assessmentId?: string; collegeId?: string }) {
+export async function groupOptions(where: { assessmentId?: string; scope?: Sight }) {
   const rows = await prisma.user.groupBy({
     by: ["collegeId", "department", "batch"],
     where: {
       role: "CANDIDATE",
-      ...(where.collegeId ? { collegeId: where.collegeId } : {}),
+      AND: [peopleIn(where.scope)],
       attempts: { some: { replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, ...(where.assessmentId ? { assessmentId: where.assessmentId } : {}) } },
     },
   });

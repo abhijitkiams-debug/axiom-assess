@@ -1,4 +1,6 @@
-import Link from "next/link";
+import Link from "@/components/Link";
+import { Part } from "@/components/ReadOnly";
+import { isHiringAdmin, manages } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { yearEnd } from "@/lib/leave/entries";
 import { needMore, waitingFor } from "@/lib/leave/requests";
@@ -24,13 +26,14 @@ const text = (x: unknown) => (typeof x === "string" ? x.slice(0, 120) : "");
 const download = (what: string, from: string, to: string) => `/api/export/leave?${new URLSearchParams({ what, from, to })}`;
 
 export default async function LeavePage({ searchParams: s }: { searchParams: Query }) {
-  const { viewer } = await requirePeople();
-  const tab: Tab = s.tab && s.tab in TABS ? (s.tab as Tab) : "waiting";
+  const { viewer, user } = await requirePeople("TIME", "SEE");
+  const tabs = Object.entries(TABS).filter(([k]) => k !== "year" || manages(user, "TIME")); // nothing but a form
+  const tab = (tabs.find(([k]) => k === s.tab)?.[0] ?? "waiting") as Tab;
   return (
     <>
       <PageHeader title="Leave" subtitle="Who is away, who has asked, and what everyone has left." actions={viewer.scope === "all" && <><Link href={`${HERE}/opening`} className="btn-outline">Opening balances</Link><Link href={`${HERE}/setup`} className="btn-outline">Policies and holidays</Link></>} />
-      <Tabs items={Object.entries(TABS).map(([k, label]) => ({ href: k === "waiting" ? HERE : `${HERE}?tab=${k}`, label }))} active={TABS[tab]} />
-      {tab === "waiting" ? <WaitingTab viewer={viewer} /> : tab === "requests" ? <RequestsTab viewer={viewer} s={s} /> : tab === "balances" ? <BalancesTab viewer={viewer} s={s} /> : <YearTab viewer={viewer} s={s} />}
+      <Tabs items={tabs.map(([k, label]) => ({ href: k === "waiting" ? HERE : `${HERE}?tab=${k}`, label }))} active={TABS[tab]} />
+      {tab === "waiting" ? <Part edits={isHiringAdmin(user)}><WaitingTab viewer={viewer} /></Part> : tab === "requests" ? <RequestsTab viewer={viewer} s={s} /> : tab === "balances" ? <BalancesTab viewer={viewer} s={s} /> : <YearTab viewer={viewer} s={s} />}
     </>
   );
 }
@@ -68,7 +71,7 @@ async function RequestsTab({ viewer, s }: { viewer: Viewer; s: Query }) {
         <Field label="State"><select key={state} name="state" className="input" defaultValue={state ?? ""}><option value="">Any</option>{Object.entries(STATE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
         <button className="btn-dark">Search</button>
       </form>
-      <p className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-sm"><span className="text-ink-500">Download for these dates:</span><a href={download("leave", from, to)} className="font-semibold text-brand-700 hover:underline">All leave</a><a href={download("waiting", from, to)} className="font-semibold text-brand-700 hover:underline">What is waiting</a></p>
+      <p className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-sm"><Link href={download("leave", from, to)} className="font-semibold text-brand-700 hover:underline">Download all leave for these dates</Link><Link href={download("waiting", from, to)} className="font-semibold text-brand-700 hover:underline">Download what is waiting</Link></p>
       {rows.length === 0 ? <Empty title="No leave matches" body="Try other dates or another name." /> : (
         <Card pad={false}>
           <table className="table block md:table">
@@ -105,7 +108,7 @@ async function BalancesTab({ viewer, s }: { viewer: Viewer; s: Query }) {
         <Field label="On"><input key={on} type="date" name="on" min={viewer.today} className="input" defaultValue={on} /></Field>
         <button className="btn-dark">Show</button>
       </form>
-      <p className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-sm"><span className="text-ink-500">Download for everyone:</span><a href={download("balances", viewer.today, on)} className="font-semibold text-brand-700 hover:underline">These balances</a><a href={download("entries", "2000-01-01", on)} className="font-semibold text-brand-700 hover:underline">Everything that makes them up</a></p>
+      <p className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-sm"><Link href={download("balances", viewer.today, on)} className="font-semibold text-brand-700 hover:underline">Download everyone’s balances</Link><Link href={download("entries", "2000-01-01", on)} className="font-semibold text-brand-700 hover:underline">Download everything that makes them up</Link></p>
       {rows.length === 0 ? <Empty title="Nobody matches" body="Try another name." /> : (
         <Card pad={false}>
           <div className="md:overflow-x-auto">

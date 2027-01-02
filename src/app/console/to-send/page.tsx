@@ -6,5 +6,5 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "To send" };
 
 export default async function ConsoleToSend({ searchParams: s }: { searchParams: { said?: string } }) {
-  return <ToSendList u={await requireRole(...CONSOLE_ROLES, "RECRUITER")} said={s.said} />;
+  return <ToSendList u={await requireRole(...CONSOLE_ROLES, "RECRUITER", "STAFF")} said={s.said} />; // only their own messages, whatever the role
 }

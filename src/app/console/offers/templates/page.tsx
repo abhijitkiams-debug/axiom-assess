@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { isOneOf } from "@/lib/exit/words";
 import { blanks, knownBlanks, PAY_BLANKS, PURPOSES, STARTERS, type Purpose } from "@/lib/offers/letter";
 import { listTemplates } from "@/lib/offers/templates";
@@ -13,7 +13,7 @@ const HERE = "/console/offers/templates";
 const EXAMPLE: Record<Purpose, string> = { OFFER: "Full-time offer", CONFIRMATION: "Confirmation letter", PROMOTION: "Promotion letter", LEAVING: "Relieving letter", GENERAL: "Proof of employment" };
 
 export default async function LetterTemplates({ searchParams: s }: { searchParams: { edit?: string; for?: string; saved?: string } }) {
-  await requireMover();
+  await requireMover("LETTERS");
   const all = await listTemplates(null, true);
   const editing = all.find((t) => t.id === s.edit);
   const purpose: Purpose = editing?.purpose ?? (isOneOf(PURPOSES, s.for) ? s.for : "OFFER");

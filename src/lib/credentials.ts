@@ -1,5 +1,6 @@
 import { prisma } from "./db";
 import { open } from "./secrets";
+import { peopleIn, type Sight } from "./sight";
 
 export const EXPIRED = "This link has expired. Upload again to get new credentials.";
 export type CredentialRow = { userId: string; name: string; loginId: string; email?: string; collegeId: string; password: string; rollNumber?: string; department?: string; batch?: string };
@@ -19,9 +20,9 @@ export function openCredentials(token: string, actorId: string): CredentialRow[]
  * Re-check at use: still an active candidate in the actor's college scope and password not yet changed.
  * Email, roll number, department and batch are re-read from the DB, so a recipient address never comes from the token or the client.
  */
-export async function liveCredentials(rows: CredentialRow[], scope?: string): Promise<CredentialRow[]> {
+export async function liveCredentials(rows: CredentialRow[], scope?: Sight): Promise<CredentialRow[]> {
   const live = await prisma.user.findMany({
-    where: { id: { in: rows.map((s) => s.userId) }, role: "CANDIDATE", active: true, mustChangePassword: true, ...(scope ? { collegeId: scope } : {}) },
+    where: { id: { in: rows.map((s) => s.userId) }, role: "CANDIDATE", active: true, mustChangePassword: true, AND: [peopleIn(scope)] },
     select: { id: true, email: true, collegeId: true, rollNumber: true, department: true, batch: true },
   });
   const byId = new Map(live.map((x) => [x.id, x]));

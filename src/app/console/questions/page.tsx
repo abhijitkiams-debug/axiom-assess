@@ -1,7 +1,7 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import type { Prisma, QuestionCategory, QuestionSource } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { HIRING_ROLES } from "@/lib/access";
 import { CATEGORIES, CATEGORY_LABEL, type QOption } from "@/lib/bank/types";
 import { DSA_SECTION, DSA_SECTIONS, DSA_VARIANTS, isDsaSection } from "@/lib/engine/dsa";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const PAGE = 20;
 
 export default async function Questions({ searchParams }: { searchParams: { cat?: string; subject?: string; d?: string; src?: string; status?: string; q?: string; page?: string; dsa?: string; t?: string } }) {
-  await requireRole(...HIRING_ROLES);
+  await requireAccess("QUESTIONS", "SEE", ...HIRING_ROLES);
   const page = Math.max(1, Number(searchParams.page) || 1);
   // dsa-lld-bank FR-8: "all", "<variant>" or "<variant>:<section>"; anything else is ignored.
   const [dv, ds] = (searchParams.dsa ?? "").split(":");

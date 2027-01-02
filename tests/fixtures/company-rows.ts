@@ -194,6 +194,11 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "AgentAsk"(id, kind, ref, "userId", since, "companyId") VALUES (${id("ask")}, 'items', ${id("asset")}, ${id("viewer")}, '2027-01-04', '${c}')`,
     `INSERT INTO "AgentMessage"(id, "toId", "senderId", "firstSenderId", "askIds", "writtenOn", since, "companyId") VALUES (${id("message")}, ${id("viewer")}, ${id("hr")}, ${id("hr")}, '{${c}-ask}', '2027-01-04', '2027-01-04', '${c}')`,
     `INSERT INTO "WorkReminder"("userId", number, "consentText", "consentAt", "companyId") VALUES (${id("viewer")}, '9190000000${c === "home" ? "01" : "02"}', '${m} yes', now(), '${c}')`,
+    // Release 33: a role the company made, somebody who has it, and an opening given to them.
+    `INSERT INTO "StaffRole"(id, name, levels, ticks, "companyId") VALUES (${id("staff-role")}, '${m} own role', '{"OPENINGS":"SEE","CANDIDATES":"SEE"}', '{}', '${c}')`,
+    `INSERT INTO "User"(id, name, role, "passwordHash", email, "companyId") VALUES (${id("staffer")}, '${m} staffer', 'STAFF', '${passwordHash}', '${c}-staffer@example.test', '${c}')`,
+    `INSERT INTO "StaffAccess"("userId", "roleId", "organisationIds", "companyId") VALUES (${id("staffer")}, ${id("staff-role")}, '{${c}-college}', '${c}')`,
+    `INSERT INTO "OpeningPerson"("openingId", "userId", "companyId") VALUES (${id("opening")}, ${id("staffer")}, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

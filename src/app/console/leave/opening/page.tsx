@@ -23,7 +23,7 @@ type View = NonNullable<Awaited<ReturnType<typeof openingView>>>;
 
 /** What people had left in the system they come from (FR-A15): upload, match, look it over, confirm, compare, undo. */
 export default async function OpeningBalances({ searchParams: s }: { searchParams: { id?: string } }) {
-  const { viewer } = await requireMover();
+  const { viewer } = await requireMover("TIME");
   if (!s.id) return <Start />;
   const b = await openingView(s.id);
   if (!b || !(b.status in STEP)) notFound();

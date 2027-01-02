@@ -6,7 +6,7 @@ import { refuse, text } from "@/lib/people/form";
 
 /** An appointment letter to sign, or with `signed` the copy signed on paper. */
 export async function POST(req: Request, { params }: { params: { id: string } }) {
-  return offerUpload(req, async (v, _, f) => {
+  return offerUpload(req, ["JOINING", "SALARY"], async (v, _, f) => {
     const revision = Number(text(f, "revision", 9));
     if (f.get("signed") === "1") {
       const file = await readUpload(f.get("file"), ["pdf", "jpg", "png"]);

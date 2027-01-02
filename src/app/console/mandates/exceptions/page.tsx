@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isHiringAdmin, MANDATE_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { listExceptions } from "@/lib/field/exceptions";
 import { companyToday } from "@/lib/people/access";
 import ExceptionRows from "@/components/ExceptionRows";
@@ -12,7 +12,7 @@ export const metadata = { title: "Exceptions" };
 
 /** What HR is asked to let go for one person, and what was answered (field-hiring FR-A11). */
 export default async function Exceptions() {
-  const u = await requireRole(...MANDATE_ROLES), today = await companyToday(), rows = await listExceptions(u, today), hr = isHiringAdmin(u);
+  const u = await requireAccess("FIELD", "SEE", ...MANDATE_ROLES), today = await companyToday(), rows = await listExceptions(u, today), hr = isHiringAdmin(u);
   if (!rows) redirect("/console/mandates");
   const waiting = rows.filter((r) => r.state === "ASKED"), answered = rows.filter((r) => r.state !== "ASKED");
   return (

@@ -10,10 +10,10 @@ import { addPaper, sayYes, takeBack } from "../../src/lib/field/papers";
 import { rowsOf } from "../../src/lib/home/lines";
 import { purgeOpenings, purgePapers } from "../../src/lib/openings/cleanup";
 import { leave } from "../../src/lib/openings/apply";
-import { setEmployeeAccess, viewerFor } from "../../src/lib/people/access";
+import { viewerFor } from "../../src/lib/people/access";
 import { came, fieldBasics, offered } from "../helpers/field";
 import { ADMIN, BOSS, chosen, DAY, jpg, papersOn, RAVI, WORDS } from "../helpers/papers";
-import { asHome, peopleDb, refused } from "../helpers/people";
+import { asHome, peopleDb, refused, setEmployeeAccess } from "../helpers/people";
 import { hasTestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };

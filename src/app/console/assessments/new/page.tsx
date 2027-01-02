@@ -1,4 +1,5 @@
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
+import { sightOf } from "@/lib/sight";
 import AssessmentForm from "@/components/AssessmentForm";
 import { Card, PageHeader } from "@/components/ui";
 import { BALANCED_MIX, DEFAULT_DIFFICULTY_MIX, DEFAULT_PROCTORING } from "@/lib/engine/config";
@@ -8,7 +9,7 @@ import { isHiringAdmin } from "@/lib/access";
 import { collegeGroups } from "@/lib/groups-server";
 
 export default async function NewAssessment() {
-  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  const u = await requireAccess("TESTS", "MANAGE", "SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   const collegeAdmin = u.role === "COLLEGE_ADMIN";
   const start = new Date(Date.now() + 86_400_000);
   start.setUTCMinutes(0, 0, 0);
@@ -18,7 +19,7 @@ export default async function NewAssessment() {
       <Card>
         <AssessmentForm
           subjects={await activeSubjectsForForm()}
-          groupOptions={await collegeGroups(collegeAdmin ? [u.collegeId ?? ""] : undefined)}
+          groupOptions={await collegeGroups(sightOf(u)?.organisations ?? undefined)}
           collegeAdmin={collegeAdmin}
           canAddCollege={isHiringAdmin(u)}
           v={{

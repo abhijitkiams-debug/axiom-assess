@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { mayRunDrive } from "@/lib/access-server";
+import { requireRole, type SessionUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { reachesApplications } from "@/lib/openings/reach";
 import { companyToday } from "@/lib/people/access";
 import { Refused, type Actor } from "@/lib/people/changes";
 import { pauseDrive, pausePerson } from "@/lib/plan/pause";
@@ -18,10 +21,12 @@ const SETTINGS = { mark: z.number().nullable(), minutes: z.number().nullable(), 
 const planSchema = z.object({ roleId: id, rounds: z.array(z.object({ ...SETTINGS, title: z.string().max(500), kind: z.enum(["TEST", "INTERVIEW"]), assessmentId: id.nullable(), criteria: z.array(z.string().max(200)).max(50) })).max(50) });
 const roundSchema = z.object({ roundId: id, ...SETTINGS });
 
-async function change(work: (actor: Actor) => Promise<ActionResult>): Promise<ActionResult> {
-  const u = await requireRole(...HIRING_ROLES);
+/** A role's plan is every future job's, so it stays with HR. The rest is a drive's or a person's: a company-made role has to run that drive. */
+async function change(work: (actor: Actor) => Promise<ActionResult>, mine?: (u: SessionUser) => Promise<boolean>): Promise<ActionResult> {
+  const u = await (mine ? requireRole(...HIRING_ROLES, "STAFF") : requireRole(...HIRING_ROLES));
   let done: ActionResult;
   try {
+    if (mine && u.role === "STAFF" && !(await mine(u))) return { error: WRONG };
     done = await work({ id: u.id, today: await companyToday() });
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
@@ -41,32 +46,36 @@ export async function saveHiringPlan(input: unknown): Promise<ActionResult> {
 }
 
 export async function takeRolePlan(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const driveId = String(f.get("driveId") ?? "");
   return change(async (actor) => {
-    const n = await copyPlanOn(actor, String(f.get("driveId") ?? ""));
+    const n = await copyPlanOn(actor, driveId);
     return { ok: true, message: n === 1 ? "1 round added." : `${n} rounds added.` };
-  });
+  }, (u) => mayRunDrive(u, driveId));
 }
 
 export async function pauseMoves(driveId: string, on: boolean): Promise<ActionResult> {
   return change(async (actor) => {
     await pauseDrive(actor, String(driveId), on === true);
     return { ok: true, message: on === true ? "Paused. Nobody moves on by themselves until you let the plan go on." : "The plan goes on. Whoever is ready moves on within a minute." };
-  });
+  }, (u) => mayRunDrive(u, String(driveId)));
 }
 
 export async function pausePlanFor(applicationId: string, on: boolean): Promise<ActionResult> {
   return change(async (actor) => {
     await pausePerson(actor, String(applicationId), on === true);
     return { ok: true, message: on === true ? "Paused. The plan leaves them where they are." : "The plan goes on. If they are ready, they move on within a minute." };
-  });
+  }, (u) => reachesApplications(u, [String(applicationId)], "MANAGE"));
 }
 
 export async function saveRoundSettings(input: unknown): Promise<ActionResult> {
+  const p = roundSchema.safeParse(input);
   return change(async (actor) => {
-    const p = roundSchema.safeParse(input);
     if (!p.success) return { error: WRONG };
     const { roundId, ...x } = p.data;
     await setRound(actor, roundId, x);
     return { ok: true, message: "Saved." };
+  }, async (u) => {
+    const r = p.success && (await prisma.driveRound.findUnique({ where: { id: p.data.roundId }, select: { driveId: true } }));
+    return !!r && mayRunDrive(u, r.driveId);
   });
 }

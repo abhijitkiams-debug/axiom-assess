@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/db";
 import { driveStudentWhere, driveTestsFor, drivesOpenTo, inRound1Where } from "../../src/lib/drive-access";
 import { loadBoard, trailFor } from "../../src/lib/drives-server";
+import { sightOf } from "../../src/lib/sight";
 import { roundStudentWhere } from "../../src/lib/notify-server";
 import { asHome, peopleDb } from "../helpers/people";
 import { hasTestDb } from "../helpers/test-db";
@@ -52,6 +53,6 @@ test("a decision keeps its round, and later rounds follow decisions", opts, () =
   const got = Object.fromEntries(await Promise.all(PEOPLE.map(async (id) => [id, await tests(id)])));
   assert.deepEqual(got, { both: ["t1"], norole: [], elsewhere: [], nocollege: [], moved: ["t1", "t2"], stopped: ["t1"], gone: ["t1", "t2"] });
   assert.deepEqual((await loadBoard("d1"))!.students.map((s) => s.userId).sort(), ["both", "gone", "moved", "stopped"]);
-  assert.deepEqual((await loadBoard("d1", "c2"))!.students.map((s) => s.userId).sort(), ["moved", "stopped"], "a college sees its own");
+  assert.deepEqual((await loadBoard("d1", sightOf({ id: "x", role: "COLLEGE_ADMIN", collegeId: "c2" })))!.students.map((s) => s.userId).sort(), ["moved", "stopped"], "a college sees its own");
   assert.deepEqual(await Promise.all(PEOPLE.map(async (id) => (await trailFor(id)).length)), [1, 0, 0, 0, 1, 1, 1]);
 }));

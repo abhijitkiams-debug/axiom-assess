@@ -1,10 +1,12 @@
 /** Edge-safe session token helpers (used by middleware and server code). */
 import { SignJWT, jwtVerify } from "jose";
+import type { Staff } from "./modules";
 
-export type Role = "SUPER_ADMIN" | "COLLEGE_ADMIN" | "CANDIDATE" | "HR" | "INTERVIEWER" | "VIEWER" | "EMPLOYEE" | "RECRUITER";
+export type Role = "SUPER_ADMIN" | "COLLEGE_ADMIN" | "CANDIDATE" | "HR" | "INTERVIEWER" | "VIEWER" | "EMPLOYEE" | "RECRUITER" | "STAFF";
 export interface SessionUser {
   id: string;
   role: Role;
+  staff?: Staff | null; // for STAFF, what their company's role opens; from the database at every request, never from the cookie
   name: string;
   email: string | null;
   loginId?: string | null;

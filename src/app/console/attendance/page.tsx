@@ -1,5 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import Link from "@/components/Link";
+import { Part } from "@/components/ReadOnly";
+import { isHiringAdmin } from "@/lib/access";
 import { hours, STATE_LABEL, STATE_TONE, type State } from "@/lib/attendance/day";
 import { fixesFor } from "@/lib/attendance/fixes";
 import { weekOf } from "@/lib/attendance/limits";
@@ -32,13 +34,13 @@ const count = (n: number, one: string, more: string) => `${n.toLocaleString("en-
 const days = (hundredths: number) => String(hundredths / 100);
 
 export default async function AttendancePage({ searchParams: s }: { searchParams: Query }) {
-  const { viewer } = await requirePeople();
+  const { viewer, user } = await requirePeople("TIME", "SEE"), answers = isHiringAdmin(user);
   const tab: Tab = s.tab && s.tab in TABS ? (s.tab as Tab) : "day";
   return (
     <>
       <PageHeader title="Attendance" subtitle="Who is here, what is unclear, and each month for payroll." actions={<><Link href={`${HERE}/roster`} className="btn-outline">Rosters</Link>{viewer.scope === "all" && <><Link href={`${HERE}/files`} className="btn-outline">Files from a device</Link><Link href={`${HERE}/setup`} className="btn-outline">Rules, shifts and sites</Link></>}</>} />
       <Tabs items={Object.entries(TABS).map(([k, label]) => ({ href: k === "day" ? HERE : `${HERE}?tab=${k}`, label }))} active={TABS[tab]} />
-      {tab === "day" ? <DayTab viewer={viewer} s={s} /> : tab === "settle" ? <SettleTab viewer={viewer} s={s} /> : tab === "hours" ? <HoursTab viewer={viewer} s={s} /> : <MonthsTab viewer={viewer} s={s} />}
+      {tab === "day" ? <DayTab viewer={viewer} s={s} /> : tab === "settle" ? <SettleTab viewer={viewer} s={s} answers={answers} /> : tab === "hours" ? <HoursTab viewer={viewer} s={s} answers={answers} /> : <MonthsTab viewer={viewer} s={s} />}
     </>
   );
 }
@@ -84,7 +86,7 @@ type Unclear = { id: string; number: string; name: string; day: string; why: str
 function Ticks({ rows, more }: { rows: Unclear[]; more?: string }) {
   return (
     <Card pad={false}>
-      <div className="border-b border-ink-100 px-5 py-3"><TickAll name="row">All {rows.length} shown</TickAll></div>
+      <div className="border-b border-ink-100 px-5 py-3 empty:hidden"><TickAll name="row">All {rows.length} shown</TickAll></div>
       <ul className="divide-y divide-ink-100">
         {rows.map((r) => (
           <li key={`${r.id} ${r.day}`} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-5 py-3 text-sm">
@@ -101,21 +103,24 @@ function Ticks({ rows, more }: { rows: Unclear[]; more?: string }) {
   );
 }
 
-async function SettleTab({ viewer, s }: { viewer: Viewer; s: Query }) {
+/** `answers`: whether they may say yes or no to what people ask, which a company-made role never does. */
+async function SettleTab({ viewer, s, answers }: { viewer: Viewer; s: Query; answers: boolean }) {
   const q = text(s.q), page = pageOf(s.page);
   const [fixes, swaps, all] = await Promise.all([fixesFor(viewer, true), swapsFor(viewer, true), markedDays(viewer, { from: addDays(viewer.today, -BACK), to: viewer.today, q })]);
   const rows = all.filter((r) => r.day.state === "INCOMPLETE" || r.day.state === "ABSENT").sort((a, b) => (a.day.day < b.day.day ? 1 : a.day.day > b.day.day ? -1 : 0));
   const shown = rows.slice((page - 1) * PAGE, page * PAGE);
   return (
     <div className="space-y-6">
-      <SwapApprovals rows={swaps} />
-      <FixApprovals rows={fixes} />
+      <Part edits={answers}>
+        <SwapApprovals rows={swaps} />
+        <FixApprovals rows={fixes} />
+      </Part>
       <section>
         <h2 className="mb-1 font-display text-xl font-semibold">Incomplete and absent days</h2>
         <p className="mb-4 max-w-2xl text-sm text-ink-500">From the last {BACK} days. People can ask to correct these themselves. An absent day can stay as it is; an incomplete one has to be settled before its month closes.</p>
         <Search q={q} placeholder="Name or number" tab="settle" />
         {rows.length === 0 ? <Empty title={q ? "Nobody matches" : "Nothing to settle"} body={q ? undefined : "Days with a mark missing, or with no marks and no leave, appear here."} />
-          : <Settle><Ticks rows={shown.map(({ day: d, ...r }) => ({ ...r, day: d.day, why: d.why, badges: [STATE_LABEL[d.state], ...(d.asked ? ["Correction asked"] : [])] }))} /></Settle>}
+          : <div data-looking={!answers || undefined}><Part edits={answers}><Settle><Ticks rows={shown.map(({ day: d, ...r }) => ({ ...r, day: d.day, why: d.why, badges: [STATE_LABEL[d.state], ...(d.asked ? ["Correction asked"] : [])] }))} /></Settle></Part></div>}
         <Pager page={page} total={rows.length} size={PAGE} link={(n) => `${HERE}?${new URLSearchParams({ tab: "settle", ...(q && { q }), page: String(n) })}`} />
       </section>
     </div>
@@ -123,7 +128,7 @@ async function SettleTab({ viewer, s }: { viewer: Viewer; s: Query }) {
 }
 
 /** One week: whose hours are too many, and what may count as overtime (FR-C10). */
-async function HoursTab({ viewer, s }: { viewer: Viewer; s: Query }) {
+async function HoursTab({ viewer, s, answers }: { viewer: Viewer; s: Query; answers: boolean }) {
   const monday = weekOf(isDay(s.on) && s.on <= viewer.today ? s.on : viewer.today), page = pageOf(s.page);
   const { warnings, extra } = await hoursWeek(viewer, monday), rows = extra.toSorted((a, b) => Number(!!a.day.answered) - Number(!!b.day.answered));
   const link = (x: Record<string, string>) => `${HERE}?${new URLSearchParams({ tab: "hours", on: monday, ...x })}`;
@@ -143,7 +148,7 @@ async function HoursTab({ viewer, s }: { viewer: Viewer; s: Query }) {
           <p className="border-t border-ink-100 px-5 py-3 text-sm text-ink-500">You are warned past 48 hours in a week, when a week has no day of rest, and at 144 hours of approved overtime in a quarter. Nothing is blocked.</p>
         </Card>
       )}
-      <OvertimeAnswers rows={rows.slice((page - 1) * PAGE, page * PAGE)} />
+      <Part edits={answers}><OvertimeAnswers rows={rows.slice((page - 1) * PAGE, page * PAGE)} /></Part>
       <Pager page={page} total={rows.length} size={PAGE} link={(n) => link({ page: String(n) })} />
     </div>
   );
@@ -189,7 +194,7 @@ function Month({ m, s, link }: { m: MonthView; s: Query; link: (x: Record<string
         <div><h2 className="break-words font-display text-xl font-semibold">{showMonth(m.month)}, {m.entity.name}</h2><p className="text-sm text-ink-500">{m.closed ? `Closed ${fmtDate(m.closedAt)}${m.closedBy ? ` by ${m.closedBy}` : ""}. It can’t change any more.` : m.not ?? "Everything is clear. Close it when you’re ready."}</p></div>
         <span className="flex flex-wrap gap-2">
           <Link href={link({})} className="btn-ghost">Months</Link>
-          {m.closed && <a href={`/api/export/attendance?${new URLSearchParams({ entity: m.entity.id, month: m.month })}`} className="btn-primary">Download for payroll</a>}
+          {m.closed && <Link href={`/api/export/attendance?${new URLSearchParams({ entity: m.entity.id, month: m.month })}`} className="btn-primary">Download for payroll</Link>}
           {m.canClose && <ActionButton action={closeAttendance.bind(null, m.entity.id, m.month)} className="btn-primary" confirm={`Close ${showMonth(m.month)} for ${m.entity.name}? It can’t be opened again. What changes later goes into the next month’s sheet.`}>Close the month</ActionButton>}
         </span>
       </div>

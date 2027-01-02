@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { deskChoices } from "@/lib/desks/desks";
 import type { ExitDetail } from "@/lib/exit/exits";
 import { EXIT_KINDS } from "@/lib/exit/words";

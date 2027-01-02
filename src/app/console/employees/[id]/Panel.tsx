@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { prisma } from "@/lib/db";
 import { findPeople, managerChoices, mayManage, pickLabel, structureChoices, type Person, type Viewer } from "@/lib/people/access";
 import { findEntry, reportsTo } from "@/lib/people/record";
@@ -24,7 +24,7 @@ export const isPanel = (x: unknown): x is PanelName => (PANELS as readonly unkno
 const Why = ({ value }: { value?: string }) => <Field label="Why"><input name="reason" className="input" maxLength={300} defaultValue={value} required /></Field>;
 
 /** One thing at a time, opened above the record. `period` is the latest one, which is what details and probation belong to. */
-export default async function Panel({ panel, person: p, period, version, viewer, entry, on, file, base }: { panel: PanelName; person: Person; period: { joinedOn: Date }; version: number; viewer: Viewer; entry?: string; /** A promotion's day. */ on?: string; file?: string; base: string }) {
+export default async function Panel({ panel, person: p, period, version, viewer, entry, on, file, base, ends }: { /** They may open an exit. */ ends: boolean; panel: PanelName; person: Person; period: { joinedOn: Date }; version: number; viewer: Viewer; entry?: string; /** A promotion's day. */ on?: string; file?: string; base: string }) {
   const { today } = viewer;
   const needsChoices = panel === "change" || panel === "rehire" || panel === "correct" || panel === "team";
   const [items, people] = needsChoices ? await Promise.all([structureChoices(), managerChoices(viewer)]) : [{}, []];
@@ -100,7 +100,7 @@ export default async function Panel({ panel, person: p, period, version, viewer,
         <div className="grid gap-8 lg:grid-cols-3">
           {form("CONFIRM", "Confirm", "Probation is over and they stay. You can make their letter next.", "Confirm them", <Field label="Note (optional)"><input name="reason" className="input" maxLength={500} autoComplete="off" /></Field>)}
           {form("EXTEND", "Extend", "Their manager is asked again before the new date.", "Extend", <><Field label="New last day of probation"><input name="endsOn" type="date" className="input" min={addDays(b.endsOn, 1)} required /></Field><Why /></>, "btn-outline")}
-          {form("END", "End their job", "This opens an exit. You set the last day there.", "End their job", <><Field label="How it is recorded"><select name="kind" className="input" defaultValue="" required><option value="">Choose</option><option value="DISMISSED">{EXIT_KINDS.DISMISSED}</option><option value="CONTRACT_END">{EXIT_KINDS.CONTRACT_END}</option></select></Field><Why /></>, "btn-danger")}
+          {ends && form("END", "End their job", "This opens an exit. You set the last day there.", "End their job", <><Field label="How it is recorded"><select name="kind" className="input" defaultValue="" required><option value="">Choose</option><option value="DISMISSED">{EXIT_KINDS.DISMISSED}</option><option value="CONTRACT_END">{EXIT_KINDS.CONTRACT_END}</option></select></Field><Why /></>, "btn-danger")}
         </div>
       </Card>
     );

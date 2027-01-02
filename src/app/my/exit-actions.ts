@@ -7,7 +7,7 @@ import { CONSOLE_ROLES } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { resign, tickExitTask, withdraw } from "@/lib/exit/exits";
 import { giveView } from "@/lib/exit/probation";
-import { viewerFor } from "@/lib/people/access";
+import { viewerWith } from "@/lib/people/access";
 import { Refused } from "@/lib/people/changes";
 import { day, text } from "@/lib/people/form";
 import { requireEmployee } from "@/lib/people/guard";
@@ -42,6 +42,6 @@ export async function sendView(_: ActionResult, f: FormData): Promise<ActionResu
 }
 /** Also behind HR's ticks on the exit. */
 export async function tickLeavingTask(taskId: string, done: boolean): Promise<ActionResult> {
-  const v = await viewerFor(await requireRole(...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"));
+  const v = await viewerWith(await requireRole(...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"), "EXITS");
   return said("Saved.", () => tickExitTask(v, String(taskId), done === true));
 }

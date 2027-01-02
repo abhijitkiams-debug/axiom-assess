@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { isHiringAdmin, isId } from "@/lib/access";
+import { reachesRound } from "@/lib/access-server";
 import { CALENDAR_ROLES } from "@/lib/calendar-server";
 import { ActionButton } from "@/components/forms";
 import { interviewMissed } from "@/app/console/interview-actions";
@@ -36,7 +37,7 @@ function ScorecardView({ x }: { x: Scored }) {
 
 /** interview-scheduling FR-007/FR-008: one interview: earlier rounds' scorecards (read-only) and this round's scorecard. */
 export default async function InterviewPage({ params }: { params: { bookingId: string } }) {
-  const u = await requireRole(...CALENDAR_ROLES);
+  const u = await requireAccess("INTERVIEWS", "SEE", ...CALENDAR_ROLES);
   if (!isId(params.bookingId)) notFound();
   const bk = await prisma.interviewBooking.findUnique({
     where: { id: params.bookingId },
@@ -48,7 +49,9 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
       proof: { select: { createdAt: true } },
     },
   });
-  if (!bk || (!isHiringAdmin(u) && bk.interviewerId !== u.id)) notFound();
+  // A company-made role: every interview it reaches, to read; its own, as an interviewer.
+  const reads = !!bk && (isHiringAdmin(u) || (u.role === "STAFF" && (await reachesRound(u, bk.roundId, bk.studentId))));
+  if (!bk || (!reads && bk.interviewerId !== u.id)) notFound();
 
   // Every interview of this student in this drive: who may see them, and the earlier rounds' scorecards.
   const all = await prisma.interviewBooking.findMany({
@@ -57,7 +60,7 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
     orderBy: { round: { order: "asc" } },
   });
   // A cancelled interviewer still sees their own (cancelled) booking, but no longer the earlier rounds.
-  const earlier = canSeeScorecard(u, all) ? all.filter((x) => x.round.order < bk.round.order && x.scorecard) : [];
+  const earlier = reads || canSeeScorecard(u, all) ? all.filter((x) => x.round.order < bk.round.order && x.scorecard) : [];
   const decision = await prisma.roundDecision.findUnique({ where: { roundId_userId: { roundId: bk.roundId, userId: bk.studentId } }, select: { decision: true, decidedById: true } });
   const editable = canEditScorecard(u, bk, !!decision);
   // openings BR-10: what they sent for this job, while the interviewer holds the interview. openResume checks again and logs it.
@@ -92,7 +95,7 @@ export default async function InterviewPage({ params }: { params: { bookingId: s
           {!editable && bk.scorecard && decision && <p className="mt-4 text-xs text-ink-400">Locked: this round is decided.</p>}
         </Card>
         <div className="space-y-6">
-        {(bk.round.proof || bk.proof) && (bk.startsAt <= new Date() || bk.proof) && (isHiringAdmin(u) || agreed(bk.status)) && (
+        {(bk.round.proof || bk.proof) && (bk.startsAt <= new Date() || bk.proof) && (isHiringAdmin(u) || (bk.interviewerId === u.id && agreed(bk.status))) && (
           <Card title={bk.round.proof ? "Picture, needed before the scorecard" : "Picture"}><InterviewPicture bookingId={bk.id} version={bk.proof?.createdAt.getTime() ?? null} editable={editable} /></Card>
         )}
         {applied && (applied.file || applied.link) && (

@@ -12,11 +12,11 @@ import { lookAt, makePack, packsOf, pickFrom, sendPart, type Pick } from "../../
 import { switchPapers } from "../../src/lib/field/paper-list";
 import { addPaper, answerPaper, papersOfEmployee, sayYes } from "../../src/lib/field/papers";
 import { sealBytes } from "../../src/lib/secrets";
-import { companyToday, setEmployeeAccess } from "../../src/lib/people/access";
+import { companyToday } from "../../src/lib/people/access";
 import { addDays } from "../../src/lib/people/fields";
 import { came, fieldBasics } from "../helpers/field";
 import { ADMIN, as, BOSS, chosen, HR, jpg, papersOn, RAVI, WORDS } from "../helpers/papers";
-import { asHome, peopleDb, refused } from "../helpers/people";
+import { asHome, peopleDb, refused, setEmployeeAccess } from "../helpers/people";
 import { hasTestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };

@@ -3,10 +3,10 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/db";
-import { findPerson, listPeople, managerChoices, managerFrom, mayManage, peopleWhere, seen, setEmployeeAccess, viewerFor, type Person, type Viewer } from "../../src/lib/people/access";
+import { findPerson, listPeople, managerChoices, managerFrom, mayManage, peopleWhere, seen, viewerFor, type Person, type Viewer } from "../../src/lib/people/access";
 import { changeValues, retireItem, saveItem, setLeaving } from "../../src/lib/people/changes";
 import type { Role } from "../../src/lib/session";
-import { ACTOR, asHome, peopleDb, person, refused, TODAY } from "../helpers/people";
+import { ACTOR, asHome, peopleDb, person, refused, TODAY, setEmployeeAccess } from "../helpers/people";
 import { hasTestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
@@ -142,18 +142,11 @@ test("a person outside someone's access is the same as one who never existed", o
   assert.equal((await asHome(() => findPerson(v, P.ann)))?.name, "Ann Pune");
 });
 
-test("access is given to HR users only, to real places only, and stops with the role", opts, async () => {
-  const give = (id: string, x: Parameters<typeof setEmployeeAccess>[2]) => asHome(() => setEmployeeAccess(ACTOR, id, x));
-  await refused(give("u-mgr", { everyone: true, entityIds: [], locationIds: [] }), /HR user/);
-  await refused(give("hr-none", { everyone: false, entityIds: [], locationIds: [] }), /at least one/);
-  await refused(give("hr-none", { everyone: false, entityIds: ["pune"], locationIds: [] }), /legal entit/i);
-  await refused(give("hr-none", { everyone: false, entityIds: [], locationIds: ["nope"] }), /location/);
+test("access stops with the role, and when it is taken away (who may be given it: roles-users.test.ts)", opts, async () => {
   const asViewer = await asHome(() => viewerFor({ id: "hr-all", role: "VIEWER", email: null }, TODAY));
   assert.equal(asViewer.scope, null, "a stored grant means nothing without the HR role");
-  await give("hr-acme", null);
+  await asHome(() => setEmployeeAccess(ACTOR, "hr-acme", null));
   assert.equal((await viewer("hr-acme")).scope, null);
-  const log = await d.query<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'employee.access' AND "entityId" = 'hr-acme'`);
-  assert.equal(log[0].n, 2, "given and taken away, both logged");
 });
 
 test("HR in one place may choose a manager from any place, by name and number only (BR-6: the directory is the exception)", opts, async () => {

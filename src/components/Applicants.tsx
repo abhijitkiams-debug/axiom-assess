@@ -7,6 +7,7 @@ import { decideApplicants, giveStatusLink, moveApplicants } from "@/app/console/
 import { REASONS, STAGE_LABEL, STAGE_TONE, type Stage } from "@/lib/openings/state";
 import CopyLink from "./CopyLink";
 import { ActionForm, Submit } from "./forms";
+import { useReadOnly } from "./ReadOnly";
 import { Passwords } from "./GiveSignIns";
 import { Badge, cx } from "./ui";
 
@@ -34,6 +35,7 @@ export function Decide({ openingId, closed, chosen, onDone }: { openingId: strin
     if (to === "delete" && !onDone) router.push(`/console/openings/${openingId}`);
   });
   const some = (n: number) => (n === chosen.length ? "" : ` (${n})`);
+  if (useReadOnly()) return null;
   return (
     <div className="space-y-4">
       {chosen.length > 0 && !closed && waiting.length > 0 && (
@@ -73,21 +75,22 @@ export default function Applicants({ openingId, closed, rows }: { openingId: str
   const chosen = rows.filter((r) => sel.has(r.id));
   const all = rows.length > 0 && chosen.length === rows.length;
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+  const looks = useReadOnly();
   return (
     <div>
-      <div className="border-b border-ink-100 p-4">
+      {!looks && <div className="border-b border-ink-100 p-4">
         <label className="flex w-fit items-center gap-3 text-sm text-ink-700">
           <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.id)))} />
           {chosen.length ? `${chosen.length} chosen` : "Choose everyone on this page"}
         </label>
         <div className={chosen.length ? "mt-4" : ""}><Decide openingId={openingId} closed={closed} chosen={chosen} onDone={() => setSel(new Set())} /></div>
-      </div>
+      </div>}
       <table className="table block md:table">
-        <thead className="sr-only md:not-sr-only md:table-header-group"><tr><th scope="col"><span className="sr-only">Choose</span></th><th scope="col">Name</th><th scope="col">Applied</th><th scope="col">Source</th><th scope="col">Stage</th></tr></thead>
+        <thead className="sr-only md:not-sr-only md:table-header-group"><tr>{!looks && <th scope="col"><span className="sr-only">Choose</span></th>}<th scope="col">Name</th><th scope="col">Applied</th><th scope="col">Source</th><th scope="col">Stage</th></tr></thead>
         <tbody className="block divide-y divide-ink-100 md:table-row-group md:divide-y-0">
           {rows.map((r) => (
-            <tr key={r.id} className="relative block py-2.5 pl-10 pr-1 md:static md:table-row md:p-0">
-              <td className={cx(CELL, "max-md:absolute max-md:left-1 max-md:top-3 md:w-10")}><input type="checkbox" className="h-4 w-4 accent-brand-600" aria-label={`Choose ${r.name}`} checked={sel.has(r.id)} onChange={() => toggle(r.id)} /></td>
+            <tr key={r.id} className={cx("relative block py-2.5 pr-1 md:static md:table-row md:p-0", !looks && "pl-10")}>
+              {!looks && <td className={cx(CELL, "max-md:absolute max-md:left-1 max-md:top-3 md:w-10")}><input type="checkbox" className="h-4 w-4 accent-brand-600" aria-label={`Choose ${r.name}`} checked={sel.has(r.id)} onChange={() => toggle(r.id)} /></td>}
               <td className={cx(CELL, "max-md:block")}>
                 <Link href={`/console/openings/${openingId}/${r.id}`} className="break-words font-semibold hover:underline">{r.name}</Link>
                 <div className="break-all text-xs text-ink-500">{r.contact}</div>

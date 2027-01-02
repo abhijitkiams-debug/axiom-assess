@@ -29,6 +29,12 @@ t("mandates past their date, and those nobody has", async () => {
   await mandate({ assigneeId: null, state: "CLOSED" });
   assert.deepEqual(await ids("mandates"), [[late, true]], "one on hold isn't late");
   assert.deepEqual((await ids("ungiven")).map(([id]) => id).sort(), [none, gone].sort(), "someone who can't be given one has none either");
+  await d.query(`INSERT INTO "StaffRole"(id, name, levels) VALUES ('field', 'Field team', '{"FIELD":"MANAGE"}'), ('looks', 'Field looks', '{"FIELD":"SEE"}')`);
+  await d.query(`INSERT INTO "User"(id, name, role, "passwordHash") VALUES ('works', 'Wes', 'STAFF', 'x'), ('looker', 'Lou', 'STAFF', 'x')`);
+  await d.query(`INSERT INTO "StaffAccess"("userId", "roleId") VALUES ('works', 'field'), ('looker', 'looks')`);
+  const theirs = await mandate({ assigneeId: "works", state: "PAUSED" }), notTheirs = await mandate({ assigneeId: "looker", state: "PAUSED" });
+  assert.deepEqual((await ids("ungiven")).map(([id]) => id).sort(), [none, gone, notTheirs].sort(), "a role of the company's own that works on mandates has it");
+  await prisma.mandate.updateMany({ where: { id: { in: [theirs, notTheirs] } }, data: { assigneeId: "ravi", targetOn: new Date("2027-01-31") } });
   const [row] = await rowsOf(v, "mandates", {});
   assert.deepEqual([row.what, row.who, row.lateBy, row.href], ["M-01001, A Bank, Mumbai", "Ravi", 3, `/console/mandates/${late}`]);
   assert.deepEqual([await ids("mandates", { location: "blr" }), (await ids("mandates", { location: "pune" })).length], [[], 1]);

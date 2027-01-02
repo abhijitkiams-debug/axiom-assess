@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { collegeScope, requireRole } from "@/lib/auth";
+import { isHiringAdmin } from "@/lib/access";
+import { requireAccess } from "@/lib/auth";
 import { Badge, Card, Empty, PageHeader } from "@/components/ui";
 import { firstParam, parseGroupFilter } from "@/lib/groups";
 import { parseTestIds } from "@/lib/combined";
 import { combinedRanking } from "@/lib/combined-server";
-import { notThroughOpening } from "@/lib/drive-access";
+import { attemptsIn } from "@/lib/drive-access";
+import { sightOf, testsIn } from "@/lib/sight";
 
 const SHOW = 500; // combined-ranking: the page shows the top 500; the CSV has everyone
 
@@ -14,16 +16,16 @@ export const dynamic = "force-dynamic";
 type SP = { tests?: string | string[]; college?: string | string[]; dept?: string | string[]; batch?: string | string[]; role?: string | string[] };
 
 export default async function Results({ searchParams }: { searchParams: SP }) {
-  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
-  const scope = collegeScope(u);
+  const u = await requireAccess("TESTS", "SEE", "SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  const scope = sightOf(u);
   const list = await prisma.assessment.findMany({
-    where: { ...(scope ? { OR: [{ collegeId: scope }, { assignments: { some: { collegeId: scope } } }] } : {}) },
+    where: testsIn(scope),
     orderBy: { endsAt: "desc" },
     select: { id: true, title: true, resultsPublished: true, archived: true, endsAt: true },
   });
   const stats = await prisma.attempt.groupBy({
     by: ["assessmentId"],
-    where: { replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, assessmentId: { in: list.map((l) => l.id) }, ...(await notThroughOpening(scope)) },
+    where: { replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, assessmentId: { in: list.map((l) => l.id) }, ...(await attemptsIn(scope)) },
     _count: true,
     _avg: { iq: true, integrityScore: true },
     _max: { iq: true },
@@ -32,7 +34,7 @@ export default async function Results({ searchParams }: { searchParams: SP }) {
   return (
     <>
       <PageHeader kicker="Outcomes" title="Results" subtitle="Scored attempts per assessment. Open one to see its full ranking, filter by branch and download a CSV." />
-      {!scope && list.length > 1 && <Combined tests={list} sp={searchParams} />}
+      {isHiringAdmin(u) && list.length > 1 && <Combined tests={list} sp={searchParams} />}
       {list.length === 0 ? <Empty title="No assessments yet" body="Each assessment appears here with its scores once you create it." /> : (
         <Card pad={false}>
           <table className="table">

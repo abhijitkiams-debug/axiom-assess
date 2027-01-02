@@ -15,6 +15,7 @@ per module. Last updated: 2026-12-12
 |---|---|---|
 | `src/middleware.ts` | Coarse role gate for /console, /me, /account, /api; same-origin check for mutating API calls | `middleware` |
 | `src/lib/session.ts`, `src/lib/auth.ts` | JWT session; `getSession` re-reads role and active from the DB; `requireRole`, `apiUser`, `audit`, `collegeScope` | `getSession` |
+| `src/lib/modules.ts`, `src/lib/sight.ts`, `src/lib/roles` | Roles a company makes (ADR-016): the list of modules and what a level opens; whose records they reach, as conditions for queries; saving roles and users. `offers/reach.ts`, `openings/reach.ts`, `field/reach.ts` and `people/guard.ts` ask them for their part | `may`, `sightOf`, `saveUser` |
 | `src/lib/access.ts`, `src/lib/access-server.ts` | Role groups and access rules (ADR-003): hiring/team roles, staff-change guards, candidate view, team membership checks | `candidateView`, `loadCandidateView` |
 | `src/app/console/` | Staff console pages (assessments, questions, subjects, candidates, results, analytics, monitor, violations, settings, colleges, users, pilots) | `layout.tsx` |
 | `src/app/page.tsx`, `src/app/pilot-actions.ts`, `src/lib/pilot.ts` | Public landing page, its 3-question demo (`TryIt`) and the free-pilot form (`PilotForm`) that saves a `PilotRequest` | `submitPilotRequest`, `parsePilot` |

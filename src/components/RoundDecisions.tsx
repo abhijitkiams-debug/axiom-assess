@@ -13,7 +13,7 @@ type Res = { ok?: boolean; error?: string; message?: string; data?: { token?: st
 const LABEL: Record<string, string> = { SHORTLISTED: "Shortlisted", NOT_SHORTLISTED: "Not shortlisted", PASS: "Pass", FAIL: "Fail" };
 
 /** hiring-drives Parts 2-3: pick students and set Shortlisted / Not shortlisted (tests) or Pass / Fail with a note (interviews). */
-export function RoundDecisions({ roundId, kind, rows, canEdit, interviews, opening = false }: { roundId: string; kind: "TEST" | "INTERVIEW"; rows: Row[]; canEdit: boolean; interviews?: { staff: Staff[]; enabled: boolean }; opening?: boolean }) {
+export function RoundDecisions({ roundId, kind, rows, canEdit, interviews, opening = false }: { roundId: string; kind: "TEST" | "INTERVIEW"; rows: Row[]; canEdit: boolean; /** No staff: they see the times and don't book. */ interviews?: { staff: Staff[] | null; enabled: boolean }; opening?: boolean }) {
   const [reason, setReason] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
@@ -62,7 +62,7 @@ export function RoundDecisions({ roundId, kind, rows, canEdit, interviews, openi
           <thead>
             <tr>
               {canEdit && <th><input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.userId)))} /></th>}
-              <th>Candidate</th>{!opening && <th>College</th>}{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{canEdit && kind === "INTERVIEW" && <th>Note</th>}{interviews && <th><span className="sr-only">Booking</span></th>}
+              <th>Candidate</th>{!opening && <th>College</th>}{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{canEdit && kind === "INTERVIEW" && <th>Note</th>}{interviews?.staff && <th><span className="sr-only">Booking</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -82,7 +82,7 @@ export function RoundDecisions({ roundId, kind, rows, canEdit, interviews, openi
                 )}
                 <td>{r.decision ? LABEL[r.decision] : <span className="text-ink-400">Pending</span>}{r.changed && <div className="text-xs font-medium text-amber-700">Result changed after decision</div>}</td>
                 {canEdit && kind === "INTERVIEW" && <td className="max-w-xs text-xs">{r.note}</td>}
-                {interviews && r.interview && <td><BookInterview roundId={roundId} studentId={r.userId} studentName={r.name} booking={r.interview.booking} staff={interviews.staff} enabled={interviews.enabled} /></td>}
+                {interviews?.staff && r.interview && <td><BookInterview roundId={roundId} studentId={r.userId} studentName={r.name} booking={r.interview.booking} staff={interviews.staff} enabled={interviews.enabled} /></td>}
               </tr>
             ))}
           </tbody>

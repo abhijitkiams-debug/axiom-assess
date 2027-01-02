@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { isHiringAdmin, isId } from "../access";
+import { may, tick } from "../modules";
 import { addedWords } from "../agent/setup";
 import { companyId, prisma } from "../db";
 import { checked, MAX_FILE_BYTES, type Checked } from "../offers/files";
@@ -23,7 +24,7 @@ import { excepted } from "./rules";
 import { staged, type Stage } from "./stage";
 
 type Db = Tx | typeof prisma;
-export type Who = Pick<SessionUser, "id" | "role" | "email">;
+export type Who = Pick<SessionUser, "id" | "role" | "email" | "staff">;
 export const sealedFor = (id: string) => `paper:${id}`;
 const NOT_FOUND = "Papers not found. Reload the page.", panFor = (id: string) => `field-pan:${id}`, aadhaarFor = (id: string) => `field-aadhaar:${id}`;
 /** Of their stage or a later one. Nobody is asked for anything before (BR-7). */
@@ -35,12 +36,14 @@ type About = {
   /** The reader's part in it. `asked`: they are being asked for papers now. */
   own: boolean; opens: boolean; adds: boolean; asked: boolean; setup: PaperSetup; today: Day;
 };
+/** Who opens the papers of somebody in their mandates at all. */
+export const checksPapers = (u: Pick<Who, "role" | "staff">): boolean => isHiringAdmin(u) || (may(u, "FIELD", "SEE") && tick(u, "PAPERS"));
 /** Null: this person isn't the reader's at all, or papers are off. Off, only they themself still reach what they sent, to take it back. */
 async function about(u: Who, id: string, db: Db = prisma): Promise<About | null> {
   if (!isId(id)) return null;
   const saved = await paperSetup(db), { on } = saved, more = await addedWords(db);
   const setup = more ? { ...saved, text: `${saved.text}\n\n${more}` } : saved; // people a recruiter added never see the apply form, so they agree to reminders here
-  const v = await viewerFor(u), reach = await reachOf(u);
+  const v = await viewerFor(u, undefined, "FIELD"), reach = await reachOf(u);
   // Where they work today decides once they have joined, as it does for their letters (offers/access.ts).
   const [a] = await db.$queryRaw<Omit<About, "own" | "opens" | "adds" | "asked" | "setup" | "today">[]>`
     SELECT a."id", a."name", a."userId", a."openingId", p."driveId", m."id" AS "mandateId", m."number", m."assigneeId", m."kind", m."verification", g."dra", g."draNumber", s.stage,
@@ -52,8 +55,10 @@ async function about(u: Who, id: string, db: Db = prisma): Promise<About | null>
   if (!a) return null;
   const own = a.userId === u.id || (a.employeeId !== null && a.employeeId === v.employeeId), theirs = !!reach && ("mandates" in reach || reach.assigneeId === a.assigneeId);
   if (!own && !(theirs && on)) return null;
-  const opens = own || (isHiringAdmin(u) && inScope(v.scope, a) && !(a.employeeId && v.selves.includes(a.employeeId)));
-  return { ...a, own, opens, adds: opens || (theirs && !isHiringAdmin(u)), asked: on && NOW.includes(a.stage), setup, today: v.today };
+  // A company-made role opens papers only with Personal papers ticked: in its mandates until they join, and from then on where it looks after people.
+  const staff = u.role === "STAFF";
+  const opens = own || ((staff ? checksPapers(u) && (!a.employeeId || inScope(v.scope, a)) : isHiringAdmin(u) && inScope(v.scope, a)) && !(a.employeeId && v.selves.includes(a.employeeId)));
+  return { ...a, own, opens, adds: own || (staff ? may(u, "FIELD", "MANAGE") : opens || (theirs && !isHiringAdmin(u))), asked: on && NOW.includes(a.stage), setup, today: v.today };
 }
 const asksOf = (a: About): (PaperAsk & { required: boolean })[] => {
   const must = owes(a.setup.list, { kind: a.kind, dra: a.dra === "CERTIFIED", verification: a.verification });
@@ -247,7 +252,7 @@ export async function papersOf(u: Who, id: string) {
     return { ...q, excepted: let_.has(`PAPER:${q.id}`), papers: mine, missing: q.required && !mine.some((p) => p.state !== "AGAIN"), expired: mine.some((p) => p.state === "ACCEPTED" && p.expired) && !mine.some((p) => p.state === "WAITING") };
   }).filter((q) => a.asked || q.papers.length);
   return {
-    id, mandateId: a.mandateId, own: a.own, asking: a.asked, adds: a.adds && a.asked, corrects: corrects(a), opens: a.opens, answers: a.opens && !a.own, accepted: a.accepted,
+    id, mandateId: a.mandateId, own: a.own, asking: a.asked, adds: a.adds && a.asked, corrects: corrects(a) && a.adds, opens: a.opens, reads: a.opens && !a.own, answers: a.opens && !a.own && a.adds, accepted: a.accepted,
     consent: identity && { text: identity.consentText, at: identity.consentAt }, words: a.setup.text, asks, hasPan: !!identity?.pan, hasAadhaar: !!identity?.aadhaar, draNumber: a.draNumber,
     samePan: a.opens && !a.own ? await samePan(u, id) : [],
   };

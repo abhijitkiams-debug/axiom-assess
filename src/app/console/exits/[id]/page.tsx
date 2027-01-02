@@ -1,11 +1,14 @@
-import Link from "next/link";
+import Link from "@/components/Link";
+import { Part } from "@/components/ReadOnly";
 import { notFound } from "next/navigation";
 import { tickLeavingTask } from "@/app/my/exit-actions";
+import { manages, sees } from "@/lib/access";
 import { accessOf } from "@/lib/exit/access";
 import { exitFor, type ExitDetail } from "@/lib/exit/exits";
 import { lettersOf } from "@/lib/exit/letters";
 import { EXIT_KINDS, KIND_ABOUT, REASONS, type ExitKind } from "@/lib/exit/words";
 import { showDays } from "@/lib/leave/show";
+import { panelModule } from "@/lib/modules";
 import { showDay } from "@/lib/people/fields";
 import { requirePeople } from "@/lib/people/guard";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
@@ -21,12 +24,14 @@ const LATER = ["task", "letter", "release"];
 
 /** Everything about one person leaving, for HR. A closed one shows what happened and nothing to press. */
 export default async function ExitPage({ params, searchParams: s }: { params: { id: string }; searchParams: { do?: string; task?: string; saved?: string } }) {
-  const { viewer, admin } = await requirePeople();
+  const { viewer, admin, user } = await requirePeople("EXITS", "SEE");
   const e = await exitFor(viewer, params.id);
   if (!e) notFound();
   // Once they work here again, only the checklist and the letters go on.
   const open = (e.state === "ASKED" || e.state === "CONFIRMED") && !e.rehired, confirmed = e.state === "CONFIRMED";
-  const [letters, access] = await Promise.all([lettersOf(e.employeeId, false, e.id), accessOf(e.person)]);
+  const decides = user.role !== "STAFF" || e.kind !== "RESIGNED"; // an approval, as in exit-actions.ts
+  const panel = isPanel(s.do) && manages(user, panelModule("exits", s.do)) && (decides || LATER.includes(s.do)) ? s.do : null;
+  const [letters, access] = await Promise.all([sees(user, "LETTERS") ? lettersOf(e.employeeId, false, e.id) : [], accessOf(e.person)]);
   const base = `/console/exits/${e.id}`;
   const go = (to: string, label: string, className = "btn-outline btn-sm") => <Link href={`${base}?do=${to}`} scroll={false} className={className}>{label}</Link>;
   const waiting = letters.filter((l) => !l.releasedAt).length;
@@ -37,11 +42,11 @@ export default async function ExitPage({ params, searchParams: s }: { params: { 
       <PageHeader
         title={<span className="flex flex-wrap items-center gap-3 break-words">{e.person.name}<ExitState state={e.state} passed={e.passed} /></span>}
         subtitle={[e.person.number, EXIT_KINDS[e.kind], confirmed && e.lastDay && `last day ${showDay(e.lastDay)}`].filter(Boolean).join(" · ")}
-        actions={<><Link href="/console/exits" className="btn-ghost">Exits</Link><Link href={`/console/employees/${e.employeeId}`} className="btn-outline">Record</Link>{e.state === "ASKED" && <Link href={`${base}?do=confirm`} scroll={false} className="btn-primary">Confirm last day</Link>}</>}
+        actions={<><Link href="/console/exits" className="btn-ghost">Exits</Link><Link href={`/console/employees/${e.employeeId}`} className="btn-outline">Record</Link>{e.state === "ASKED" && decides && <Link href={`${base}?do=confirm`} scroll={false} className="btn-primary">Confirm last day</Link>}</>}
       />
       {s.saved && !s.do && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {e.rehired && <p className="mb-6 text-sm text-ink-700">They work here again. This is how they left last time.</p>}
-      {(open || (confirmed && LATER.includes(s.do ?? ""))) && isPanel(s.do) && <Panel key={`${s.do} ${s.task ?? ""}`} panel={s.do} e={e} base={base} viewer={viewer} task={s.task} letters={waiting} />}
+      {panel && (open || (confirmed && LATER.includes(panel))) && <Part edits><Panel key={`${panel} ${s.task ?? ""}`} panel={panel} e={e} base={base} viewer={viewer} task={s.task} letters={waiting} /></Part>}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
           <Card title="Leaving">
@@ -53,7 +58,8 @@ export default async function ExitPage({ params, searchParams: s }: { params: { 
               ...(e.proposal ? [["Notice gives", `${showDay(e.proposal.lastDay)}: ${e.proposal.noticeDays} days from ${showDay(e.proposal.noticeFrom)}${e.proposal.probation ? ", as they are on probation" : ""}`] as [string, string]] : []),
               ...rows([["Why cancelled", e.endReason], ["Manager", e.managerName]]),
             ]} />
-            {open && <div className="mt-5 flex flex-wrap gap-2">{go("confirm", confirmed ? "Change dates" : "Confirm last day")}{go("kind", "Change how they leave")}{!e.passed && go("cancel", "Cancel exit")}</div>}
+            {open && !decides && <p className="mt-5 text-sm text-ink-500">HR or a Company Admin decides about a resignation.</p>}
+            {open && decides && <div className="mt-5 flex flex-wrap gap-2">{go("confirm", confirmed ? "Change dates" : "Confirm last day")}{go("kind", "Change how they leave")}{!e.passed && go("cancel", "Cancel exit")}</div>}
           </Card>
           {e.emergency && open && <Card title="Emergency contact"><Facts rows={[["Name", e.emergency.name], ["Phone", e.emergency.phone]]} /></Card>}
           {confirmed && (
@@ -107,8 +113,8 @@ export default async function ExitPage({ params, searchParams: s }: { params: { 
               ))}
             </Card>
           )}
-          {confirmed && (
-            <Card title="Letters" action={go("letter", "Make a letter")}>
+          {confirmed && sees(user, "LETTERS") && (
+            <Part edits={manages(user, "LETTERS")}><Card title="Letters" action={go("letter", "Make a letter")}>
               {letters.length === 0 ? <p className="text-sm text-ink-500">None yet. Make the relieving and experience letter from a template, or upload one.</p> : (
                 <ul className="space-y-3">
                   {letters.map((l) => (
@@ -124,7 +130,7 @@ export default async function ExitPage({ params, searchParams: s }: { params: { 
               {waiting > 0 && <div className="mt-5">{go("release", waiting === 1 ? "Release the letter" : `Release ${waiting} letters`)}</div>}
               {e.releaseWhy && <p className="mt-4 break-words text-sm text-ink-700">Released before the checklist was done: {e.releaseWhy}</p>}
               <p className="mt-4 text-sm text-ink-500">Once released, they can download it for as long as they can sign in. After that, send it to them yourself.</p>
-            </Card>
+            </Card></Part>
           )}
         </div>
       </div>

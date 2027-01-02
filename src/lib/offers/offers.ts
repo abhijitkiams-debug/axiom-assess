@@ -63,8 +63,8 @@ export async function putFile(tx: Tx, offerId: string, kind: "LETTER" | "SIGNED"
 /** Is this offer the viewer's own, by the account it was sent to or by the record it became? */
 export const isTheirs = (v: Viewer, o: { candidateId: string; employeeId: string | null }) => o.candidateId === v.userId || (v.employeeId !== null && o.employeeId === v.employeeId);
 
-/** A file, for someone who may see it; null otherwise, and once it has been cleared away. Logged first: no entry, no file (BR-7). */
-export async function openFile(v: Viewer, fileId: string): Promise<{ bytes: Uint8Array; type: FileType; name: string } | null> {
+/** A file, for someone who may see it; null otherwise, and once it has been cleared away. Logged first: no entry, no file (BR-7). `reads`: which kinds, of other people's. */
+export async function openFile(v: Viewer, fileId: string, reads: (kind: string) => boolean = () => true): Promise<{ bytes: Uint8Array; type: FileType; name: string } | null> {
   if (!isId(fileId)) return null;
   const one = { select: { id: true }, take: 1 } as const;
   const f = await prisma.offerFile.findUnique({
@@ -73,7 +73,7 @@ export async function openFile(v: Viewer, fileId: string): Promise<{ bytes: Uint
   });
   if (!f) return null;
   const forThem = f.kind === "DOCUMENT" || f.letterOf.length + f.signedOf.length + f.appointment.length + f.appointed.length > 0;
-  if (!(forThem && isTheirs(v, f.offer)) && !(await findOffer(v, f.offerId))) return null;
+  if (!(forThem && isTheirs(v, f.offer)) && !(reads(f.kind) && (await findOffer(v, f.offerId)))) return null;
   const row = await prisma.offerFile.findUnique({ where: { id: fileId }, select: { data: true } });
   if (!row?.data) return null;
   const bytes = openBytes(row.data, filePurpose(fileId));

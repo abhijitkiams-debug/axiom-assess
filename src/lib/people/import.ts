@@ -10,7 +10,7 @@ import { isId } from "../access";
 import { companyId, prisma } from "../db";
 import { open, seal } from "../secrets";
 import { readGrid, SheetError, type Sheets } from "../sheets";
-import type { Viewer } from "./access";
+import { notUnder, type Viewer } from "./access";
 import { checkAdmins, checkAll, checkEmails, followDetails, peopleWrite, Refused, type Actor } from "./changes";
 import { KINDS, STATUS_LABEL, toDay, TYPE_LABEL, type Field, type Kind } from "./fields";
 import { dayOrder, findHeadings, headingKeys, isSensitive, isValue, KEY_LABEL, matchColumns, parseDay, PRIVATE_KEYS, suggestColumns, TARGETS, type FileKind, type Key, type Match, type Order, type Rec, type Target } from "./import-read";
@@ -210,6 +210,11 @@ export function confirmImport(v: Viewer, actor: Actor, id: string, x: { digest: 
     const p = x.take.length ? plan(x.take) : first;
     const problem = p.lines.find((l, i) => l.state === "problem" && first.lines[i].state !== "problem");
     if (problem) throw new Refused(`Row ${problem.row} cannot take the file’s value: ${problem.why.join(" ")}`);
+    for (const r of p.after.flatMap((a) => (a.touched ? a.rows : []))) if (r.fresh && r.field === "MANAGER") notUnder(v, r.value);
+    // Nor does it end anybody's work: a resignation waits for HR's answer (ADR-016, D2).
+    const ends = (x: Period) => `${x.noticeFrom} ${x.lastDay}`;
+    const ended = v.staff ? p.after.filter((a) => a.touched && a.here?.periods.some((was, i) => ends(was) !== ends(a.periods[i]))).map((a) => a.id) : [];
+    if (ended.length) throw new Refused("A file can’t change when someone who is already here leaves. Do that under Exits, or ask HR or a Company Admin:", ended);
     const undo = await save(tx, actor, id, p, tokens);
     await move(id, ["PREVIEW"], { status: "DONE", file: null, undo: sealed(undo, `undo:${id}`), state: json({ ...state, result: p.result, doneAt: new Date().toISOString() }) }, tx);
     await log(tx, actor, "confirm", id, p.result.counts);
@@ -299,6 +304,8 @@ function changed(a: After, h: Here) {
 export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
   return peopleWrite(async (tx) => {
     const { state, createdById } = await at(id, ["DONE"], tx);
+    // What others changed, such as who reports to whom, a company-made role doesn't bring back.
+    if (v.staff && !(await tx.auditLog.count({ where: { action: "employee.import.confirm", entityId: id, actorId: actor.id } }))) throw new Refused("Somebody else brought this in, so they, HR or a Company Admin has to undo it.");
     const kept = await tx.importBatch.findUniqueOrThrow({ where: { id }, select: { undo: true } });
     const u = unseal<Undo>(kept.undo!, `undo:${id}`);
     // Nobody changes their own record (BR-5), except to take out again what they brought in themselves.

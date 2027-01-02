@@ -20,7 +20,7 @@ type Query = Partial<Record<"tab" | "policy" | "rule" | "edit" | "at" | "year" |
 
 /** What everyone gets, when they work and when nobody does. For those who look after everyone. */
 export default async function LeaveSetup({ searchParams: s }: { searchParams: Query }) {
-  const { viewer } = await requireMover();
+  const { viewer } = await requireMover("TIME");
   const { today } = viewer;
   if (s.policy) return <Policy id={s.policy} rule={s.rule} saved={!!s.saved} today={today} />;
   const tab: Tab = s.tab && s.tab in TABS ? (s.tab as Tab) : "policies";

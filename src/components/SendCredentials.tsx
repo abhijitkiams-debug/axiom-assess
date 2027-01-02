@@ -2,6 +2,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import DownloadCredentials, { downloadCredentials } from "./DownloadCredentials";
+import { useStaff } from "./ReadOnly";
 import { deleteCandidates, matchingCandidateIds, resetForDownload, retryCredentials, sendCredentials, type ActionResult, type SendResult } from "@/app/console/actions";
 
 type Out = { error?: string; res?: SendResult & { summary: string }; token?: string };
@@ -86,7 +87,7 @@ type Filter = { q?: string; college?: string; dept?: string; batch?: string; rol
  * Both actions reset passwords, so they confirm first. Keyed on the filter by the page, so a new filter clears "all matching".
  */
 export function SendSelected({ total, onPage, filter, canDelete = false }: { total: number; onPage: number; filter: Filter; canDelete?: boolean }) {
-  const router = useRouter();
+  const router = useRouter(), staff = useStaff(), downloads = !staff || staff.ticks.includes("DOWNLOADS");
   const [del, setDel] = useState<{ error?: string; summary?: string }>({});
   const { out, pending, run, last } = useSender();
   const [o, setO] = useState<Opts>({ toStudents: true, toCollege: false });
@@ -168,7 +169,7 @@ export function SendSelected({ total, onPage, filter, canDelete = false }: { tot
       <Options o={o} set={setO} />
       <div className="flex flex-wrap gap-2">
         <button className="btn-outline btn-sm" disabled={pending || busy || (!o.toStudents && !o.toCollege)}>{pending ? "Sending…" : "Reset passwords and send"}</button>
-        <button type="button" className="btn-outline btn-sm" disabled={pending || busy} onClick={download}>{busy ? "Working…" : "Reset passwords and download"}</button>
+        {downloads && <button type="button" className="btn-outline btn-sm" disabled={pending || busy} onClick={download}>{busy ? "Working…" : "Reset passwords and download"}</button>}
       </div>
       {canDelete && (
         <div className="space-y-2 border-t border-ink-100 pt-3">

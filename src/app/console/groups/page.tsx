@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { FIELD_LABEL, TYPE_LABEL } from "@/lib/people/fields";
 import { membersOf, readRules, RULES, type Rules } from "@/lib/people/groups";
-import { requirePeople } from "@/lib/people/guard";
+import { requireStructure } from "@/lib/people/guard";
 import GroupForm from "@/components/GroupForm";
 import { ActionButton } from "@/components/forms";
 import { Card, Empty, PageHeader } from "@/components/ui";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Groups" };
 
 export default async function Groups({ searchParams: s }: { searchParams: { edit?: string; saved?: string } }) {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requireStructure();
   const [saved, items] = await Promise.all([
     prisma.peopleGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, rules: true } }),
     prisma.orgItem.findMany({ orderBy: { name: "asc" }, select: { id: true, kind: true, name: true, retiredOn: true } }),

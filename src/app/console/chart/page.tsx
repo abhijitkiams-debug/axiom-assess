@@ -5,5 +5,5 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Organisation chart" };
 
 export default async function Page({ searchParams }: { searchParams: ChartQuery }) {
-  return <OrgChart viewer={(await requirePeople()).viewer} base="/console/chart" s={searchParams} />;
+  return <OrgChart viewer={(await requirePeople("EMPLOYEES", "SEE")).viewer} base="/console/chart" s={searchParams} />;
 }

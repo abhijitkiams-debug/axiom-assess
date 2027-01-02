@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { showDay } from "@/lib/people/fields";
 import type { FigureRow } from "@/lib/home/figures";
 import { howLate, type Row } from "@/lib/home/lines";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { handQuestion } from "@/app/my/help-actions";
 import { getHelp } from "@/lib/desks/help-setup";
 import { deskQuestions, figures, handChoices, helpMenu, SHOWS, type QuestionView, type Show, type State, type Step } from "@/lib/desks/questions";

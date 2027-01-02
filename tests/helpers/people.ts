@@ -1,6 +1,6 @@
 /** A migrated test database that src/lib reads as the app does, with a small company of made-up people. */
 import assert from "node:assert/strict";
-import { closeIdle, runAs } from "../../src/lib/db";
+import { closeIdle, prisma, runAs } from "../../src/lib/db";
 import { addEmployee, type Values } from "../../src/lib/people/changes";
 import { appUrl, run, testDb, type TestDb } from "./test-db";
 
@@ -18,6 +18,12 @@ export async function peopleDb(): Promise<TestDb & { close: () => Promise<void> 
     ('risk', 'DEPARTMENT', 'Risk'), ('sales', 'DEPARTMENT', 'Sales'), ('g3', 'GRADE', 'G3'), ('g4', 'GRADE', 'G4')`);
   process.env.DATABASE_URL = await appUrl(d, null);
   return { ...d, close: async () => { await closeIdle(Date.now(), true); await d.drop(); } };
+}
+
+/** Whose records someone may open, as Edit user saves it (saveUser in lib/roles/users.ts). Null takes it away. */
+export async function setEmployeeAccess(actor: { id: string }, userId: string, x: { everyone: boolean; entityIds: string[]; locationIds: string[] } | null) {
+  await prisma.employeeAccess.deleteMany({ where: { userId } });
+  if (x) await prisma.employeeAccess.create({ data: { userId, grantedById: actor.id, ...x } });
 }
 
 export const asHome = <T>(fn: () => T) => runAs("home", fn);

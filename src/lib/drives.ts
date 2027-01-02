@@ -68,7 +68,7 @@ export function collegeComparison(rows: CmpInput[], roundCount: number): CmpRow[
 }
 
 /** Interview notes are HR's own: a board scoped to a college (a College Admin's) never carries them. */
-export const noteFor = (note: string | undefined, scope: string | undefined) => (scope ? undefined : note);
+export const noteFor = (note: string | undefined, hide: boolean) => (hide ? undefined : note);
 
 const FINISHED_STATUS = ["SUBMITTED", "AUTO_SUBMITTED"];
 

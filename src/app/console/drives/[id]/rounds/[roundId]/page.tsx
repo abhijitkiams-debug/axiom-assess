@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { collegeScope, requireRole } from "@/lib/auth";
-import { isHiringAdmin, isId } from "@/lib/access";
+import { requireRole } from "@/lib/auth";
+import { isId, manages, sees } from "@/lib/access";
+import { tick } from "@/lib/modules";
+import { sightOf, wholeDrive } from "@/lib/sight";
 import { getBaseUrl } from "@/lib/settings";
 import { Card, PageHeader } from "@/components/ui";
 import { loadBoard } from "@/lib/drives-server";
@@ -42,19 +44,20 @@ async function NotifyRoundCard({ roundId }: { roundId: string }) {
 }
 
 export default async function RoundPage({ params }: { params: { id: string; roundId: string } }) {
-  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN", "STAFF"); // a company-made role finds the drives of its modules only
   if (!isId(params.id) || !isId(params.roundId)) notFound();
-  const scope = collegeScope(u);
-  const hr = isHiringAdmin(u);
+  const scope = sightOf(u);
   const b = await loadBoard(params.id, scope);
   const i = b?.rounds.findIndex((r) => r.id === params.roundId) ?? -1;
   if (!b || i < 0) notFound();
   const r = b.rounds[i];
-  // interview-scheduling: bookings, criteria and interviewers, for HR on interview rounds only (College Admins never see scorecards).
-  const iv = hr && r.kind === "INTERVIEW";
+  // Deciding about people goes by who they reach; what is everyone's in the drive, by the whole of it.
+  const decides = manages(u, b.drive.opening ? "OPENINGS" : "CAMPUS"), hr = decides && wholeDrive(scope, b.drive);
+  // interview-scheduling: bookings, criteria and interviewers, for HR and the Interviews module on interview rounds only (College Admins never see scorecards).
+  const iv = sees(u, "INTERVIEWS") && r.kind === "INTERVIEW";
   const own = b.drive.rounds[i];
   const [fixed, test] = hr ? await Promise.all([someoneIn(prisma, b.drive), r.assessmentId ? prisma.assessment.findUnique({ where: { id: r.assessmentId }, select: { kind: true, subjectMix: true } }) : null]) : [true, null];
-  const [bookings, staff, crit] = iv
+  const [bookings, staff, crit] = iv || (hr && r.kind === "INTERVIEW")
     ? await Promise.all([
         prisma.interviewBooking.findMany({ where: { roundId: r.id }, include: { interviewer: { select: { name: true, calendar: { select: { revokedAt: true } } } }, scorecard: { select: { recommendation: true } } } }),
         interviewers(),
@@ -95,7 +98,7 @@ export default async function RoundPage({ params }: { params: { id: string; roun
       <div className={hr ? "grid gap-6 xl:grid-cols-[1fr_320px]" : ""}>
         <Card pad={false} className="min-w-0">
           {rows.length === 0 ? <p className="p-5 text-sm text-ink-500">{i === 0 ? (b.drive.opening ? "Nobody yet. People you move in from the applicants list join this round." : `No students yet. Students of the drive's colleges with the ${b.drive.role.name} role join this round.`) : "No one has been moved on from the previous round yet."}</p>
-            : <RoundDecisions roundId={r.id} kind={r.kind} rows={rows} canEdit={hr} opening={!!b.drive.opening} interviews={iv ? { staff, enabled: googleConfigured() } : undefined} />}
+            : <RoundDecisions roundId={r.id} kind={r.kind} rows={rows} canEdit={decides} opening={!!b.drive.opening} interviews={iv ? { staff: manages(u, "INTERVIEWS") ? staff : null, enabled: googleConfigured() } : undefined} />}
         </Card>
         {hr && (
           <div className="space-y-6">
@@ -107,16 +110,16 @@ export default async function RoundPage({ params }: { params: { id: string; roun
               settings={{ mark: own.mark, minutes: own.minutes, interviewerIds: own.interviewerIds.filter((x) => staff.some((s) => s.id === x)), proof: !!own.proof, days: own.days, moves: own.moves ? "PLAN" : null }}
             />
           </Card>
-          {iv && (
+          {iv && manages(u, "INTERVIEWS") && (
             <Card title="Scorecard criteria">
               <RoundCriteria roundId={r.id} criteria={crit?.criteria ?? []} />
             </Card>
           )}
           {rows.length > 0 && <NotifyRoundCard roundId={r.id} />}
-          <Card title="Share the list">
+          {tick(u, "DOWNLOADS") && <Card title="Share the list">
             <p className="mb-3 text-sm text-ink-500">A read-only page with {b.drive.opening ? `the names of the people ${r.kind === "TEST" ? "shortlisted" : "passed"}` : `the ${r.kind === "TEST" ? "shortlisted" : "passed"} students: name, college and roll number`}. No sign-in needed.</p>
             <RoundShareLink roundId={r.id} token={r.shareToken} origin={await getBaseUrl()} />
-          </Card>
+          </Card>}
           </div>
         )}
       </div>

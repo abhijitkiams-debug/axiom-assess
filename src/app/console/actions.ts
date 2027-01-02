@@ -6,10 +6,13 @@ import { randomBytes } from "crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { canManageUser, HIRING_ROLES, isId, matchesAssignment } from "@/lib/access";
+import { canManageUser, HIRING_ROLES, isHiringAdmin, isId,matchesAssignment } from "@/lib/access";
 import { expandGroups, mergeValues, removedGroups, sameText, type GroupRow } from "@/lib/groups";
 import { collegeGroups } from "@/lib/groups-server";
-import { audit, collegeScope, hashPassword, requireRole, type SessionUser } from "@/lib/auth";
+import { mayChangeTest, reachesPerson } from "@/lib/access-server";
+import { audit, hashPassword, requireAccess, requireRole, type SessionUser } from "@/lib/auth";
+import { tick } from "@/lib/modules";
+import { collegesIn, peopleIn, sightOf } from "@/lib/sight";
 import { CATEGORIES, type Category, type QOption } from "@/lib/bank/types";
 import { validateQuestion } from "@/lib/bank";
 import { SubjectInput, SubjectDraftRequest, iqCountOk, sameMix } from "@/lib/subjects";
@@ -52,23 +55,25 @@ const list = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean
 async function superOnly() {
   return requireRole("SUPER_ADMIN");
 }
-async function anyAdmin() {
-  return requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+async function anyAdmin(module: "CANDIDATES" | "TESTS") {
+  return requireAccess(module, "MANAGE", "SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
 }
-/** Platform-wide hiring work (question bank, subjects, AI drafting). */
-async function hiringOnly() {
-  return requireRole(...HIRING_ROLES);
+/** Question bank, subjects, AI drafting. */
+async function questionsOnly() {
+  return requireAccess("QUESTIONS", "MANAGE", ...HIRING_ROLES);
 }
+/** Candidates and tests, for HR, Company Admin and company-made roles; an Organisation Admin does none of these. */
+const hiring = (module: "CANDIDATES" | "TESTS") => requireAccess(module, "MANAGE", ...HIRING_ROLES);
 
-/** College admins may only touch their own college's records. */
-function assertCollege(u: SessionUser, collegeId: string | null | undefined) {
-  if (u.role === "COLLEGE_ADMIN" && collegeId !== u.collegeId) throw new Error("You can only manage your own college.");
+/** College admins may only touch their own college's records, a company-made role those within its reach. */
+async function assertReaches(u: SessionUser, userId: string) {
+  if (!(await reachesPerson(u, userId))) throw new Error("You don’t have access to this account.");
 }
 
 async function loadAssessmentForEdit(u: SessionUser, id: string) {
   const a = await prisma.assessment.findUnique({ where: { id } });
   if (!a) throw new Error("Assessment not found");
-  if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("Only the Company Admin can edit assessments shared across colleges.");
+  if (!(await mayChangeTest(u, id))) throw new Error("Only someone who reaches everyone with this test can edit it.");
   return a;
 }
 
@@ -93,7 +98,7 @@ export async function saveMyCollegeContact(_: ActionResult, f: FormData): Promis
 }
 
 export async function saveCollege(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await hiringOnly();
+  const u = await requireRole(...HIRING_ROLES);
   const id = str(f, "id");
   const data = {
     name: str(f, "name"),
@@ -134,11 +139,11 @@ const KEPT = "The company looks after this account, or you referred this person.
 const passwordEntries = (u: SessionUser, ids: string[]) => prisma.auditLog.createMany({ data: ids.map((entityId) => ({ actorId: u.id, action: "reset-password", entity: "user", entityId })) });
 
 export async function toggleUser(id: string) {
-  const u = await anyAdmin();
+  const u = await anyAdmin("CANDIDATES");
   const target = await prisma.user.findUniqueOrThrow({ where: { id }, include: { employee: { select: { id: true } } } });
   if (target.id === u.id) throw new Error("You can’t deactivate your own account.");
   if (target.role !== "CANDIDATE" || !canManageUser(u, target)) throw new Error("You don’t have access to this account."); // candidates only; staff go through setUserActive
-  assertCollege(u, target.collegeId);
+  await assertReaches(u, id);
   if ((await signInsKept(u, [id])).size) return { error: KEPT }; // returned, because what is thrown is hidden on the live site
   await prisma.user.update({ where: { id }, data: { active: !target.active } });
   await audit(u.id, target.active ? "deactivate" : "activate", "user", id);
@@ -147,10 +152,10 @@ export async function toggleUser(id: string) {
 }
 
 export async function resetPassword(id: string): Promise<ActionResult> {
-  const u = await anyAdmin();
+  const u = await anyAdmin("CANDIDATES");
   const target = await prisma.user.findUniqueOrThrow({ where: { id }, include: { employee: { select: { id: true } } } });
   if (!canManageUser(u, target)) return { error: "You don’t have access to this account." };
-  assertCollege(u, target.collegeId);
+  await assertReaches(u, id);
   if ((await signInsKept(u, [id])).size) return { error: KEPT };
   const pw = generatePassword();
   await prisma.user.update({ where: { id }, data: { passwordHash: await hashPassword(pw), mustChangePassword: true, passwordChangedAt: new Date() } });
@@ -168,7 +173,7 @@ const MAX_STUDENT_ROWS = 5000;
  * A "password" column in the sheet is ignored: every password is generated and must be changed at first sign-in.
  */
 export async function importStudents(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await anyAdmin();
+  const u = await anyAdmin("CANDIDATES");
   if (importing.has(u.id)) return { error: "An import is already running. Wait for it to finish." };
   if (!await rateLimit(`import:u:${u.id}`, 3, 10 * 60_000)) return { error: "Too many imports. Try again in a few minutes." };
   importing.add(u.id);
@@ -196,9 +201,9 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   if (rolesOnly && u.role === "COLLEGE_ADMIN") return { error: "Only HR can update roles." };
 
   const resetExisting = f.get("resetExisting") === "on";
-  // The server decides the college: a College Admin's own, never a form value; Super Admin/HR must pick an existing active one.
+  // The server decides the college: a College Admin's own, never a form value; anyone else must pick an active one within their reach.
   const collegeId = u.role === "COLLEGE_ADMIN" ? u.collegeId : str(f, "collegeId");
-  const college = collegeId ? await prisma.college.findFirst({ where: { id: collegeId, ...(u.role === "COLLEGE_ADMIN" ? {} : { active: true }) }, select: { id: true, code: true, departments: true, batches: true } }) : null;
+  const college = collegeId ? await prisma.college.findFirst({ where: { AND: [collegesIn(sightOf(u))], id: collegeId, ...(u.role === "COLLEGE_ADMIN" ? {} : { active: true }) }, select: { id: true, code: true, departments: true, batches: true } }) : null;
   if (!college) return { error: u.role === "COLLEGE_ADMIN" ? "Your college was not found." : "Choose a college." };
   if (rolesOnly) return updateRolesOnly(u, college.id, sheet.rows);
 
@@ -222,7 +227,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   const byCollegeRoll = new Map<string, (typeof inCollege)[number]>();
   for (const x of inCollege) if (x.collegeId && x.rollNumber) { const k = collegeRollKey(x.collegeId, x.rollNumber); if (!byCollegeRoll.has(k)) byCollegeRoll.set(k, x); } // oldest wins on legacy duplicates
   const { valid: usable, rejected, newBranches, newBatches } = validateStudentRows(sheet.rows, {
-    revealEmailOwner: u.role !== "COLLEGE_ADMIN",
+    revealEmailOwner: isHiringAdmin(u),
     // Spellings already used by this college's students count as known, so a new upload reuses them (same merge as collegeGroups).
     college: { ...college, departments: mergeValues(college.departments, groupsInUse.map((g) => g.department)), batches: mergeValues(college.batches, groupsInUse.map((g) => g.batch)) },
     byCollegeRoll,
@@ -379,7 +384,7 @@ async function runSend(u: SessionUser, v: SendInput): Promise<ActionResult> {
     throw e;
   }
   if (!await rateLimit(`mail:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many sends. Try again in a few minutes." };
-  const scope = collegeScope(u);
+  const scope = sightOf(u);
   let rows: CredentialRow[];
   let token = v.token;
   let reset: number | undefined;
@@ -440,9 +445,9 @@ type Resettable = { id: string; name: string; loginId: string | null; email: str
 
 /** Active candidates among `ids` inside the actor's scope, with a login ID and college. Not one who signs in as an employee (see canManageUser), nor one with an offer the actor may not see. */
 async function resettable(u: SessionUser, ids: string[]): Promise<Resettable[]> {
-  const [scope, kept] = [collegeScope(u), await signInsKept(u, ids)];
+  const kept = await signInsKept(u, ids);
   const found = await prisma.user.findMany({
-    where: { id: { in: ids }, role: "CANDIDATE", employee: null, collegeId: scope ? scope : { not: null }, active: true },
+    where: { AND: [peopleIn(sightOf(u))], id: { in: ids }, role: "CANDIDATE", employee: null, collegeId: { not: null }, active: true },
     select: { id: true, name: true, loginId: true, email: true, collegeId: true, rollNumber: true, department: true, batch: true, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true }, take: 1 } },
   });
   return found.filter((x) => x.loginId && x.collegeId && !kept.has(x.id)).map(({ attempts, ...x }) => ({ ...x, inProgress: attempts.length > 0 }));
@@ -471,11 +476,11 @@ const filterSchema = z.object({ q: z.string().max(200).optional(), college: z.st
 
 /** Ids of every candidate matching the Candidates filter in the actor's scope ("Select all N matching"). */
 export async function matchingCandidateIds(input: unknown): Promise<ActionResult> {
-  const u = await anyAdmin();
+  const u = await anyAdmin("CANDIDATES");
   const p = filterSchema.safeParse(input);
   if (!p.success) return { error: "That filter didn’t work. Clear it and try again." };
   const { role, ...rest } = p.data;
-  const ids = await prisma.user.findMany({ where: candidateWhere(collegeScope(u), { ...rest, jobRole: role || undefined }), select: { id: true }, orderBy: { name: "asc" }, take: MAX_SEND + 1 });
+  const ids = await prisma.user.findMany({ where: candidateWhere(sightOf(u),{ ...rest, jobRole: role || undefined }), select: { id: true }, orderBy: { name: "asc" }, take: MAX_SEND + 1 });
   if (ids.length > MAX_SEND) return { error: `More than ${MAX_SEND.toLocaleString()} candidates match. Narrow the filter.` };
   return { ok: true, data: { ids: ids.map((x) => x.id) } };
 }
@@ -484,7 +489,8 @@ const downloadSchema = z.object({ userIds: z.array(z.string().max(40)).min(1, "S
 
 /** "Reset passwords and download": resets, then hands back a sealed token for POST /api/credentials/download. Sends nothing. */
 export async function resetForDownload(input: unknown): Promise<ActionResult> {
-  const u = await anyAdmin();
+  const u = await anyAdmin("CANDIDATES");
+  if (!tick(u, "DOWNLOADS")) return { error: "Your role doesn’t include downloads, so nothing was reset." };
   const p = downloadSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0].message };
   if (sending.has(u.id)) return { error: "A reset is already running. Wait for it to finish." };
@@ -505,7 +511,7 @@ export async function resetForDownload(input: unknown): Promise<ActionResult> {
 }
 
 export async function sendCredentials(input: unknown): Promise<ActionResult> {
-  const u = await anyAdmin();
+  const u = await anyAdmin("CANDIDATES");
   const p = sendSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0].message };
   return guardedSend(u, p.data);
@@ -519,7 +525,7 @@ async function guardedSend(u: SessionUser, v: SendInput): Promise<ActionResult> 
 
 /** Same token and options again: recipients already `sent` for that batch are skipped. Token only: a retry never resets passwords. */
 export async function retryCredentials(input: unknown): Promise<ActionResult> {
-  const u = await anyAdmin();
+  const u = await anyAdmin("CANDIDATES");
   const p = sendSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0].message };
   if (!p.data.token) return { error: "This retry has nothing to resend. Send the logins again instead." };
@@ -551,7 +557,7 @@ const shortfallMessage = (short: { name: string; requested: number; available: n
   `Can't publish: ${short.map((s) => `${s.name} has ${s.available} active questions, ${s.requested} requested`).join("; ")}.`;
 
 export async function saveAssessment(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await anyAdmin();
+  const u = await anyAdmin("TESTS");
   const id = str(f, "id");
   // DSA + LLD (specs/features/dsa-lld-25): 25 questions, HR splits DSA / LLD; no IQ mix, no subjects.
   const dsa = str(f, "kind") === "DSA_LLD";
@@ -651,6 +657,8 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
   const own = u.role === "COLLEGE_ADMIN" ? { collegeId: u.collegeId ?? "__none__" } : {};
   if (!id || f.get("groupsChanged") === "1") {
     const colleges = u.role === "COLLEGE_ADMIN" ? (u.collegeId ? [u.collegeId] : []) : [...new Set(f.getAll("colleges").map(String))];
+    const reach = sightOf(u)?.organisations;
+    if (reach && colleges.some((c) => !reach.includes(c))) return { error: "Choose at least one college." }; // the form offers only theirs
     const opts = colleges.length ? await collegeGroups(colleges) : [];
     // Hiring admins may leave groups empty and name candidates on the Assignments tab instead (dsa-lld FR-9).
     const namedOnly = !colleges.length && u.role !== "COLLEGE_ADMIN";
@@ -697,10 +705,8 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
 }
 
 export async function setAssessmentFlag(id: string, flag: "published" | "resultsPublished" | "archived", value: boolean) {
-  const u = await anyAdmin();
-  const a = await prisma.assessment.findUniqueOrThrow({ where: { id } });
-  // College admins can publish results for their own assessments only; platform-wide results are controlled by the Super Admin.
-  if (u.role === "COLLEGE_ADMIN" && a.collegeId !== u.collegeId) throw new Error("You can only change your own college’s assessments.");
+  const u = await anyAdmin("TESTS");
+  const a = await loadAssessmentForEdit(u, id); // also results: College admins publish those of their own assessments only
   if (flag === "published" && value) {
     if (a.kind === "DSA_LLD") {
       const short = await dsaShortfall(a.dsaCount);
@@ -717,9 +723,9 @@ export async function setAssessmentFlag(id: string, flag: "published" | "results
 }
 
 export async function removeAssignment(id: string) {
-  const u = await anyAdmin();
+  const u = await anyAdmin("TESTS");
   const asg = await prisma.assessmentAssignment.findUniqueOrThrow({ where: { id } });
-  assertCollege(u, asg.collegeId);
+  if (u.role === "COLLEGE_ADMIN" ? asg.collegeId !== u.collegeId : !(await mayChangeTest(u, asg.assessmentId))) throw new Error("You can only manage your own college.");
   await prisma.assessmentAssignment.delete({ where: { id } });
   await audit(u.id, "unassign", "assessment", asg.assessmentId, { collegeId: asg.collegeId });
   revalidatePath(`/console/assessments/${asg.assessmentId}`);
@@ -729,7 +735,7 @@ export async function removeAssignment(id: string) {
 
 /** FR-016 / BR-008: only the Super Admin manages subjects. */
 export async function saveSubject(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await hiringOnly();
+  const u = await questionsOnly();
   const id = str(f, "id");
   const pass = str(f, "passPercent");
   const parsed = SubjectInput.safeParse({
@@ -753,7 +759,7 @@ export async function saveSubject(_: ActionResult, f: FormData): Promise<ActionR
 
 /** Deactivating never touches the subject's questions (spec edge case). */
 export async function toggleSubject(id: string) {
-  const u = await hiringOnly();
+  const u = await questionsOnly();
   const s = await prisma.subject.findUniqueOrThrow({ where: { id } });
   await prisma.subject.update({ where: { id }, data: { active: !s.active } });
   await audit(u.id, s.active ? "deactivate" : "activate", "subject", id);
@@ -764,7 +770,7 @@ export async function toggleSubject(id: string) {
 /* ============================ Questions ============================ */
 
 export async function saveQuestion(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await hiringOnly();
+  const u = await questionsOnly();
   const id = str(f, "id");
   const difficulty = Math.round(num(f, "difficulty", 3));
   const existing = id ? await prisma.question.findUnique({ where: { id } }) : null;
@@ -805,7 +811,7 @@ const questionImporting = new Set<string>(); // shortcut: per process, like the 
 
 /** FR-017..FR-021: Super Admin uploads a question sheet into a subject (BR-008). */
 export async function importQuestions(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await hiringOnly();
+  const u = await questionsOnly();
   if (questionImporting.has(u.id)) return { error: "An import is already running. Wait for it to finish." };
   if (!await rateLimit(`qimport:u:${u.id}`, 5, 10 * 60_000)) return { error: "Too many imports. Try again in a few minutes." };
   questionImporting.add(u.id);
@@ -868,7 +874,7 @@ export async function importQuestions(_: ActionResult, f: FormData): Promise<Act
 }
 
 export async function toggleQuestion(id: string) {
-  const u = await hiringOnly();
+  const u = await questionsOnly();
   const q = await prisma.question.findUniqueOrThrow({ where: { id } });
   await prisma.question.update({ where: { id }, data: { active: !q.active } });
   await audit(u.id, q.active ? "retire" : "activate", "question", id);
@@ -877,7 +883,7 @@ export async function toggleQuestion(id: string) {
 }
 
 export async function aiDraft(_: ActionResult, f: FormData): Promise<ActionResult> {
-  await hiringOnly();
+  await questionsOnly();
   const category = str(f, "category") as Category;
   if (!CATEGORIES.includes(category)) return { error: "Choose a category." };
   const difficulty = Math.max(1, Math.min(5, Math.round(num(f, "difficulty", 3))));
@@ -888,7 +894,7 @@ export async function aiDraft(_: ActionResult, f: FormData): Promise<ActionResul
 }
 
 export async function saveAiDrafts(payload: { category: Category; difficulty: number; questions: { stem: string; options: string[]; correctIndex: number; explanation: string }[] }): Promise<ActionResult> {
-  const u = await hiringOnly();
+  const u = await questionsOnly();
   if (!CATEGORIES.includes(payload.category)) return { error: "Choose a valid category." };
   const ids = ["a", "b", "c", "d", "e"];
   const count = await prisma.question.count({ where: { source: "AI_DRAFT" } });
@@ -909,7 +915,7 @@ export async function saveAiDrafts(payload: { category: Category; difficulty: nu
 
 /** FR-023: AI drafts for a subject. Super Admin only; audited with counts, never the prompt. */
 export async function aiDraftSubject(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await hiringOnly();
+  const u = await questionsOnly();
   const p = SubjectDraftRequest.safeParse({ subjectId: str(f, "subjectId"), count: num(f, "count", 5), difficulty: num(f, "difficulty", 3), requirements: str(f, "requirements") });
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Check the form." };
   if (!(await aiEnabled())) return { error: "AI is not configured. Set it up under Settings → AI." };
@@ -923,7 +929,7 @@ export async function aiDraftSubject(_: ActionResult, f: FormData): Promise<Acti
 }
 
 export async function saveSubjectDrafts(payload: { subjectId: string; difficulty: number; questions: { stem: string; options: string[]; correctIndex: number; explanation: string }[] }): Promise<ActionResult> {
-  const u = await hiringOnly();
+  const u = await questionsOnly();
   const subject = await prisma.subject.findUnique({ where: { id: String(payload.subjectId) } });
   const difficulty = Number(payload.difficulty);
   if (subject && !subject.active) return { error: "This subject is inactive. Activate it before saving drafts." };
@@ -959,13 +965,13 @@ export async function saveSubjectDrafts(payload: { subjectId: string; difficulty
 /* ============================ Proctoring review ============================ */
 
 async function loadAttemptScoped(u: SessionUser, attemptId: string) {
-  const at = await attemptInSight(collegeScope(u), attemptId);
+  const at = await attemptInSight(sightOf(u), attemptId);
   if (!at) throw new Error("Attempt not found.");
   return at;
 }
 
 export async function reviewEvent(eventId: string, status: "CONFIRMED" | "DISMISSED") {
-  const u = await anyAdmin();
+  const u = await anyAdmin("TESTS");
   const ev = await prisma.proctorEvent.findUniqueOrThrow({ where: { id: eventId } });
   const { candidateId } = await loadAttemptScoped(u, ev.attemptId);
   const no = await whyNotYours(u.id, { users: [candidateId] });
@@ -976,7 +982,7 @@ export async function reviewEvent(eventId: string, status: "CONFIRMED" | "DISMIS
 }
 
 export async function invalidateAttempt(attemptId: string, invalid: boolean) {
-  const u = await anyAdmin();
+  const u = await anyAdmin("TESTS");
   const at = await loadAttemptScoped(u, attemptId);
   const no = await whyNotYours(u.id, { users: [at.candidateId] });
   if (no) return { error: no };
@@ -990,7 +996,7 @@ export async function invalidateAttempt(attemptId: string, invalid: boolean) {
 }
 
 export async function terminateAttempt(attemptId: string) {
-  const u = await anyAdmin();
+  const u = await anyAdmin("TESTS");
   const { candidateId } = await loadAttemptScoped(u, attemptId);
   const no = await whyNotYours(u.id, { users: [candidateId] });
   if (no) return { error: no };
@@ -1001,7 +1007,7 @@ export async function terminateAttempt(attemptId: string) {
 }
 
 export async function extendAttempt(attemptId: string, minutes: number) {
-  const u = await anyAdmin();
+  const u = await anyAdmin("TESTS");
   const at = await loadAttemptScoped(u, attemptId);
   const no = await whyNotYours(u.id, { users: [at.candidateId] });
   if (no) return { error: no };
@@ -1014,7 +1020,7 @@ export async function extendAttempt(attemptId: string, minutes: number) {
 }
 
 export async function generateProctorSummary(attemptId: string) {
-  const u = await anyAdmin();
+  const u = await anyAdmin("TESTS");
   const at = await loadAttemptScoped(u, attemptId);
   const events = await prisma.proctorEvent.findMany({ where: { attemptId }, orderBy: { createdAt: "asc" }, select: { type: true, severity: true, message: true, createdAt: true } });
   const minutes = Math.round(((at.submittedAt ?? new Date()).getTime() - at.startedAt.getTime()) / 60000);
@@ -1226,13 +1232,13 @@ const dsaShortMessage = (short: { variant: number; section: string; have: number
 // ---- dsa-lld FR-9: candidates named on an assessment (hiring admins) ----
 
 export async function addAssessmentCandidate(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await requireRole(...HIRING_ROLES);
+  const u = await hiring("TESTS");
   const assessmentId = str(f, "assessmentId");
   const who = str(f, "who");
   if (!isId(assessmentId) || !who) return { error: "Enter a login ID or email." };
   const a = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { kind: true } });
-  if (!a) return { error: "Assessment not found." };
-  const c = await prisma.user.findFirst({ where: { role: "CANDIDATE", OR: [{ loginId: sameText(who) }, { email: sameText(who) }] }, select: { id: true, name: true } });
+  if (!a || !(await mayChangeTest(u, assessmentId))) return { error: "Assessment not found." };
+  const c = await prisma.user.findFirst({ where: { AND: [peopleIn(sightOf(u))], role: "CANDIDATE", OR: [{ loginId: sameText(who) }, { email: sameText(who) }] }, select: { id: true, name: true } });
   if (!c) return { error: `No candidate with login ID or email "${who}".` };
   await prisma.assessmentCandidate.upsert({ where: { assessmentId_userId: { assessmentId, userId: c.id } }, update: {}, create: { assessmentId, userId: c.id, addedById: u.id } });
   let note = "";
@@ -1250,8 +1256,8 @@ export async function addAssessmentCandidate(_: ActionResult, f: FormData): Prom
 }
 
 export async function removeAssessmentCandidate(assessmentId: string, userId: string) {
-  const u = await requireRole(...HIRING_ROLES);
-  if (!isId(assessmentId) || !isId(userId)) return { error: "Candidate or assessment not found. Reload the page." };
+  const u = await hiring("TESTS");
+  if (!isId(assessmentId) || !isId(userId) || !(await mayChangeTest(u, assessmentId)) || !(await reachesPerson(u, userId))) return { error: "Candidate or assessment not found. Reload the page." };
   if (await prisma.attempt.count({ where: { assessmentId, candidateId: userId } })) return { error: "They have started this test, so they stay on it." };
   await prisma.assessmentCandidate.deleteMany({ where: { assessmentId, userId } });
   await audit(u.id, "remove-candidate", "assessment", assessmentId, { userId });
@@ -1283,10 +1289,10 @@ export async function setJobRoleActive(id: string, active: boolean) {
 
 /** Replaces a student's roles with the given set (unknown ids are dropped). */
 export async function setStudentJobRoles(userId: string, roleIds: string[]): Promise<ActionResult> {
-  const u = await requireRole(...HIRING_ROLES);
+  const u = await hiring("CANDIDATES");
   if (!isId(userId) || !Array.isArray(roleIds) || roleIds.length > 50) return { error: "Couldn’t save these roles. Choose up to 50 and try again." };
   const c = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-  if (!c || c.role !== "CANDIDATE") return { error: "Candidate not found." };
+  if (!c || c.role !== "CANDIDATE" || !(await reachesPerson(u, userId))) return { error: "Candidate not found." };
   const ids = (await prisma.jobRole.findMany({ where: { id: { in: roleIds.filter(isId) } }, select: { id: true } })).map((r) => r.id);
   await prisma.$transaction([
     prisma.studentJobRole.deleteMany({ where: { userId } }),
@@ -1298,9 +1304,9 @@ export async function setStudentJobRoles(userId: string, roleIds: string[]): Pro
 }
 
 export async function saveResumeUrl(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await requireRole(...HIRING_ROLES);
+  const u = await hiring("CANDIDATES");
   const userId = str(f, "userId");
-  if (!isId(userId)) return { error: "Candidate not found." };
+  if (!isId(userId) || !(await reachesPerson(u, userId))) return { error: "Candidate not found." };
   const p = parseResumeUrl(str(f, "url"));
   if ("error" in p) return { error: p.error };
   const c = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { probationsDue } from "@/lib/exit/probation";
 import { VIEWS } from "@/lib/exit/words";
 import { showDay } from "@/lib/people/fields";
@@ -8,7 +8,7 @@ import { Badge, Card, Empty, PageHeader } from "@/components/ui";
 export const dynamic = "force-dynamic";
 
 export default async function Probation() {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("PROBATION", "SEE");
   const due = await probationsDue(viewer);
   return (
     <>

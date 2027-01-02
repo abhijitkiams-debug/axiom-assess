@@ -49,6 +49,7 @@ enum Role {
   VIEWER
   EMPLOYEE // no more than their own record gives them (src/lib/people/access.ts)
   RECRUITER // the mandates assigned to them (src/lib/field/reach.ts), and their own record
+  STAFF // what their company's role says (StaffRole, src/lib/modules.ts), and their own record
 }
 
 enum QuestionCategory {
@@ -170,6 +171,8 @@ model User {
   employee              Employee?             @relation("EmployeeSignIn")
   hiredAs               Employee[]            @relation("EmployeeCandidate")
   employeeAccess        EmployeeAccess?
+  staffAccess           StaffAccess?
+  openingsGiven         OpeningPerson[]
   offers                Offer[]               @relation("OfferTo")
   applications          Application[]         @relation("AppliedAs")
   mandates              Mandate[]
@@ -617,7 +620,8 @@ model Opening {
   applications   Application[]
   referrals      Referral[]
   mandate        Mandate?
-  companyId      String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+  people         OpeningPerson[]
+  companyId     String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([entityId])
   @@index([locationId])
@@ -1157,7 +1161,46 @@ model EmployeePrivate {
   companyId      String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
-/// Which HR user may see employees. No row means none. With lists, a person must match both; an empty list means any.
+/// A role a company makes (specs/features/roles-and-users). A module that isn't in "levels" is shut.
+model StaffRole {
+  id        String        @id @default(cuid())
+  name      String
+  levels    Json          @default("{}") // { CAMPUS: "SEE" or "MANAGE" }, see src/lib/modules.ts
+  ticks     String[]      @default([]) // SALARY, PAPERS, DOWNLOADS
+  revision  Int           @default(1)
+  createdAt DateTime      @default(now())
+  people    StaffAccess[]
+  companyId String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// The role of a STAFF account, and whose records it reaches. Without a row such an account opens nothing. Employees: EmployeeAccess, as for HR.
+model StaffAccess {
+  userId           String    @id
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId           String
+  role             StaffRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  allOrganisations Boolean   @default(false)
+  organisationIds  String[]  @default([])
+  allOpenings      Boolean   @default(false) // false: those given to them (OpeningPerson)
+  allMandates      Boolean   @default(false) // false: those given to them (Mandate.assigneeId)
+  companyId        String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([roleId])
+}
+
+/// Who an opening is given to.
+model OpeningPerson {
+  openingId String
+  opening   Opening @relation(fields: [openingId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId String  @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@id([openingId, userId])
+  @@index([userId])
+}
+
+/// Which HR user, or STAFF account, may see employees. No row means none. With lists, a person must match both; an empty list means any.
 model EmployeeAccess {
   userId      String   @id
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)

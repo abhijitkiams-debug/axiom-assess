@@ -1,6 +1,6 @@
 # ADR-003: Staff roles plus per-assessment teams, checked by one access module
 
-- Status: Accepted
+- Status: Replaced by ADR-016 (2027-01-02), except its rule on test teams
 - Date: 2026-12-03
 
 ## Context

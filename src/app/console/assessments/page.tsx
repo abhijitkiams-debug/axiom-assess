@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { collegeScope, requireRole } from "@/lib/auth";
-import { CONSOLE_ROLES, isTeamRole } from "@/lib/access";
+import { requireAccess } from "@/lib/auth";
+import { CONSOLE_ROLES, isTeamRole, manages } from "@/lib/access";
 import { teamAssessmentIds } from "@/lib/access-server";
+import { attemptsIn } from "@/lib/drive-access";
+import { sightOf, testsIn } from "@/lib/sight";
 import { windowState } from "@/lib/engine/attempt";
 import { questionBreakdown } from "@/lib/subjects";
 import { Badge, Card, Empty, PageHeader, fmtDate, statusTone } from "@/components/ui";
@@ -10,15 +12,16 @@ import { Badge, Card, Empty, PageHeader, fmtDate, statusTone } from "@/component
 export const dynamic = "force-dynamic";
 
 export default async function Assessments({ searchParams }: { searchParams: { archived?: string } }) {
-  const u = await requireRole(...CONSOLE_ROLES);
+  const u = await requireAccess("TESTS", "SEE", ...CONSOLE_ROLES);
   const team = isTeamRole(u);
   const archived = searchParams.archived === "1";
-  // Team roles: their team assessments only; they never reach collegeScope, which is unscoped for them.
-  const college = team ? undefined : collegeScope(u);
+  const makes = u.role === "COLLEGE_ADMIN" || manages(u, "TESTS");
+  // Team roles: their team assessments only; sightOf doesn't hold them back.
+  const scope = sightOf(u);
   const list = await prisma.assessment.findMany({
-    where: team ? { archived, id: { in: await teamAssessmentIds(u.id) } } : { archived, ...(college ? { OR: [{ collegeId: college }, { assignments: { some: { collegeId: college } } }] } : {}) },
+    where: team ? { archived, id: { in: await teamAssessmentIds(u.id) } } : { archived, ...testsIn(scope) },
     orderBy: { startsAt: "desc" },
-    include: { college: { select: { code: true } }, _count: { select: { attempts: { where: { replacedAt: null } }, assignments: true } } },
+    include: { college: { select: { code: true } }, _count: { select: { attempts: { where: { replacedAt: null, ...(scope?.me && (await attemptsIn(scope))) } }, assignments: true } } },
   });
   return (
     <>
@@ -29,12 +32,12 @@ export default async function Assessments({ searchParams }: { searchParams: { ar
         actions={
           <>
             <Link href={archived ? "/console/assessments" : "/console/assessments?archived=1"} className="btn-outline">{archived ? "Show active" : "Show archived"}</Link>
-            {!team && <Link href="/console/assessments/new" className="btn-primary">New assessment</Link>}
+            {makes && <Link href="/console/assessments/new" className="btn-primary">New assessment</Link>}
           </>
         }
       />
       {list.length === 0 ? (
-        team ? <Empty title="No assessments here" body="When HR adds you to an assessment team, it appears here." /> : <Empty title="No assessments here" body="Assessments you create appear here. Archived ones stay under Show archived." action={<Link className="btn-primary" href="/console/assessments/new">New assessment</Link>} />
+        team ? <Empty title="No assessments here" body="When HR adds you to an assessment team, it appears here." /> : <Empty title="No assessments here" body="Assessments you create appear here. Archived ones stay under Show archived." action={makes ? <Link className="btn-primary" href="/console/assessments/new">New assessment</Link> : undefined} />
       ) : (
         <Card pad={false}>
           <div className="overflow-x-auto">

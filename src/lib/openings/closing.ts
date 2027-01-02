@@ -112,9 +112,9 @@ export async function answerKeep(w: Whose, yes: boolean): Promise<boolean> {
 
 /* Into another job */
 
-/** The jobs someone kept can be added to. */
-export async function otherJobs(applicationId: string): Promise<{ id: string; title: string }[]> {
-  const rows = await prisma.opening.findMany({ where: { state: { in: ["OPEN", "PAUSED"] }, mandate: null, applications: { none: { id: applicationId } } }, orderBy: { drive: { title: "asc" } }, select: { id: true, places: true, mandate: OF_MANDATE, drive: { select: { title: true, _count: COUNTS } }, location: { select: { name: true } } } });
+/** The jobs someone kept can be added to. `within`: the ones the reader reaches. */
+export async function otherJobs(applicationId: string, within: Prisma.OpeningWhereInput = {}): Promise<{ id: string; title: string }[]> {
+  const rows = await prisma.opening.findMany({ where: { AND: within, state: { in: ["OPEN", "PAUSED"] }, mandate: null, applications: { none: { id: applicationId } } }, orderBy: { drive: { title: "asc" } }, select: { id: true, places: true, mandate: OF_MANDATE, drive: { select: { title: true, _count: COUNTS } }, location: { select: { name: true } } } });
   return rows.filter((o) => !filled(o)).map((o) => ({ id: o.id, title: [o.drive.title, o.location?.name].filter(Boolean).join(", ") }));
 }
 

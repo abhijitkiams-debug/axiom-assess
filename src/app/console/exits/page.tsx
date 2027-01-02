@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { redirect } from "next/navigation";
 import { listExits, type ExitQuery } from "@/lib/exit/exits";
 import { EXIT_KINDS } from "@/lib/exit/words";
@@ -17,7 +17,7 @@ const CELL = "max-md:block max-md:!border-0 max-md:!py-0.5"; // as on the Employ
 const ROW = "block px-1 py-2.5 md:table-row md:p-0";
 
 export default async function Exits({ searchParams: s }: { searchParams: NumbersQuery & { tab?: string; q?: string } }) {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("EXITS", "SEE");
   const show = s.tab === "left" || s.tab === "none" ? s.tab : "open";
   if (s.tab === "probation") redirect("/console/probation"); // where it was before release 19
   const tab: Tab = s.tab === "numbers" ? s.tab : show;

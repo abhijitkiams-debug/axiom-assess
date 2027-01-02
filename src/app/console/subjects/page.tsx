@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
-import { isHiringAdmin } from "@/lib/access";
+import { requireAccess } from "@/lib/auth";
+import { sees } from "@/lib/access";
 import SubjectForm from "@/components/SubjectForm";
 import { ActionButton } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader } from "@/components/ui";
@@ -12,8 +12,8 @@ import { DSA_SECTIONS } from "@/lib/engine/dsa";
 export const dynamic = "force-dynamic";
 
 export default async function Subjects() {
-  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
-  if (!isHiringAdmin(u)) notFound(); // BR-008
+  const u = await requireAccess("QUESTIONS", "SEE", "SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  if (!sees(u, "QUESTIONS")) notFound(); // BR-008
   const [subjects, dsaCounts] = await Promise.all([
     prisma.subject.findMany({
       orderBy: { name: "asc" },

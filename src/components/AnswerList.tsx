@@ -2,6 +2,7 @@
 import { useState, useTransition, type ReactNode } from "react";
 import type { ActionResult } from "@/app/console/actions";
 import { Notice } from "@/components/forms";
+import { useReadOnly } from "@/components/ReadOnly";
 import { Badge, Card } from "@/components/ui";
 import { showDay } from "@/lib/people/fields";
 
@@ -16,6 +17,7 @@ export default function AnswerList({ title, rows, action, why }: { title: string
   const [no, setNo] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const open = rows.filter((r) => !r.was), chosen = ticked.filter((id) => open.some((r) => r.id === id));
+  const looks = useReadOnly(), several = open.length > 1 && !looks;
   const send = (ids: string[], yes: boolean, text = "") => start(async () => {
     try {
       const r = await action(ids, yes, text);
@@ -29,7 +31,7 @@ export default function AnswerList({ title, rows, action, why }: { title: string
     <div className="space-y-4">
       <Notice state={state} />
       <Card title={title} pad={false}>
-        {open.length > 1 && (
+        {several && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 px-5 py-3 text-sm">
             <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={chosen.length === open.length} onChange={(e) => setTicked(e.target.checked ? open.map((r) => r.id) : [])} /> All {open.length}</label>
             <button type="button" className="btn-primary btn-sm" disabled={busy || !chosen.length} onClick={() => send(chosen, true)}>Approve {chosen.length || ""} chosen</button>
@@ -38,7 +40,7 @@ export default function AnswerList({ title, rows, action, why }: { title: string
         <ul className="divide-y divide-ink-100">
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-start gap-x-3 gap-y-3 px-5 py-4 text-sm">
-              {open.length > 1 && !r.was && <input type="checkbox" aria-label={`Choose ${r.who}, ${showDay(r.day)}`} className="mt-0.5 h-4 w-4 accent-brand-600" checked={chosen.includes(r.id)} onChange={(e) => setTicked(e.target.checked ? [...chosen, r.id] : chosen.filter((x) => x !== r.id))} />}
+              {several && !r.was && <input type="checkbox" aria-label={`Choose ${r.who}, ${showDay(r.day)}`} className="mt-0.5 h-4 w-4 accent-brand-600" checked={chosen.includes(r.id)} onChange={(e) => setTicked(e.target.checked ? [...chosen, r.id] : chosen.filter((x) => x !== r.id))} />}
               <div className="min-w-0 flex-1 basis-56 space-y-1">{r.body}</div>
               {no === r.id ? (
                 <form className="w-full space-y-2" onSubmit={(e) => { e.preventDefault(); send([r.id], false, reason); }}>
@@ -48,8 +50,8 @@ export default function AnswerList({ title, rows, action, why }: { title: string
               ) : (
                 <span className="flex flex-wrap items-center gap-2">
                   {r.was && <Badge tone={r.was === "yes" ? "green" : "gray"}>{r.was === "yes" ? "Approved" : "Turned down"}</Badge>}
-                  {r.was !== "yes" && <button type="button" className={r.was ? "btn-outline btn-sm" : "btn-primary btn-sm"} disabled={busy} onClick={() => send([r.id], true)}>Approve<span className="sr-only"> {r.who}, {showDay(r.day)}</span></button>}
-                  {r.was !== "no" && <button type="button" className="btn-outline btn-sm" disabled={busy} onClick={() => (why ? setNo(r.id) : send([r.id], false))}>Turn down<span className="sr-only"> {r.who}, {showDay(r.day)}</span></button>}
+                  {!looks && r.was !== "yes" && <button type="button" className={r.was ? "btn-outline btn-sm" : "btn-primary btn-sm"} disabled={busy} onClick={() => send([r.id], true)}>Approve<span className="sr-only"> {r.who}, {showDay(r.day)}</span></button>}
+                  {!looks && r.was !== "no" && <button type="button" className="btn-outline btn-sm" disabled={busy} onClick={() => (why ? setNo(r.id) : send([r.id], false))}>Turn down<span className="sr-only"> {r.who}, {showDay(r.day)}</span></button>}
                 </span>
               )}
             </li>

@@ -16,7 +16,7 @@ import type { ActionResult } from "./actions";
 
 const DESKS = "/console/desks?saved=1", IMPORT = "/console/assets/import";
 async function then(work: (v: Viewer) => Promise<string>): Promise<ActionResult> {
-  const { viewer } = await requireMover();
+  const { viewer } = await requireMover("ASSETS");
   let to = "";
   try {
     to = await work(viewer);

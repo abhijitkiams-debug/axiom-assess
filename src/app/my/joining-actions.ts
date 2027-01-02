@@ -6,13 +6,13 @@ import { CONSOLE_ROLES } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { signatureFrom } from "@/lib/offers/form";
 import { removeDocument, saveDetails, signAppointment, tickTask } from "@/lib/offers/joining";
-import { viewerFor, type Viewer } from "@/lib/people/access";
+import { viewerWith, type Viewer } from "@/lib/people/access";
 import { Refused } from "@/lib/people/changes";
 import { contact, optionalDay, text } from "@/lib/people/form";
 
 /** For whoever is joining or has a task for a joiner, whatever they sign in with. src/lib/offers finds what is theirs by who they are. */
 async function mine(message: string, work: (v: Viewer) => Promise<void>): Promise<ActionResult> {
-  const v = await viewerFor(await requireRole(...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"));
+  const v = await viewerWith(await requireRole(...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"), "JOINING");
   try {
     await work(v);
   } catch (e) {

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { moves, whyLabel, type Group, type Move, type Moves } from "@/lib/exit/numbers";
 import { PAGE, type Viewer } from "@/lib/people/access";
 import { Refused } from "@/lib/people/changes";
@@ -44,7 +44,7 @@ export default async function Numbers({ viewer, s }: { viewer: Viewer; s: Number
   return (
     <>
       <Dates from={from} to={to} />
-      <p className="mb-6 text-sm"><a href={`/api/export/exits?${new URLSearchParams({ from, to })}`} className="font-semibold text-brand-700 hover:underline">Download these lists and every exit</a></p>
+      <p className="mb-6 text-sm"><Link href={`/api/export/exits?${new URLSearchParams({ from, to })}`} className="font-semibold text-brand-700 hover:underline">Download these lists and every exit</Link></p>
       <Card className="mb-6">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
           {([["At the start", n(m.start, "start", "here at the start")], ["Joined", n(m.joined.length, "joined", "joined")], ["Left", n(m.left.length, "left", "left")], ["At the end", n(m.end, "end", "here at the end")], ["Share that left", m.share === null ? "—" : `${m.share}%`]] as const).map(([k, v]) => <div key={k}><dt className="text-ink-500">{k}</dt><dd className="mt-1 text-lg font-semibold tabular-nums text-ink-900">{v}</dd></div>)}

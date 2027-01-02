@@ -159,9 +159,10 @@ export async function openingFor(id: string) {
   return o && { ...o, retired: [o.entity, o.location, o.department].filter((p) => p?.retiredOn).map((p) => p!.name) };
 }
 
-export async function listOpenings(x: { q: string; state: OpeningState | "all"; page: number }) {
+/** `within`: the ones the reader reaches (reach.ts). */
+export async function listOpenings(x: { q: string; state: OpeningState | "all"; page: number; within?: Prisma.OpeningWhereInput }) {
   const has = { contains: x.q.trim().replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } as const;
-  const where: Prisma.OpeningWhereInput = { mandate: null, ...(has.contains && { OR: [{ drive: { title: has } }, { location: { name: has } }] }) }; // mandates have a list of their own
+  const where: Prisma.OpeningWhereInput = { mandate: null, AND: x.within, ...(has.contains && { OR: [{ drive: { title: has } }, { location: { name: has } }] }) }; // mandates have a list of their own
   const mine = { ...where, ...(x.state !== "all" && { state: x.state }) };
   const [rows, total, counts] = await Promise.all([
     prisma.opening.findMany({ where: mine, include: WITH, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: PAGE, skip: (x.page - 1) * PAGE }),

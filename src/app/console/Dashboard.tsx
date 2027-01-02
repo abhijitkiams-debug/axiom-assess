@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { monthName } from "@/lib/exit/numbers";
 import { fieldStages } from "@/lib/field/figures";
 import { figuresFor, funnel, funnelChoices, type Figure, type FunnelQuery } from "@/lib/home/figures";
-import { homeFor, oldest, placesFrom, type Places } from "@/lib/home/lines";
+import { homeFor, homeViewer, oldest, placesFrom, type Places } from "@/lib/home/lines";
 import { viewerFor, type Viewer } from "@/lib/people/access";
 import type { SessionUser } from "@/lib/session";
 import HomeFilters, { withQuery } from "@/components/HomeFilters";
@@ -37,6 +37,16 @@ export default async function Dashboard({ u, s }: { u: SessionUser; s: Record<st
   );
 }
 
+/** A company-made role is told what waits in its modules, for whom it reaches. Figures over the whole company would give away the rest (ADR-016, D3). */
+export async function StaffDashboard({ u }: { u: SessionUser }) {
+  return (
+    <>
+      <PageHeader title="Dashboard" subtitle="What waits, and who has it." />
+      <Suspense fallback={<Loading title="Open items" />}><Open v={await homeViewer(u)} f={{}} /></Suspense>
+    </>
+  );
+}
+
 /** Only for who can do something about it, and only when something is wrong (agent-chases FR-E5). */
 async function AgentTrouble({ u }: { u: SessionUser }) {
   const wrong = (await mayAgent(u)) === "no" ? [] : await agentTrouble();
@@ -53,7 +63,7 @@ const Loading = ({ title }: { title: string }) => (
 
 async function Open({ v, f }: { v: Viewer; f: Places }) {
   const lines = await homeFor(v, f);
-  if (!lines.length && !Object.keys(f).length) {
+  if (!lines.length && !v.staff && !Object.keys(f).length) {
     const [jobs, people] = await Promise.all([prisma.opening.count(), v.scope === "all" ? prisma.employee.count() : 1]);
     if (!jobs || !people) return <div className="mb-6"><Empty title="Nothing is waiting yet" body="Create a job or add your employees. What needs an answer then shows here, with who has it." action={<span className="flex flex-wrap justify-center gap-2">{!jobs && <Link href="/console/openings/new" className="btn-primary">New job</Link>}{!people && <Link href="/console/employees" className="btn-outline">Add employees</Link>}</span>} /></div>;
   }

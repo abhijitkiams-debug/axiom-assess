@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { CONSOLE_ROLES } from "@/lib/access";
 import { apiUser } from "@/lib/auth";
+import { tick } from "@/lib/modules";
 import { notFound, said } from "@/lib/offers/http";
-import { viewerFor } from "@/lib/people/access";
+import { viewerFor, viewerWith } from "@/lib/people/access";
 import { chartBook } from "@/lib/people/chart";
 import { isDay } from "@/lib/people/fields";
 import { rateLimit } from "@/lib/ratelimit";
@@ -10,7 +11,7 @@ import { rateLimit } from "@/lib/ratelimit";
 /** The organisation chart as a sheet, for whoever sees the chart. `on` is for HR; anyone else gets today. Logged by chartBook. */
 export async function GET(req: Request) {
   const u = await apiUser(...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE");
-  const v = u && (await viewerFor(u));
+  const v = u && (await (tick(u, "DOWNLOADS") ? viewerWith(u, "EMPLOYEES", "SEE") : viewerFor(u)));
   if (!v || (!v.scope && !v.employed)) return notFound();
   const on = new URL(req.url).searchParams.get("on") ?? v.today;
   if (!isDay(on)) return said("Choose a real date.", 400);

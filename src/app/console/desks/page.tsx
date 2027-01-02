@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Link from "@/components/Link";
+import { manages } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { listDesks, MAX_DETAILS } from "@/lib/desks/desks";
 import { managerChoices } from "@/lib/people/access";
@@ -15,8 +16,8 @@ export const metadata = { title: "Desks" };
 const HERE = "/console/desks";
 
 /** Desks, who is on them, and the kinds of item each looks after (FR-B1, FR-B2). One form at a time, opened above the list. */
-export default async function Desks({ searchParams: s }: { searchParams: { do?: string; desk?: string; kind?: string; saved?: string } }) {
-  const { viewer } = await requireMover();
+export default async function Desks({ searchParams }: { searchParams: { do?: string; desk?: string; kind?: string; saved?: string } }) {
+  const { viewer, user } = await requireMover("ASSETS", "SEE"), s = manages(user, "ASSETS") ? searchParams : {};
   const desks = await listDesks(viewer), desk = desks.find((d) => d.id === s.desk), kind = desks.flatMap((d) => d.kinds).find((k) => k.id === s.kind), ask = desks.flatMap((d) => d.helpKinds).find((k) => k.id === s.kind);
   const form = s.do === "desk" ? await deskForm() : s.do === "kind" && (desk || kind) ? kindForm() : s.do === "person" && desk ? await personForm() : s.do === "question" && (desk || ask) ? questionForm() : null;
   const go = (q: Record<string, string>, label: React.ReactNode, className = "btn-ghost btn-sm") => <Link href={`${HERE}?${new URLSearchParams(q)}`} scroll={false} className={className}>{label}</Link>;

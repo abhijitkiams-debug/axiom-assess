@@ -1,6 +1,7 @@
 import { randomInt } from "crypto";
 import { canonical } from "./groups";
 import { parseResumeUrl, parseRoleCell, type KnownRole } from "./job-roles";
+import { peopleIn, type Sight } from "./sight";
 
 /** Candidate login ID: COLLEGECODE-ROLL, upper-cased, whitespace removed. */
 export function makeLoginId(collegeCode: string, roll: string): string {
@@ -193,12 +194,13 @@ export function validateRoleRows(
 
 export type CandidateFilter ={ q?: string; college?: string; dept?: string; batch?: string; jobRole?: string };
 
-/** The Candidates page filter. A College Admin's scope always wins over the `college` param. */
-export function candidateWhere(scope: string | undefined, f: CandidateFilter) {
+/** The Candidates page filter. Whom they reach always wins over the `college` param; an Organisation Admin has one, so theirs is not read. */
+export function candidateWhere(scope: Sight, f: CandidateFilter) {
   const q = f.q?.trim();
   return {
     role: "CANDIDATE" as const,
-    ...(scope ? { collegeId: scope } : f.college ? { collegeId: f.college } : {}),
+    AND: [peopleIn(scope)],
+    ...(f.college && (!scope || scope.me) ? { collegeId: f.college } : {}),
     ...(f.dept ? { department: f.dept } : {}),
     ...(f.batch ? { batch: f.batch } : {}),
     ...(f.jobRole ? { jobRoles: { some: { roleId: f.jobRole } } } : {}),

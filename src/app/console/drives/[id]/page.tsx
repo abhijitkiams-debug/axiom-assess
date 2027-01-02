@@ -2,8 +2,10 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { collegeScope, requireRole } from "@/lib/auth";
-import { isHiringAdmin, isId } from "@/lib/access";
+import { requireRole } from "@/lib/auth";
+import { isId, manages, sees } from "@/lib/access";
+import { tick } from "@/lib/modules";
+import { collegesIn, ownCollege, sightOf, testsIn, wholeDrive, type Sight } from "@/lib/sight";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader, Tabs, fmtDate } from "@/components/ui";
 import { DECISION_LABEL, DRIVE_TONE, filterBoardRows, sortComparison } from "@/lib/drives";
@@ -25,20 +27,20 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(
 
 /** hiring-drives Parts 2 and 4: rounds, leaderboard and college comparison. College Admins see their college only, read-only. */
 export default async function DrivePage({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string; college?: string; dept?: string; batch?: string; sort?: string } }) {
-  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN", "STAFF"); // a company-made role finds the drives of its modules only
   if (!isId(params.id)) notFound();
-  const scope = collegeScope(u);
-  const hr = isHiringAdmin(u);
+  const scope = sightOf(u);
   const b = await loadBoard(params.id, scope);
   if (!b) notFound();
   const { drive } = b;
   const { opening } = drive;
+  const hr = manages(u, opening ? "OPENINGS" : "CAMPUS") && wholeDrive(scope, drive);
   const tabs = TABS.filter((t) => !opening || t !== "Colleges");
   const tab = tabs.find((t) => t.toLowerCase() === searchParams.tab) ?? "Rounds";
   const base = `/console/drives/${drive.id}`;
-  const viewer = hr && tab === "Leaderboard" ? await viewerFor(u) : null;
+  const viewer = sees(u, "OFFERS") && tab === "Leaderboard" ? await viewerFor(u, undefined, "OFFERS") : null;
   const offers = viewer && (await offersFor(viewer, { driveId: drive.id }));
-  const college = !scope && typeof searchParams.college === "string" ? searchParams.college : undefined;
+  const college = !ownCollege(scope) && typeof searchParams.college === "string" ? searchParams.college : undefined;
   return (
     <>
       <PageHeader
@@ -53,18 +55,18 @@ export default async function DrivePage({ params, searchParams }: { params: { id
         ) : undefined}
       />
       <Tabs items={tabs.map((t) => ({ href: `${base}?tab=${t.toLowerCase()}`, label: t }))} active={tab} />
-      {tab === "Rounds" && <RoundsTab b={b} hr={hr} />}
-      {tab === "Leaderboard" && <LeaderboardTab b={b} college={college} dept={str(searchParams.dept)} batch={str(searchParams.batch)} offers={offers} makes={!!viewer?.scope} />}
+      {tab === "Rounds" && <RoundsTab b={b} hr={hr} shares={tick(u, "DOWNLOADS")} scope={scope} />}
+      {tab === "Leaderboard" && <LeaderboardTab b={b} college={college} dept={str(searchParams.dept)} batch={str(searchParams.batch)} offers={offers} makes={!!viewer?.scope && manages(u, "OFFERS")} csv={tick(u, "DOWNLOADS")} />}
       {tab === "Colleges" && <CollegesTab b={b} sort={str(searchParams.sort) ?? "college"} />}
-      {tab === "Rounds" && hr && !opening && <SettingsCard id={drive.id} title={drive.title} selected={drive.colleges.map((c) => c.collegeId)} />}
+      {tab === "Rounds" && hr && !opening && <SettingsCard id={drive.id} title={drive.title} selected={drive.colleges.map((c) => c.collegeId)} scope={scope} />}
     </>
   );
 }
 
-async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
+async function RoundsTab({ b, hr, shares, scope }: { b: Board; hr: boolean; shares: boolean; scope: Sight }) {
   const { drive, rounds, students } = b;
   const [tests, plan] = hr ? await Promise.all([
-    prisma.assessment.findMany({ where: { archived: false }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, published: true } }),
+    prisma.assessment.findMany({ where: { archived: false, ...testsIn(scope) }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, published: true } }),
     rounds.length ? 0 : prisma.planRound.count({ where: { roleId: drive.roleId } }),
   ]) : [[], 0];
   const onPlan = hr && drive.rounds.some((r) => r.moves);
@@ -128,7 +130,7 @@ async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
           </ActionForm>
         </Card>
       )}
-      {hr && rounds.length > 0 && (
+      {hr && shares && rounds.length > 0 && (
         <Card title="Share the selected list" className="xl:col-start-2">
           <p className="mb-3 text-sm text-ink-500">A read-only page of the {drive.opening ? "people" : "students"} who passed the last round ({rounds[rounds.length - 1].title}): {drive.opening ? "names only" : "name, college and roll number"}. It is the last round&apos;s link; if you add a round later, share that round&apos;s link instead.</p>
           <RoundShareLink roundId={rounds[rounds.length - 1].id} token={rounds[rounds.length - 1].shareToken} origin={await getBaseUrl()} />
@@ -138,8 +140,8 @@ async function RoundsTab({ b, hr }: { b: Board; hr: boolean }) {
   );
 }
 
-async function SettingsCard({ id, title, selected }: { id: string; title: string; selected: string[] }) {
-  const colleges = await prisma.college.findMany({ where: { OR: [{ active: true }, { id: { in: selected } }] }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+async function SettingsCard({ id, title, selected, scope }: { id: string; title: string; selected: string[]; scope: Sight }) {
+  const colleges = await prisma.college.findMany({ where: { AND: [collegesIn(scope)], OR: [{ active: true }, { id: { in: selected } }] },orderBy: { name: "asc" }, select: { id: true, name: true } });
   return (
     <Card title="Drive settings" className="mt-6">
       <ActionForm action={updateDrive} className="grid gap-3 md:grid-cols-2">
@@ -159,7 +161,7 @@ async function SettingsCard({ id, title, selected }: { id: string; title: string
 }
 
 /** `offers`: latest first; null for a College Admin, and then nothing here mentions offers. `makes`: may make offers. */
-function LeaderboardTab({ b, college, dept, batch, offers, makes }: { b: Board; college?: string; dept?: string; batch?: string; offers: OfferBrief[] | null; makes: boolean }) {
+function LeaderboardTab({ b, college, dept, batch, offers, makes, csv }: { b: Board; college?: string; dept?: string; batch?: string; offers: OfferBrief[] | null; makes: boolean; csv: boolean }) {
   const offerOf = new Map((offers ?? []).toReversed().map((o) => [o.candidateId, o]));
   const n = (s: OfferState) => [...offerOf.values()].filter((o) => o.state === s).length;
   const rows = filterBoardRows(leaderboard(b), { college, dept, batch });
@@ -180,7 +182,7 @@ function LeaderboardTab({ b, college, dept, batch, offers, makes }: { b: Board; 
             <select id="lb-batch" name="batch" defaultValue={batch ?? ""} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
           <button className="btn-dark btn-sm">Apply</button>
         </form>}
-        <a className="btn-outline btn-sm" href={`/api/export/drive/${b.drive.id}${qs ? `?${qs}` : ""}`}>Export CSV</a>
+        {csv && <a className="btn-outline btn-sm" href={`/api/export/drive/${b.drive.id}${qs ? `?${qs}` : ""}`}>Export CSV</a>}
       </div>
       {offers && <p className="px-4 pb-4 text-sm text-ink-700">{leaderboard(b).filter((r) => r.selected).length} selected, {offerOf.size - n("WITHDRAWN")} with an offer: {n("ACCEPTED")} accepted, {n("DECLINED")} declined, {n("JOINED")} joined.</p>}
       {rows.length === 0 ? <div className="p-5"><Empty title={qs ? "No one matches these filters" : "No one has reached a round yet"} body={qs ? "Widen the filters to see more." : "Candidates appear here once they join round 1."} /></div> : (

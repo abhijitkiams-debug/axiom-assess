@@ -7,7 +7,7 @@ import { RESUME_MIME, safeFileName } from "@/lib/resume";
 
 /** An applicant's resume. openResume decides who may, and logs it first (openings BR-9). */
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
-  const u = await apiUser(...CONSOLE_ROLES);
+  const u = await apiUser(...CONSOLE_ROLES, "STAFF");
   const f = u && (await openResume(u, params.id));
   if (!f) return notFound();
   return new NextResponse(f.bytes as Uint8Array<ArrayBuffer>, {

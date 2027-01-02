@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { listOffers, otherApprovers } from "@/lib/offers/access";
 import { OFFER_LABEL, OFFER_STATES, OFFER_TONE, type OfferState } from "@/lib/offers/terms";
 import { PAGE } from "@/lib/people/access";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const CELL = "max-md:block max-md:!border-0 max-md:!py-0.5"; // as on the Employees page
 
 export default async function Offers({ searchParams: s }: { searchParams: { q?: string; state?: string; page?: string } }) {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("OFFERS", "SEE");
   const state = OFFER_STATES.find((x) => x === s.state) ?? "all";
   const q = typeof s.q === "string" ? s.q.slice(0, 120) : "";
   const page = pageOf(s.page);

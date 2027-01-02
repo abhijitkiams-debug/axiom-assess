@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { HIRING_ROLES } from "@/lib/access";
-import { apiUser } from "@/lib/auth";
+import { apiAccess } from "@/lib/auth";
 import { DOWNLOADS, leaveBook } from "@/lib/leave/views";
+import { tick } from "@/lib/modules";
 import { viewerFor } from "@/lib/people/access";
 import { Refused } from "@/lib/people/changes";
 import { isDay } from "@/lib/people/fields";
 
 /** Leave as a spreadsheet, of the people this viewer may see (time-and-exit FR-A16). Logged by leaveBook. */
 export async function GET(req: Request) {
-  const u = await apiUser(...HIRING_ROLES);
-  const v = u && (await viewerFor(u));
+  const u = await apiAccess("TIME", "SEE", ...HIRING_ROLES);
+  const v = u && tick(u, "DOWNLOADS") ? await viewerFor(u, undefined, "TIME") : null;
   if (!v?.scope) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const q = new URL(req.url).searchParams, what = DOWNLOADS.find((d) => d === q.get("what")), from = q.get("from") ?? "", to = q.get("to") ?? "";
   if (!what || !isDay(from) || !isDay(to)) return NextResponse.json({ error: "Choose what to download and real dates." }, { status: 400 });

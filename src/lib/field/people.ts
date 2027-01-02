@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { isHiringAdmin, isId } from "../access";
+import { may, tick } from "../modules";
 import { prisma } from "../db";
 import { sameText } from "../groups";
 import { behindOffer } from "../offers/access";
@@ -205,12 +206,15 @@ export async function decidePerson(u: Reader, mandateId: string, id: string, x: 
   if (openingId && x !== "PASS" && !(await turnDown(actor, openingId, [id], x.reason, x.note)).done) throw new Refused("They have an offer under way, or were turned down already. An offer is ended on its own page.");
 }
 
-/** Opened only by HR who may see the offers of its legal entity and location, and only once the log line is written (D8). */
+/** Whose page offers the last salary at all: HR, or a company-made role with Field hiring and Salary offered, for the mandates it reaches. */
+export const readsSalary = (u: Reader): boolean => isHiringAdmin(u) || (may(u, "FIELD", "SEE") && tick(u, "SALARY"));
+/** Opened only by HR who may see the offers of its legal entity and location, or by `readsSalary`, and only once the log line is written (D8). */
 export async function lastSalary(u: Reader, mandateId: string, id: string): Promise<number | null> {
-  if (!isHiringAdmin(u)) throw new Refused("Only HR can read a salary.");
-  const d = isId(id) && isId(mandateId) ? await prisma.fieldDetail.findFirst({ where: { applicationId: id, application: { opening: { mandate: { id: mandateId } } } }, select: { salary: true, application: { select: { opening: { select: { entityId: true, locationId: true } } } } } }) : null;
+  const hr = isHiringAdmin(u), r = await reachOf(u);
+  if (!hr && !(r && readsSalary(u))) throw new Refused("Only HR can read a salary.");
+  const d = isId(id) && isId(mandateId) ? await prisma.fieldDetail.findFirst({ where: { applicationId: id, application: { opening: { mandate: { id: mandateId, ...(r && "assigneeId" in r && r) } } } }, select: { salary: true, application: { select: { opening: { select: { entityId: true, locationId: true } } } } } }) : null;
   if (!d?.salary) return null;
-  if (!inScope((await viewerFor({ ...u, email: null })).scope, d.application.opening)) throw new Refused("Only HR who may see its offers can read it. A Company Admin gives that.");
+  if (hr && !inScope((await viewerFor({ ...u, email: null })).scope, d.application.opening)) throw new Refused("Only HR who may see its offers can read it. A Company Admin gives that.");
   await prisma.auditLog.create({ data: { actorId: u.id, action: "field.salary", entity: "application", entityId: id, meta: { mandateId } } });
   return Number(open<string>(d.salary, sealedFor(id)));
 }

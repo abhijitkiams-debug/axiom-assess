@@ -1,3 +1,4 @@
+import { ReadOnlyPages } from "@/components/ReadOnly";
 import Sidebar, { MobileNav } from "@/components/Sidebar";
 import { countToSend } from "@/lib/agent/list";
 import { mayAgent } from "@/lib/agent/setup";
@@ -12,19 +13,20 @@ import { toAnswer } from "@/lib/interview-times/mine";
 import { menuFor } from "@/lib/menu";
 import { waitingFor } from "@/lib/offers/access";
 import { viewerFor } from "@/lib/people/access";
-import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin } from "@/lib/access";
+import { CONSOLE_ROLES, interviews, isHiringAdmin, isSuperAdmin } from "@/lib/access";
 
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireRole(...CONSOLE_ROLES, "RECRUITER"); // each page asks for itself who may open it
+  const user = await requireRole(...CONSOLE_ROLES, "RECRUITER", "STAFF"); // each page asks for itself who may open it
   const college = user.collegeId ? await prisma.college.findUnique({ where: { id: user.collegeId }, select: { name: true } }) : null;
-  // HR has employee pages only once Company Admin gives access.
-  const employees = isSuperAdmin(user) || (user.role === "HR" && (await prisma.employeeAccess.count({ where: { userId: user.id } })) > 0);
-  const viewer = employees ? await viewerFor(user) : null;
+  // HR, or a company-made role, has employee pages only once Company Admin says whose.
+  const grant = user.role === "HR" || user.role === "STAFF" ? await prisma.employeeAccess.findUnique({ where: { userId: user.id }, select: { everyone: true } }) : null;
+  const employees = isSuperAdmin(user) || !!grant;
+  const viewer = employees && isHiringAdmin(user) ? await viewerFor(user) : null; // the counts are of what they answer, and a company-made role answers none of it
   const [offers, leave, exits, corrections, swaps, letters] = viewer ? await Promise.all([waitingFor(viewer), leaveWaiting(viewer), resignationsWaiting(viewer), fixesFor(viewer), swapsFor(viewer), letterAsks(viewer)]) : [0, [], 0, [], [], []];
   const linked = (await prisma.employee.count({ where: { userId: user.id } })) > 0;
-  const calendarLink = isHiringAdmin(user) || user.role === "INTERVIEWER";
+  const calendarLink = interviews(user);
   const menu = menuFor({
-    role: user.role, employees, allPeople: viewer?.scope === "all", linked, agent: (await mayAgent(user)) !== "no",
+    role: user.role, staff: user.staff, employees, allPeople: isSuperAdmin(user) || !!grant?.everyone, linked, agent: (await mayAgent(user)) !== "no",
     counts: { toSend: await countToSend(user.id),interviews: calendarLink ? await toAnswer(user.id) : 0, offers, exits, leave: leave.length, attendance: corrections.length + swaps.length, letters: letters.length },
   });
   const roleLabel = {
@@ -34,6 +36,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     INTERVIEWER: "Interviewer",
     VIEWER: "Viewer",
     RECRUITER: "Recruiter",
+    STAFF: user.staff?.role ?? "",
     CANDIDATE: "",
     EMPLOYEE: "",
   }[user.role];
@@ -44,7 +47,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       <Sidebar menu={menu} user={me} roleLabel={roleLabel} calendarLink={calendarLink} />
       <div className="min-w-0 flex-1">
         <MobileNav menu={menu} user={me} calendarLink={calendarLink} />
-        <main className="mx-auto max-w-7xl px-5 py-8 md:px-10 md:py-10">{children}</main>
+        <main className="mx-auto max-w-7xl px-5 py-8 md:px-10 md:py-10"><ReadOnlyPages staff={user.role === "STAFF" ? { levels: user.staff?.levels ?? {}, ticks: user.staff?.ticks ?? [] } : null}>{children}</ReadOnlyPages></main>
       </div>
     </div>
   );

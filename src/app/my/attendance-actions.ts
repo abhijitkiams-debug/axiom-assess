@@ -8,7 +8,7 @@ import { timesFrom } from "@/lib/attendance/form";
 import { answerOvertime } from "@/lib/attendance/overtime";
 import { agreeSwap, answerSwaps, askSwap, cancelSwap, fillWeek, publishWeek, saveWeek, type Change } from "@/lib/attendance/rosters";
 import { requireRole } from "@/lib/auth";
-import { viewerFor } from "@/lib/people/access";
+import { viewerFor, viewerWith } from "@/lib/people/access";
 import { Refused } from "@/lib/people/changes";
 import { day, text } from "@/lib/people/form";
 import { requireEmployee } from "@/lib/people/guard";
@@ -60,6 +60,8 @@ export async function dropSwap(id: string): Promise<ActionResult> {
 /* ------------------------------ For managers and HR ------------------------------ */
 
 const answering = async () => viewerFor(await requireRole(...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"));
+/** A roster is work, not an answer, so a company-made role with Time and leave may make it. */
+const rostering = async () => viewerWith(await requireRole(...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"), "TIME");
 async function answered(ids: string[], yes: boolean, work: (ids: string[]) => Promise<{ done: number; refused: { why: string }[] }>): Promise<ActionResult> {
   return said(async () => {
     const r = await work((Array.isArray(ids) ? ids : []).slice(0, 200).map(String));
@@ -85,17 +87,17 @@ export async function answerExtra(ids: string[], yes: boolean): Promise<ActionRe
 
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 export async function fillRoster(team: string, monday: string): Promise<ActionResult> {
-  const v = await answering();
+  const v = await rostering();
   return said(async () => `${days(await fillWeek(v, String(team), String(monday)))} filled. Only you and others who make this roster see them until you publish.`);
 }
 export async function saveRoster(team: string, monday: string, changes: Change[]): Promise<ActionResult> {
-  const v = await answering();
+  const v = await rostering();
   return said(async () => {
     const all = (Array.isArray(changes) ? changes : []).map((c): Change => ({ employeeId: String(c?.employeeId), day: String(c?.day), was: String(c?.was), to: c?.to ? { work: Number(c.to.work), shiftId: c.to.shiftId ? String(c.to.shiftId) : null } : null }));
     return `${days(await saveWeek(v, String(team), String(monday), all))} saved.`;
   });
 }
 export async function publishRoster(team: string, monday: string): Promise<ActionResult> {
-  const v = await answering();
+  const v = await rostering();
   return said(async () => `${days(await publishWeek(v, String(team), String(monday)))} published.`);
 }

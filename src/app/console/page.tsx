@@ -5,12 +5,13 @@ import { CONSOLE_ROLES, isHiringAdmin, isTeamRole } from "@/lib/access";
 import { teamAssessmentIds } from "@/lib/access-server";
 import TestOverview from "@/components/TestOverview";
 import { Card, Empty, PageHeader, fmtDate } from "@/components/ui";
-import Dashboard from "./Dashboard";
+import Dashboard, { StaffDashboard } from "./Dashboard";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
-  const u = await requireRole(...CONSOLE_ROLES);
+  const u = await requireRole(...CONSOLE_ROLES, "STAFF");
+  if (u.role === "STAFF") return <StaffDashboard u={u} />;
   // Team roles get their team assessments only, never the platform stats below (collegeScope is unscoped for them).
   if (isTeamRole(u)) return <TeamOverview userId={u.id} firstName={u.name.split(" ")[0]} />;
   if (isHiringAdmin(u)) return <Dashboard u={u} s={searchParams} />;

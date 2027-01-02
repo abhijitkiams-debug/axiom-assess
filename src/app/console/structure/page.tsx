@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { managerChoices, pickLabel } from "@/lib/people/access";
 import { headsOn } from "@/lib/people/chart";
-import { requirePeople } from "@/lib/people/guard";
+import { requireStructure } from "@/lib/people/guard";
 import { ManagerList } from "@/components/EmployeeFields";
 import { FIELD_LABEL, isKind, KIND_PLURAL, KINDS } from "@/lib/people/fields";
 import { ActionForm, Submit } from "@/components/forms";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const EXAMPLE = { LEGAL_ENTITY: "Acme India Pvt Ltd", LOCATION: "Bengaluru", DEPARTMENT: "Risk", GRADE: "G4", DESIGNATION: "Senior Analyst", COST_CENTRE: "Operations" };
 
 export default async function Structure({ searchParams }: { searchParams: { kind?: string; edit?: string } }) {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requireStructure();
   const kind = isKind(searchParams.kind) ? searchParams.kind : "LEGAL_ENTITY";
   const [one, many] = [FIELD_LABEL[kind].toLowerCase(), KIND_PLURAL[kind]];
   const [rows, heads] = await Promise.all([

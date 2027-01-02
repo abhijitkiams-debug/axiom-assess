@@ -1,6 +1,6 @@
 /** A job role's hiring plan, and its copy on an opening or a campus drive (hiring-plan DESIGN section 3). Changing the plan changes no copy. */
 import { isId } from "../access";
-import { CALENDAR_ROLES } from "../calendar-server";
+import { INTERVIEWS } from "../calendar-server";
 import { prisma } from "../db";
 import { unready } from "../drives";
 import { rangeOf } from "../engine/subjects";
@@ -28,7 +28,7 @@ function settings(kind: RoundPlan["kind"], test: Test | null, x: RoundSettings, 
   return { moves, mark: null, days: x.days, minutes: x.minutes, interviewerIds: [...new Set(x.interviewerIds)], proof: x.proof };
 }
 const mayInterview = async (tx: Tx, ids: string[]) =>
-  new Set((await tx.user.findMany({ where: { id: { in: ids }, active: true, role: { in: [...CALENDAR_ROLES] } }, select: { id: true } })).map((u) => u.id));
+  new Set((await tx.user.findMany({ where: { id: { in: ids }, active: true, ...INTERVIEWS }, select: { id: true } })).map((u) => u.id));
 const stored = (x: RoundSettings) => ({ ...x, proof: x.proof || null });
 
 export const planOf = (roleId: string) => prisma.planRound.findMany({ where: { roleId }, orderBy: { order: "asc" }, include: { assessment: { select: { title: true, published: true, archived: true } } } });

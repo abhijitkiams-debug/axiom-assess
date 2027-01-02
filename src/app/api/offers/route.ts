@@ -8,7 +8,7 @@ import { refuse, text } from "@/lib/people/form";
 
 /** A new offer, a changed draft, or new terms for one that was approved, with its letter. */
 export async function POST(req: Request) {
-  return offerUpload(req, async (v, actor, f) => {
+  return offerUpload(req, ["OFFERS", "SALARY"], async (v, actor, f) => {
     const id = text(f, "id", 200);
     if (!id) {
       const [candidateId, driveId] = [text(f, "candidate", 200), text(f, "drive", 200) || null];

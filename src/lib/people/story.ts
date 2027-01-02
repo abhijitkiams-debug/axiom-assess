@@ -17,6 +17,7 @@ export type HrEntry = OwnEntry & { about: "work" | "letter"; notes: string[]; st
 /** What comes first of several on one day. */
 const RANK = { offer: 0, appointment: 1, joined: 2, probation: 3, promotion: 4, change: 5, letter: 6, notice: 7, last: 8 };
 type Entry = HrEntry & { rank: number; own: boolean };
+type Part = "PROBATION" | "EXITS";
 const ORDER: Field[] = ["DESIGNATION", "LOCATION", "MANAGER", "GRADE", "DEPARTMENT", "LEGAL_ENTITY", "EMPLOYMENT_TYPE", "COST_CENTRE"];
 
 const nowIs = ({ field, to }: Line) => (field === "LOCATION" && to ? `Moved to ${to}` : field === "MANAGER" ? (to ? `New manager: ${to}` : "No manager") : `${FIELD_LABEL[field]}: ${to ?? "none"}`);
@@ -24,8 +25,9 @@ const inOrder = (groups: Group[]) => groups.flatMap((g) => g.lines).sort((a, b) 
 const said = (reason: string | null | undefined, by: string | undefined) => (reason ? `${reason}${by ? `, by ${by}` : ""}` : by ? `By ${by}` : null);
 
 export function storyOf(employeeId: string, today: Day, version: "own"): Promise<OwnEntry[]>;
-export function storyOf(employeeId: string, today: Day, version: "hr"): Promise<HrEntry[]>;
-export async function storyOf(employeeId: string, today: Day, version: "own" | "hr"): Promise<OwnEntry[] | HrEntry[]> {
+/** `shut`: the modules the reader doesn't have. What those decided goes, and why goes from what stays. */
+export function storyOf(employeeId: string, today: Day, version: "hr", shut?: readonly Part[]): Promise<HrEntry[]>;
+export async function storyOf(employeeId: string, today: Day, version: "own" | "hr", shut: readonly Part[] = []): Promise<OwnEntry[] | HrEntry[]> {
   const zone = await companyZone(), dayOf = (at: Date) => todayIn(zone, at);
   const [history, { knownFrom, periods }, logs, offers, filed] = await Promise.all([
     historyOf(employeeId, today),
@@ -41,6 +43,8 @@ export async function storyOf(employeeId: string, today: Day, version: "own" | "
   const all: Entry[] = [];
   const add = (kind: keyof typeof RANK, day: Day, title: string, x: Partial<Omit<HrEntry, "notes">> & { own?: boolean; notes?: (string | null)[] } = {}) => {
     const entry: Entry = { lines: [], docs: [], about: "work", state: day > today ? "planned" : "past", changes: [], promotion: null, own: true, ...x, day, title, rank: RANK[kind], notes: [...new Set(x.notes ?? [])].filter((n): n is string => !!n) };
+    if ((kind === "notice" && shut.includes("EXITS")) || (kind === "probation" && shut.includes("PROBATION"))) return entry;
+    if (kind === "last" && shut.includes("EXITS")) entry.notes = [];
     all.push(entry);
     return entry;
   };
@@ -85,7 +89,7 @@ export async function storyOf(employeeId: string, today: Day, version: "own" | "
         add("probation", dayOf(l.createdAt), `Probation extended to ${showDay(ends)}`, { notes: [said(m.why, by(l.actorId))] });
         ends = m.from;
       }
-      joined.lines.push(`Probation until ${showDay(ends)}`);
+      if (!shut.includes("PROBATION")) joined.lines.push(`Probation until ${showDay(ends)}`);
       if (b.decidedAt && b.decision === "CONFIRMED") add("probation", dayOf(b.decidedAt), "Probation confirmed", { notes: [said(b.reason, by(b.decidedById))], docs: take((f) => f.kind === "CONFIRMATION" && f.day >= day && (!until || f.day < until)) });
       if (b.decidedAt && b.decision === "ENDED") add("probation", dayOf(b.decidedAt), "Probation ended, they are leaving", { own: false, notes: [said(b.reason, by(b.decidedById))] });
     }

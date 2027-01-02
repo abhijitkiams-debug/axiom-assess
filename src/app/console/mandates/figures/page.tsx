@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { MANDATE_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { CUTS, fieldFigures, figureList, STEP_NAME, STEPS, type Conversion, type Cut } from "@/lib/field/figures";
 import { companyToday, PAGE } from "@/lib/people/access";
 import { withQuery } from "@/components/HomeFilters";
@@ -17,7 +17,7 @@ const CUT_NAME: Record<Cut, string> = { recruiter: "Recruiter", agency: "Agency"
 
 /** How the reader's mandates are doing (field-hiring FR-A12). Every number opens the list it counts. */
 export default async function Figures({ searchParams: s }: { searchParams: { list?: string; page?: string } }) {
-  const u = await requireRole(...MANDATE_ROLES), today = await companyToday();
+  const u = await requireAccess("FIELD", "SEE", ...MANDATE_ROLES), today = await companyToday();
   if (typeof s.list === "string") {
     const page = pageOf(s.page), key = s.list, list = await figureList(u, today, key, page);
     if (!list) notFound();

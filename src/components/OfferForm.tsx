@@ -6,12 +6,13 @@ import { Field } from "@/components/ui";
 import { ALWAYS, FIELDS, type Field as FieldName } from "@/lib/people/fields";
 import { ManagerList, ValueInput, type Choices } from "./EmployeeFields";
 import LetterChoice, { type Template } from "./LetterChoice";
+import { useReadOnly } from "./ReadOnly";
 
 const MAX_BYTES = 5 * 1024 * 1024; // the server checks again
 
 /** A form with a file in it: sends it, then goes to the offer, or to another page. "[id]" in `to` is what was saved. */
 export function OfferUpload({ url, hidden, button, to, children }: { url: string; hidden: Record<string, string | number>; button: string; to?: string; children: ReactNode }) {
-  const router = useRouter();
+  const router = useRouter(), looks = useReadOnly();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function send(e: FormEvent<HTMLFormElement>) {
@@ -35,7 +36,7 @@ export function OfferUpload({ url, hidden, button, to, children }: { url: string
     }
     setBusy(false);
   }
-  return (
+  return !looks && (
     <form onSubmit={send}>
       {Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {children}

@@ -8,11 +8,11 @@ import { addItem, record } from "../../src/lib/desks/assets";
 import { putMember, saveDesk, saveKind } from "../../src/lib/desks/desks";
 import { readyField } from "../../src/lib/field/lists";
 import { sayYes } from "../../src/lib/field/papers";
-import { setEmployeeAccess, viewerFor } from "../../src/lib/people/access";
+import { viewerFor } from "../../src/lib/people/access";
 import { setLeaving } from "../../src/lib/people/changes";
 import { fieldBasics, mandate, offered, someone } from "./field";
 import { chosen, papersOn, WORDS } from "./papers";
-import { ACTOR, asHome, peopleDb, person } from "./people";
+import { ACTOR, asHome, peopleDb, person, setEmployeeAccess } from "./people";
 
 export const NOW = "2026-12-29", AGREED = `I agree. Acme ${MAY_WRITE}`;
 export type World = Awaited<ReturnType<typeof agentWorld>>;

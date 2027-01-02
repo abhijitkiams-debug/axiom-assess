@@ -424,6 +424,13 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `Paper { id, applicationId, askId, name, type, size, sha256, data?, issuedOn?, expiresOn?, state, why?, addedById, addedAt, answeredById?, answeredAt? }`: `state` is `WAITING`, `ACCEPTED` or `AGAIN`. For each paper at most one accepted and one other. `data` is sealed as `paper:<id>`, and empty only on one asked for again. Hangs on `FieldIdentity` and goes with it.
 - `Pack { id, forWhom, picked, files, parts, byId, at }`: what went out, by IDs and fingerprints. The database refuses a change.
 
+### Release 33, migration `9q_roles`
+- `User.role` also `STAFF`: an account whose role the company made. It is on no list in the code, so it opens nothing by itself.
+- `StaffRole { id, name, levels, ticks, revision }`: `levels` is `{ MODULE: "SEE" | "MANAGE" }`; a module that isn't there is shut. Names are unique in a company, capitals aside.
+- `StaffAccess { userId PK, roleId, allOrganisations, organisationIds, allOpenings, allMandates }`: the role of one account and whose records it reaches. Employees: `EmployeeAccess`, as for HR.
+- `OpeningPerson { openingId, userId }`: who an opening is given to.
+- All three are under the company lock. A role somebody has can't be removed.
+
 ### Release 31, migration `9p_story`
 - `EmploymentChange.promotion`: HR calls this change a promotion. Only on a grade or a designation; the one column of the history that may change later.
 - `EmployeeFile.added`, `datedOn`, `promotedOn`: added by HR from elsewhere, the day on it, and the promotion a letter is about. Only an added one may be a JPG or PNG; it has no number. The same file once for a person.

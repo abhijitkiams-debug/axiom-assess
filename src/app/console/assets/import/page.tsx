@@ -23,7 +23,7 @@ type Import = NonNullable<Awaited<ReturnType<typeof assetImport>>>;
 
 /** Items from a file (FR-B4): upload, match, look it over, confirm, undo. */
 export default async function ImportAssets({ searchParams: s }: { searchParams: { id?: string } }) {
-  const { viewer } = await requireMover();
+  const { viewer } = await requireMover("ASSETS");
   if (!s.id) return <Start />;
   const b = await assetImport(s.id);
   if (!b || !(b.status in STEP)) notFound();

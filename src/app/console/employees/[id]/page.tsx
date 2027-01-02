@@ -1,7 +1,11 @@
 import { Fragment } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import Link from "@/components/Link";
+import { Part } from "@/components/ReadOnly";
+import { isHiringAdmin, manages, sees } from "@/lib/access";
 import { prisma } from "@/lib/db";
+import { panelModule } from "@/lib/modules";
+import { offerModule, readsFile, readsLetter } from "@/lib/offers/reach";
 import { noNewCases } from "@/lib/field/due";
 import { papersOfEmployee } from "@/lib/field/papers";
 import { findPerson, mayManage, personOn, seen } from "@/lib/people/access";
@@ -30,7 +34,7 @@ export const dynamic = "force-dynamic";
 const show = (d: Date | null) => showDay(d && toDay(d));
 
 export default async function Employee({ params, searchParams: s }: { params: { id: string }; searchParams: { on?: string; do?: string; entry?: string; file?: string; show?: string; saved?: string; joined?: string } }) {
-  const { viewer, user } = await requirePeople();
+  const { viewer, user } = await requirePeople("EMPLOYEES", "SEE");
   const now = await findPerson(viewer, params.id);
   if (!now) notFound();
   const { today } = viewer;
@@ -59,10 +63,14 @@ export default async function Employee({ params, searchParams: s }: { params: { 
   const gone = now.status === "left" && !back;
   const own = viewer.selves.includes(now.id);
   const [exits, probation, papers] = manage ? await Promise.all([exitsOf(now.id), probationOf(now.id), papersOfEmployee(user, now.id)]) : [[], null, []];
-  const docs = manage ? await documentsOf(now.id, "hr", papers) : [], stopped = await noNewCases(papers.map((x) => x.id), today);
+  // Each document belongs to the module it came from: what the reader can't open isn't named either.
+  const all = manage ? await documentsOf(now.id, "hr", papers) : [];
+  const docs = all.filter((d) => (d.kind === "PAPER" ? true : d.href.startsWith("/api/offer-files/") ? readsFile(user, d.kind) : readsLetter(user, d.kind))), theirs = new Set(docs.map((d) => d.href));
+  const story = manage ? (await storyOf(now.id, today, "hr", (["PROBATION", "EXITS"] as const).filter((m) => !sees(user, m)))).flatMap((e) => { const open = e.docs.filter((d) => theirs.has(d.href)); return e.about === "letter" && !open.length ? [] : [{ ...e, docs: open }]; }) : [];
+  const stopped = await noNewCases(papers.map((x) => x.id), today);
   const exit = exits.find((x) => x.open && x.joinedOn.getTime() === latest.joinedOn.getTime());
   const works = (now.status === "active" || now.status === "notice") && !latest.employerId; // an agency's people get their letters from the agency
-  const panel = manage && isPanel(s.do) ? s.do : null;
+  const panel = manage && isPanel(s.do) && manages(user, panelModule("employees", s.do)) ? s.do : null;
   const From = panel && ["probation", "letter", "write", "promotion", "add", "off"].includes(panel) ? Opened : Fragment; // opened from a card further down
   const base = `/console/employees/${now.id}`;
   const planned = history.filter((g) => g.state === "planned").reverse();
@@ -85,9 +93,9 @@ export default async function Employee({ params, searchParams: s }: { params: { 
         }
       />
       {s.saved && !panel && <Opened><p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p></Opened>}
-      {s.joined && !panel && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{now.name} has joined. Next, give them a sign-in below. Their appointment letter is on the offer.</p>}
+      {s.joined && !panel && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{now.name} has joined. {isHiringAdmin(user) ? "Next, give them a sign-in below." : "HR gives them a sign-in."} Their appointment letter is on the offer.</p>}
       {own && <p className="mb-6 text-sm text-ink-500">This is your own record. Someone else has to change it. {now.id === viewer.employeeId && <Link href="/my/documents" className="font-semibold text-brand-700 hover:underline">All your documents</Link>}</p>}
-      {panel && <From key={`${panel} ${s.entry ?? s.file ?? ""}`}><Panel panel={panel} person={now} period={latest} version={version} viewer={viewer} entry={s.entry} on={s.on} file={s.file} base={base} /></From>}
+      {panel && <From key={`${panel} ${s.entry ?? s.file ?? ""}`}><Part edits><Panel panel={panel} person={now} period={latest} version={version} viewer={viewer} entry={s.entry} on={s.on} file={s.file} base={base} ends={manages(user, "EXITS")} /></Part></From>}
 
       {planned.length > 0 && (
         <Card title="Planned" className="mb-6" pad={false}>
@@ -123,8 +131,8 @@ export default async function Employee({ params, searchParams: s }: { params: { 
           </dl>
         </Card>
 
-        {manage && <div role="group" aria-label="Timeline" data-stay tabIndex={-1} className="min-w-0 focus:outline-none lg:row-span-2"><StoryCard id={now.id} version={version} entries={await storyOf(now.id, today, "hr")} show={s.show} letters={works} base={base} /></div>}
-        {manage && <div role="group" aria-label="Documents" data-stay tabIndex={-1} className="min-w-0 focus:outline-none"><DocumentsCard docs={docs} missing={await missingFor(now, docs)} works={works} offers={await filesOf(now.id)} base={base} /></div>}
+        {manage && <div role="group" aria-label="Timeline" data-stay tabIndex={-1} className="min-w-0 focus:outline-none lg:row-span-2"><StoryCard id={now.id} version={version} entries={story} show={s.show} letters={works} base={base} /></div>}
+        {manage && sees(user, "LETTERS") && <div role="group" aria-label="Documents" data-stay tabIndex={-1} className="min-w-0 focus:outline-none"><Part edits={manages(user, "LETTERS")}><DocumentsCard docs={docs} missing={await missingFor(now, all)} works={works} offers={sees(user, offerModule(user)) ? await filesOf(now.id) : []} base={base} /></Part></div>}
         {/* On their own record HR reads what anyone reads on theirs: no remarks, and no plans. */}
         {own && <MyTimeline id={now.id} today={today} joinsOn={toDay(latest.joinedOn)} />}
         {!manage && itemsCard}
@@ -133,15 +141,15 @@ export default async function Employee({ params, searchParams: s }: { params: { 
       {manage && (
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
           {itemsCard}
-          <SignInCard person={now} base={base} />
-          <HiringCard person={now} candidateId={candidateId} version={version} />
+          {isHiringAdmin(user) && <SignInCard person={now} base={base} />}
+          {isHiringAdmin(user) && <HiringCard person={now} candidateId={candidateId} version={version} />}
           {/* An agency's people get their probation and letters from the agency. */}
-          <ProbationCard probation={probation} leaving={!!latest.lastDay || !!exit || !!latest.employerId} today={today} base={base} />
-          <ExitsCard exits={exits} />
+          {sees(user, "PROBATION") && <ProbationCard probation={probation} leaving={!!latest.lastDay || !!exit || !!latest.employerId} today={today} base={base} />}
+          {sees(user, "EXITS") && <ExitsCard exits={exits} />}
           {papers.map((x) => <AskedPapers key={x.id} p={x} today={today} title="Papers from their mandate" />)}
         </div>
       )}
-      {full && <Card title="Private details" className="mt-6"><PrivateDetails key={version} id={now.id} version={version} canEdit={manage} /></Card>}
+      {full && manages(user, "EMPLOYEES") && <Card title="Private details" className="mt-6"><PrivateDetails key={version} id={now.id} version={version} canEdit={manage} /></Card>}
     </>
   );
 }

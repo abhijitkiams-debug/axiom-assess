@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { MANDATE_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { fieldLists, required } from "@/lib/field/lists";
 import { mandateFor } from "@/lib/field/mandates";
 import { companyToday } from "@/lib/people/access";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Add a person" };
 
 export default async function NewPerson({ params }: { params: { id: string } }) {
-  const u = await requireRole(...MANDATE_ROLES), m = await mandateFor(u, params.id, await companyToday());
+  const u = await requireAccess("FIELD", "MANAGE", ...MANDATE_ROLES), m = await mandateFor(u, params.id, await companyToday());
   if (!m) notFound();
   if (m.status !== "OPEN") redirect(`/console/mandates/${m.id}`);
   const [items, need] = await Promise.all([fieldLists(), required()]), on = (kind: string) => items.filter((i) => i.kind === kind && !i.off).map(({ id, name }) => ({ id, name }));

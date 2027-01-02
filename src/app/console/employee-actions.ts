@@ -3,8 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isId } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
-import { companyToday, findPeople, findPerson, managerFrom, mayManage, pickLabel, setEmployeeAccess, type Person, type Viewer } from "@/lib/people/access";
+import { bossFrom, findPeople, findPerson, managerFrom, mayManage, notBack, notUnder, pickLabel, type Person, type Viewer } from "@/lib/people/access";
 import {
   addEmployee, changeValues, correctChange, editDetails, giveManager, markPromotion, moveReports, openPrivate, Refused, rehire, retireItem, saveItem, savePrivate, Stale, undoChange,
   type Private, type Values,
@@ -14,7 +13,7 @@ import { contact, day, email, need, optionalDay, refuse, text, version } from "@
 import { recount } from "@/lib/leave/requests";
 import { deleteGroup, groupUses, leaveByDepartment, membersOf, readRules, RULES, saveGroup } from "@/lib/people/groups";
 import { movedBy } from "@/lib/time/setup";
-import { requirePeople } from "@/lib/people/guard";
+import { requirePeople, requireStructure } from "@/lib/people/guard";
 import { setCandidate } from "@/lib/people/hiring";
 import { findEntry } from "@/lib/people/record";
 import { giveSignIns, linkSignIn, stopSignIn } from "@/lib/people/signins";
@@ -30,7 +29,7 @@ async function valueOf(v: Viewer, f: FormData, name: string, field: Field): Prom
   const s = text(f, name, 200);
   if (!s) return undefined;
   if (s.toLowerCase() === "none") return ALWAYS.includes(field) ? refuse(`Everyone needs ${field === "LOCATION" ? "a location" : field === "LEGAL_ENTITY" ? "a legal entity" : "an employment type"}.`) : null;
-  return field === "MANAGER" ? managerFrom(v, s) : s;
+  return field === "MANAGER" ? bossFrom(v, s) : s;
 }
 async function valuesOf(v: Viewer, f: FormData): Promise<Values> {
   const out: Values = {};
@@ -73,7 +72,7 @@ async function done(v: Viewer, id: string): Promise<never> {
 /* ------------------------------ Employees ------------------------------ */
 
 export async function createEmployee(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   return answer(v, async () => {
     const number = need(f, "number", 32, "Enter an employee number.");
     if (!NUMBER_RULE.test(number)) throw new Refused("An employee number may use letters, digits, spaces and . _ / -");
@@ -88,7 +87,7 @@ export async function createEmployee(_: ActionResult, f: FormData): Promise<Acti
 }
 
 export async function changeEmployee(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   return answer(v, async () => {
     const p = await mine(v, f.get("id"));
     const values = await valuesOf(v, f);
@@ -100,7 +99,7 @@ export async function changeEmployee(_: ActionResult, f: FormData): Promise<Acti
 
 /** Calls what moved on that day a promotion, or no longer. */
 export async function setPromotion(id: string, atVersion: number, on: string, yes: boolean): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   return answer(v, async () => {
     const p = await mine(v, id);
     if (!Number.isInteger(atVersion)) throw new Refused("That entry was not found. Reload the page.");
@@ -111,7 +110,7 @@ export async function setPromotion(id: string, atVersion: number, on: string, ye
 }
 
 export async function correctEntry(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   return answer(v, async () => {
     const p = await mine(v, f.get("id"));
     const row = (await findEntry(p.id, text(f, "entry", 64))) ?? refuse("That entry has already been corrected or undone. Reload the page.");
@@ -119,16 +118,18 @@ export async function correctEntry(_: ActionResult, f: FormData): Promise<Action
     // Left as it was: keep that manager, even one who has left since and can no longer be chosen.
     const value = row.manager && text(f, "value", 200) === pickLabel(row.manager) ? row.managerId : await valueOf(v, f, "value", field);
     if (value === undefined) throw new Refused(`Choose what ${FIELD_LABEL[field].toLowerCase()} should have been.`);
+    if (field === "MANAGER") { notUnder(v, value); await notBack(v, p.id, row.id); }
     await correctChange(actor, p.id, version(f), row.id, { value, startsOn: day(f, "startsOn", "the date it starts"), reason: reason(f) });
     return done(v, p.id);
   });
 }
 
 export async function undoEntry(id: string, atVersion: number, entry: string): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   return answer(v, async () => {
     const p = await mine(v, id);
     if (!isId(entry) || !Number.isInteger(atVersion)) throw new Refused("That entry was not found. Reload the page.");
+    if ((await findEntry(p.id, entry))?.field === "MANAGER") await notBack(v, p.id, entry);
     await undoChange(actor, p.id, atVersion, entry);
     revalidatePath("/console/employees", "layout");
     return { ok: true, message: "Undone." };
@@ -136,7 +137,7 @@ export async function undoEntry(id: string, atVersion: number, entry: string): P
 }
 
 export async function saveEmployeeDetails(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   return answer(v, async () => {
     const p = await mine(v, f.get("id"));
     await editDetails(actor, p.id, version(f), { name: need(f, "name", 120, "Enter their name."), workEmail: email(f, "workEmail"), joinedOn: day(f, "joinedOn", "the joining date") });
@@ -145,7 +146,7 @@ export async function saveEmployeeDetails(_: ActionResult, f: FormData): Promise
 }
 
 export async function rehireEmployee(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   return answer(v, async () => {
     const p = await mine(v, f.get("id"));
     await rehire(actor, p.id, version(f), { joinedOn: day(f, "joinedOn", "the new joining date"), values: await valuesOf(v, f) });
@@ -154,7 +155,7 @@ export async function rehireEmployee(_: ActionResult, f: FormData): Promise<Acti
 }
 
 export async function moveTeam(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   return answer(v, async () => {
     const boss = await findPerson(v, text(f, "id", 64));
     if (!boss) throw new Refused("Employee not found.");
@@ -172,11 +173,11 @@ async function ticked(v: Viewer, f: FormData) {
   return people.map((p) => ({ id: p.id, version: chosen.get(p.id)! }));
 }
 const newManager = async (v: Viewer, f: FormData) =>
-  ({ managerId: await managerFrom(v, need(f, "MANAGER", 200, "Choose the new manager.")), startsOn: day(f, "startsOn", "the date it starts"), reason: reason(f) });
+  ({ managerId: await bossFrom(v, need(f, "MANAGER", 200, "Choose the new manager.")), startsOn: day(f, "startsOn", "the date it starts"), reason: reason(f) });
 
 /** From the chart's gaps: whoever is ticked, whoever they report to now (hr-home FR-C9). */
 export async function giveNewManager(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   return answer(v, async () => {
     const people = await ticked(v, f);
     const x = await newManager(v, f), moved = await giveManager(actor, people, x), same = people.length - moved;
@@ -189,13 +190,13 @@ export async function giveNewManager(_: ActionResult, f: FormData): Promise<Acti
 
 /** Logged before anything is returned (FR-B14). */
 export async function showPrivate(id: string): Promise<{ error: string } | { details: Private | null }> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   const p = await findPerson(v, id, "full");
   return p ? { details: await openPrivate(actor, p.id) } : { error: "Employee not found." };
 }
 
 export async function savePrivateDetails(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   return answer(v, async () => {
     const p = await mine(v, f.get("id"));
     const birthDate = optionalDay(f, "birthDate", "the date of birth");
@@ -212,6 +213,8 @@ export async function savePrivateDetails(_: ActionResult, f: FormData): Promise<
 }
 
 /* ------------------------------ Sign-ins, and where they were hired from ------------------------------ */
+
+/* Sign-ins are HR's and a Company Admin's alone: whoever has someone's password can read and approve as them, so a company-made role never gets one (ADR-016, D2). */
 
 /** Gives one person a sign-in, or with `again` a new password; with `link`, links the account that already has their work email instead. */
 export async function giveSignIn(_: ActionResult, f: FormData): Promise<ActionResult> {
@@ -251,7 +254,7 @@ export async function giveManySignIns(_: ActionResult, f: FormData): Promise<Act
 }
 
 export async function saveHiredFrom(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requirePeople(); // it opens their tests and scorecards on the record, which only HR reads there
   return answer(v, async () => {
     const p = await mine(v, f.get("id"));
     await setCandidate(actor, p.id, version(f), need(f, "who", 200, "Enter their login ID or email."));
@@ -279,14 +282,14 @@ async function mayRegroup(v: Viewer, id: string) {
 
 /** Who would be in it, while the rules are still being chosen, and how many people's leave policy or work pattern would change. */
 export async function previewGroup(f: FormData): Promise<{ total: number; names: string[]; moved: number }> {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requireStructure();
   const id = f.get("id"), rules = rulesOf(f);
   const used = viewer.scope === "all" && isId(id) && (await groupUses(id)).length > 0;
   return { ...(await membersOf(viewer, rules)), moved: used ? await movedBy(id, rules, viewer.today) : 0 };
 }
 
 export async function savePeopleGroup(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requireStructure();
   return answer(v, async () => {
     const id = text(f, "id", 64) || null;
     if (id) await mayRegroup(v, id);
@@ -299,7 +302,7 @@ export async function savePeopleGroup(_: ActionResult, f: FormData): Promise<Act
 }
 
 export async function removePeopleGroup(id: string): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requireStructure();
   return answer(v, async () => {
     await deleteGroup(actor, isId(id) ? id : "");
     revalidatePath("/console/groups");
@@ -310,7 +313,7 @@ export async function removePeopleGroup(id: string): Promise<ActionResult> {
 /* ------------------------------ Structure and access ------------------------------ */
 
 export async function saveStructureItem(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requireStructure();
   return answer(v, async () => {
     const [id, kind] = [text(f, "id", 64), f.get("kind")];
     if (!isKind(kind)) throw new Refused("That list was not found. Reload the page.");
@@ -327,7 +330,7 @@ export async function saveStructureItem(_: ActionResult, f: FormData): Promise<A
 }
 
 export async function retireStructureItem(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const { viewer: v, actor } = await requirePeople();
+  const { viewer: v, actor } = await requireStructure();
   return answer(v, async () => {
     await retireItem(actor, text(f, "id", 64), f.get("retired") === "1");
     revalidatePath("/console/structure");
@@ -335,18 +338,3 @@ export async function retireStructureItem(_: ActionResult, f: FormData): Promise
   });
 }
 
-/** Which HR users may see employees: Company Admin decides. */
-export async function saveHrAccess(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await requireRole("SUPER_ADMIN");
-  const ids = (k: string) => f.getAll(k).filter(isId);
-  const who = f.get("who");
-  if (who !== "none" && who !== "everyone" && who !== "chosen") return { error: "Choose who they may see." };
-  try {
-    await setEmployeeAccess({ id: u.id, today: await companyToday() }, text(f, "userId", 64), who === "none" ? null : { everyone: who === "everyone", entityIds: ids("entity"), locationIds: ids("location") });
-  } catch (e) {
-    if (e instanceof Refused) return { error: e.message };
-    throw e;
-  }
-  revalidatePath("/console/admins");
-  return { ok: true, message: "Access saved." };
-}

@@ -32,7 +32,7 @@ async function answer(who: Seen, work: (w: Seen) => Promise<string | void>): Pro
 }
 /** For those who see everyone. `to` is where it goes when saved. */
 async function forAll(work: (w: Seen) => Promise<void>, to?: () => string): Promise<ActionResult> {
-  const r = await answer(await requireMover(), work);
+  const r = await answer(await requireMover("TIME"), work);
   if (to && r?.ok) redirect(to());
   return r;
 }
@@ -42,6 +42,7 @@ const minutes = (f: FormData, k: string, what: string) => { const s = text(f, k,
 /* ------------------------------ Days and months ------------------------------ */
 
 export async function settle(_: ActionResult, f: FormData): Promise<ActionResult> {
+  // It answers a correction that waits for the day, which a company-made role never does (ADR-016, D2).
   return answer(await requirePeople(), async ({ viewer }) => {
     const rows = f.getAll("row").map((r) => { const [employeeId, on] = String(r).split(" "); return { employeeId, day: on ?? "" }; });
     const n = await settleDays(viewer, rows, settledAs(f), text(f, "reason", 500));
@@ -49,7 +50,7 @@ export async function settle(_: ActionResult, f: FormData): Promise<ActionResult
   });
 }
 export async function closeAttendance(entityId: string, month: string): Promise<ActionResult> {
-  return answer(await requirePeople(), ({ viewer }) => closeMonth(viewer, String(entityId), String(month)));
+  return answer(await requirePeople("TIME"), ({ viewer }) => closeMonth(viewer, String(entityId), String(month)));
 }
 
 /* ------------------------------ Setup ------------------------------ */

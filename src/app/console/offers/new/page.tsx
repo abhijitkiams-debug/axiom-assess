@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { isId } from "@/lib/access";
 import { prisma } from "@/lib/db";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 /** Without a candidate, it first asks who: that is someone hired outside a drive. */
 export default async function NewOffer({ searchParams: s }: { searchParams: { candidate?: string; drive?: string; found?: string } }) {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("OFFERS", "MANAGE", "SALARY");
   const back = <Link href="/console/offers" className="btn-outline">Offers</Link>;
   if (!s.candidate) {
     return (

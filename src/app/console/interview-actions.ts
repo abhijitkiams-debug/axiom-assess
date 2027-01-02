@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
-import { audit, requireRole } from "@/lib/auth";
+import { mayRunDrive, reachesRound } from "@/lib/access-server";
+import { audit, requireAccess } from "@/lib/auth";
 import { saveHours } from "@/lib/interview-times/hours";
 import { choices, tell, type Choices } from "@/lib/interview-times/mine";
 import { missed, taking } from "@/lib/interview-times/times";
@@ -16,14 +17,18 @@ import { Refused } from "@/lib/people/changes";
 import { open } from "@/lib/secrets";
 import { CalendarDisconnected, createEvent, deleteEvent, googleConfigured, isFree, isFreeExcept, moveEvent, revoke } from "@/lib/google-calendar";
 import { claimBooking, releaseClaim } from "@/lib/interview-claim";
-import { CALENDAR_ROLES, accessFor } from "@/lib/calendar-server";
+import { CALENDAR_ROLES, INTERVIEWS, accessFor } from "@/lib/calendar-server";
 import { canEditScorecard, eventBody, fmtIST, parseCriteria, parseScorecard, parseSlot } from "@/lib/interviews";
 import { emailInterview } from "@/lib/notify-server";
 import type { ActionResult } from "./actions";
 
 // specs/features/interview-scheduling: HR books, the interviewer's Google Calendar is blocked, the interviewer scores.
 
-const hiring = () => requireRole(...HIRING_ROLES);
+/** Who arranges interviews. A company-made role also has to reach the round and the person: each action asks. */
+const hiring = () => requireAccess("INTERVIEWS", "MANAGE", ...HIRING_ROLES);
+/** For one's own interviews. */
+const interviewing = () => requireAccess("INTERVIEWS", "SEE", ...CALENDAR_ROLES);
+const NOT_HERE = "This candidate isn’t in this round. Reload the page.";
 const NOT_SET_UP = "Google Calendar isn’t set up on this server. Ask the Company Admin to set it up.";
 const GOOGLE_DOWN = "Couldn't reach Google Calendar. Nothing was booked. Try again.";
 const id = z.string().max(64);
@@ -44,8 +49,8 @@ function clash(e: unknown): { error: string } {
  *  ignoreEventId: the booking's own Google event when it is being moved on the same calendar. */
 async function claimSlot(x: { roundId: string; studentId: string; interviewerId: string }, win: { start: Date; end: Date }, ignoreEventId?: string | null): Promise<{ access: string; name: string; email: string } | { error: string }> {
   const { interviewerId } = x;
-  const who = await prisma.user.findUnique({ where: { id: interviewerId }, select: { name: true, active: true, role: true, calendar: true } });
-  if (!who || !who.active || !(CALENDAR_ROLES as readonly string[]).includes(who.role)) return { error: "Pick an interviewer." };
+  const who = await prisma.user.findFirst({ where: { id: interviewerId, active: true, ...INTERVIEWS }, select: { name: true, calendar: true } });
+  if (!who) return { error: "Pick an interviewer." };
   if (!who.calendar) return { error: `${who.name} hasn't connected Google Calendar.` };
   const disconnected = { error: `${who.name}'s Google Calendar is disconnected. Ask them to reconnect, or pick someone else.` };
   if (who.calendar.revokedAt) return disconnected;
@@ -66,7 +71,7 @@ export async function setRoundCriteria(roundId: string, criteria: string[]): Pro
   const u = await hiring();
   if (!isId(roundId) || !Array.isArray(criteria) || criteria.length > 50) return { error: "That didn’t work. Reload the page and try again." };
   const round = await prisma.driveRound.findUnique({ where: { id: roundId }, select: { driveId: true, kind: true } });
-  if (!round || round.kind !== "INTERVIEW") return { error: "Round not found." };
+  if (!round || round.kind !== "INTERVIEW" || !(await mayRunDrive(u, round.driveId))) return { error: "Round not found." }; // everyone's in the round
   const list = parseCriteria(criteria.map(String));
   if ("error" in list) return list;
   await prisma.driveRound.update({ where: { id: roundId }, data: { criteria: list } });
@@ -85,6 +90,7 @@ export async function bookInterview(input: unknown): Promise<ActionResult> {
   const { roundId, studentId, interviewerId, date, time, minutes } = p.data;
   const win = parseSlot(date, time, minutes);
   if ("error" in win) return win;
+  if (!(await reachesRound(u, roundId, studentId))) return { error: NOT_HERE };
   const round = await interviewRound(roundId, studentId);
   if ("error" in round) return round;
   // Who interviews them, and whether, is part of the decision (openings BR-5).
@@ -128,6 +134,7 @@ export async function setInterviewByHand(input: unknown): Promise<ActionResult> 
   const u = await hiring();
   const p = bookSchema.extend({ link: z.string().max(1000) }).safeParse(input);
   if (!p.success) return { error: "That didn’t work. Reload the page and try again." };
+  if (!(await reachesRound(u, p.data.roundId, p.data.studentId))) return { error: NOT_HERE };
   try {
     await notYours(u.id, { users: [p.data.studentId] });
     const { who, driveId } = await setInterview(u.id, p.data);
@@ -152,7 +159,7 @@ export async function rescheduleInterview(input: unknown): Promise<ActionResult>
     where: { id: bookingId },
     include: { scorecard: { select: { bookingId: true } }, student: { select: { name: true, email: true } }, round: { select: { driveId: true, order: true, drive: { select: { title: true } } } } },
   });
-  if (!bk || bk.status !== "BOOKED") return { error: "Only booked interviews can be rescheduled." };
+  if (!bk || bk.status !== "BOOKED" || !(await reachesRound(u, bk.roundId, bk.studentId))) return { error: "Only booked interviews can be rescheduled." };
   const no = await whyNotYours(u.id, { users: [bk.studentId] });
   if (no) return { error: no };
   if (!bk.eventId) return { error: "This interview was set without Google Calendar. Reload the page and move it there." };
@@ -194,7 +201,7 @@ export async function cancelInterview(bookingId: string, notify = true): Promise
   const u = await hiring();
   if (!isId(bookingId)) return { error: "That didn’t work. Reload the page and try again." };
   const bk = await prisma.interviewBooking.findUnique({ where: { id: bookingId }, include: { round: { select: { driveId: true } } } });
-  if (!bk || bk.status !== "BOOKED") return { error: "Only booked interviews can be cancelled." };
+  if (!bk || bk.status !== "BOOKED" || !(await reachesRound(u, bk.roundId, bk.studentId))) return { error: "Only booked interviews can be cancelled." };
   const no = await whyNotYours(u.id, { users: [bk.studentId] });
   if (no) return { error: no };
   if (bk.eventId) {
@@ -215,7 +222,7 @@ export async function cancelInterview(bookingId: string, notify = true): Promise
 const scoreSchema = z.object({ bookingId: id, ratings: z.record(z.string().max(60), z.number()), recommendation: z.string().max(10), notes: z.string().max(5000) });
 
 export async function submitScorecard(input: unknown): Promise<ActionResult> {
-  const u = await requireRole(...CALENDAR_ROLES);
+  const u = await interviewing();
   const p = scoreSchema.safeParse(input);
   if (!p.success) return { error: "That didn’t work. Reload the page and try again." };
   const bk = await prisma.interviewBooking.findUnique({ where: { id: p.data.bookingId }, include: { round: { select: { driveId: true, criteria: true } } } });
@@ -244,7 +251,7 @@ export async function submitScorecard(input: unknown): Promise<ActionResult> {
 
 /** hiring-plan FR-B1: the signed-in interviewer's own hours, never another's. */
 export async function saveInterviewHours(input: { hours: unknown; most: unknown; link: unknown }): Promise<ActionResult> {
-  const u = await requireRole(...CALENDAR_ROLES);
+  const u = await interviewing();
   try {
     await saveHours(u.id, { hours: input?.hours, most: input?.most, link: input?.link });
   } catch (e) {
@@ -257,20 +264,20 @@ export async function saveInterviewHours(input: { hours: unknown; most: unknown;
 
 /** hiring-plan FR-B3, FR-B4, FR-B7: yes, another time, or none, for the interview's own interviewer. */
 export async function answerInterview(bookingId: string, input: unknown): Promise<ActionResult> {
-  const u = await requireRole(...CALENDAR_ROLES);
+  const u = await interviewing();
   const done = await tell({ interviewer: u.id }, bookingId, input);
   revalidatePath("/console", "layout");
   return done;
 }
 
 export async function otherTimes(bookingId: string): Promise<Choices> {
-  const u = await requireRole(...CALENDAR_ROLES);
+  const u = await interviewing();
   return choices({ interviewer: u.id }, bookingId);
 }
 
 /** hiring-plan FR-B8. */
 export async function interviewMissed(bookingId: string): Promise<ActionResult> {
-  const u = await requireRole(...CALENDAR_ROLES);
+  const u = await interviewing();
   try {
     await missed(u, bookingId);
   } catch (e) {
@@ -282,7 +289,7 @@ export async function interviewMissed(bookingId: string): Promise<ActionResult> 
 }
 
 export async function disconnectCalendar(): Promise<ActionResult> {
-  const u = await requireRole(...CALENDAR_ROLES);
+  const u = await interviewing();
   const c = await prisma.calendarConnection.findUnique({ where: { userId: u.id } });
   if (!c) return { ok: true };
   try {

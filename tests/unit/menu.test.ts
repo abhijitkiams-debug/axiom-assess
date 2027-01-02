@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isHere, menuFor, sectioned, type MenuFor } from "../../src/lib/menu";
+import { MODULE_KEYS, type Levels } from "../../src/lib/modules";
 import type { Role } from "../../src/lib/session";
 
 const who = (role: Role, x: Partial<MenuFor> = {}) => menuFor({ role, employees: false, allPeople: false, linked: false, counts: {}, ...x });
@@ -73,4 +74,20 @@ test("agent-chases: To send is there while something is, for a recruiter too; th
   assert.equal(all("INTERVIEWER", { counts: { toSend: 1 } }).some((i) => i.href === "/console/to-send"), true);
   assert.equal(all("SUPER_ADMIN", { counts: { toSend: 0 } }).some((i) => /to-send|agent/.test(i.href)), false);
   assert.deepEqual(who("HR", { agent: true })[0].items.map((i) => i.label), ["Dashboard", "My interviews", "Agent"]);
+});
+
+test("roles-and-users: a company-made role sees the pages of its modules and no others, and nobody else's menu reads it", () => {
+  const made = (levels: Levels, x: Partial<MenuFor> = {}) => links(who("STAFF", { staff: { role: "Made", levels, ticks: [], organisations: null, openings: null, allMandates: true }, ...x }));
+  const all = (level: "SEE" | "MANAGE") => Object.fromEntries(MODULE_KEYS.map((m) => [m, level]));
+  assert.deepEqual(made({}), ["/"]);
+  assert.equal(who("STAFF")[0].items[0].label, "Dashboard", "as the page is called");
+  assert.deepEqual(links(who("STAFF")), ["/"], "a role that couldn't be read opens nothing");
+  assert.deepEqual(made({ CAMPUS: "MANAGE", CANDIDATES: "SEE" }), ["/", "/candidates", "/drives"]);
+  assert.deepEqual(made({ TESTS: "SEE", QUESTIONS: "SEE", INTERVIEWS: "SEE", FIELD: "SEE", OPENINGS: "SEE" }), ["/", "/analytics", "/assessments", "/interviews", "/mandates", "/monitor", "/openings", "/questions", "/results", "/subjects", "/violations"]);
+  assert.deepEqual(made(all("MANAGE")).filter((l) => PEOPLE.includes(l) || NEW.includes(l)), [], "nobody to look after yet");
+  assert.deepEqual(made({ EMPLOYEES: "MANAGE", TIME: "SEE" }, { employees: true }), ["/", "/attendance", "/chart", "/employees", "/leave"]);
+  assert.deepEqual(made({ EMPLOYEES: "MANAGE", ASSETS: "SEE" }, { employees: true, allPeople: true }), ["/", "/assets", "/chart", "/desks", "/employees", "/groups", "/structure"]);
+  const most = made(all("MANAGE"), { employees: true, allPeople: true, linked: true });
+  assert.deepEqual(most.filter((l) => ["/admins", "/settings", "/pilots", "/colleges", "/agent"].includes(l)), [], "never in a role (BR-2)");
+  assert.deepEqual(links(who("VIEWER", { staff: { role: "x", levels: all("MANAGE"), ticks: [], organisations: null, openings: null, allMandates: true } })), ["/", "/assessments"]);
 });

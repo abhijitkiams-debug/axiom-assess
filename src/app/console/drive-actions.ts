@@ -7,7 +7,10 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
-import { audit, requireRole } from "@/lib/auth";
+import { mayRunDrive } from "@/lib/access-server";
+import { audit, requireAccess, requireRole } from "@/lib/auth";
+import { tick } from "@/lib/modules";
+import { collegesIn, sightOf, testsIn } from "@/lib/sight";
 import { isUniqueViolation } from "@/lib/students";
 import { advances, DECISION_LABEL, decisionsFor, unready, type Decision } from "@/lib/drives";
 import { finished, loadBoard } from "@/lib/drives-server";
@@ -25,7 +28,8 @@ import type { ActionResult } from "./actions";
 // hiring-drives Parts 2-3: Super Admin and HR run drives; College Admins only read (pages).
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const hiring = () => requireRole(...HIRING_ROLES);
+/** A company-made role too, so each action asks mayRunDrive before it says or changes anything. */
+const hiring = () => requireRole(...HIRING_ROLES, "STAFF");
 const refresh = (driveId: string) => { revalidatePath("/console/drives"); revalidatePath(`/console/drives/${driveId}`); };
 const LATER_ROUND_ASSIGNED = "Tests in round 2 or later are for shortlisted candidates only, so they can't be assigned to colleges. Remove its colleges first, or pick another test.";
 
@@ -36,13 +40,13 @@ async function hasAssignments(assessmentId: string) {
 }
 
 export async function createDrive(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const u = await hiring();
+  const u = await requireAccess("CAMPUS", "MANAGE", ...HIRING_ROLES);
   const title = str(f, "title");
   const roleId = str(f, "roleId");
   const colleges = [...new Set(f.getAll("colleges").map(String).filter(isId))];
   if (title.length < 2 || title.length > 120) return { error: "Enter a title of 2–120 characters." };
   if (!isId(roleId) || !(await prisma.jobRole.findFirst({ where: { id: roleId, active: true } }))) return { error: "Choose a role." };
-  if (!colleges.length || (await prisma.college.count({ where: { id: { in: colleges } } })) !== colleges.length) return { error: "Choose at least one college." };
+  if (!colleges.length || (await prisma.college.count({ where: { AND: [{ id: { in: colleges } }, collegesIn(sightOf(u))] } })) !== colleges.length) return { error: "Choose at least one college." };
   const d = await prisma.drive.create({ data: { title, roleId, createdById: u.id, colleges: { create: colleges.map((collegeId) => ({ collegeId })) } } });
   await audit(u.id, "create", "drive", d.id, { roleId, colleges: colleges.length });
   revalidatePath("/console/drives");
@@ -55,10 +59,10 @@ export async function updateDrive(_: ActionResult, f: FormData): Promise<ActionR
   const title = str(f, "title");
   const colleges = [...new Set(f.getAll("colleges").map(String).filter(isId))];
   const drive = isId(id) ? await prisma.drive.findUnique({ where: { id }, select: { opening: { select: { id: true } } } }) : null;
-  if (!drive) return { error: "Drive not found." };
+  if (!drive || !(await mayRunDrive(u, id))) return { error: "Drive not found." };
   if (drive.opening) return { error: OF_A_JOB };
   if (title.length < 2 || title.length > 120) return { error: "Enter a title of 2–120 characters." };
-  if (!colleges.length || (await prisma.college.count({ where: { id: { in: colleges } } })) !== colleges.length) return { error: "Choose at least one college." };
+  if (!colleges.length || (await prisma.college.count({ where: { AND: [{ id: { in: colleges } }, collegesIn(sightOf(u))] } })) !== colleges.length) return { error: "Choose at least one college." };
   // Removing a college keeps its students' history (their decisions stay); it only stops new round-1 entries.
   await prisma.$transaction([
     prisma.drive.update({ where: { id }, data: { title } }),
@@ -74,7 +78,7 @@ export async function setDriveStatus(id: string, status: "DRAFT" | "RUNNING" | "
   const u = await hiring();
   if (!isId(id) || !["DRAFT", "RUNNING", "CLOSED"].includes(status)) return { error: "That didn’t work. Reload the page and try again." };
   const d = await prisma.drive.findUnique({ where: { id }, include: { opening: { select: { id: true } }, rounds: { include: { assessment: { select: { published: true, archived: true } } } } } });
-  if (!d) return { error: "Drive not found." };
+  if (!d || !(await mayRunDrive(u, id))) return { error: "Drive not found." };
   if (d.opening) return { error: OF_A_JOB };
   if (status === "RUNNING") {
     if (!d.rounds.length) return { error: "Add at least one round first." };
@@ -95,12 +99,12 @@ export async function addRound(_: ActionResult, f: FormData): Promise<ActionResu
   let title = str(f, "title");
   if (!isId(driveId)) return { error: "Drive not found." };
   const d = await prisma.drive.findUnique({ where: { id: driveId }, include: { rounds: { select: { order: true } } } });
-  if (!d) return { error: "Drive not found." };
+  if (!d || !(await mayRunDrive(u, driveId))) return { error: "Drive not found." };
   // One more round would undo everyone's Selected (offer-and-join BR-5).
   if (await prisma.offer.count({ where: { driveId, state: { in: LIVE } } })) return { error: "People selected in this drive have an offer, so it can't get another round." };
   const order = d.rounds.reduce((m, r) => Math.max(m, r.order), 0) + 1;
   if (kind === "TEST") {
-    const a = isId(assessmentId) ? await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { title: true, published: true, archived: true } }) : null;
+    const a = isId(assessmentId) ? await prisma.assessment.findFirst({ where: { AND: [{ id: assessmentId }, testsIn(sightOf(u))] }, select: { title: true, published: true, archived: true } }) : null;
     if (!a || a.archived) return { error: "Choose a test." };
     if (d.status === "RUNNING" && !a.published) return { error: "This drive is running; publish the test before adding it." };
     if (order > 1 && (await hasAssignments(assessmentId))) return { error: LATER_ROUND_ASSIGNED };
@@ -129,7 +133,7 @@ export async function moveRound(roundId: string, dir: "up" | "down"): Promise<Ac
   const u = await hiring();
   if (!isId(roundId)) return { error: "Round not found." };
   const r = await prisma.driveRound.findUnique({ where: { id: roundId } });
-  if (!r) return { error: "Round not found." };
+  if (!r || !(await mayRunDrive(u, r.driveId))) return { error: "Round not found." };
   const other = await prisma.driveRound.findUnique({ where: { driveId_order: { driveId: r.driveId, order: dir === "up" ? r.order - 1 : r.order + 1 } } });
   if (!other) return { error: "This round can’t move any further that way." };
   if ((await roundLocked(r)) || (await roundLocked(other))) return { error: "Rounds with decisions or finished tests can't be moved." };
@@ -150,7 +154,7 @@ export async function removeRound(roundId: string): Promise<ActionResult> {
   const u = await hiring();
   if (!isId(roundId)) return { error: "Round not found." };
   const r = await prisma.driveRound.findUnique({ where: { id: roundId } });
-  if (!r) return { error: "Round not found." };
+  if (!r || !(await mayRunDrive(u, r.driveId))) return { error: "Round not found." };
   if (await roundLocked(r)) return { error: "This round has decisions or finished tests, so it can't be removed." };
   const later = await prisma.driveRound.findMany({ where: { driveId: r.driveId, order: { gt: r.order } }, orderBy: { order: "asc" } });
   // Orders stay contiguous (1..n). A later test that becomes round 1 may keep college assignments; nothing moves later.
@@ -175,8 +179,8 @@ export async function decideRound(input: unknown): Promise<ActionResult> {
   if (!p.success) return { error: p.error.issues[0]?.message ?? "That didn’t work. Reload the page and try again." };
   const { roundId, userIds, decision, note, reason } = p.data;
   const round = await prisma.driveRound.findUnique({ where: { id: roundId }, select: { driveId: true, drive: { select: { opening: { select: { id: true } } } } } });
-  if (!round) return { error: "Round not found." };
-  const b = await loadBoard(round.driveId);
+  if (!round || !(await mayRunDrive(u, round.driveId, false))) return { error: "Round not found." };
+  const b = await loadBoard(round.driveId, sightOf(u)); // whoever they don't reach isn't on it, and is skipped below
   if (!b) return { error: "Drive not found." };
   const i = b.rounds.findIndex((r) => r.id === roundId);
   const r = b.rounds[i];
@@ -240,7 +244,7 @@ export async function roundLink(roundId: string, op: "create" | "off" | "new"): 
   const u = await hiring();
   if (!isId(roundId) || !["create", "off", "new"].includes(op)) return { error: "That didn’t work. Reload the page and try again." };
   const r = await prisma.driveRound.findUnique({ where: { id: roundId }, select: { driveId: true, shareToken: true } });
-  if (!r) return { error: "Round not found." };
+  if (!r || !tick(u, "DOWNLOADS") || !(await mayRunDrive(u, r.driveId))) return { error: "Round not found." };
   const token = op === "off" ? null : op === "create" && r.shareToken ? r.shareToken : randomBytes(24).toString("base64url");
   if (token !== r.shareToken) {
     await prisma.driveRound.update({ where: { id: roundId }, data: { shareToken: token } });

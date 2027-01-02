@@ -101,6 +101,7 @@ export const removeDesk = (v: Viewer, id: string): Promise<void> => change(v, as
 /** Adds someone, or makes them the lead. The first one leads; a new lead takes over from the one before. */
 export const putMember = (v: Viewer, deskId: string, employeeId: string, lead: boolean): Promise<void> => change(v, async (tx) => {
   if (!(await tx.desk.count({ where: { id: deskId } }))) throw gone();
+  if (v.staff && v.selves.includes(employeeId)) throw new Refused("You can’t put yourself on a desk: its questions are private. Ask HR or a Company Admin.");
   const e = await tx.employee.findUnique({ where: { id: employeeId }, select: { periods: true } });
   if (!e || hasLeft(e.periods, v.today)) throw new Refused("Choose a person from the list.");
   const now = await tx.deskMember.findFirst({ where: { deskId, lead: true }, select: { employeeId: true } });

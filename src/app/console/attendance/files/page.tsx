@@ -22,7 +22,7 @@ type View = NonNullable<Awaited<ReturnType<typeof deviceView>>>;
 
 /** Marks from an attendance device's file (FR-C5): upload, match, look it over, confirm. */
 export default async function DeviceFiles({ searchParams: s }: { searchParams: { id?: string } }) {
-  const { viewer } = await requireMover();
+  const { viewer } = await requireMover("TIME");
   if (!s.id) return <Start />;
   const b = await deviceView(s.id);
   if (!b || !(b.status in STEP)) notFound();

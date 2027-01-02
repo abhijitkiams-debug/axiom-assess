@@ -1,6 +1,6 @@
 import "server-only";
 import { isId } from "./access";
-import { CALENDAR_ROLES } from "./calendar-server";
+import { INTERVIEWS } from "./calendar-server";
 import { prisma } from "./db";
 import { loadBoard } from "./drives-server";
 import { claimBooking, NOT_ASKED } from "./interview-claim";
@@ -13,7 +13,7 @@ import { Refused, type Tx } from "./people/changes";
 /** Everyone who can be given an interview, and whether their Google Calendar can be booked. */
 export async function interviewers(): Promise<{ id: string; name: string; connected: boolean; hours: boolean }[]> {
   const rows = await prisma.user.findMany({
-    where: { active: true, role: { in: [...CALENDAR_ROLES] } },
+    where: { active: true, ...INTERVIEWS },
     select: { id: true, name: true, calendar: { select: { revokedAt: true } }, interviewHours: { select: { hours: true } } },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
@@ -54,8 +54,8 @@ export async function setInterview(actorId: string, x: { roundId: string; studen
   return prisma.$transaction(async (tx) => {
     // One at a time for both of them, so two people can't be given the same slot, by hand or by the plan.
     await holdPeople(tx, [interviewerId, studentId]);
-    const who = await tx.user.findUnique({ where: { id: interviewerId }, select: { name: true, active: true, role: true } });
-    if (!who?.active || !(CALENDAR_ROLES as readonly string[]).includes(who.role)) throw new Refused("Pick an interviewer.");
+    const who = await tx.user.findFirst({ where: { id: interviewerId, active: true, ...INTERVIEWS }, select: { name: true } });
+    if (!who) throw new Refused("Pick an interviewer.");
     const no = await busyThen(tx, x, win, who.name);
     if (no) throw new Refused(no);
     const had = await tx.interviewBooking.findUnique({ where: { roundId_studentId: { roundId, studentId } }, select: { id: true, status: true, eventId: true, interviewerId: true, startsAt: true, minutes: true, scorecard: { select: { bookingId: true } } } });

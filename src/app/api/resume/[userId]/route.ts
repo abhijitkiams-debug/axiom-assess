@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { apiUser, audit, getSession } from "@/lib/auth";
+import { apiAccess, audit, getSession } from "@/lib/auth";
 import { HIRING_ROLES, isId } from "@/lib/access";
 import { rateLimit } from "@/lib/ratelimit";
 import { readResumeUpload } from "@/lib/resume-upload";
-import { loadCandidateView } from "@/lib/access-server";
+import { loadCandidateView, reachesPerson } from "@/lib/access-server";
 import { prisma } from "@/lib/db";
 import { RESUME_MIME, safeFileName, withExtension, type ResumeKind } from "@/lib/resume";
 
@@ -33,8 +33,8 @@ export async function GET(_req: Request, { params }: { params: { userId: string 
 
 /** hiring-drives Part 1: Super Admin and HR upload a student's resume (replaces any existing one). No AI suggestions. */
 export async function POST(req: Request, { params }: { params: { userId: string } }) {
-  const u = await apiUser(...HIRING_ROLES);
-  if (!u || !isId(params.userId)) return notFound();
+  const u = await apiAccess("CANDIDATES", "MANAGE", ...HIRING_ROLES);
+  if (!u || !isId(params.userId) || !(await reachesPerson(u, params.userId))) return notFound();
   const c = await prisma.user.findUnique({ where: { id: params.userId }, select: { role: true } });
   if (!c || c.role !== "CANDIDATE") return notFound();
   const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers: { "cache-control": "no-store" } });

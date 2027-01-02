@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { listJoining, type JoiningRow } from "@/lib/offers/joining";
 import { PAGE } from "@/lib/people/access";
 import { addDays, showDay, type Day } from "@/lib/people/fields";
@@ -16,7 +16,7 @@ const LETTER = { none: ["No letter yet", "amber"], sent: ["Waiting for signature
 
 /** Who joins when, and what is in the way (FR-B7). Then who joined, and whose appointment letter isn't signed (FR-B12). */
 export default async function JoiningPage({ searchParams: s }: { searchParams: { q?: string; show?: string; page?: string } }) {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("JOINING", "SEE");
   const [q, page, show] = [typeof s.q === "string" ? s.q.slice(0, 120) : "", pageOf(s.page), s.show === "letters" ? "letters" as const : "due" as const];
   const { rows, total, counts } = await listJoining(viewer, { q, show, page });
   const link = (x: { show: string; page?: number }) => `/console/joining?${new URLSearchParams({ ...(q && { q }), ...(x.show === "letters" && { show: x.show }), ...(x.page && { page: String(x.page) }) })}`;

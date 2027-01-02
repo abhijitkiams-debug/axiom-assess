@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isHiringAdmin, MANDATE_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { MANDATE_KINDS } from "@/lib/field/lists";
 import { MANDATE_STATUS, mandateFor, PRIORITIES, type OneMandate } from "@/lib/field/mandates";
 import { peopleIn } from "@/lib/field/people";
-import type { Reader } from "@/lib/field/reach";
+import { runsField, worksField, type Reader } from "@/lib/field/reach";
 import { STAGE_NAME, stageName, stagesNow } from "@/lib/field/stage";
 import { REASONS } from "@/lib/openings/state";
 import { companyToday, PAGE } from "@/lib/people/access";
@@ -24,19 +24,19 @@ type Asked = Record<string, string | string[] | undefined>;
 
 /** One mandate: how far its people are, and everyone in it (field-hiring FR-A2, FR-A12). */
 export default async function Mandate({ params, searchParams: s }: { params: { id: string }; searchParams: Asked }) {
-  const u = await requireRole(...MANDATE_ROLES), today = await companyToday(), m = await mandateFor(u, params.id, today), hr = isHiringAdmin(u);
+  const u = await requireAccess("FIELD", "SEE", ...MANDATE_ROLES), today = await companyToday(), m = await mandateFor(u, params.id, today), runs = runsField(u);
   if (!m) notFound();
-  const here = `/console/mandates/${m.id}`, details = hr && s.tab === "details";
+  const here = `/console/mandates/${m.id}`, details = runs && s.tab === "details";
   return (
     <>
       <PageHeader kicker={<Link href="/console/mandates" className="hover:underline">Mandates</Link>} title={`${m.lender}, ${m.city}`} subtitle={`${m.code}. ${m.places} ${MANDATE_KINDS[m.kind].toLowerCase()}${m.places === 1 ? "" : "s"}, by ${showDay(m.targetOn)}. ${m.filled} filled${m.replaced ? `, ${m.replaced} replaced` : ""}.`}
-        actions={<><Badge tone={({ OPEN: "green", HOLD: "amber", FILLED: "brand", CANCELLED: "gray" } as const)[m.status]}>{MANDATE_STATUS[m.status]}</Badge>{m.status === "OPEN" && <Link href={`${here}/new`} className="btn-primary">Add a person</Link>}</>} />
+        actions={<><Badge tone={({ OPEN: "green", HOLD: "amber", FILLED: "brand", CANCELLED: "gray" } as const)[m.status]}>{MANDATE_STATUS[m.status]}</Badge>{m.status === "OPEN" && worksField(u) && <Link href={`${here}/new`} className="btn-primary">Add a person</Link>}</>} />
       {s.saved === "1" && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {m.status === "HOLD" && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">On hold. Its days stand still, and nobody can be added until HR opens it again.</p>}
-      {m.status === "FILLED" && <p className="mb-6 rounded-lg bg-brand-50 px-3 py-2 text-sm text-ink-900">Every place has its first visit{m.closed ? ", and it is closed" : ", so nobody new can be added"}. It opens again if somebody backs out and HR replaces them{hr && !m.closed ? ", or if you ask for more people" : ""}.</p>}
+      {m.status === "FILLED" && <p className="mb-6 rounded-lg bg-brand-50 px-3 py-2 text-sm text-ink-900">Every place has its first visit{m.closed ? ", and it is closed" : ", so nobody new can be added"}. It opens again if somebody backs out and HR replaces them{runs && !m.closed ? ", or if you ask for more people" : ""}.</p>}
       {m.status === "CANCELLED" && <p className="mb-6 break-words rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Cancelled{m.cancelWhy ? `: ${m.cancelWhy}` : "."}</p>}
-      {hr && <Tabs items={[{ href: here, label: "People" }, { href: `${here}?tab=details`, label: "Details" }]} active={details ? "Details" : "People"} />}
-      {details ? <Details m={m} today={today} /> : <People m={m} s={s} u={u} today={today} here={here} />}
+      {runs && <Tabs items={[{ href: here, label: "People" }, { href: `${here}?tab=details`, label: "Details" }]} active={details ? "Details" : "People"} />}
+      {details ? <Details m={m} today={today} hr={isHiringAdmin(u)} /> : <People m={m} s={s} u={u} today={today} here={here} />}
     </>
   );
 }
@@ -61,7 +61,7 @@ async function People({ m, s, u, today, here }: { m: OneMandate; s: Asked; u: Re
         </form>
       )}
       {rows.length === 0 ? (
-        all === 0 ? <Empty title="Nobody yet" body="Add the first person. You can save them half filled." action={m.status === "OPEN" && <Link href={`${here}/new`} className="btn-primary">Add a person</Link>} />
+        all === 0 ? <Empty title="Nobody yet" body={worksField(u) ? "Add the first person. You can save them half filled." : "People show here once they are added."} action={m.status === "OPEN" && worksField(u) && <Link href={`${here}/new`} className="btn-primary">Add a person</Link>} />
           : <Empty title="Nobody here" body="Try another stage or name." action={<Link href={here} className="btn-outline">Show everyone</Link>} />
       ) : (
         <Card pad={false}>
@@ -86,14 +86,14 @@ async function People({ m, s, u, today, here }: { m: OneMandate; s: Asked; u: Re
   );
 }
 
-function Details({ m, today }: { m: OneMandate; today: string }) {
+function Details({ m, today, hr }: { m: OneMandate; today: string; hr: boolean }) {
   const inside = m.stages.SOURCING + m.stages.ROUND + m.stages.PAPERS + m.stages.OFFER, filled = m.status === "FILLED";
   if (m.closed) return <Card title="Details" className="max-w-2xl"><Facts rows={[["For", MANDATE_KINDS[m.kind]], ["People", m.places], ["Assignee", m.assignee], ["Priority", PRIORITIES[m.priority]], ["Open date", showDay(m.openOn)], ["Target date", showDay(m.targetOn)]]} /></Card>;
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[1fr_360px]">
       <Card title="Details"><MandateForm m={m} today={today} /></Card>
       <div className="space-y-6">
-        <Card title="Rounds"><p className="text-sm text-ink-700">Booking times, scorecards and offers are on <Link href={`/console/openings/${m.openingId}`} className="font-semibold text-brand-700 hover:underline">the job’s own page</Link>.</p></Card>
+        {hr && <Card title="Rounds"><p className="text-sm text-ink-700">Booking times, scorecards and offers are on <Link href={`/console/openings/${m.openingId}`} className="font-semibold text-brand-700 hover:underline">the job’s own page</Link>.</p></Card>}
         {!filled && <Card title={m.status === "HOLD" ? "On hold" : "Hold"}>
           <p className="mb-4 text-sm text-ink-700">{m.status === "HOLD" ? "Open it again, and its days run on from today." : "Its days stand still, and nobody is added or late, until you open it again."}</p>
           <ActionButton action={pauseMandate.bind(null, m.id, m.status !== "HOLD")} className="btn-outline">{m.status === "HOLD" ? "Open again" : "Put on hold"}</ActionButton>

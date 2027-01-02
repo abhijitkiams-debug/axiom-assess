@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { checkLetters, makeLetters, releaseSeveral } from "@/app/console/letter-actions";
 import { Notice } from "@/components/forms";
+import { useReadOnly } from "@/components/ReadOnly";
 import TickAll from "@/components/TickAll";
 import { Card, Field } from "@/components/ui";
 import type { Template } from "@/components/LetterChoice";
@@ -108,7 +109,7 @@ export default function ManyLetters({ templates, choices }: { templates: Templat
 
 /** Releases every letter in the list, a few at a time. */
 export function ReleaseAll({ ids }: { ids: string[] }) {
-  const router = useRouter();
+  const router = useRouter(), looks = useReadOnly();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ released: number; left: Left[] } | null>(null);
@@ -132,7 +133,7 @@ export function ReleaseAll({ ids }: { ids: string[] }) {
   }
   return (
     <div className="mb-4 space-y-3">
-      {ids.length > 1 && <button type="button" className="btn-primary" onClick={go} disabled={!!busy}>{busy || `Release all ${ids.length}`}</button>}
+      {ids.length > 1 && !looks && <button type="button" className="btn-primary" onClick={go} disabled={!!busy}>{busy || `Release all ${ids.length}`}</button>}
       <p role="status" className="text-sm text-ink-700">{done && `Released ${letters(done.released)}.`}</p>
       <Notice state={error ? { error } : undefined} />
       {done && <LeftOut left={done.left} />}

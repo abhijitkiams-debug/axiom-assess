@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { HIRING_ROLES, isId } from "@/lib/access";
-import { audit, requireRole } from "@/lib/auth";
+import { audit, requireAccess } from "@/lib/auth";
+import { attemptInSight } from "@/lib/drive-access";
+import { peopleIn, sightOf, testsIn } from "@/lib/sight";
 import { yours } from "@/lib/openings/referrals";
 import { nextVariant, parseRetestUntil, REPLACEABLE } from "@/lib/retest";
 import type { ActionResult } from "./actions";
@@ -21,16 +23,17 @@ const schema = z.object({
  * shortcut: a student the test isn't set for gets a Retest row that does nothing (canTake still refuses them at start).
  */
 export async function allowRetest(input: unknown): Promise<ActionResult> {
-  const u = await requireRole(...HIRING_ROLES);
+  const u = await requireAccess("TESTS", "MANAGE", ...HIRING_ROLES);
+  const scope = sightOf(u);
   const p = schema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "That didn’t work. Reload the page and try again." };
   const until = parseRetestUntil(p.data.openUntil);
   if ("error" in until) return { error: until.error };
   const { assessmentId } = p.data;
-  const a = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { kind: true } });
+  const a = await prisma.assessment.findFirst({ where: { AND: [{ id: assessmentId }, testsIn(scope)] }, select: { kind: true } });
   if (!a) return { error: "Assessment not found." };
   const students = await prisma.user.findMany({
-    where: { id: { in: [...new Set(p.data.userIds)] }, role: "CANDIDATE" },
+    where: { AND: [peopleIn(scope)], id: { in: [...new Set(p.data.userIds)] }, role: "CANDIDATE" },
     select: { id: true, attempts: { where: { assessmentId, replacedAt: null }, select: { id: true, status: true } }, dsaVariant: { select: { variant: true } } },
   });
   const now = new Date();
@@ -40,6 +43,7 @@ export async function allowRetest(input: unknown): Promise<ActionResult> {
   for (const s of students) {
     if (mine.has(s.id)) continue;
     const cur = s.attempts[0];
+    if (scope && cur && !(await attemptInSight(scope, cur.id))) continue; // sat for a job they don't reach
     if (cur?.status === "IN_PROGRESS") { midTest++; continue; }
     await prisma.$transaction(async (tx) => {
       // Two admins at once: only the first marks the attempt replaced (the where requires replacedAt null); the later deadline wins.

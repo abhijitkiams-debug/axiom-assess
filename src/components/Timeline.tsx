@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "@/components/Link";
 import { Badge, cx } from "@/components/ui";
 import { showDay } from "@/lib/people/fields";
 import type { HrEntry, OwnEntry } from "@/lib/people/story";
@@ -21,7 +22,7 @@ export default function Timeline<E extends OwnEntry | HrEntry>({ entries, more }
               </p>
               {e.lines.map((l) => <p key={l} className="mt-0.5 text-ink-700">{l}</p>)}
               {"notes" in e && e.notes.map((n) => <p key={n} className="mt-0.5 text-ink-500">{n}</p>)}
-              {e.docs.map((d) => <p key={d.href} className="mt-1"><a href={d.href} className="font-semibold text-brand-700 [overflow-wrap:anywhere] hover:underline">{d.name}</a></p>)}
+              {e.docs.map((d) => <p key={d.href} className="mt-1"><Link href={d.href} className="font-semibold text-brand-700 [overflow-wrap:anywhere] hover:underline">{d.name}</Link></p>)}
               {more?.(e)}
             </div>
           </li>

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "New policy" };
 
 export default async function NewPolicy() {
-  const { viewer } = await requireMover();
+  const { viewer } = await requireMover("LETTERS");
   const groups = await prisma.peopleGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
   return (
     <>

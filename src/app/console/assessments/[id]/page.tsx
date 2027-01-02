@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { collegeScope, requireRole } from "@/lib/auth";
-import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole, TEAM_ROLES } from "@/lib/access";
+import { requireAccess } from "@/lib/auth";
+import { CONSOLE_ROLES, isHiringAdmin, isSuperAdmin, isTeamRole, manages, TEAM_ROLES } from "@/lib/access";
 import { isTeamMember } from "@/lib/access-server";
-import { notThroughOpening } from "@/lib/drive-access";
+import { attemptsIn } from "@/lib/drive-access";
+import { tick } from "@/lib/modules";
+import { OF_TEST, ownCollege, peopleIn, sightOf, testsIn, whole, type Sight } from "@/lib/sight";
 import { rankings, windowState } from "@/lib/engine/attempt";
 import { activeSubjectsForForm, type AttemptItem } from "@/lib/engine/select";
 import type { SubjectScores } from "@/lib/engine/subjects";
@@ -34,8 +36,8 @@ export const dynamic = "force-dynamic";
 export default async function AssessmentDetail({ params, searchParams: raw }: { params: { id: string }; searchParams: Record<string, string | string[] | undefined> }) {
   // Repeated params arrive as arrays; the first value wins (BR-005).
   const searchParams: Partial<Record<string, string>> = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, firstParam(v)]));
-  const u = await requireRole(...CONSOLE_ROLES);
-  // Team roles: membership or 404, then the read-only results only. They never reach collegeScope (unscoped for them).
+  const u = await requireAccess("TESTS", "SEE", ...CONSOLE_ROLES);
+  // Team roles: membership or 404, then the read-only results only. sightOf doesn't hold them back.
   if (isTeamRole(u)) {
     if (!(await isTeamMember(u.id, params.id))) notFound();
     const t = await prisma.assessment.findUnique({ where: { id: params.id }, select: { id: true, title: true, description: true, negativeMarking: true, startsAt: true, endsAt: true } });
@@ -47,20 +49,20 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
       </>
     );
   }
-  const scope = collegeScope(u);
-  const a = await prisma.assessment.findUnique({
-    where: { id: params.id },
-    include: { assignments: { include: { college: { select: { name: true, code: true } } }, orderBy: { createdAt: "asc" } }, college: true, createdBy: { select: { name: true } } },
+  const scope = sightOf(u);
+  const a = await prisma.assessment.findFirst({
+    where: { AND: [{ id: params.id }, testsIn(scope)] },
+    include: { assignments: { include: { college: { select: { name: true, code: true } } }, orderBy: { createdAt: "asc" } }, college: true, createdBy: { select: { name: true } }, driveRounds: OF_TEST.driveRounds },
   });
   if (!a) notFound();
-  if (scope && a.collegeId !== scope && !a.assignments.some((x) => x.collegeId === scope)) notFound();
-  const canEdit = isHiringAdmin(u) || a.collegeId === scope;
+  const runs = manages(u, "TESTS") && whole(scope, a); // naming people, the team and the notice are not for an Organisation Admin
+  const canEdit = runs || (u.role === "COLLEGE_ADMIN" && whole(scope, a));
   const tab = searchParams.tab ?? "overview";
   const base = `/console/assessments/${a.id}`;
   const w = windowState(a);
   const proctoring = parseProctoring(a.proctoring);
-  const attemptsCount = await prisma.attempt.count({ where: { assessmentId: a.id, ...(await notThroughOpening(scope)) } });
-  const groupOptions = tab === "settings" && canEdit ? await collegeGroups(scope ? [scope] : undefined) : [];
+  const attemptsCount = await prisma.attempt.count({ where: { assessmentId: a.id, ...(await attemptsIn(scope)) } });
+  const groupOptions = tab === "settings" && canEdit ? await collegeGroups(scope?.organisations ?? undefined) : [];
 
   return (
     <>
@@ -87,13 +89,13 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
         }
       />
       <Tabs
-        active={{ overview: "Overview", settings: "Settings", assignments: "Assignments", results: "Results", ...(isHiringAdmin(u) ? { team: "Team" } : {}) }[tab] ?? "Overview"}
+        active={{ overview: "Overview", settings: "Settings", assignments: "Assignments", results: "Results", ...(runs ? { team: "Team" } : {}) }[tab] ?? "Overview"}
         items={[
           { href: base, label: "Overview" },
           ...(canEdit ? [{ href: `${base}?tab=settings`, label: "Settings" }] : []),
           { href: `${base}?tab=assignments`, label: "Assignments" },
           { href: `${base}?tab=results`, label: "Results" },
-          ...(isHiringAdmin(u) ? [{ href: `${base}?tab=team`, label: "Team" }] : []),
+          ...(runs ? [{ href: `${base}?tab=team`, label: "Team" }] : []),
         ]}
       />
 
@@ -102,7 +104,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Stat label="Status" value={<span className="text-2xl">{a.published ? w : "draft"}</span>} hint={`${fmtDate(a.startsAt)} → ${fmtDate(a.endsAt)}`} />
             <Stat label="Format" value={`${questionBreakdown(a.questionCount, a.subjectMix)} Q`} hint={`${a.durationMinutes} minutes · negative marking ${a.negativeMarking}`} tone="ink" />
-            <Stat label="Attempts" value={attemptsCount} tone="mint" hint={scope ? "from your college" : "all colleges"} />
+            <Stat label="Attempts" value={attemptsCount} tone="mint" hint={ownCollege(scope) ? "from your college" : scope ? "that you can open" : "all colleges"} />
             <Stat label="Results" value={<span className="text-2xl">{a.resultsPublished ? "Published" : "Withheld"}</span>} tone="amber" hint={a.certificateEnabled ? "Certificates enabled" : "No certificates"} />
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
@@ -188,12 +190,12 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
         </Card>
       )}
 
-      {tab === "assignments" && <Assignments a={a} scope={scope} canEdit={canEdit} origin={isHiringAdmin(u) ? await getBaseUrl() : undefined} />}
-      {tab === "assignments" && isHiringAdmin(u) && <NamedCandidates assessmentId={a.id} dsa={a.kind === "DSA_LLD"} origin={await getBaseUrl()} />}
-      {tab === "assignments" && isHiringAdmin(u) && w === "open" && <NotifyTestCard assessmentId={a.id} />}
-      {tab === "results" && <Results assessmentId={a.id} scope={scope} negative={a.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} role={searchParams.role} sort={searchParams.sort} />}
-      {tab === "results" && isHiringAdmin(u) && <RetestCard assessmentId={a.id} />}
-      {tab === "team" && isHiringAdmin(u) && <Team assessmentId={a.id} />}
+      {tab === "assignments" && <Assignments a={a} scope={scope} canEdit={canEdit} origin={runs ? await getBaseUrl() : undefined} />}
+      {tab === "assignments" && runs && <NamedCandidates assessmentId={a.id} dsa={a.kind === "DSA_LLD"} origin={await getBaseUrl()} scope={scope} />}
+      {tab === "assignments" && runs && w === "open" && <NotifyTestCard assessmentId={a.id} />}
+      {tab === "results" && <Results assessmentId={a.id} scope={scope} csv={tick(u, "DOWNLOADS")}negative={a.negativeMarking} college={searchParams.college} batch={searchParams.batch} dept={searchParams.dept} role={searchParams.role} sort={searchParams.sort} />}
+      {tab === "results" && manages(u, "TESTS") && <RetestCard assessmentId={a.id} scope={scope} />}
+      {tab === "team" && runs && <Team assessmentId={a.id} />}
     </>
   );
 }
@@ -246,9 +248,9 @@ async function Team({ assessmentId }: { assessmentId: string }) {
   );
 }
 
-/** origin is set only for Super Admin/HR: they get a test link per college (test-link). */
-function Assignments({ a, scope, canEdit, origin }: { a: { id: string; assignments: { id: string; collegeId: string; department: string; batch: string; college: { name: string; code: string } }[] }; scope?: string; canEdit: boolean; origin?: string }) {
-  const visible = a.assignments.filter((x) => !scope || x.collegeId === scope);
+/** origin is set only for whoever runs the test: they get a test link per college (test-link). */
+function Assignments({ a, scope, canEdit, origin }: { a: { id: string; assignments: { id: string; collegeId: string; department: string; batch: string; college: { name: string; code: string } }[] }; scope: Sight; canEdit: boolean; origin?: string }) {
+  const visible = a.assignments.filter((x) => !scope?.organisations || scope.organisations.includes(x.collegeId));
   const edit = canEdit ? <Link href={`/console/assessments/${a.id}?tab=settings`} className="btn-outline btn-sm">Edit groups</Link> : undefined;
   return (
     <Card title="Who can take this assessment" action={edit} pad={false}>
@@ -263,7 +265,7 @@ function Assignments({ a, scope, canEdit, origin }: { a: { id: string; assignmen
                 <td className="font-semibold">{x.college.name} <span className="text-xs text-ink-400">{x.college.code}</span></td>
                 <td>{x.department || <span className="text-ink-400">All</span>}</td>
                 <td>{x.batch || <span className="text-ink-400">All</span>}</td>
-                <td className="text-right"><div className="flex items-start justify-end gap-2">{origin && <CopyLink url={testLinkUrl(origin, a.id, x.college.code)} />}<ActionButton className="btn-ghost btn-sm text-rose-600" action={removeAssignment.bind(null, x.id)} confirm="Remove this assignment?">Remove</ActionButton></div></td>
+                <td className="text-right"><div className="flex items-start justify-end gap-2">{origin && <CopyLink url={testLinkUrl(origin, a.id, x.college.code)} />}{(canEdit || !scope?.me) && <ActionButton className="btn-ghost btn-sm text-rose-600" action={removeAssignment.bind(null, x.id)} confirm="Remove this assignment?">Remove</ActionButton>}</div></td>
               </tr>
             ))}
           </tbody>
@@ -273,9 +275,9 @@ function Assignments({ a, scope, canEdit, origin }: { a: { id: string; assignmen
   );
 }
 
-async function NamedCandidates({ assessmentId, dsa, origin }: { assessmentId: string; dsa: boolean; origin: string }) {
+async function NamedCandidates({ assessmentId, dsa, origin, scope }: { assessmentId: string; dsa: boolean; origin: string; scope: Sight }) {
   const named = await prisma.assessmentCandidate.findMany({
-    where: { assessmentId },
+    where: { assessmentId, ...(scope && { user: peopleIn(scope) }) },
     orderBy: { createdAt: "asc" },
     include: { user: { select: { id: true, name: true, loginId: true, email: true, dsaVariant: { select: { variant: true, source: true } }, attempts: { where: { assessmentId }, select: { id: true }, take: 1 } } } },
   });
@@ -326,15 +328,16 @@ async function NamedCandidates({ assessmentId, dsa, origin }: { assessmentId: st
   );
 }
 
-async function Results({ assessmentId, scope, negative, college, batch, dept, role, sort, readOnly = false }: { assessmentId: string; scope?: string; negative: number; college?: string; batch?: string; dept?: string; role?: string; sort?: string; readOnly?: boolean }) {
-  // Server authority: a College Admin's scope wins over ?college=; unknown values just match nothing.
-  const filter = parseGroupFilter({ college, batch, dept, role }, scope);
+async function Results({ assessmentId, scope, negative, college, batch, dept, role, sort, readOnly = false, csv = false }: { assessmentId: string; scope?: Sight; negative: number; college?: string; batch?: string; dept?: string; role?: string; sort?: string; readOnly?: boolean; csv?: boolean }) {
+  // Server authority: a College Admin's own college wins over ?college=; unknown values just match nothing.
+  const own = ownCollege(scope);
+  const filter = parseGroupFilter({ college, batch, dept, role }, own);
   const jobRoles = await prisma.jobRole.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   // Based on what the user set in the URL, not the forced College Admin scope.
-  const filtered = !!((!scope && college) || batch || dept || role);
-  const mayShow = await notThroughOpening(scope);
+  const filtered = !!((!own && college) || batch || dept || role);
+  const mayShow = await attemptsIn(scope);
   const rows = await rankings(assessmentId, filter, mayShow);
-  const opts = await groupOptions({ assessmentId, collegeId: scope });
+  const opts = await groupOptions({ assessmentId, scope });
   // Subject columns: names and scores only, never question text (BR-008).
   const asm = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { subjectMix: true, questionCount: true, kind: true } });
   const dsa = asm?.kind === "DSA_LLD";
@@ -348,17 +351,17 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, ro
     const val = (r: (typeof rows)[number]) => (sortKey === "iq" ? r.iq : ((r.subjectScores ?? {}) as Partial<SubjectScores>)[sortKey]?.percent) ?? -1;
     rows.sort((x, y) => val(y) - val(x));
   }
-  const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", sort: sortKey === "overall" ? undefined : sortKey, ...(scope ? {} : { college }), batch, dept, role, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
+  const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ tab: "results", sort: sortKey === "overall" ? undefined : sortKey, ...(own ? {} : { college }), batch, dept, role, ...p }).filter((e): e is [string, string] => !!e[1]))}`;
   const iqIds = (r: (typeof rows)[number]) => (r.items as unknown as AttemptItem[]).filter((i) => dsa || !i.s).map((i) => i.q);
   const others = await prisma.attempt.findMany({ where: { assessmentId, replacedAt: null, status: { in: ["IN_PROGRESS", "TERMINATED", "INVALIDATED"] }, ...mayShow }, include: { candidate: { select: { id: true, name: true, college: { select: { code: true } } } } } });
-  const exportQs = new URLSearchParams(Object.entries({ ...(scope ? {} : { college }), batch, dept, role }).filter((e): e is [string, string] => !!e[1])).toString();
+  const exportQs = new URLSearchParams(Object.entries({ ...(own ? {} : { college }), batch, dept, role }).filter((e): e is [string, string] => !!e[1])).toString();
   const exportHref = `/api/export/assessment/${assessmentId}${exportQs ? `?${exportQs}` : ""}`;
   return (
     <div className="space-y-6">
       <form method="get" className="flex flex-wrap items-end gap-3">
         <input type="hidden" name="tab" value="results" />
         {sortKey !== "overall" && <input type="hidden" name="sort" value={sortKey} />}
-        {!scope && (
+        {!own && (
           <div><label className="label" htmlFor="f-college">College</label>
             <select id="f-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{opts.colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
         )}
@@ -382,7 +385,7 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, ro
             {subjects.map((s) => <Link key={s.id} href={q({ sort: s.id })} className={sortKey === s.id ? "btn-dark btn-sm" : "btn-outline btn-sm"}>{s.name}</Link>)}
           </div>
         )}
-        {!readOnly && rows.length > 0 && <a href={exportHref} className="btn-primary btn-sm">Export CSV</a>}
+        {csv && rows.length > 0 && <a href={exportHref} className="btn-primary btn-sm">Export CSV</a>}
       </div>
       <Card pad={false}>
         {rows.length === 0 ? (
@@ -454,17 +457,17 @@ async function NotifyTestCard({ assessmentId }: { assessmentId: string }) {
   );
 }
 
-/** retest FR-001, FR-002: students who can be given a re-test (hiring admins only). Mid-test students are left out (BR-003). */
-async function RetestCard({ assessmentId }: { assessmentId: string }) {
+/** retest FR-001, FR-002: students who can be given a re-test (not by an Organisation Admin). Mid-test students are left out (BR-003). */
+async function RetestCard({ assessmentId, scope }: { assessmentId: string; scope: Sight }) {
   const sel = { id: true, name: true, loginId: true, email: true, rollNumber: true, college: { select: { code: true } } } as const;
   const [current, open, notStartedW] = await Promise.all([
-    prisma.attempt.findMany({ where: { assessmentId, replacedAt: null, status: { not: "IN_PROGRESS" } }, select: { id: true, status: true, candidate: { select: sel } } }),
+    prisma.attempt.findMany({ where: { AND: [await attemptsIn(scope)], assessmentId, replacedAt: null, status: { not: "IN_PROGRESS" } }, select: { id: true, status: true, candidate: { select: sel } } }),
     prisma.retest.findMany({ where: { assessmentId, openUntil: { gt: new Date() } }, select: { userId: true, openUntil: true } }),
     notStartedWhere(assessmentId),
   ]);
   // Did not start: assigned by group or named, no current attempt (same group match as assessmentsForCandidate).
   const notStarted = await prisma.user.findMany({
-    where: notStartedW,
+    where: { AND: [notStartedW, peopleIn(scope)] },
     select: sel,
     orderBy: { name: "asc" },
     take: 5000,

@@ -36,7 +36,7 @@ async function answer(who: Seen, work: (w: Seen) => Promise<string>): Promise<Ac
 }
 /** Something that decides which days are free or which policy is whose: leave ahead is counted again at once. `to` is where it goes when saved. */
 async function setup(work: (w: Seen) => Promise<unknown>, to?: string | (() => string)): Promise<ActionResult> {
-  const r = await answer(await requireMover(), async (w) => { await work(w); await recount(w.viewer.today); return "Saved."; });
+  const r = await answer(await requireMover("TIME"), async (w) => { await work(w); await recount(w.viewer.today); return "Saved."; });
   if (to && r?.ok) redirect(typeof to === "string" ? to : to());
   return r;
 }
@@ -118,14 +118,14 @@ export async function saveLeaveRule(_: ActionResult, f: FormData): Promise<Actio
 
 const person = (f: FormData) => text(f, "employeeId", 64);
 export async function planLeaveFor(f: FormData): Promise<Plan | { error: string }> {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople(); // recording leave is approving it, which a company-made role never does (ADR-016, D2)
   try { return await plan(viewer, askFrom(f), person(f)); } catch (e) { if (e instanceof Refused) return { error: e.message }; throw e; }
 }
 export async function recordLeave(_: ActionResult, f: FormData): Promise<ActionResult> {
   return answer(await requirePeople(), async ({ viewer }) => { await ask(viewer, askFrom(f), person(f)); return "Recorded."; });
 }
 export async function changeBalance(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return answer(await requirePeople(), async ({ viewer }) => {
+  return answer(await requirePeople("TIME"), async ({ viewer }) => {
     const amount = days(f, "days", "the days") ?? 0, type = text(f, "typeId", 64), why = text(f, "reason", 500);
     if (f.get("what") === "give") await give(viewer, person(f), type, amount, why, optionalDay(f, "lapsesOn", "the last day to use them"));
     else await correct(viewer, person(f), type, amount, why);
@@ -133,14 +133,14 @@ export async function changeBalance(_: ActionResult, f: FormData): Promise<Actio
   });
 }
 export async function giveOwnPattern(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return answer(await requirePeople(), async ({ viewer }) => {
+  return answer(await requirePeople("TIME"), async ({ viewer }) => {
     await givePattern(viewer, person(f), text(f, "patternId", 64) || null, day(f, "startsOn", "the date it starts"));
     await recount(viewer.today, [person(f)]);
     return "Saved.";
   });
 }
 export async function confirmYearEnd(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return answer(await requirePeople(), async ({ viewer }) => {
+  return answer(await requirePeople("TIME"), async ({ viewer }) => {
     const own: Record<string, number> = {};
     for (const k of f.keys()) if (k.startsWith("carry ")) { const n = days(f, k, "the days to carry"); if (n !== null) own[k.slice(6)] = n; }
     const n = await confirmYear(viewer, f.getAll("id").map(String), own);
@@ -153,7 +153,7 @@ export async function confirmYearEnd(_: ActionResult, f: FormData): Promise<Acti
 const openingPage = (id: string) => `${OPENING}?${new URLSearchParams({ id })}`;
 /** Bringing balances in is for those who look after everyone, like the employee importer. */
 async function opening(work: (w: Seen) => Promise<unknown>, to: () => string): Promise<ActionResult> {
-  const r = await answer(await requireMover(), async (w) => { await work(w); return "Done."; });
+  const r = await answer(await requireMover("TIME"), async (w) => { await work(w); return "Done."; });
   if (r?.ok) redirect(to());
   return r;
 }

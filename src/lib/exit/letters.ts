@@ -8,6 +8,7 @@ import { prisma } from "../db";
 import { why } from "../leave/entries";
 import type { Checked, FileType } from "../offers/files";
 import type { Purpose } from "../offers/letter";
+import { readsLetter } from "../offers/reach";
 import { needKey, recordLetter, recordTerms, type FromTemplate, type RecordTerms } from "../offers/offers";
 import { personOn, type Person, type Viewer } from "../people/access";
 import { log, peopleWrite, Refused, type Tx } from "../people/changes";
@@ -111,10 +112,10 @@ export async function makeLetterFor(v: Viewer, employeeId: string, purpose: ForP
 
 /** The letter, logged before it is handed over; null to anyone it isn't for. */
 export async function openEmployeeFile(v: Viewer, id: string) {
-  const f = isId(id) ? await prisma.employeeFile.findUnique({ where: { id }, select: { employeeId: true, name: true, type: true } }) : null;
+  const f = isId(id) ? await prisma.employeeFile.findUnique({ where: { id }, select: { employeeId: true, name: true, type: true, purpose: true } }) : null;
   if (!f) return null;
   const own = f.employeeId === v.employeeId && (await prisma.employeeFile.count({ where: { id, ...forThem } })) > 0;
-  if (!own && !(await theirs(v, f.employeeId))) return null;
+  if (!own && (!(await theirs(v, f.employeeId)) || (v.staff && !readsLetter(v.staff, f.purpose)))) return null;
   const { data } = await prisma.employeeFile.findUniqueOrThrow({ where: { id }, select: { data: true } });
   const bytes = openBytes(data, sealFor(id));
   await prisma.auditLog.create({ data: { actorId: v.userId, action: "employee.letter.open", entity: "employee", entityId: f.employeeId, meta: { file: id } } });

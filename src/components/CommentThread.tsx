@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { addComment, deleteComment, editComment } from "@/app/console/people-actions";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { useReadOnly } from "@/components/ReadOnly";
 import { COMMENT_MAX } from "@/lib/comments";
 
 export type CommentRow = {
@@ -18,7 +19,7 @@ export type CommentRow = {
 function Item({ c }: { c: CommentRow }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(c.text);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(""), looks = useReadOnly();
   const [pending, start] = useTransition();
   const save = () =>
     start(async () => {
@@ -46,7 +47,7 @@ function Item({ c }: { c: CommentRow }) {
       ) : (
         <p className="mt-1 whitespace-pre-wrap break-words text-ink-700">{c.text}</p>
       )}
-      {!editing && (c.canEdit || c.canDelete) && (
+      {!editing && !looks && (c.canEdit || c.canDelete) && (
         <div className="mt-2 flex gap-2">
           {c.canEdit && <button type="button" className="btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>}
           {c.canDelete && <ActionButton className="btn-ghost btn-sm" action={() => deleteComment(c.id)} confirm="Delete this comment?">Delete</ActionButton>}

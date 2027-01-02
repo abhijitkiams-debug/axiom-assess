@@ -3,6 +3,7 @@ import type { AttemptStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { drivesOpenTo, inRound1Where } from "@/lib/drive-access";
 import { rankings } from "@/lib/engine/attempt";
+import { drivesIn, type Sight } from "@/lib/sight";
 import { admitted, collegeComparison, noteFor, progress, rankLeaderboard, resultChanged, stops, type Decision, type RoundKind } from "@/lib/drives";
 
 /** One ranking per test, shared across the boards of one request (trailFor loads several drives). */
@@ -27,9 +28,9 @@ export type BoardRound = {
 };
 
 /** A drive's rounds with every student's admission, decision and score per round (spec §6, §6a). `scope` limits to one college. */
-export async function loadBoard(driveId: string, scope?: string, rankCache: RankCache = new Map()) {
-  const drive = await prisma.drive.findUnique({
-    where: { id: driveId },
+export async function loadBoard(driveId: string, scope?: Sight, rankCache: RankCache = new Map()) {
+  const drive = await prisma.drive.findFirst({
+    where: { AND: [{ id: driveId }, drivesIn(scope)] },
     include: {
       role: { select: { id: true, name: true } },
       opening: { select: { id: true } },
@@ -38,14 +39,13 @@ export async function loadBoard(driveId: string, scope?: string, rankCache: Rank
     },
   });
   if (!drive) return null;
-  if (scope && !drive.colleges.some((c) => c.collegeId === scope)) return null;
   const rounds: BoardRound[] = drive.rounds.map((r) => ({ id: r.id, order: r.order, title: r.title, kind: r.kind, shareToken: r.shareToken, assessmentId: r.assessmentId, assessment: r.assessment }));
   const roundIds = rounds.map((r) => r.id);
 
   // Population: students admitted to round 1 now, plus anyone with a decision (history survives role or college changes).
-  const mineOnly = scope ? { collegeId: scope } : {};
+  const mineOnly = drive.opening || !scope?.organisations ? {} : { collegeId: { in: scope.organisations } }; // whoever reaches an opening reaches everyone in it
   const [decisions, entered] = await Promise.all([
-    prisma.roundDecision.findMany({ where: { roundId: { in: roundIds }, ...(scope ? { user: mineOnly } : {}) } }),
+    prisma.roundDecision.findMany({ where: { roundId: { in: roundIds }, user: mineOnly } }),
     prisma.user.findMany({ where: { AND: [inRound1Where(drive), mineOnly] }, select: { id: true } }),
   ]);
   const round1 = new Set(entered.map((u) => u.id));
@@ -89,7 +89,8 @@ export async function loadBoard(driveId: string, scope?: string, rankCache: Rank
       const s = scores.get(r.id)?.get(u.id);
       const at = statuses.get(r.id)?.get(u.id);
       const d = mine.get(r.id);
-      return { admitted: adm[i], decision: d?.decision, note: noteFor(d?.note, scope), score: s?.score, percentile: s?.percentile, status: at?.status, changed: r.kind === "TEST" && resultChanged({ decision: d?.decision, decidedAt: d?.decidedAt, status: at?.status, submittedAt: at?.submittedAt }) };
+      return { admitted: adm[i], decision: d?.decision, note: noteFor(d?.note, !!scope && !scope.me), // not for an Organisation Admin
+ score: s?.score, percentile: s?.percentile, status: at?.status, changed: r.kind === "TEST" && resultChanged({ decision: d?.decision, decidedAt: d?.decidedAt, status: at?.status, submittedAt: at?.submittedAt }) };
     });
     const p = progress(rounds, inRound1, just);
     return {
@@ -129,13 +130,13 @@ export function comparison(b: Board) {
 }
 
 /** A student's trail across every drive they appear in (student page "Drives" card). */
-export async function trailFor(userId: string, scope?: string) {
+export async function trailFor(userId: string, scope?: Sight) {
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, collegeId: true } });
   if (!u) return [];
   const drives = await prisma.drive.findMany({
     where: {
       OR: [drivesOpenTo(u), { rounds: { some: { decisions: { some: { userId } } } } }],
-      ...(scope ? { colleges: { some: { collegeId: scope } } } : {}),
+      AND: [drivesIn(scope)],
     },
     select: { id: true },
     orderBy: { createdAt: "desc" },

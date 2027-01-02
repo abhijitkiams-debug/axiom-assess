@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { isHiringAdmin } from "@/lib/access";
 import { companyId, prisma } from "@/lib/db";
+import { requireRunner } from "@/lib/field/guard";
 import { MAY_REQUIRE, type MayRequire } from "@/lib/field/details";
 import { fieldLists, LISTS, MANDATE_KINDS, readyField, required, roleOf, type FieldListItem, type ListKind, type MandateKind } from "@/lib/field/lists";
 import { paperSetup, POLICE, suggestedWords, WHEN, type PaperAsk, type PaperSetup, type When } from "@/lib/field/paper-list";
@@ -19,7 +19,7 @@ const DAYS = { SOURCING: "Sourcing", ROUND: "Each round", PAPERS: "Selection for
 
 /** Lists, what is needed before round 1, and the days each stage may take (field-hiring FR-A1, FR-A6, FR-A12). */
 export default async function Setup() {
-  const u = await requireRole(...HIRING_ROLES);
+  const u = await requireRunner(), hr = isHiringAdmin(u);
   await readyField({ id: u.id, today: await companyToday() });
   const kinds = Object.keys(MANDATE_KINDS) as MandateKind[];
   const [items, need, days, roles, papers, company] = await Promise.all([fieldLists(), required(), stageDays(), Promise.all(kinds.map((k) => roleOf(k))), paperSetup(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true } })]);
@@ -34,7 +34,7 @@ export default async function Setup() {
         <div className="min-w-0 space-y-6">
           <Card title="Rounds">
             <p className="mb-3 text-sm text-ink-700">Each kind has its own rounds. Name who interviews, or nobody can be booked.</p>
-            <ul className="space-y-2 text-sm">{kinds.map((k, i) => <li key={k}>{roles[i] ? <Link href={`/console/candidates/roles/${roles[i]}`} className="font-semibold text-brand-700 hover:underline">{MANDATE_KINDS[k]}</Link> : `${MANDATE_KINDS[k]}: its role was deleted`}</li>)}</ul>
+            <ul className="space-y-2 text-sm">{kinds.map((k, i) => <li key={k}>{roles[i] && !hr ? MANDATE_KINDS[k] : roles[i] ? <Link href={`/console/candidates/roles/${roles[i]}`} className="font-semibold text-brand-700 hover:underline">{MANDATE_KINDS[k]}</Link> : `${MANDATE_KINDS[k]}: its role was deleted`}</li>)}</ul>
           </Card>
           <Card title="Needed before round 1">
             <ActionForm action={keepRequired}>
@@ -54,7 +54,7 @@ export default async function Setup() {
               </ActionForm>
             ) : <p className="text-sm text-ink-700">{waits.map((w) => `${DAYS[w]}: ${days[w]}`).join(". ")}. A Company Admin can change them.</p>}
           </Card>
-          <Papers now={papers} admin={admin} company={company.name} />
+          {hr && <Papers now={papers} admin={admin} company={company.name} />}
         </div>
       </div>
     </>

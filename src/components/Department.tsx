@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import type { Viewer } from "@/lib/people/access";
 import { departmentFor } from "@/lib/people/chart";

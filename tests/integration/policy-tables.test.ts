@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
 import { peopleDb } from "../helpers/people";
-import { appUrl, EMPTY_POLICIES, EMPTY_STORY, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_POLICIES, EMPTY_STORY, hasTestDb, prismaCli, EMPTY_ROLES } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -73,6 +73,8 @@ test("one open request for each kind of letter, one person's number for a letter
 test("the way back is refused while there is something to lose, takes only what this release added, and it can be run again", opts, async () => {
   const undo = (name = "9f_policies") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/undo.sql`, "--url", d.url], d.url);
   for (const sql of EMPTY_STORY) await d.query(sql);
+  for (const sql of EMPTY_ROLES) await d.query(sql);
+  assert.equal(undo("9q_roles").code, 0, "roles (9q) come after it");
   assert.equal(undo("9p_story").code, 0, "the timeline (9p) comes after it");
   assert.match(undo().out, /published policies, letters or requests for one exist/);
   for (const sql of EMPTY_POLICIES) await d.query(sql);

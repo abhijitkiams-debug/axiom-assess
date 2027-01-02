@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db";
-import { collegeScope, requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { isHiringAdmin } from "@/lib/access";
-import { notThroughOpening } from "@/lib/drive-access";
+import { attemptsIn } from "@/lib/drive-access";
+import { ownCollege, sightOf } from "@/lib/sight";
 import { CATEGORIES, CATEGORY_LABEL } from "@/lib/bank/types";
 import { itemB } from "@/lib/engine/scoring";
 import { candidateWhere, firstParam, NOT_SET, parseGroupFilter } from "@/lib/groups";
@@ -63,21 +64,21 @@ function HBars({ rows, unit = "%", max = 100 }: { rows: { label: string; value: 
 }
 
 export default async function Analytics({ searchParams }: { searchParams: { college?: string | string[]; batch?: string | string[]; dept?: string | string[] } }) {
-  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
-  const scope = collegeScope(u);
+  const u = await requireAccess("TESTS", "SEE", "SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
+  const scope = sightOf(u), own = ownCollege(scope);
   // Repeated params arrive as arrays; the first value wins (BR-005).
   const [college, batch, dept] = [searchParams.college, searchParams.batch, searchParams.dept].map(firstParam);
   // Server authority: a College Admin's scope wins over ?college=; unknown values just match nothing.
-  const filter = parseGroupFilter({ college, batch, dept }, scope ?? undefined);
-  const filtered = !!((!scope && college) || batch || dept);
+  const filter = parseGroupFilter({ college, batch, dept }, own);
+  const filtered = !!((!own && college) || batch || dept);
   const attempts = await prisma.attempt.findMany({
-    where: { AND: [await notThroughOpening(scope)], replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, iq: { not: null }, candidate: candidateWhere(filter) },
+    where: { AND: [await attemptsIn(scope)], replacedAt: null, status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] }, iq: { not: null }, candidate: candidateWhere(filter) },
     select: { iq: true, accuracy: true, integrityScore: true, categoryScores: true, candidate: { select: { department: true, batch: true, college: { select: { code: true } } } } },
   });
-  const opts = await groupOptions({ collegeId: scope ?? undefined });
+  const opts = await groupOptions({ scope });
   const filters = (
     <form method="get" className="mb-6 flex flex-wrap items-end gap-3">
-      {!scope && (
+      {!own && (
         <div><label className="label" htmlFor="f-college">College</label>
           <select id="f-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{opts.colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
       )}
@@ -131,7 +132,7 @@ export default async function Analytics({ searchParams }: { searchParams: { coll
 
   return (
     <>
-      <PageHeader kicker="Insights" title="Analytics" subtitle={scope ? "Your college's scored attempts." : "All scored attempts across the platform."} />
+      <PageHeader kicker="Insights" title="Analytics" subtitle={own ? "Your college's scored attempts." : scope ? "The scored attempts you can open." : "All scored attempts across the platform."} />
       {tests}
       {filters}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -145,7 +146,7 @@ export default async function Analytics({ searchParams }: { searchParams: { coll
         <Card title="Accuracy by domain">
           <HBars rows={CATEGORIES.filter((c) => cat[c]).map((c) => ({ label: CATEGORY_LABEL[c], value: Math.round((cat[c].c / cat[c].t) * 100), sub: `${cat[c].t} items` })).sort((a, b) => b.value - a.value)} />
         </Card>
-        {!scope && !college && <Card title="Average IQ by college"><HBars rows={group((a) => a.candidate.college?.code)} unit="" max={145} /></Card>}
+        {!own && !college && <Card title="Average IQ by college"><HBars rows={group((a) => a.candidate.college?.code)} unit="" max={145} /></Card>}
         {!batch && <Card title="Average IQ by batch"><HBars rows={group((a) => a.candidate.batch ?? undefined)} unit="" max={145} /></Card>}
         <Card title="Average IQ by branch"><HBars rows={group((a) => a.candidate.department ?? undefined)} unit="" max={145} /></Card>
         {calibration.length > 0 && (

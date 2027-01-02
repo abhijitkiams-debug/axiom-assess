@@ -30,7 +30,7 @@ export default function AskedPapers({ p, today, title = "Papers" }: { p: Papers;
         <p className="font-semibold text-ink-900">{stands}</p>
         {p.samePan.length > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-ink-900">The PAN they gave is already known for {p.samePan.map((o, i) => <span key={o.applicationId}>{i > 0 && ", "}<Link href={`/console/mandates/${o.mandateId}/${o.applicationId}`} className="font-semibold text-brand-700 hover:underline">{o.name}</Link></span>)}. Correct whichever is wrong.</p>}
         <details><summary className="cursor-pointer">{p.own ? "You" : "They"} agreed on {fmtDate(p.consent.at, false)}</summary><p className="mt-2 max-w-prose whitespace-pre-line break-words rounded-lg bg-ink-50 p-4">{p.consent.text}</p></details>
-        {p.answers && (
+        {p.reads && (
           <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
             <PaperNumbers key={Date.now()/* hidden again after every save */} id={p.id} />
             {p.corrects && <details className="min-w-0 py-1.5"><summary className="cursor-pointer">Correct them</summary>

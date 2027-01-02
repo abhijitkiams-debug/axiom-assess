@@ -1,4 +1,6 @@
-import Link from "next/link";
+import Link from "@/components/Link";
+import { Part } from "@/components/ReadOnly";
+import { manages } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { deskChoices, deskSaid } from "@/lib/desks/desks";
 import { exitSetup } from "@/lib/exit/setup";
@@ -22,7 +24,7 @@ const when = (n: number) => (n === 0 ? "On the last day" : `${days(Math.abs(n))}
 
 /** How long probation and notice are, and what is done when someone leaves. For those who look after everyone. */
 export default async function ExitSetup({ searchParams: s }: { searchParams: { term?: string; task?: string; saved?: string } }) {
-  const { viewer } = await requireMover();
+  const { viewer, user } = await requireMover("EXITS"), both = manages(user, "PROBATION"); // how long probation and notice are belongs to both modules
   const [{ on, terms, tasks }, people, desks, entities] = await Promise.all([exitSetup(), managerChoices(viewer), deskChoices(),prisma.orgItem.findMany({ where: { kind: "LEGAL_ENTITY" }, orderBy: { name: "asc" }, select: { id: true, name: true, retiredOn: true } })]);
   const names = new Map((await prisma.employee.findMany({ where: { id: { in: tasks.flatMap((t) => t.ownerId ?? []) } }, select: { id: true, number: true, name: true } })).map((p) => [p.id, pickLabel(p)]));
   const [term, task] = [terms.find((t) => t.id === s.term), tasks.find((t) => t.id === s.task)];
@@ -42,24 +44,24 @@ export default async function ExitSetup({ searchParams: s }: { searchParams: { t
     <>
       <PageHeader title="Probation, notice and checklist" subtitle="Changes count from now on. Probations and exits that have started keep what they have." actions={<Link href="/console/exits" className="btn-outline">Exits</Link>} />
       {s.saved && !term && !task && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
-      <Card title="Probation" className="mb-6">
+      <Part edits={both}><Card title="Probation" className="mb-6">
         <p className="mb-4 text-sm text-ink-700">{on ? `On for everyone who joins on ${showDay(on)} or later.` : "Off. Nobody’s probation starts by itself."} For someone who joined earlier, set a date on their record.</p>
         <ActionForm key={on} action={saveProbationStart} className="flex flex-wrap items-end gap-3 [&>div:last-child]:mt-0 [&>div:last-child]:basis-full [&>div:empty]:hidden">
           <Field label="For those who join from"><input name="on" type="date" className="input" defaultValue={on ?? viewer.today} required /></Field>
           <Submit className={on ? "btn-outline" : "btn-primary"}>{on ? "Change" : "Switch on"}</Submit>
         </ActionForm>
         {on && <ActionForm action={saveProbationStart} className="mt-2"><input type="hidden" name="off" value="1" /><Submit className="btn-ghost btn-sm" confirm="Switch probation off? Those that have started go on.">Switch off</Submit></ActionForm>}
-      </Card>
+      </Card></Part>
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
-          <Card title="Probation and notice" pad={false}>
+          <Part edits={both}><Card title="Probation and notice" pad={false}>
             <p className="px-5 pt-4 text-sm text-ink-500">The entry that fits someone most closely counts.</p>
             <ul className="mt-2 divide-y divide-ink-100">
               {terms.map((t) => row(t.id, who(t), `${t.months ? `${t.months} ${t.months === 1 ? "month" : "months"} of probation, ${days(t.noticeDuring)} of notice in it, ${t.noticeAfter} after` : `No probation, ${days(t.noticeAfter)} of notice`}`, "term",
                 !rest(t) && <ActionButton action={dropExitTerm.bind(null, t.id)} confirm={`Remove the entry for ${who(t)}?`}>Remove<span className="sr-only"> {who(t)}</span></ActionButton>))}
             </ul>
-          </Card>
-          {form(term ? `Edit ${who(term)}` : "Add an entry", term?.id, (
+          </Card></Part>
+          {both && form(term? `Edit ${who(term)}` : "Add an entry", term?.id, (
             <ActionForm key={term?.id ?? terms.length} action={saveExitTerm}>
               {term && <input type="hidden" name="id" value={term.id} />}
               <div className="grid gap-4 sm:grid-cols-2">

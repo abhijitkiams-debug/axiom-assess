@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isHiringAdmin, MANDATE_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { expiring, noNewCases, toCheck, verificationsDue, type Person } from "@/lib/field/due";
 import { codeOf } from "@/lib/field/mandates";
 import { paperSetup } from "@/lib/field/paper-list";
+import { checksPapers } from "@/lib/field/papers";
 import { reachOf } from "@/lib/field/reach";
 import { companyToday } from "@/lib/people/access";
 import { showDay, type Day } from "@/lib/people/fields";
@@ -17,14 +18,14 @@ const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 /** What of the papers waits for HR, is owed, or runs out (field-hiring FR-B4, FR-B5). A recruiter sees their own people. */
 export default async function PapersDue() {
-  const u = await requireRole(...MANDATE_ROLES), reach = await reachOf(u), hr = isHiringAdmin(u);
+  const u = await requireAccess("FIELD", "SEE", ...MANDATE_ROLES), reach = reachOf(u), hr = isHiringAdmin(u), checks = checksPapers(u);
   if (!reach || !(await paperSetup()).on) redirect("/console/mandates");
   const today = await companyToday();
-  const [check, owed, ending] = await Promise.all([hr ? toCheck(reach, today) : [], verificationsDue(reach, today), expiring(reach, today)]), stopped = await noNewCases(ending.map((x) => x.id), today);
+  const [check, owed, ending] = await Promise.all([checks ? toCheck(reach, today) : [], verificationsDue(reach, today), expiring(reach, today)]), stopped = await noNewCases(ending.map((x) => x.id), today);
   return (
     <>
-      <PageHeader kicker={<Link href="/console/mandates" className="hover:underline">Mandates</Link>} title="Papers" subtitle={hr ? "What to check, what is still owed, and what runs out." : "What your people still owe, and what runs out."} actions={hr && <Link href="/console/packs" className="btn-outline">Audit packs</Link>} />
-      {check.length + owed.length + ending.length === 0 ? <Empty title="Nothing is waiting" body={hr ? "A paper shows here as soon as someone sends one." : "A verification that is owed and a paper that runs out show here."} /> : (
+      <PageHeader kicker={<Link href="/console/mandates" className="hover:underline">Mandates</Link>} title="Papers" subtitle={checks ? "What to check, what is still owed, and what runs out." : "What your people still owe, and what runs out."} actions={hr && <Link href="/console/packs" className="btn-outline">Audit packs</Link>} />
+      {check.length + owed.length + ending.length === 0 ? <Empty title="Nothing is waiting" body={checks ? "A paper shows here as soon as someone sends one." : "A verification that is owed and a paper that runs out show here."} /> : (
         <div className="space-y-6">
           {check.length > 0 && <List title={`To check (${check.length})`} rows={check.map((x) => ({ x, key: x.id, what: [x.papers > 0 && `${x.papers} ${x.papers === 1 ? "paper" : "papers"}`, x.samePan && "PAN known for someone else"].filter(Boolean).join(", "), word: "Since", on: x.since }))} />}
           {owed.length > 0 && <List title={`Police verification owed (${owed.length})`} rows={owed.map((x) => ({ x, key: x.id, word: "Due", on: x.dueOn, red: x.left < 0 ? `${days(-x.left)} late` : undefined, soon: x.left === 0 ? "Today" : `${days(x.left)} left` }))} />}

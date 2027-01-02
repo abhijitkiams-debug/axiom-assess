@@ -2,8 +2,9 @@
 import "../helpers/server-only.cjs";
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { homeFor, linesFor, rowsOf, type LineKey, type Places, oldest } from "../../src/lib/home/lines";
+import { homeFor, homeViewer, linesFor, rowsOf, type LineKey, type Places, oldest } from "../../src/lib/home/lines";
 import { setLimits, homeLimits } from "../../src/lib/home/limits";
+import { MODULE_KEYS, type Staff } from "../../src/lib/modules";
 import { viewerFor, type Viewer } from "../../src/lib/people/access";
 import { asHome, peopleDb, person } from "../helpers/people";
 import { hasTestDb } from "../helpers/test-db";
@@ -168,4 +169,30 @@ t("a line says how old its oldest item is, or when the first one comes (FR-B1)",
   assert.equal(at("2027-05-31", "2027-05-03", "2027-06-09"), "Oldest: 3 May 2027");
   assert.equal(at("2027-06-01"), "Oldest: today");
   assert.equal(at("2027-06-20", "2027-06-09"), "First: 9 Jun 2027");
+});
+
+/** What a company-made role is told (roles-and-users, ADR-016 D3): only its modules, only whom it reaches, never what it may not answer. */
+t("a company-made role sees what waits in its modules and within its reach, and nothing else", async () => {
+  const made = async (levels: Staff["levels"], more: Partial<Staff> = {}) => homeViewer({ id: "omar", role: "STAFF", email: null, staff: { role: "Made", levels, ticks: [], organisations: [], openings: [], allMandates: false, ...more } }, NOW);
+  const every = Object.fromEntries(MODULE_KEYS.map((m) => [m, "MANAGE"])) as Staff["levels"];
+  assert.deepEqual(linesFor(await made({})), []);
+  const all = linesFor(await made(every)).map((l) => l.key);
+  for (const no of ["exceptions", "approvals", "leave", "fixes", "resignations", "papers", "verifications", "expiring", "takenback"]) assert.ok(!all.includes(no as LineKey), no);
+  assert.ok(linesFor(await made(every, { ticks: ["PAPERS"] })).some((l) => l.key === "papers"));
+  assert.deepEqual(linesFor(await made({ OPENINGS: "SEE" })).map((l) => l.key), ["applicants", "rounds", "nobody", "times", "jobs"]);
+
+  const keys = ["applicants", "jobs", "scorecards"] as const, hr = Object.fromEntries(await Promise.all(keys.map(async (k) => [k, await ids(admin, k)])));
+  const some = async (v: Viewer) => Object.fromEntries(await Promise.all(keys.map(async (k) => [k, await ids(v, k)])));
+  const hires: Staff["levels"] = { OPENINGS: "MANAGE", CAMPUS: "MANAGE", INTERVIEWS: "SEE" };
+  assert.deepEqual(await some(await made(hires)), { applicants: [], jobs: [], scorecards: [] }, "nothing given yet");
+  assert.deepEqual(await some(await made(hires, { openings: ["j2"] })), { applicants: ["b1"], jobs: ["j2"], scorecards: ["iv"] });
+  assert.deepEqual(await some(await made(hires, { openings: null, organisations: null })), hr);
+  // A campus interview goes by the person's organisation.
+  await d.query(`INSERT INTO "College"(id, name, code) VALUES ('north', 'North', 'N'), ('south', 'South', 'S')`);
+  await d.query(`INSERT INTO "DriveCollege"("driveId", "collegeId") VALUES ('campus', 'north'), ('campus', 'south')`);
+  await d.query(`UPDATE "User" SET "collegeId" = 'north' WHERE id = 'c-ivc'`);
+  assert.deepEqual((await some(await made(hires, { organisations: ["north"] }))).scorecards, ["ivc"]);
+  assert.deepEqual((await some(await made(hires, { organisations: ["south"] }))).scorecards, []);
+  assert.deepEqual((await some(await made({ ...hires, CAMPUS: undefined }, { organisations: ["north"] }))).scorecards, [], "without the module the drive isn't theirs");
+  assert.deepEqual(await ids(await made(every, { openings: null }), "approvals"), []);
 });

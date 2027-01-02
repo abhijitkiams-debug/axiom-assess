@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { showDay } from "@/lib/people/fields";
 import { requirePeople } from "@/lib/people/guard";
 import { acceptances, mayPublish, policyList } from "@/lib/policies/policies";
@@ -10,12 +10,12 @@ export const metadata = { title: "Policies" };
 const CELL = "max-md:block max-md:!border-0 max-md:!py-0.5"; // as on the Employees page
 
 export default async function Policies({ searchParams: s }: { searchParams: { saved?: string } }) {
-  const { viewer } = await requirePeople();
+  const { viewer } = await requirePeople("LETTERS", "SEE");
   const [list, rows] = await Promise.all([policyList(viewer), acceptances(viewer)]);
   const of = Map.groupBy(rows, (r) => r.policyId), writes = mayPublish(viewer);
   return (
     <>
-      <PageHeader title="Policies" subtitle={writes ? "What everyone should know, and who has accepted it." : "Who has accepted what, among the people you look after."} actions={<>{rows.length > 0 && <a href="/api/export/policies" className="btn-ghost">Download</a>}{writes && list.length > 0 && <Link href="/console/policies/new" className="btn-primary">New policy</Link>}</>} />
+      <PageHeader title="Policies" subtitle={writes ? "What everyone should know, and who has accepted it." : "Who has accepted what, among the people you look after."} actions={<>{rows.length > 0 && <Link href="/api/export/policies" className="btn-ghost">Download</Link>}{writes && list.length > 0 && <Link href="/console/policies/new" className="btn-primary">New policy</Link>}</>} />
       {s.saved && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {list.length === 0 ? <Empty title="No policies yet" body={writes ? "Write the first one, or upload it as a PDF. Nobody sees it until you publish it." : "They appear here once they are published."} action={writes && <Link href="/console/policies/new" className="btn-primary">New policy</Link>} /> : (
         <Card pad={false}>

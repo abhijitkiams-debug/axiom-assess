@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { isId } from "@/lib/access";
+import Link from "@/components/Link";
+import { isId, manages } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { AT_ONCE, findNumber, letterAsks, letterDrafts } from "@/lib/exit/requests";
 import { listTemplates } from "@/lib/offers/templates";
@@ -24,15 +24,15 @@ type Query = { tab?: string; ask?: string; no?: string; number?: string; q?: str
 
 /** Letters on request, for HR: what people asked for, one letter to several people, what waits to be released, and whether a number is ours. */
 export default async function Letters({ searchParams: s }: { searchParams: Query }) {
-  const { viewer } = await requirePeople();
+  const { viewer, user } = await requirePeople("LETTERS", "SEE");
   const [asks, drafts] = await Promise.all([letterAsks(viewer), letterDrafts(viewer)]);
   const label = { asked: `Asked for (${asks.length})`, release: `To release (${drafts.length})`, several: "Write a letter", check: "Check a number" };
-  const tab = (Object.keys(label) as (keyof typeof label)[]).find((k) => k === s.tab) ?? "asked";
+  const tabs = (Object.keys(label) as (keyof typeof label)[]).filter((k) => k !== "several" || manages(user, "LETTERS")), tab = tabs.find((k) => k === s.tab) ?? "asked";
   return (
     <>
       <PageHeader title="Letters" subtitle="Proof of employment and other letters about people who work here." actions={viewer.scope === "all" && <Link href="/console/offers/templates?for=GENERAL" className="btn-outline">Letter templates</Link>} />
       {s.saved && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
-      <Tabs items={Object.entries(label).map(([k, l]) => ({ href: k === "asked" ? HERE : `${HERE}?tab=${k}`, label: l }))} active={label[tab]} />
+      <Tabs items={tabs.map((k) => ({ href: k === "asked" ? HERE : `${HERE}?tab=${k}`, label: label[k] }))} active={label[tab]} />
       {tab === "asked" ? <Asked asks={asks} s={s} /> : tab === "release" ? <Drafts drafts={drafts} page={pageOf(s.page)} /> : tab === "several" ? <Several viewer={viewer} s={s} /> : <Check viewer={viewer} number={typeof s.number === "string" ? s.number.slice(0, 40).trim() : ""} />}
     </>
   );
@@ -148,7 +148,7 @@ async function Check({ viewer, number }: { viewer: Viewer; number: string }) {
       </form>
       {number && !f && <Empty title="No such letter" body="No letter with this number exists among the people you look after." />}
       {f && (
-        <Card title={f.releasedAt && f.stands ? "This number is ours" : "This letter doesn’t count"} action={<a href={`/api/employee-files/${f.id}`} className="btn-outline btn-sm">Open</a>}>
+        <Card title={f.releasedAt && f.stands ? "This number is ours" : "This letter doesn’t count"} action={f.opens && <a href={`/api/employee-files/${f.id}`} className="btn-outline btn-sm">Open</a>}>
           <Facts rows={[["For", <Link key="p" href={`/console/employees/${f.employeeId}`} className="hover:underline">{f.person}</Link>], ["Letter", f.name], ["Made", fmtDate(f.madeAt, false)], ["Released", f.releasedAt ? fmtDate(f.releasedAt, false) : "Not yet"]]} />
           <p className="mt-4 text-sm text-ink-500">{f.stands ? "Open it and compare. A real number can be put on a changed letter." : "The exit it was written for was cancelled."}</p>
         </Card>

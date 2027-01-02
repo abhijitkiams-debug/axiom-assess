@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { HIRING_ROLES } from "@/lib/access";
-import { requireRole } from "@/lib/auth";
+import { requireRunner } from "@/lib/field/guard";
 import { fieldLists, readyField } from "@/lib/field/lists";
 import { companyToday } from "@/lib/people/access";
 import MandateForm from "@/components/MandateForm";
@@ -10,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "New mandate" };
 
 export default async function NewMandate() {
-  const u = await requireRole(...HIRING_ROLES);
+  const u = await requireRunner();
   await readyField({ id: u.id, today: await companyToday() });
   const items = await fieldLists(), lacks = (["LENDER", "CITY"] as const).filter((k) => !items.some((i) => i.kind === k && !i.off)).map((k) => (k === "LENDER" ? "lender" : "city"));
   return (

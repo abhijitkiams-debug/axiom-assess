@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { answerInterview, otherTimes } from "../interview-actions";
-import { requireRole } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { CALENDAR_ROLES } from "@/lib/calendar-server";
 import { googleConfigured } from "@/lib/google-calendar";
@@ -18,7 +18,7 @@ const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(
 
 /** interview-scheduling FR-009, hiring-plan FR-B1 and FR-B3: the signed-in interviewer's own interviews: times to answer first, then what is booked, and their hours. */
 export default async function MyInterviews() {
-  const u = await requireRole(...CALENDAR_ROLES);
+  const u = await requireAccess("INTERVIEWS", "SEE", ...CALENDAR_ROLES);
   const [rows, conn, hours] = await Promise.all([
     prisma.interviewBooking.findMany({
       where: { interviewerId: u.id, status: { in: ["HELD", "BOOKED", "DONE"] } },

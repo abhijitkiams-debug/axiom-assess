@@ -1,18 +1,18 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { collegeScope, requireRole } from "@/lib/auth";
-import { notThroughOpening } from "@/lib/drive-access";
+import { requireAccess } from "@/lib/auth";
+import { attemptsIn } from "@/lib/drive-access";
+import { sightOf } from "@/lib/sight";
 import { Badge, Card, Empty, PageHeader, fmtDate, integrityTone, statusTone } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function Violations({ searchParams }: { searchParams: { all?: string } }) {
-  const u = await requireRole("SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
-  const scope = collegeScope(u);
+  const u = await requireAccess("TESTS", "SEE", "SUPER_ADMIN", "HR", "COLLEGE_ADMIN");
   const onlyPending = searchParams.all !== "1";
   const attempts = await prisma.attempt.findMany({
     where: {
-      ...(await notThroughOpening(scope)),
+      ...(await attemptsIn(sightOf(u))),
       events: { some: { severity: { in: ["MEDIUM", "HIGH"] }, ...(onlyPending ? { reviewStatus: "PENDING" } : {}) } },
     },
     orderBy: { integrityScore: "asc" },
