@@ -183,6 +183,13 @@ throwaway project before the first drive.
   script once more. Nothing is lost; with release 24 back, make them recruiters
   again on Users and open the mandates. `undo.sql` is refused once there is
   anything to lose.
+- **From release 35 (applying and the long form) back to 34:** redeploy `b909646`;
+  it runs on the new database. The short form is back, and answers stay in the
+  database, out of sight. Release 34 deletes whole people on time, but where it
+  keeps somebody and only clears their details, it doesn't know the new ones;
+  release 35 clears those when it is back. Private links of people who left a
+  profile don't open meanwhile. `9s_apply_form/undo.sql` is refused once anybody
+  answered, or HR set the form or a job's facts.
 - **From release 34 (people with experience) back to 32:** first count who has no
   job yet: `select count(*) from "Prospect"`. Then redeploy `47359b7`; it runs on
   the new database. Those people stay in the database but are out of sight, and

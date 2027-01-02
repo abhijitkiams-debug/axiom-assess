@@ -4,6 +4,7 @@
  */
 import type { Prisma } from "@prisma/client";
 import { isId } from "../access";
+import { KIND_LABEL, WORK_MODES } from "../candidates/form";
 import { unnamed } from "../company";
 import { companyId, prisma } from "../db";
 import { PAGE } from "../people/access";
@@ -15,8 +16,22 @@ import { OPENING_LABEL, type OpeningState } from "./state";
 
 export type OpeningInput = {
   title: string; roleId: string; description: string; entityId: string | null; locationId: string | null; departmentId: string | null;
-  employmentType: EmploymentType | null; places: number; lastDay: Day | null;
+  employmentType: EmploymentType | null; places: number; lastDay: Day | null; facts?: JobFacts; // without them, they stay as they were
 };
+/** What whoever looks for work sees at a glance, each or none of it (apply-page FR-14). */
+export type JobFacts = { takes: string | null; yearsFrom: number | null; yearsTo: number | null; workMode: string | null; skills: string[]; education: string | null; payShown: string | null };
+function checkFacts(x: JobFacts): JobFacts {
+  const no = (why: string): never => { throw new Refused(why); };
+  const years = [x.yearsFrom, x.yearsTo].filter((n) => n !== null), short = (s: string | null, what: string) => ((t) => (t.length > 120 ? no(`Keep ${what} to 120 characters.`) : t || null))((s ?? "").trim().replace(/\s+/g, " "));
+  if (x.takes && !Object.hasOwn(KIND_LABEL, x.takes)) no("Choose who the job is for from the list.");
+  if (x.workMode && !Object.hasOwn(WORK_MODES, x.workMode)) no("Choose a work mode from the list.");
+  if (years.some((n) => !Number.isInteger(n) || n < 0 || n > 60)) no("Enter the years of experience as whole numbers from 0 to 60.");
+  if (x.yearsFrom !== null && x.yearsTo !== null && x.yearsFrom > x.yearsTo) no("The years of experience end before they start.");
+  if (x.takes === "FRESHER" && years.some((n) => n > 0)) no("A job for freshers asks for no years of experience.");
+  const all = x.skills.map((s) => s.trim().replace(/\s+/g, " ")).filter(Boolean), skills = all.filter((s, i) => all.findIndex((o) => o.toLowerCase() === s.toLowerCase()) === i);
+  if (skills.length > 20 || skills.some((s) => s.length > 60)) no("Give up to 20 key skills, each up to 60 characters.");
+  return { takes: x.takes, yearsFrom: x.yearsFrom, yearsTo: x.yearsTo, workMode: x.workMode, skills, education: short(x.education, "the education"), payShown: short(x.payShown, "the pay") };
+}
 
 const NEXT: Record<OpeningState, OpeningState[]> = { DRAFT: ["OPEN"], OPEN: ["PAUSED", "CLOSED"], PAUSED: ["OPEN", "CLOSED"], CLOSED: ["OPEN"] };
 const PLACES = [["entityId", "LEGAL_ENTITY"], ["locationId", "LOCATION"], ["departmentId", "DEPARTMENT"]] as const satisfies [keyof OpeningInput, Kind][];
@@ -51,7 +66,9 @@ export async function diskUsed(): Promise<number> {
   return Number(bytes) / ((Number(process.env.DATABASE_DISK_GB) || 5) * 1024 ** 3);
 }
 export const FULL = 0.85;
-export const databaseFull = async () => (await diskUsed()) >= FULL;
+/** Profiles for no job stop earlier, so that whoever floods us with them can't shut out the people who apply. */
+export const FULL_OF_PROFILES = 0.6;
+export const databaseFull = async (at = FULL) => (await diskUsed()) >= at;
 
 const log = (tx: Tx, actor: Actor, action: string, id: string, meta: Prisma.InputJsonObject = {}) =>
   tx.auditLog.create({ data: { actorId: actor.id, action: `opening.${action}`, entity: "opening", entityId: id, meta } });
@@ -69,6 +86,7 @@ export async function saveOpening(actor: Actor, id: string | null, x: OpeningInp
   if (x.employmentType && !Object.hasOwn(TYPE_LABEL, x.employmentType)) throw new Refused("Choose an employment type from the list.");
   if (!Number.isInteger(x.places) || x.places < 1 || x.places > 1000) throw new Refused("Enter how many places there are, from 1 to 1,000.");
   if (x.lastDay && !isDay(x.lastDay)) throw new Refused("Enter the last day to apply as a real date.");
+  const facts = x.facts && checkFacts(x.facts);
   return prisma.$transaction(async (tx) => {
     const was = id === null ? null : await holdOpening(tx, id);
     // What it already has may stay, though retired or past since.
@@ -81,7 +99,7 @@ export async function saveOpening(actor: Actor, id: string | null, x: OpeningInp
     if (was && was.state !== "DRAFT" && !(description && x.locationId)) throw new Refused(UNREADY);
     const data = {
       description, entityId: x.entityId, locationId: x.locationId, departmentId: x.departmentId, employmentType: x.employmentType, places: x.places,
-      lastDay: x.lastDay && new Date(x.lastDay), activeAt: new Date(),
+      lastDay: x.lastDay && new Date(x.lastDay), activeAt: new Date(), ...facts,
     };
     if (was) {
       await tx.drive.update({ where: { id: was.driveId }, data: { title, roleId: x.roleId } });

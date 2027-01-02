@@ -125,3 +125,12 @@ test("somebody with an account or waiting, who then applies, is still one row, o
   assert.equal((await only("r1", "all")).jobs.length, 1, "found by what only the account has, with the job all the same");
   assert.deepEqual(await names(made({ openings: [], organisations: ["north"] }), "experienced", "nila"), [], "a job they can't see says nothing");
 });
+
+test("a fresher says so, waiting or in a job (apply-page FR-9)", opts, async () => {
+  const fresh = async (q: string) => (await asHome(() => listCandidates(hr, { tab: "all", q, page: 1 }))).rows[0].fresher;
+  assert.deepEqual([await fresh("two jobs"), await fresh("wait@")], [false, false]);
+  await d.query(`UPDATE "Prospect" SET kind = 'FRESHER' WHERE name = 'Wait Ing'`);
+  await d.query(`UPDATE "Application" SET kind = 'FRESHER' WHERE name = 'Two Jobs'`);
+  await d.query(`UPDATE "Application" SET kind = 'EXPERIENCED' WHERE name = 'Bo Oks'`);
+  assert.deepEqual([await fresh("two jobs"), await fresh("wait@"), await fresh("bo oks")], [true, true, false]);
+});

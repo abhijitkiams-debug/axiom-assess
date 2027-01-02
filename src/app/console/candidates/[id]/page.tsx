@@ -11,8 +11,11 @@ import { offersFor } from "@/lib/offers/access";
 import { LIVE, OFFER_LABEL, OFFER_TONE } from "@/lib/offers/terms";
 import { viewerFor } from "@/lib/people/access";
 import { jobsFor } from "@/lib/openings/resume";
+import { fromStudent } from "@/lib/candidates/profile";
+import { lastTold, personOf } from "@/lib/candidates/told";
 import { REC_LABEL, avgRating, type Recommendation } from "@/lib/interviews";
 import { CONSOLE_ROLES, isSuperAdmin, isTeamRole, manages, sees } from "@/lib/access";
+import CandidateProfile from "@/components/CandidateProfile";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import ResetPasswordButton from "@/components/ResetPasswordButton";
 import { HrResumeUpload, JobRolesEditor } from "@/components/StudentHrTools";
@@ -22,7 +25,7 @@ import { loadCandidateView, teamAssessmentIds } from "@/lib/access-server";
 import { loadComments } from "@/lib/comments-server";
 import { CommentThread } from "@/components/CommentThread";
 import { EMPTY_PROFILE, ProfileInput, type Profile } from "@/lib/profile";
-import { Badge, Card, Empty, PageHeader, fmtDate, statusTone } from "@/components/ui";
+import { Badge, Card, Empty, fmtDate, statusTone } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -64,65 +67,21 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
     const r = ProfileInput.safeParse({ phone: row.phone ?? "", summary: row.summary, links: row.links, education: row.education, experience: row.experience, skills: row.skills });
     if (r.success) p = r.data; // bad stored data falls back to an empty profile
   }
-  const empty = !p.phone && !p.summary && !p.links.length && !p.education.length && !p.experience.length && !p.skills.length;
+  // Their own profile, or what they last told a job this reader sees.
+  const told = await lastTold(jobs.map((j) => j.id), row, p);
+  const own = fromStudent({ name: c.name, email: team ? null : c.email, phone: null, updated: row?.updatedAt ?? null }, p, resume && { name: resume.name, size: resume.size, href: `/api/resume/${encodeURIComponent(params.id)}` });
+  const person = told ? { ...(await personOf(u, told, told.opening, `/api/application-files/${told.id}`)), name: c.name, email: own.email, ...(team && { phone: own.phone }) } : own;
 
   return (
     <>
-      <PageHeader
-        kicker="Candidate"
-        title={c.name}
-        subtitle={team ? undefined : `${c.email ?? "—"} · ${c.college ? `${c.college.name} · ${c.department ?? "—"} · batch ${c.batch ?? "—"}` : "no organisation"}${c.active ? "" : " · disabled"}`}
-        actions={hr && <>
+      <p className="kicker mb-4">Candidate</p>
+      <CandidateProfile p={person} empty="No profile yet. It appears here once the candidate fills it in."
+        under={<>{!team && <span>{c.college ? `${c.college.name} · ${c.department ?? "—"} · batch ${c.batch ?? "—"}` : "No organisation"}</span>}{!team && !c.active && <Badge tone="red">Disabled</Badge>}</>}
+        tools={hr && <>
           <ResetPasswordButton action={resetPassword.bind(null, params.id)} />
           <ActionButton action={toggleUser.bind(null, params.id)} confirm={c.active ? "Disable this candidate?" : "Re-enable this candidate?"}>{c.active ? "Disable" : "Enable"}</ActionButton>
         </>}
-      />
-      <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
-        <div className="space-y-6">
-          <Card title="Profile">
-            {empty ? (
-              <p className="text-sm text-ink-500">No profile yet. It appears here once the candidate fills it in.</p>
-            ) : (
-              <div className="space-y-5 text-sm text-ink-700">
-                {p.summary && <p className="whitespace-pre-line leading-relaxed">{p.summary}</p>}
-                {p.phone && <div><div className="label">Phone</div>{p.phone}</div>}
-                {p.links.length > 0 && (
-                  <div><div className="label">Links</div>
-                    <ul>{p.links.map((l) => <li key={l}><a href={l} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 hover:underline">{l}</a></li>)}</ul>
-                  </div>
-                )}
-                {p.education.length > 0 && (
-                  <div><div className="label">Education</div>
-                    <ul className="space-y-1">{p.education.map((e, i) => (
-                      <li key={i}><span className="font-medium text-ink-900">{e.institution}</span>{[e.degree, e.field].filter(Boolean).length > 0 && ` · ${[e.degree, e.field].filter(Boolean).join(", ")}`}{(e.startYear || e.endYear) && ` · ${e.startYear ?? ""}–${e.endYear ?? ""}`}{e.score && ` · ${e.score}`}</li>
-                    ))}</ul>
-                  </div>
-                )}
-                {p.experience.length > 0 && (
-                  <div><div className="label">Experience</div>
-                    <ul className="space-y-2">{p.experience.map((e, i) => (
-                      <li key={i}><span className="font-medium text-ink-900">{e.organisation}</span>{e.title && ` · ${e.title}`}{(e.start || e.end) && ` · ${e.start}–${e.end}`}{e.description && <p className="whitespace-pre-line text-ink-500">{e.description}</p>}</li>
-                    ))}</ul>
-                  </div>
-                )}
-                {p.skills.length > 0 && (
-                  <div><div className="label">Skills</div><div className="flex flex-wrap gap-1.5">{p.skills.map((s) => <Badge key={s}>{s}</Badge>)}</div></div>
-                )}
-              </div>
-            )}
-          </Card>
-          {view === "full" && (
-            <Card title="Comments" pad={false}>
-              <CommentThread
-                candidateId={params.id}
-                comments={thread.rows}
-                attemptOptions={attempts.map((a) => ({ id: a.id, label: `${a.assessment.title} · ${fmtDate(a.startedAt, false)}` }))}
-                olderHref={thread.olderBefore ? `?before=${encodeURIComponent(thread.olderBefore)}` : undefined}
-              />
-            </Card>
-          )}
-        </div>
-        <div className="space-y-6">
+        side={<>
           {offers && (viewer?.scope || offers.length > 0) && (
             <Card title="Offers">
               {offers.length > 0 && <ul className="mb-3 space-y-2 text-sm">{offers.map((o) => <li key={o.id}>{o.mayOpen && <Link href={`/console/offers/${o.id}`} className="mr-2 font-semibold text-brand-700 hover:underline">Open offer</Link>}<Badge tone={OFFER_TONE[o.state]}>{OFFER_LABEL[o.state]}</Badge></li>)}</ul>}
@@ -216,8 +175,17 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
               </ul>
             )}
           </Card>}
-        </div>
-      </div>
+          {view === "full" && (
+            <Card title="Comments" pad={false}>
+              <CommentThread
+                candidateId={params.id}
+                comments={thread.rows}
+                attemptOptions={attempts.map((a) => ({ id: a.id, label: `${a.assessment.title} · ${fmtDate(a.startedAt, false)}` }))}
+                olderHref={thread.olderBefore ? `?before=${encodeURIComponent(thread.olderBefore)}` : undefined}
+              />
+            </Card>
+          )}
+        </>} />
       {isSuperAdmin(u) && (
         <Card title="Delete candidate" className="mt-6">
           <DeleteForever action={deleteCandidate} id={params.id} expected={c.loginId ?? c.email ?? ""}>

@@ -14,7 +14,7 @@ import { sightOf } from "../sight";
 import { factsOf, NO_FACTS, type Facts } from "./facts";
 
 export type Tab = "all" | "experienced";
-export type Row = { kind: "account" | "applied" | "waiting"; id: string; name: string; email: string | null; phone: string | null; student: boolean; organisation: string | null; active: boolean; href: string; facts: Facts; jobs: { id: string; href: string; title: string; stage: Stage }[] };
+export type Row = { kind: "account" | "applied" | "waiting"; id: string; name: string; email: string | null; phone: string | null; student: boolean; organisation: string | null; active: boolean; href: string; fresher: boolean; facts: Facts; jobs: { id: string; href: string; title: string; stage: Stage }[] };
 type Found = { kind: Row["kind"]; id: string; ids: string[]; name: string; email: string | null; phone: string | null; student: boolean; organisation: string | null; active: boolean };
 
 /** Experienced people are for whoever sees openings; students alone have their own page (candidateWhere). */
@@ -51,7 +51,7 @@ export async function listCandidates(u: SessionUser, { tab, q, page, size = PAGE
   ]);
 
   const of = (k: Row["kind"]) => found.filter((f) => f.kind === k).map((f) => f.id);
-  const facts = { years: true, company: true, title: true, city: true, noticeDays: true } as const;
+  const facts = { kind: true, years: true, company: true, title: true, city: true, noticeDays: true } as const;
   const [applied, waiting] = await Promise.all([
     prisma.application.findMany({
       where: { sameAsId: null, opening: openingsOf(u), OR: [{ userId: { in: of("account") } }, { id: { in: found.flatMap((f) => f.ids) } }] },
@@ -62,9 +62,9 @@ export async function listCandidates(u: SessionUser, { tab, q, page, size = PAGE
   const stages = await stagesOf(applied.map((a) => a.id));
   const rows = found.map(({ ids, ...f }): Row => {
     const mine = applied.filter((a) => a.userId === f.id || ids.includes(a.id));
-    const told = f.kind === "waiting" ? waiting.find((w) => w.id === f.id) : mine.find((a) => a.years !== null || a.noticeDays !== null || a.company || a.title || a.city);
+    const told = f.kind === "waiting" ? waiting.find((w) => w.id === f.id) : mine.find((a) => a.kind || a.years !== null || a.noticeDays !== null || a.company || a.title || a.city);
     return {
-      ...f, facts: told ? factsOf(told) : NO_FACTS, jobs: mine.map((a) => ({ id: a.id, href: `/console/openings/${a.openingId}/${a.id}`, title: a.opening.drive.title, stage: stages.get(a.id)! })),
+      ...f, fresher: told?.kind === "FRESHER", facts: told ? factsOf(told) : NO_FACTS, jobs: mine.map((a) => ({ id: a.id, href: `/console/openings/${a.openingId}/${a.id}`, title: a.opening.drive.title, stage: stages.get(a.id)! })),
       href: f.kind === "account" ? `/console/candidates/${f.id}` : f.kind === "waiting" ? `/console/candidates/waiting/${f.id}` : `/console/openings/${mine[0]?.openingId}/${mine[0]?.id}`,
     };
   });

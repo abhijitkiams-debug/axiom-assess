@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
 import { peopleDb } from "../helpers/people";
-import { appUrl, EMPTY_PROSPECTS, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_FORM, EMPTY_PROSPECTS, hasTestDb, prismaCli } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -51,6 +51,8 @@ test("somebody deleted takes their resume along", opts, async () => {
 });
 
 test("the undo is refused while there is something to lose, and it can be applied again", opts, async () => {
+  for (const sql of EMPTY_FORM) await d.query(sql);
+  assert.equal(prismaCli(["db", "execute", "--file", "prisma/migrations/9s_apply_form/undo.sql", "--url", d.url], d.url).code, 0, "what release 35 added goes first");
   assert.match(undo().out, /people with no job yet/);
   await d.query(EMPTY_PROSPECTS[0]);
   assert.match(undo().out, /people with no job yet/, "the facts on an application would be lost too");

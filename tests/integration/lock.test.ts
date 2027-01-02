@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
-import { appUrl, EMPTY_AGENT, EMPTY_PROSPECTS, EMPTY_ROLES, EMPTY_ASSETS, EMPTY_CHART, EMPTY_HELP, EMPTY_ATTENDANCE, EMPTY_FIELD_OFFERS, EMPTY_MANDATES, EMPTY_PAPERS, EMPTY_PLAN, EMPTY_POLICIES, EMPTY_STORY, EMPTY_TIMES, hasTestDb, prismaCli, run, testDb, type TestDb } from "../helpers/test-db";
+import { appUrl, EMPTY_AGENT, EMPTY_FORM, EMPTY_PROSPECTS, EMPTY_ROLES, EMPTY_ASSETS, EMPTY_CHART, EMPTY_HELP, EMPTY_ATTENDANCE, EMPTY_FIELD_OFFERS, EMPTY_MANDATES, EMPTY_PAPERS, EMPTY_PLAN, EMPTY_POLICIES, EMPTY_STORY, EMPTY_TIMES, hasTestDb, prismaCli, run, testDb, type TestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
@@ -27,7 +27,7 @@ const FIELD_OFFER_TABLES = ["OfferPay", "FirstVisit", "Replacement"];
 const PAPER_TABLES = ["FieldIdentity", "Paper", "Pack"];
 const AGENT_TABLES = ["AgentAsk", "AgentMessage", "WorkReminder"];
 const ROLE_TABLES = ["StaffRole", "StaffAccess", "OpeningPerson"];
-const PROSPECT_TABLES = ["ProspectFile", "Prospect"];
+const PROSPECT_TABLES = ["ProspectFile", "Prospect", "FormField"];
 const KEPT = ["AssetEntry", "HelpEntry", "HelpFile", "Mark", "Sheet", "SheetDay", "PolicyVersion", "PolicyAcceptance"];
 const OPENING_TABLES = ["Referral", "ApplicationFile", "Application", "Opening"];
 
@@ -57,7 +57,7 @@ before(async () => {
 after(async () => { for (const c of clients.values()) await c.$disconnect(); await d?.drop(); });
 
 test("the fixture covers every company table", opts, async () => {
-  assert.equal(tables.length, 109, "2 for people with no job yet, 27 tables, SupportAccess, 9 for employees, 6 for offers, 4 for openings, 11 for leave, 4 for probation and exit, 8 for attendance, 3 for rosters, 5 for policies and letters, 5 for desks and items, 4 for the helpdesk, 1 for photos 2 for the hiring plan and 1 for interview hours, 4 for mandates, 3 for field offers, 3 for papers, 3 for the agent, 3 for roles");
+  assert.equal(tables.length, 110, "1 for the application form, 2 for people with no job yet, 27 tables, SupportAccess, 9 for employees, 6 for offers, 4 for openings, 11 for leave, 4 for probation and exit, 8 for attendance, 3 for rosters, 5 for policies and letters, 5 for desks and items, 4 for the helpdesk, 1 for photos 2 for the hiring plan and 1 for interview hours, 4 for mandates, 3 for field offers, 3 for papers, 3 for the agent, 3 for roles");
   for (const t of tables) for (const c of ["home", "other"]) assert.ok(await ownerCount(`SELECT count(*) AS n FROM "${t}" WHERE "companyId" = '${c}'`) > 0, `${t} has a ${c} row`);
 });
 
@@ -101,7 +101,7 @@ test("every link to another company's record is refused, and the same link insid
     JOIN pg_class ch ON ch.oid = c.conrelid JOIN pg_class p ON p.oid = c.confrelid
     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_attribute k ON k.attrelid = c.confrelid AND k.attnum = c.confkey[1]
     WHERE c.contype = 'f' AND ch.relname <> 'SupportAccess'`);
-  assert.equal(links.length, 185, "1 for a resume of somebody with no job yet, 37, 11 for employees, 19 for offers, 12 for openings, 20 for leave, 6 for exits, 11 for attendance, 5 for rosters, 8 for policies and letters, 12 for desks and items, 9 for the helpdesk, 2 for the organisation chart 3 for the hiring plan and 1 for interview hours, 11 for mandates, 7 for field offers, 2 for papers, 4 for the agent, 4 for roles");
+  assert.equal(links.length, 186, "1 for the application form, 1 for a resume of somebody with no job yet, 37, 11 for employees, 19 for offers, 12 for openings, 20 for leave, 6 for exits, 11 for attendance, 5 for rosters, 8 for policies and letters, 12 for desks and items, 9 for the helpdesk, 2 for the organisation chart 3 for the hiring plan and 1 for interview hours, 11 for mandates, 7 for field offers, 2 for papers, 4 for the agent, 4 for roles");
   const c = await connect("home");
   for (const l of links) {
     const [theirs] = await d.query<{ k: string }>(`SELECT "${l.key}" AS k FROM "${l.parent}" WHERE "companyId" = 'other' LIMIT 1`);
@@ -184,6 +184,9 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
   const x = await twoCompanies();
   const undo = (name = "3_lock") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/undo.sql`, "--url", x.url], x.url);
   try {
+    assert.match(undo("9s_apply_form").out, /answers to the form/, "refused while there are answers");
+    for (const sql of EMPTY_FORM) await x.query(sql);
+    assert.equal(undo("9s_apply_form").code, 0);
     assert.match(undo("9r_prospects").out, /people with no job yet/, "refused while there is one");
     for (const sql of EMPTY_PROSPECTS) await x.query(sql);
     assert.equal(undo("9r_prospects").code, 0);

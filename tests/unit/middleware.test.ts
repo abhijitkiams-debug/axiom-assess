@@ -10,7 +10,7 @@ const { pathToRegexp } = createRequire(__filename)("next/dist/compiled/path-to-r
 const goesThrough = (path: string) => config.matcher.some((m) => pathToRegexp(m).test(path));
 
 test("applying skips the middleware, and nothing else does", () => {
-  assert.equal(goesThrough("/api/apply/acme/cm123"), false);
+  for (const p of ["/api/apply/acme/cm123", "/api/apply/acme"]) assert.equal(goesThrough(p), false, p);
   for (const p of ["/api/offers", "/api/offer-files/x", "/api/application-files/x", "/api/export/applicants/x", "/api/auth/login", "/api/apply", "/api/applying/x", "/console", "/console/openings/x", "/me", "/my/team", "/account/password", "/login"]) assert.equal(goesThrough(p), true, p);
 });
 

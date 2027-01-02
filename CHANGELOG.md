@@ -4,6 +4,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- Anyone can find a job and apply without signing in: search by words and place with filters, then a form in four steps with the resume required, for freshers and for experienced people. Or leave a profile with no job in mind. HR chooses what the form asks, for all jobs or for one, and can add questions. Every candidate now opens as one clean profile, and the list of applicants can be filtered by what they said (specs/features/apply-page, release 35; ADR-018).
 - Candidates with experience: add one by one or by file, with or without a job, and find them on Candidates beside students. Someone with no job yet can go into one later; otherwise they are deleted after 12 months. Students can be added one by one too (specs/features/experienced-candidates, release 34; ADR-017).
 ### Changed
 - "College" now reads "Organisation" on every screen, message and email, and in the headings of downloads. Addresses, links already sent and rights are as before (specs/features/organisations-not-colleges, release 32).

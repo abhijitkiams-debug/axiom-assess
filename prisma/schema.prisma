@@ -615,9 +615,17 @@ model Opening {
   openedAt       DateTime? // first
   closedAt       DateTime? // last
   activeAt       DateTime      @default(now()) // when anything last happened; a year without closes it (BR-8)
+  takes          String? // FRESHER or EXPERIENCED; empty: both (apply-page FR-14, and the next six)
+  yearsFrom      Int?
+  yearsTo        Int?
+  workMode       String? // OFFICE, HYBRID or REMOTE
+  skills         String[]      @default([])
+  education      String?
+  payShown       String? // as HR typed it, for everyone to see
   createdById    String
   createdAt      DateTime      @default(now())
   applications   Application[]
+  formFields     FormField[]
   referrals      Referral[]
   mandate        Mandate?
   people         OpeningPerson[]
@@ -772,10 +780,14 @@ model Application {
   title       String?       @map("jobTitle") // "title" alone is the job's in our own SQL
   city        String?
   noticeDays  Int?
+  kind        String? // FRESHER or EXPERIENCED; empty: not asked
+  profile     Json? // Profile in src/lib/candidates/form.ts (ADR-018)
+  answers     Json? // Answer[] there, each with its question's words
+  expectedPay String? // sealed (ADR-008)
   source      String
   consentText String // the words they agreed to
   consentAt   DateTime
-  formKey     String? // one per opened form, so pressing Apply twice is one application
+  formKey    String? // one per opened form, so pressing Apply twice is one application
   statusHash  String?          @unique // of their private link; the link itself is kept nowhere
   addedById   String? // HR, when added by hand
   createdAt   DateTime         @default(now())
@@ -814,6 +826,27 @@ model Application {
   @@index([sameAsId])
   @@index([deleteOn])
   @@index([referredById])
+}
+
+/// The application form, where it differs from how it starts (apply-page, DESIGN section 1): a ready-made field, or a question of the company's own. With a job, for it alone.
+model FormField {
+  id        String    @id @default(cuid())
+  openingId String?
+  opening   Opening?  @relation(fields: [openingId], references: [id], onDelete: Cascade)
+  key       String // a ready-made field (src/lib/candidates/form.ts), or a question's own
+  rule      String // REQUIRED, OPTIONAL or OFF
+  words     String? // empty: a ready-made field, or a job's change to a question of the company
+  hint      String?
+  kind      String?
+  choices   String[]  @default([])
+  asks      String? // FRESHER or EXPERIENCED; empty: both
+  place     Int       @default(0)
+  retiredAt DateTime?
+  createdAt DateTime  @default(now())
+  companyId String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, openingId, key])
+  @@index([openingId])
 }
 
 /// An employee's own link to a job (openings FR-B1). One each.
@@ -860,7 +893,12 @@ model Prospect {
   consentText String
   consentAt   DateTime
   deleteOn    DateTime      @db.Date // 12 months after they agreed
-  addedById   String
+  kind        String? // this and the next three as in Application
+  profile     Json?
+  answers     Json?
+  expectedPay String?
+  statusHash  String?       @unique // of their private link, when they came by themselves
+  addedById   String // "site": nobody in HR
   formKey     String? // one per opened form, so pressing Save twice is one person
   createdAt   DateTime      @default(now())
   file        ProspectFile?

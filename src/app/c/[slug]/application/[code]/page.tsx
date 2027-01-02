@@ -9,6 +9,7 @@ import { ActionForm, Submit } from "@/components/forms";
 import KeepAsk from "@/components/KeepAsk";
 import { CompanyPage } from "@/components/PublicJobs";
 import { Badge, Field } from "@/components/ui";
+import { profileStatus } from "@/lib/candidates/site";
 import { clientIp } from "@/lib/client-ip";
 import { companyOfSlug } from "@/lib/company";
 import { statusOf } from "@/lib/openings/apply";
@@ -34,6 +35,23 @@ const SAYS: Record<Stage, string> = {
 export default async function Status({ params }: { params: { slug: string; code: string } }) {
   if (!(await rateLimit(`status:${clientIp(headers()) || "unknown"}`, 60, 60_000))) notFound();
   const [company, a] = await Promise.all([companyOfSlug(params.slug), statusOf(params.slug, params.code)]);
+  const left = a ? null : await profileStatus(params.slug, params.code);
+  if (company && left) return (
+    <CompanyPage company={company}>
+      <p className="text-sm text-ink-500">Sent on {showDay(left.sentOn)}</p>
+      <h1 className="mt-1 font-display text-3xl font-semibold text-ink-900">Your profile</h1>
+      <div className="card mt-8 p-6 md:p-8">
+        <Badge tone={STAGE_TONE.RECEIVED}>{STAGE_LABEL.RECEIVED}</Badge>
+        <p className="mt-3 text-ink-800">We have your profile. If we consider you for a job, you’ll see it here.</p>
+        <p className="mt-2 text-sm text-ink-500">Without a job, we delete it on {showDay(left.until)}.</p>
+      </div>
+      <ActionForm action={withdrawApplication} className="mt-8 space-y-3">
+        <input type="hidden" name="slug" value={company.slug} /><input type="hidden" name="code" value={params.code} />
+        <p className="text-sm text-ink-500">Changed your mind? Withdrawing deletes everything you sent. It can’t be undone.</p>
+        <Submit className="btn-outline btn-sm" pending="Withdrawing…" confirm="Withdraw your profile? Everything you sent is deleted, and this can’t be undone.">Withdraw profile</Submit>
+      </ActionForm>
+    </CompanyPage>
+  );
   if (!company || !a) notFound();
   const choose = a.stage === "IN_PROGRESS" && (await mayChoose(params.slug, params.code));
   const interviews = a.stage === "IN_PROGRESS" ? await throughLink(params.slug, params.code, mine) : null;

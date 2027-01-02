@@ -42,7 +42,7 @@ export function looksOnly(path: string, levels: Levels): boolean {
 }
 
 /** Addresses that are only for changing something, by what they ask for or by their page. */
-const ASKS = ["do", "edit", "ask", "no", "paper", "term"], CHANGES = /\/(new|import|upload|setup|files|opening|sign-ins|close|gaps|structure|groups|templates|ai)(\/|$)/;
+const ASKS = ["do", "edit", "ask", "no", "paper", "term"], CHANGES = /\/(new|import|upload|setup|files|opening|sign-ins|close|gaps|structure|groups|templates|ai|form)(\/|$)/;
 export const asksToChange = (href: string) => ASKS.some((k) => new URL(href, "http://x").searchParams.has(k));
 const OPEN_TO_ALL = [undefined, "", "to-send", "interviews", "waiting"];
 

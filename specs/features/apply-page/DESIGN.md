@@ -1,6 +1,6 @@
 # DESIGN: public job search, the application form and the candidate's profile (release 35)
 
-Status: Draft, for the owner's yes. Stands on release 34 (experienced-candidates): `Prospect` and the five facts.
+Status: Approved by the owner, 2027-01-02. Stands on release 34 (experienced-candidates): `Prospect` and the five facts.
 
 ## 1. What is kept where
 

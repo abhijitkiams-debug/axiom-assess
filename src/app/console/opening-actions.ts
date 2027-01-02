@@ -6,6 +6,8 @@ import { z } from "zod";
 import { HIRING_ROLES } from "@/lib/access";
 import { reachesPerson } from "@/lib/access-server";
 import { requireAccess, type SessionUser } from "@/lib/auth";
+import { QUESTION_LABEL, RULE_LABEL, type QuestionKind, type Rule } from "@/lib/candidates/form";
+import { saveForm } from "@/lib/candidates/settings";
 import { companyId, prisma } from "@/lib/db";
 import { AT_ONCE, deleteApplicants, newStatusLink, notSamePerson, samePerson, setEmail } from "@/lib/openings/applicants";
 import { addKept } from "@/lib/openings/closing";
@@ -32,7 +34,7 @@ async function stay(of: Of, work: (actor: Actor, u: SessionUser) => Promise<Acti
   const u = await requireAccess("OPENINGS", "MANAGE", ...HIRING_ROLES);
   let done: ActionResult;
   try {
-    if (!(of === "new" ? startsOpenings(u) : "opening" in of ? await reachesOpening(u, of.opening, "MANAGE") : await reachesApplications(u, of.applications, "MANAGE"))) throw new Refused(of === "new" ? "Only someone with every opening can start a new job." : `${"opening" in of ? "Opening" : "Application"} not found. Reload the page.`);
+    if (!(of === "new" ? startsOpenings(u) : "opening" in of ? await reachesOpening(u, of.opening, "MANAGE") : await reachesApplications(u, of.applications, "MANAGE"))) throw new Refused(of === "new" ? "Only someone with every opening can do that." : `${"opening" in of ? "Opening" : "Application"} not found. Reload the page.`);
     done = await work({ id: u.id, today: await companyToday() }, u);
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
@@ -50,12 +52,17 @@ async function change(of: Of, work: (actor: Actor, u: SessionUser) => Promise<st
 const page = (id: string) => `/console/openings/${encodeURIComponent(id)}?saved=1`;
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
+const years = (f: FormData, k: string) => ((s) => (s ? Number(s) : null))(text(f, k, 9));
 export async function keepOpening(_: ActionResult, f: FormData): Promise<ActionResult> {
   const id = text(f, "id", 64) || null;
   return change(id ? { opening: id } : "new", async (actor) => page(await saveOpening(actor, id, {
     title: text(f, "title", 500), roleId: text(f, "roleId", 64), description: text(f, "description", 20_000),
     entityId: text(f, "LEGAL_ENTITY", 64) || null, locationId: text(f, "LOCATION", 64) || null, departmentId: text(f, "DEPARTMENT", 64) || null,
     employmentType: (text(f, "EMPLOYMENT_TYPE", 20) || null) as EmploymentType | null, places: Number(text(f, "places", 9)), lastDay: optionalDay(f, "lastDay", "the last day to apply"),
+    facts: {
+      takes: text(f, "takes", 20) || null, yearsFrom: years(f, "yearsFrom"), yearsTo: years(f, "yearsTo"), workMode: text(f, "workMode", 20) || null,
+      skills: text(f, "skills", 2000).split(","), education: text(f, "education", 500), payShown: text(f, "payShown", 500),
+    },
   })));
 }
 
@@ -64,6 +71,23 @@ export async function moveOpening(_: ActionResult, f: FormData): Promise<ActionR
   return change({ opening: id }, async (actor) => {
     await setOpeningState(actor, id, OPENING_STATES.find((s) => s === f.get("to")) ?? refuse(WRONG));
     return page(id);
+  });
+}
+
+const rule = z.enum(Object.keys(RULE_LABEL) as [Rule, ...Rule[]]), words = z.string().max(2200);
+const FORM = z.object({
+  profiles: z.boolean(), rules: z.record(z.string().max(80), rule.nullable()), retire: z.array(z.string().max(80)).max(50),
+  questions: z.array(z.object({ key: z.string().max(80).nullable(), words, hint: words, kind: z.enum(Object.keys(QUESTION_LABEL) as [QuestionKind, ...QuestionKind[]]), choices: z.array(words).max(200), asks: z.enum(["FRESHER", "EXPERIENCED"]).nullable(), rule })).max(50),
+});
+/** What the application form asks: of everyone, or for the job named (BR-6). */
+export async function keepForm(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const id = text(f, "id", 64) || null;
+  return change(id ? { opening: id } : "new", async (actor) => {
+    let sent: unknown;
+    try { sent = JSON.parse(text(f, "form", 200_000)); } catch (e) { if (e instanceof Refused) throw e; }
+    const form = FORM.safeParse(sent);
+    await saveForm(actor, id, form.success ? form.data : refuse(WRONG));
+    return `/console/openings/${id ? `${encodeURIComponent(id)}/` : ""}form?saved=1`;
   });
 }
 

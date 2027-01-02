@@ -759,3 +759,22 @@ Remaining:
 - After going back to release 32 nobody is deleted on their day (docs/DEPLOYMENT.md).
 
 Status: independent reviews done (security, code); findings in specs/features/experienced-candidates/REVIEW.md. The fixes were reviewed by nobody but the author.
+
+## 2027-01-02: Apply, or leave a profile (release 35)
+
+Design approved by the owner on 2027-01-02 (ADR-018), with the database changes. Not live: it waits for the lawyer's yes to the consent's words. Findings and fixes: `specs/features/apply-page/REVIEW.md`.
+
+Change: anyone may leave a profile without a job at `POST /api/apply/[slug]`; an application carries a profile, answers and, if HR asks, the expected salary; HR decides what is asked.
+
+| Threat | Mitigation |
+|---|---|
+| Flooding | Limits for each address and each company, counted apart from applications'. Profiles stop at 60% of the disk, applications at 85%. Five files are checked at once at most |
+| Hostile content | The server checks every field against the form as it is now: kind, length, number, and nothing unknown. Resumes by content, sealed. Words are only ever shown as text; a download can't start a formula |
+| Finding out who is known here | The answer is the same for an email we know and one we don't |
+| The private link | 32 random bytes, kept as a fingerprint. It shows the company and the day, not what was sent |
+| Expected salary | Off at first. Sealed, each for its own row. Seen by Company Admin, HR, and a role with the salary tick; never by interviewers, in no filter |
+| Another company's questions or people | The company lock on the new table; the two-company test on every new page, action and route |
+| Consent | The words shown are the words kept. A company without a name takes no profiles |
+| Keeping it too long | 12 months without a job, then deleted with the resume; withdrawn, at once |
+
+Accepted: requests with nothing in them can use up a company's hour for everyone; the limits are there to protect the server. The short form from before is taken for one release (TECH_DEBT 21). No outside test has been done.

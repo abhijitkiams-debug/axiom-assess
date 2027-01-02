@@ -44,6 +44,10 @@ specs, code names and UI text.
 | Opening | A job people can apply to. It runs on a drive of its own. Staff see "Job". | `Opening` |
 | Applicant | Someone who applied and has no account yet. A candidate once HR moves them into round 1. | `Application` |
 | Person with no job yet | Someone with experience whom HR added before there was a job for them. Goes into a job later, or is deleted after 12 months. | `Prospect` |
+| Profile | What somebody told about themselves on the public form: headline, skills, jobs, education and so on. HR reads it on the candidate's page. | `Application.profile`, `Prospect.profile` |
+| Fresher, Experienced | The two kinds of person the form asks. Each is asked what fits. | `kind` |
+| Question | Something a company adds to its form, for every job or for one. Retired, it is asked no more; earlier answers stay. | `FormField` |
+| Expected salary | What a person hopes to earn in a year. Off until HR asks for it; read by HR and by roles with the salary tick. | `expectedPay` |
 | Notice period | The days someone must still work where they are now. 0 means they can join at once. | `noticeDays` |
 | Status link | The private address where an applicant sees job, date and stage, and can withdraw. | `Application.statusHash` |
 | Turn down | HR stops an applicant, with a reason only HR sees. Can be undone. | `Application.stoppedAt`, `reason` |

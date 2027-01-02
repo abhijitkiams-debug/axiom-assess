@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "../console/actions";
+import { withdrawProfile } from "@/lib/candidates/site";
 import { clientIp } from "@/lib/client-ip";
 import { choices, tell, throughLink, type Choices } from "@/lib/interview-times/mine";
 import { withdraw } from "@/lib/openings/apply";
@@ -47,10 +48,10 @@ export async function timesByLink(slug: string, code: string, id: string): Promi
   return (await throughLink(String(slug), String(code).slice(0, 100), (who) => choices(who, String(id)))) ?? GONE;
 }
 
-/** Public: whoever holds the status link may withdraw that application (openings FR-A7). */
+/** Public: whoever holds the status link may withdraw that application (openings FR-A7), or the profile they left (apply-page FR-5). */
 export async function withdrawApplication(_: ActionResult, f: FormData): Promise<ActionResult> {
   const [slug, code] = [String(f.get("slug") ?? ""), String(f.get("code") ?? "").slice(0, 100)];
   if (!(await rateLimit(`status:${clientIp(headers()) || "unknown"}`, 60, 60_000))) return { error: "Too many tries. Wait a minute, then try again." };
-  if (!(await withdraw(slug, code))) return { error: "That can't be done any more. Reload the page to see where you stand." };
+  if (!(await withdrawProfile(slug, code)) && !(await withdraw(slug, code))) return { error: "That can't be done any more. Reload the page to see where you stand." };
   redirect(`/c/${encodeURIComponent(slug)}/jobs?withdrew=1`);
 }

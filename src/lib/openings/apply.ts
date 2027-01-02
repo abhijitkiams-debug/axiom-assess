@@ -1,9 +1,11 @@
 /** The public door: the jobs anyone may see, applying, and where you stand (openings, DESIGN section 4). Nobody here is signed in. */
 import { createHash, randomUUID } from "node:crypto";
-import type { Application } from "@prisma/client";
+import type { Application, Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { addedWords, candidateWords } from "../agent/setup";
 import { factsFrom, NO_FACTS } from "../candidates/facts";
+import { checkForm, formOf, KIND_LABEL, webAddress, WORK_MODES, type Errors, type Form, type Kind, type Sent } from "../candidates/form";
+import { NO_TOLD, settingsOf, toldIn, type toldOf } from "../candidates/told";
 import { clientIp } from "../client-ip";
 import { companyOfSlug, type PublicCompany } from "../company";
 import { prisma, runAs } from "../db";
@@ -20,7 +22,7 @@ import { rateLimit } from "../ratelimit";
 import { safeFileName, sniffResume, withExtension, type ResumeKind } from "../resume";
 import { sealBytes } from "../secrets";
 import { fingerprint, stagesOf } from "./applicants";
-import { COUNTS, databaseFull, holdOpening, OF_MANDATE, refuseFilled, refuseMandate, takesApplications } from "./openings";
+import { COUNTS, databaseFull, holdOpening, OF_MANDATE, placesFilled, refuseFilled, refuseMandate, takesApplications } from "./openings";
 import { creditFor, referrerOf } from "./referrals";
 import { OWN_SITE, REFERRED, SOURCES, type Stage } from "./state";
 
@@ -29,42 +31,43 @@ export const APPLY_LIMIT = { address: 20, company: 300 }; // an hour
 
 /* The jobs */
 
-export type PublicJob = { id: string; title: string; location: string | null; department: string | null; type: string | null; description: string; lastDay: Day | null };
+export type PublicJob = {
+  id: string; title: string; location: string | null; department: string | null; type: string | null; description: string; lastDay: Day | null;
+  takes: string | null; yearsFrom: number | null; yearsTo: number | null; workMode: string | null; skills: string[]; education: string | null; pay: string | null; left: number; since: Date | null; // places left; when it first opened
+};
 const JOB = {
-  id: true, description: true, employmentType: true, lastDay: true, state: true, places: true, mandate: OF_MANDATE, drive: { select: { title: true, _count: COUNTS } }, location: { select: { name: true } }, department: { select: { name: true } },
+  id: true, description: true, employmentType: true, lastDay: true, state: true, places: true, takes: true, yearsFrom: true, yearsTo: true, workMode: true, skills: true, education: true, payShown: true, openedAt: true,
+  mandate: OF_MANDATE, drive: { select: { title: true, _count: COUNTS } }, location: { select: { name: true } }, department: { select: { name: true } },
 } as const;
-type Row = { id: string; description: string; employmentType: string | null; lastDay: Date | null; drive: { title: string }; location: { name: string } | null; department: { name: string } | null };
-const shown = (o: Row): PublicJob => ({
+const shown = (o: Prisma.OpeningGetPayload<{ select: typeof JOB }>): PublicJob => ({
   id: o.id, title: o.drive.title, location: o.location?.name ?? null, department: o.department?.name ?? null, type: o.employmentType && TYPE_LABEL[o.employmentType as EmploymentType],
   description: o.description, lastDay: o.lastDay && toDay(o.lastDay),
+  takes: o.takes && KIND_LABEL[o.takes as Kind], yearsFrom: o.yearsFrom, yearsTo: o.yearsTo, workMode: o.workMode && WORK_MODES[o.workMode as keyof typeof WORK_MODES], skills: o.skills, education: o.education, pay: o.payShown,
+  left: Math.max(0, o.places - placesFilled(o)), since: o.openedAt,
 });
 
-/** The jobs open today, newest first; with `q`, those that have each of its words. Null: no such company. */
-export async function openJobs(slug: string, q = ""): Promise<{ company: PublicCompany; jobs: PublicJob[] } | null> {
+/** The jobs open today, newest first. Null: no such company. */
+export async function openJobs(slug: string): Promise<{ company: PublicCompany; jobs: PublicJob[] } | null> {
   const company = await companyOfSlug(slug);
   if (!company) return null;
-  return runAs(company.id, async () => ({ company, jobs: await jobsToday(q) }));
+  return runAs(company.id, async () => ({ company, jobs: await jobsToday() }));
 }
 /** The same for the company at hand, also for its employees to refer someone to. */
-export async function jobsToday(q = ""): Promise<PublicJob[]> {
+export async function jobsToday(): Promise<PublicJob[]> {
   const today = await companyToday();
   const rows = await prisma.opening.findMany({ where: { state: "OPEN" }, select: JOB, orderBy: [{ openedAt: "desc" }, { id: "asc" }] });
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return rows.filter((o) => takesApplications(o, today)).map(shown).filter((j) => {
-    const all = [j.title, j.location, j.department, j.type].join(" ").toLowerCase();
-    return words.every((w) => all.includes(w));
-  });
+  return rows.filter((o) => takesApplications(o, today)).map(shown);
 }
 
 /** One job, open or closed. A draft or a paused one is not there. `ref`: the code of an employee's link, to name them. */
-export async function jobFor(slug: string, id: string, ref?: string): Promise<{ company: PublicCompany; job: PublicJob; open: boolean; referrer: string | null; consent: string } | null> {
+export async function jobFor(slug: string, id: string, ref?: string): Promise<{ company: PublicCompany; job: PublicJob; open: boolean; referrer: string | null; consent: string; form: Form; today: Day } | null> {
   const company = isId(id) ? await companyOfSlug(slug) : null;
   if (!company) return null;
   return runAs(company.id, async () => {
     const o = await prisma.opening.findFirst({ where: { id, state: { in: ["OPEN", "CLOSED"] }, mandate: null }, select: JOB });
     if (!o) return null;
     const today = await companyToday();
-    return { company, job: shown(o), open: takesApplications(o, today), referrer: (await referrerOf(id, ref, today))?.name ?? null, consent: consentFor(company.name, (await addedWords()) !== null) };
+    return { company, job: shown(o), open: takesApplications(o, today), referrer: (await referrerOf(id, ref, today))?.name ?? null, consent: consentFor(company.name, (await addedWords()) !== null), form: formOf(await settingsOf(id), o), today };
   });
 }
 
@@ -104,77 +107,110 @@ export function phoneFrom(f: FormData): string | null {
 }
 function linkFrom(f: FormData): string | null {
   const s = text(f, "link", 300);
-  if (!s) return null;
-  const url = /^[a-z][a-z\d+.-]*:/i.test(s) ? s : `https://${s}`;
-  if (!URL.canParse(url)) return refuse("Enter the link as a web address, such as linkedin.com/in/yourname.");
-  const u = new URL(url);
-  return /^https?:$/.test(u.protocol) && u.hostname.includes(".") && !u.username && !u.password ? u.href : refuse("Enter the link as a web address, such as linkedin.com/in/yourname.");
+  return s ? webAddress(s) ?? refuse("Enter the link as a web address, such as linkedin.com/in/yourname.") : null;
 }
 
-type Answer = { link: string } | { error: string; status: number };
+/** `fields`: what to mend, by field, and the form as it is now, which may have changed since they opened it. */
+export type Answer = { link: string } | { error: string; status: number; fields?: Errors; form?: Form };
 const no = (error: string, status: number): Answer => ({ error, status });
-const NOT_THERE = no("This job was not found.", 404);
+const RELOAD = "Reload the page, then send it again.";
 const SHUT = "This job isn't taking applications.";
-const BUSY = "Many people are applying right now. Wait a minute, then press Apply again.";
+const BUSY = "Many people are applying right now. Wait a minute, then send it again.";
+/** It is taken no more. */
+export class Closed extends Refused {}
+class Mend extends Refused { constructor(readonly fields: Errors, readonly form: Form) { super("Some of this needs another look."); } }
 /** Files are checked one at a time, HR's offer letters in the same line, so only a few from outside may stand in it. */
 const CHECKS_AT_ONCE = 5;
 let checking = 0;
 
-/** Someone applies. The cheapest check comes first, and nothing about an email we may know is looked up or said (BR-2). */
-export async function apply(slug: string, openingId: string, req: Request): Promise<Answer> {
-  const busy = no("Too many applications from here. Try again in an hour.", 429);
-  if (!(await rateLimit(`apply:${clientIp(req.headers) || "unknown"}`, APPLY_LIMIT.address, HOUR))) return busy;
-  const company = isId(openingId) ? await companyOfSlug(slug) : null;
-  if (!company) return NOT_THERE;
-  if (!(await rateLimit(`apply-company:${company.id}`, APPLY_LIMIT.company, HOUR))) return busy;
+/** The way in for anyone: to apply, or to leave a profile (candidates/site.ts). The cheapest check comes first, and nothing about an email we may know is looked up or said (BR-2). */
+export async function door(slug: string, req: Request, x: { name: string; limit: { address: number; company: number }; full?: number; notThere: string; there: () => Promise<boolean>; take: (company: PublicCompany, f: FormData) => Promise<string> }): Promise<Answer> {
+  const busy = no("Too many applications from here. Try again in an hour.", 429), notThere = no(x.notThere, 404);
+  if (!(await rateLimit(`${x.name}:${clientIp(req.headers) || "unknown"}`, x.limit.address, HOUR))) return busy;
+  const company = await companyOfSlug(slug);
+  if (!company) return notThere;
+  if (!(await rateLimit(`${x.name}-company:${company.id}`, x.limit.company, HOUR))) return busy;
   return runAs(company.id, async () => {
-    const o = await prisma.opening.findUnique({ where: { id: openingId }, select: { state: true } });
-    if (!o || o.state === "DRAFT") return NOT_THERE;
-    if (await databaseFull()) return no("Applications can't be saved right now. Try again later.", 503);
+    if (!(await x.there())) return notThere;
+    if (await databaseFull(x.full)) return no("This can't be saved right now. Try again later.", 503);
     const f = await readForm(req);
     if (!(f instanceof FormData)) return no(f.error, f.status);
-    if ([...f].length > 20) return no("Reload the page, then apply again.", 400); // the form has ten; thousands would hold up the server below
+    if ([...f].length > 20 || text(f, "trap", 10_000)) return no(RELOAD, 400); // the form has ten; thousands would hold up the server below. Nobody sees the trap
     // The database can't hold this character, and nobody types it.
     for (const [k, v] of [...f]) if (typeof v === "string" && v.includes("\0")) f.set(k, v.replaceAll("\0", ""));
     try {
-      return { link: `/c/${company.slug}/application/${await take(company, openingId, f)}` };
+      return { link: `/c/${company.slug}/application/${await x.take(company, f)}` };
     } catch (e) {
-      if (e instanceof Refused) return no(e.message, e.message === SHUT ? 409 : e.message === BUSY ? 503 : 400);
+      if (e instanceof Mend) return { error: e.message, status: 400, fields: e.fields, form: e.form };
+      if (e instanceof Refused) return no(e.message, e instanceof Closed ? 409 : e.message === BUSY ? 503 : 400);
       throw e;
     }
   });
 }
 
+/** The 32 random bytes the browser made for this form. */
+export const formKeyIn = (f: FormData) => { const key = text(f, "key", 100); return /^[\w-]{43}$/.test(key) ? key : refuse(RELOAD); };
+
+const MOST_TYPED = 150_000; // everything a form can hold, filled to its limits, is half of this
+/** What somebody sent about themselves, checked against the form as it is now. `older`: also from a page opened before release 35, which has no `form` and shows one line. */
+export async function sentBy(f: FormData, form: Form, today: Day, { older }: { older: boolean }): Promise<{ typed: { name: string; email: string; phone: string; link: string | null; note: string | null }; told: Sent | null; resume: Resume }> {
+  const name = () => nameFrom(f, "Enter your name."), mail = () => email(f, "email") ?? refuse("Enter your email address."), phone = () => phoneFrom(f) ?? refuse("Enter your phone number.");
+  const agreed = () => text(f, "consent", 10) || refuse("Tick the box to agree, then send it.");
+  const resume = () => {
+    if (checking >= CHECKS_AT_ONCE) return refuse(BUSY);
+    checking++;
+    return readResume(f.get("file"), 8_000).finally(() => checking--);
+  };
+  if (older && !f.has("form")) {
+    agreed();
+    return { typed: { name: name(), email: mail(), phone: phone(), link: linkFrom(f), note: text(f, "note", 2000) || null }, told: null, resume: await resume() };
+  }
+  const raw = f.get("form"), fields: Errors = {};
+  if (typeof raw !== "string" || raw.length > MOST_TYPED) return refuse(RELOAD);
+  let said: unknown;
+  try { said = JSON.parse(raw); } catch { return refuse(RELOAD); }
+  const mend = (at: string) => (e: unknown) => { if (!(e instanceof Refused) || e.message === BUSY) throw e; fields[at] = e.message; return ""; };
+  const each = (at: string, go: () => string) => { try { return go(); } catch (e) { return mend(at)(e); } };
+  const typed = { name: each("name", name), email: each("email", mail), phone: each("phone", phone), link: null };
+  each("consent", agreed);
+  const file = f.get("file"), checked = checkForm(form, said, today);
+  if (!(file instanceof File) || !file.size) fields.file = "Add your resume, as a PDF or Word file.";
+  if ("errors" in checked) throw new Mend({ ...fields, ...checked.errors }, form);
+  if (Object.keys(fields).length) throw new Mend(fields, form);
+  const read = await resume().catch((e) => { mend("file")(e); throw new Mend(fields, form); }); // last, as it takes the longest
+  return { typed: { ...typed, note: checked.data.note }, told: checked.data, resume: read };
+}
+
+/** Someone applies for a job. */
+export const apply = (slug: string, openingId: string, req: Request): Promise<Answer> => door(slug, req, {
+  name: "apply", limit: APPLY_LIMIT, notThere: "This job was not found.",
+  there: async () => isId(openingId) && !!(await prisma.opening.count({ where: { id: openingId, state: { not: "DRAFT" } } })),
+  take: (company, f) => take(company, openingId, f),
+});
+
 async function take(company: PublicCompany, openingId: string, f: FormData): Promise<string> {
-  const key = text(f, "key", 100);
-  if (!/^[\w-]{43}$/.test(key)) return refuse("Reload the page, then apply again.");
+  const key = formKeyIn(f);
   // Both come from the 32 random bytes the browser made for this form, and only their fingerprints are kept. So the same form sent twice gets the same link.
   const code = createHash("sha256").update(`status:${openingId}:${key}`).digest("base64url");
   const formKey = fingerprint(key);
   const sent = (tx: Pick<Tx, "application"> = prisma) => tx.application.count({ where: { openingId, formKey } });
   if (await sent()) return code;
 
-  if (!takesApplications(await prisma.opening.findUniqueOrThrow({ where: { id: openingId }, select: { state: true, lastDay: true, places: true, mandate: OF_MANDATE, drive: { select: { _count: COUNTS } } } }), await companyToday())) return refuse(SHUT);
-  if (!text(f, "consent", 10)) return refuse("Tick the box to agree, then apply.");
-  const id = randomUUID();
-  const typed = {
-    name: nameFrom(f, "Enter your name."), email: email(f, "email") ?? refuse("Enter your email address."), phone: phoneFrom(f) ?? refuse("Enter your phone number."),
-    link: linkFrom(f), note: text(f, "note", 2000) || null,
-  };
+  const today = await companyToday(), job = await prisma.opening.findUniqueOrThrow({ where: { id: openingId }, select: { id: true, takes: true, state: true, lastDay: true, places: true, mandate: OF_MANDATE, drive: { select: { _count: COUNTS } } } });
+  if (!takesApplications(job, today)) throw new Closed(SHUT);
+  const { typed, told, resume } = await sentBy(f, formOf(await settingsOf(openingId), job), today, { older: true }), id = randomUUID();
   // An employee's own link, or one of someone who has left, counts for nothing, and nobody is told (BR-2).
-  const referredBy = await referrerOf(openingId, f.get("ref"), await companyToday(), typed.email);
+  const referredBy = await referrerOf(openingId, f.get("ref"), today, typed.email);
   const data = {
-    id, openingId, formKey, statusHash: fingerprint(code), ...typed, referredById: referredBy?.id ?? null,
+    id, openingId, formKey, statusHash: fingerprint(code), ...typed, ...toldIn(told, id), referredById: referredBy?.id ?? null,
     source: referredBy ? REFERRED : Object.entries(SOURCES).find(([k]) => k === f.get("from"))?.[1] ?? OWN_SITE, consentText: await consentGiven(company.name, text(f, "consent", 10)), consentAt: new Date(),
   };
-  if (checking >= CHECKS_AT_ONCE) return refuse(BUSY);
-  checking++;
-  const file = sealResume(await readResume(f.get("file"), 8_000).finally(() => checking--), id);
+  const file = sealResume(resume, id);
 
   return prisma.$transaction(async (tx) => {
     const o = await holdOpening(tx, openingId); // from here it can't close, and a second press waits
     if (await sent(tx)) return code;
-    if (!takesApplications(o, await companyToday())) throw new Refused(SHUT);
+    if (!takesApplications(o, await companyToday())) throw new Closed(SHUT);
     await tx.application.create({ data: { ...data, file: { create: file } }, select: { id: true } });
     await tx.opening.update({ where: { id: openingId }, data: { activeAt: new Date() }, select: { id: true } });
     await tx.auditLog.create({ data: { action: "application.create", entity: "application", entityId: id, meta: { openingId } } });
@@ -212,7 +248,7 @@ export const resumeIn = async (f: FormData): Promise<Resume | null> => {
   return sent instanceof File && sent.size ? readResume(sent) : null;
 };
 
-type Brought = ReturnType<typeof detailsFrom> & { id: string; formKey?: string | null; consentAt: Date; consentText: string };
+type Brought = ReturnType<typeof detailsFrom> & Partial<ReturnType<typeof toldOf>> & { id: string; formKey?: string | null; statusHash?: string | null; consentAt: Date; consentText: string };
 type Held = Awaited<ReturnType<typeof holdOpening>>;
 /** HR adds people to an open job, or a paused one. */
 export function refuseShut(o: Held) {
@@ -280,7 +316,7 @@ export async function leave(tx: Tx, a: Application, turnedDown = false): Promise
     await dropPapers(tx, id);
     if (a.userId) await tx.interviewProof.deleteMany({ where: { booking: { studentId: a.userId, round: { drive: { opening: { id: a.openingId } } } } } });
     // Their other applications go below, and a referral may be on one of those.
-    await tx.application.update({ where: { id }, data: { withdrawnAt: new Date(), phone: null, link: null, note: null, ...NO_FACTS, referredById: (await creditFor(id, tx))?.id ?? null }, select: { id: true } });
+    await tx.application.update({ where: { id }, data: { withdrawnAt: new Date(), phone: null, link: null, note: null, ...NO_FACTS, ...NO_TOLD, referredById: (await creditFor(id, tx))?.id ?? null }, select: { id: true } });
   }
   await tx.application.deleteMany({ where: movedAt ? { sameAsId: id } : { OR: [{ id }, { sameAsId: id }] } });
   await tx.auditLog.create({ data: { action: "application.withdraw", entity: "application", entityId: id, meta: { openingId: a.openingId, inRounds: !!movedAt } } });

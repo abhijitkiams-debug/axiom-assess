@@ -204,6 +204,11 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "Prospect"(id, name, email, phone, link, note, years, company, "jobTitle", city, "noticeDays", source, "consentText", "consentAt", "deleteOn", "addedById", "formKey", "companyId") VALUES
       (${id("prospect")}, '${m} waiting person', '${c}-waiting@example.test', '+91 92222 0000${c === "home" ? 1 : 2}', 'https://example.test/${m}-waiting', '${m} waiting note', 4, '${m} employer', '${m} work', '${m} place', 60, '${m} source', '${m} consent', now(), current_date + 365, ${id("hr")}, '${c}-waiting-key', '${c}')`,
     `INSERT INTO "ProspectFile"("prospectId", name, type, size, sha256, data, "companyId") VALUES (${id("prospect")}, '${m} waiting cv.pdf', 'pdf', 1, 'x', 'x', '${c}')`,
+    // Release 35: the long form, its settings and what a job says.
+    `UPDATE "Opening" SET takes = 'EXPERIENCED', "yearsFrom" = 2, "yearsTo" = 6, "workMode" = 'HYBRID', skills = '{${m} skill}', education = '${m} degree', "payShown" = '${m} pay' WHERE id = ${id("opening")}`,
+    ...["Application", "Prospect"].map((t) => `UPDATE "${t}" SET kind = 'EXPERIENCED', profile = '{"headline":"${m} ${t} headline","skills":["${m} ${t} skill"]}', answers = '[{"id":"${c}-question","words":"${m} ${t} question","kind":"TEXT","value":"${m} ${t} answer"}]' WHERE id = ${t === "Application" ? id("application") : id("prospect")}`),
+    `INSERT INTO "FormField"(id, key, rule, words, kind, "companyId") VALUES (${id("question")}, ${id("question")}, 'OPTIONAL', '${m} company question', 'TEXT', '${c}')`,
+    `INSERT INTO "FormField"(id, "openingId", key, rule, "companyId") VALUES (${id("job-field")}, ${id("opening")}, 'skills', 'OPTIONAL', '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

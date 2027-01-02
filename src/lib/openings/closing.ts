@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { factsOf } from "../candidates/facts";
+import { toldOf } from "../candidates/told";
 import { companyOfSlug } from "../company";
 import { companyId, prisma, runAs } from "../db";
 import { advances, progress, type Decision } from "../drives";
@@ -136,7 +137,7 @@ export async function addKept(actor: Actor, applicationId: string, openingId: st
     if (await tx.application.count({ where: { openingId, withdrawnAt: null, OR: [madeFrom({ ...a, keepAt: a.keepAt, keepText: a.keepText }), ...(a.email ? [{ email: sameText(a.email) }] : [])] } })) throw new Refused("They already applied for that job.");
     const { name, email, phone, link, note } = a;
     await tx.application.create({
-      data: { id, openingId, name, email, phone, link, note, ...factsOf(a), source: "Kept from another job", addedById: actor.id, consentAt: a.keepAt, consentText: a.keepText, referredById: (await creditFor(a.id, tx))?.id ?? null, ...(file && { file: { create: file } }) }, select: { id: true },
+      data: { id, openingId, name, email, phone, link, note, ...factsOf(a), ...toldOf(a, id), source: "Kept from another job", addedById: actor.id, consentAt: a.keepAt, consentText: a.keepText, referredById: (await creditFor(a.id, tx))?.id ?? null, ...(file && { file: { create: file } }) }, select: { id: true },
     });
     await tx.opening.update({ where: { id: openingId }, data: { activeAt: new Date() }, select: { id: true } });
     await tx.auditLog.create({ data: { actorId: actor.id, action: "application.create", entity: "application", entityId: id, meta: { openingId, keptFrom: a.id } } });

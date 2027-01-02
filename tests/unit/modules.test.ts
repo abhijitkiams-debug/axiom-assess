@@ -51,6 +51,7 @@ test("in plain words, in the order of the menu: what the Add user page says and 
 
 test("a page is for looking only where no module of its address is at Manage; what is one's own and today's roles never are", () => {
   assert.equal(looksOnly("/console/openings/abc/close", { OPENINGS: "SEE" }), true);
+  for (const p of ["/console/openings/form", "/console/openings/abc/form"]) assert.deepEqual([looksOnly(p, { OPENINGS: "SEE" }), looksOnly(p, { OPENINGS: "MANAGE" })], [true, false], p);
   assert.equal(looksOnly("/console/openings", { OPENINGS: "MANAGE" }), false);
   assert.equal(looksOnly("/console/drives/abc", { OPENINGS: "MANAGE", CAMPUS: "SEE" }), false, "a drive may be an opening's: its page asks further");
   assert.equal(looksOnly("/console/drives/abc", { TESTS: "MANAGE", CAMPUS: "SEE" }), true);

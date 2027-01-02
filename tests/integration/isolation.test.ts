@@ -83,6 +83,7 @@ const offers = (c: CompanyKey) => {
   const person = (key: string) => `INSERT INTO "User" SELECT (jsonb_populate_record(u, '{"id":"${c}-${key}","name":"${m} ${key}","email":"${c}-${key}@example.test","loginId":"${c.toUpperCase()}-${key.toUpperCase()}"}')).* FROM "User" u WHERE id = '${c}-student2'`;
   return [
     `UPDATE "ApplicationFile" SET data = decode('${sealBytes(letter, `application-file:${c}-application`).toString("hex")}', 'hex') WHERE "applicationId" = '${c}-application'`,
+    `UPDATE "Prospect" SET "statusHash" = encode(sha256('${c}-profile-link'::bytea), 'hex') WHERE id = '${c}-prospect'`,
     `UPDATE "ProspectFile" SET data = decode('${sealBytes(letter, `prospect-file:${c}-prospect`).toString("hex")}', 'hex') WHERE "prospectId" = '${c}-prospect'`,
     ...[2, 3].map((n) => `INSERT INTO "Prospect"(id, name, phone, source, "consentText", "consentAt", "deleteOn", "addedById", "companyId") VALUES ('${c}-prospect${n}', '${m} waiting ${n}', '+91 92222 ${n}000${c === "home" ? 1 : 2}', 'x', 'x', now(), current_date + 365, '${c}-hr', '${c}')`),
     ...[["people-file", "PREVIEW"], ["people-gone", "PREVIEW"], ["people-done", "DONE"]].map(([id, status]) => `INSERT INTO "ImportBatch"(id, status, state, file, "createdById", "companyId") VALUES ('${c}-${id}', '${status}', '${JSON.stringify({ kind: "CANDIDATES", name: `${m} ${id}.csv`, openingId: `${c}-opening`, source: "An agency", agreedOn: "2026-12-01", agreedAt: "2026-12-01T00:00:00Z", made: 1, left: 0, refused: 0 })}', ${status === "DONE" ? "NULL" : `decode('${Buffer.from(seal([{ row: 2, cells: { name: `${m} sheet person`, email: `${c}-sheet@example.test` } }, { row: 3, cells: { name: `${m} waiting person`, email: `${c}-waiting@example.test` } }], `import:${c}-${id}`)).toString("hex")}', 'hex')`}, '${c}-hr', '${c}')`),
@@ -466,7 +467,8 @@ const PAGES: Record<string, Page[]> = {
   "/verify/[code]": [{ url: (b) => `/verify/${b("x") === "home-x" ? "AAAA1111" : "NOPE0000"}`, by: null, see: `${H} student` }],
   "/c/[slug]/jobs": [{ url: (b) => `/c/${b("x") === "home-x" ? "home-co" : "nobody"}/jobs`, by: null, see: `${H} job` }],
   "/c/[slug]/jobs/[id]": [{ url: (b) => `/c/home-co/jobs/${b("opening")}`, by: null, see: `${H} description` }, { url: (b) => `/c/home-co/jobs/home-opening?ref=${b("referral-code").padEnd(22, "0")}`, by: null, see: /HOMEMARK boss(<!-- -->)? referred you/ }],
-  "/c/[slug]/application/[code]": [{ url: (b) => `/c/home-co/application/${b("x").replace("-x", "")}-status-link`, by: null, see: `${H} job` }, { url: (b) => `/c/home-co/application/${b("x").replace("-x", "")}-talk-link`, by: null, see: "Your interview" }],
+  "/c/[slug]/profile": [{ url: (b) => `/c/${b("x") === "home-x" ? "home-co" : "nobody"}/profile`, by: null, see: `${H} company question` }],
+  "/c/[slug]/application/[code]": [{ url: (b) => `/c/home-co/application/${b("x").replace("-x", "")}-profile-link`, by: null, see: `${H} company` }, { url: (b) => `/c/home-co/application/${b("x").replace("-x", "")}-status-link`, by: null, see: `${H} job` }, { url: (b) => `/c/home-co/application/${b("x").replace("-x", "")}-talk-link`, by: null, see: "Your interview" }],
   "/s/[token]": [{ url: (b) => `/s/${b("x") === "home-x" ? "home" : "nope"}-share-token-000000000000`, by: null, see: `${H} student` }],
   "/account/password": [{ url: () => "/account/password", by: "admin", see: /password/i }],
   "/account/calendar": [{ url: () => "/account/calendar", by: "interviewer", see: "is disconnected" }],
@@ -507,7 +509,7 @@ const PAGES: Record<string, Page[]> = {
     { url: () => "/console/candidates/upload", by: "admin", see: `${H} college` }, { url: () => "/console/candidates/upload?kind=experienced", by: "hr", see: `${H} job` },
     { url: (b) => `/console/candidates/upload?id=${b("people-file")}`, by: "hr", see: `${H} sheet person` }, { url: (b) => `/console/candidates/upload?id=${b("people-done")}`, by: "hr", see: `${H} people-done.csv` },
   ],
-  "/console/candidates/waiting/[id]": [{ url: (b) => `/console/candidates/waiting/${b("prospect")}`, by: "hr", see: `${H} waiting note` }, { url: (b) => `/console/candidates/waiting/${b("prospect")}?do=edit`, by: "admin", see: `${H} employer` }],
+  "/console/candidates/waiting/[id]": [{ url: (b) => `/console/candidates/waiting/${b("prospect")}`, by: "hr", see: `${H} waiting note` }, { url: (b) => `/console/candidates/waiting/${b("prospect")}`, by: "hr", see: `${H} Prospect answer` }, { url: (b) => `/console/candidates/waiting/${b("prospect")}?do=edit`, by: "admin", see: `${H} employer` }],
   "/console/candidates/roles": [{ url: () => "/console/candidates/roles", by: "admin", see: `${H} role` }],
   "/console/candidates/roles/[id]": [{ url: (b) => `/console/candidates/roles/${b("role")}`, by: "hr", see: `${H} plan round` }],
   "/console/colleges": [{ url: () => "/console/colleges", by: "admin", see: `${H} college` }],
@@ -551,11 +553,14 @@ const PAGES: Record<string, Page[]> = {
   "/console/openings/[id]": [
     { url: (b) => `/console/openings/${b("opening")}?tab=details`, by: "hr", see: `${H} description` }, { url: (b) => `/console/openings/${b("opening")}`, by: "admin", see: `Possible duplicate of <!-- -->${H} twice` },
     { url: (b) => `/console/openings/${b("opening")}?q=caller&stage=RECEIVED&source=${H}%20source`, by: "hr", see: `${H} caller` },
+    { url: (b) => `/console/openings/${b("opening")}?skill=Application&kind=EXPERIENCED`, by: "hr", see: `${H} applicant` },
   ],
+  "/console/openings/form": [{ url: () => "/console/openings/form", by: "hr", see: `${H} company question` }],
+  "/console/openings/[id]/form": [{ url: (b) => `/console/openings/${b("opening")}/form`, by: "hr", see: `${H} company question` }],
   "/console/openings/[id]/add": [{ url: (b) => `/console/openings/${b("opening")}/add`, by: "hr", see: `${H} job` }],
   "/console/openings/[id]/close": [{ url: (b) => `/console/openings/${b("opening")}/close`, by: "hr", see: `${H} applicant` }],
   "/console/openings/[id]/move": [{ url: (b, a) => `/console/openings/${a("opening")}/move?a=${b("application")}&a=${b("application2")}`, by: "hr", see: `${H} applicant` }],
-  "/console/openings/[id]/[applicationId]": [{ url: (b, a) => `/console/openings/${a("opening")}/${b("application")}`, by: "hr", see: `${H} remark` }, { url: (b) => `/console/openings/${b("opening")}/${b("application3")}`, by: "admin", see: "Same person: keep this one" }],
+  "/console/openings/[id]/[applicationId]": [{ url: (b, a) => `/console/openings/${a("opening")}/${b("application")}`, by: "hr", see: `${H} remark` }, { url: (b) => `/console/openings/${b("opening")}/${b("application")}`, by: "hr", see: `${H} Application answer` }, { url: (b) => `/console/openings/${b("opening")}/${b("application3")}`, by: "admin", see: "Same person: keep this one" }],
   "/console/offers": [{ url: () => "/console/offers", by: "hr", see: `${H} title2` }, { url: () => "/console/offers?state=WAITING&q=title", by: "admin", see: `${H} title` }],
   "/console/offers/new": [
     { url: () => "/console/offers/new", by: "hr", see: "outside a drive" },
@@ -739,6 +744,7 @@ const ROUTES: Record<string, Route[]> = {
   "/api/me/documents": [{ method: "POST", url: () => "/api/me/documents", body: (b) => parts({ ask: b("x") === "home-x" ? "photo-id" : "none", file: signedPdf() }), by: "employee", status: 200, see: /"id":"home-offer8"/ }],
   "/api/offer-files/[id]": [{ url: (b) => `/api/offer-files/${b("appointment8")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("doc6")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter3")}`, by: "student", status: 200, see: "%PDF" }],
   "/api/apply/[slug]/[id]": [{ method: "POST", url: (b) => `/api/apply/home-co/${b("opening")}`, body: () => parts({ name: "New", email: "new@example.test", phone: "+91 90000 00009", consent: "yes", key: "k".repeat(43), file: signedPdf() }), by: null, status: 200, see: "/c/home-co/application/" }],
+  "/api/apply/[slug]": [{ method: "POST", url: (b) => `/api/apply/${b("x") === "home-x" ? "home-co" : "nobody"}`, body: () => parts({ name: "New", email: "new@example.test", phone: "+91 90000 00009", consent: "yes", key: "p".repeat(43), file: signedPdf(), form: json({ kind: "FRESHER", city: "Pune", skills: ["Excel"], education: [{ level: "Graduate", institute: "Some Institute" }] }) }), by: null, status: 200, see: "/c/home-co/application/" }],
   "/api/questions": [
     { method: "POST", url: () => "/api/questions", body: (b) => parts({ kindId: b("help-kind"), subject: "Payslip", text: "Where is it?", formKey: "k1", file: signedPdf() }), by: "employee", status: 200, see: /"id":/ },
     { method: "POST", url: () => "/api/questions", body: (b) => parts({ id: b("help2"), seq: 2, text: "It is on its way.", file: signedPdf() }), by: "interviewer", status: 200, see: /"id":"home-help2"/ },
@@ -1222,6 +1228,8 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "moveOpening", args: ({ b }) => form({ id: b("opening"), to: "CLOSED" }) },
     { name: "answerEveryone", args: ({ b }) => form({ id: b("opening") }) },
     { name: "moveOpening", args: ({ b }) => form({ id: b("opening"), to: "OPEN" }) },
+    { name: "keepForm", by: "hr", args: ({ b, t }) => form({ id: b("opening"), form: json({ profiles: true, rules: { headline: "REQUIRED" }, questions: [{ key: null, words: t, hint: "", kind: "YESNO", choices: [], asks: null, rule: "OPTIONAL" }], retire: [] }) }) },
+    { name: "keepForm", args: ({ b, t }) => form({ form: json({ profiles: true, rules: {}, questions: [{ key: b("question"), words: t, hint: "", kind: "TEXT", choices: [], asks: null, rule: "OPTIONAL" }], retire: [] }) }) },
   ],
   [`${C}actions.ts`]: [
     { name: "matchingCandidateIds", args: () => [{}], want: /home-student/, never: /other-student/ },

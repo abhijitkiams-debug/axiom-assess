@@ -2,11 +2,15 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { isId } from "../access";
+import { factsOf } from "../candidates/facts";
+import { FIELDS, formOf, KIND_LABEL, showAnswer } from "../candidates/form";
+import { fromKept, sectionsOf, sectionText } from "../candidates/profile";
+import { openPay } from "../candidates/told";
 import { companyId, prisma } from "../db";
 import { Refused, type Actor, type Tx } from "../people/changes";
 import { todayIn, type Day } from "../people/fields";
 import { PLAN } from "../plan/rules";
-import { writeSheet } from "../sheets";
+import { writeBook } from "../sheets";
 import { holdOpening } from "./openings";
 import { creditFor, notYours } from "./referrals";
 import { isReason, REASONS, STAGE_LABEL, STAGES, type Reason, type Stage } from "./state";
@@ -45,11 +49,19 @@ export const undecided = (openingId: string, db: Pick<typeof prisma, "$queryRaw"
 /** On one page, and moved in one press. */
 export const AT_ONCE = 100;
 /** `step` and `reason` come from a number on the job's page (numbers.ts). */
-export type Filter = { openingId: string; q: string; stage: Stage | "all"; source: string; step?: string; reason?: Reason | "" };
+export type Filter = { openingId: string; q: string; stage: Stage | "all"; source: string; step?: string; reason?: Reason | ""; told?: Record<string, string> };
 export type Row = { id: string; name: string; email: string | null; phone: string | null; source: string; createdAt: Date; stage: Stage; reason: Reason | null; userId: string | null; link: string | null; note: string | null; applied: number; twin: { id: string; name: string } | null };
 
+/** Days, as the form offers them. */
+export const NOTICE_MOST = ["0", "15", "30", "60", "90"];
+/** What they told in the form, as the address carries it: these, and “a_” with a question's key for its answer. Anything else is dropped. */
+function toldIn(s: Record<string, unknown>): Record<string, string> {
+  const fine = (k: string, v: string) => (k === "kind" ? Object.hasOwn(KIND_LABEL, v) : k === "years" ? /^\d{1,2}$/.test(v) : k === "notice" ? NOTICE_MOST.includes(v) : k === "city" || k === "skill" || /^a_[\w-]{1,64}$/.test(k));
+  return Object.fromEntries(Object.entries(s).flatMap(([k, v]) => { const said = typeof v === "string" ? v.trim().slice(0, 200) : ""; return said && fine(k, said) ? [[k, said]] : []; }).slice(0, 40));
+}
 /** From a page's address, whatever was typed there. */
-export const filterFrom = (openingId: string, s: { q?: unknown; stage?: unknown; source?: unknown; step?: unknown; reason?: unknown }): Filter => ({
+export const filterFrom = (openingId: string, s: Record<string, unknown>): Filter => ({
+  told: toldIn(s),
   step: typeof s.step === "string" && /^(moved|offered|accepted|joined|round:[\w-]{1,64})$/.test(s.step) ? s.step : "", reason: isReason(s.reason) ? s.reason : "",
   openingId, q: typeof s.q === "string" ? s.q.slice(0, 120) : "", stage: STAGES.find((x) => x === s.stage) ?? "all", source: typeof s.source === "string" && s.source ? s.source.slice(0, 60) : "all",
 });
@@ -73,14 +85,27 @@ export function stepSql(step = ""): Prisma.Sql {
   return Prisma.sql`true`;
 }
 
+const holds = (t: Prisma.Sql, words: string) => Prisma.sql`strpos(lower(${t}), ${words.toLowerCase()}) > 0`;
+/** Who never was asked something isn't among those who said it. */
+function toldSql([k, v]: [string, string]): Prisma.Sql {
+  if (k === "kind") return Prisma.sql`a."kind" = ${v}`;
+  if (k === "years") return Prisma.sql`a."years" >= ${Number(v)}`;
+  if (k === "notice") return Prisma.sql`COALESCE((a."profile"->>'lastDay')::date - current_date, a."noticeDays") <= ${Number(v)}`; // who is serving it has fewer days left each day
+  if (k === "city") return holds(Prisma.sql`a."city"`, v);
+  if (k === "skill") return holds(Prisma.sql`concat_ws(' ', ${Prisma.join(["$.skills[*]", "$.itSkills[*].name", "$.jobs[*].skills[*]"].map((path) => Prisma.sql`jsonb_path_query_array(a."profile", ${path}::jsonpath)`))})`, v);
+  // Yes or no, one choice, or one of several: each is kept in its own shape.
+  const as = [...(v === "yes" ? [true] : v === "no" ? [false] : []), v, [v]].map((value) => JSON.stringify([{ id: k.slice(2), value }]));
+  return Prisma.sql`a."answers" @> ANY(${as}::jsonb[])`;
+}
+
 /** One line per person: an application HR marked as the same as another is counted with that one. */
-export function matching({ openingId, q, source, step, reason }: Filter) {
+export function matching({ openingId, q, source, step, reason, told = {} }: Filter) {
   const words = q.trim().toLowerCase();
   const digits = q.replace(/\D/g, "");
   const found = !words ? Prisma.empty : Prisma.sql`AND (strpos(lower(a."name"), ${words}) > 0 OR strpos(lower(a."email"), ${words}) > 0
     OR ${digits.length >= 4 && /^[+\d\s().-]+$/.test(words)} AND strpos(regexp_replace(a."phone", '[^0-9]', '', 'g'), ${digits}) > 0)`;
   return Prisma.sql`SELECT a.*, ${stageSql} AS stage FROM "Application" a WHERE a."openingId" = ${openingId} AND a."sameAsId" IS NULL ${source === "all" ? Prisma.empty : Prisma.sql`AND a."source" = ${source}`} ${found}
-    AND ${stepSql(step)} ${reason ? Prisma.sql`AND a."reason" = ${reason}` : Prisma.empty}`;
+    AND ${Prisma.join([stepSql(step), ...Object.entries(told).map(toldSql)], " AND ")} ${reason ? Prisma.sql`AND a."reason" = ${reason}` : Prisma.empty}`;
 }
 const rowsOf = (x: Filter, limit: Prisma.Sql) => prisma.$queryRaw<Omit<Row, "twin">[]>`
   SELECT a."id", a."name", a."email", a."phone", a."source", a."createdAt", a.stage, a."reason", a."userId", a."link", a."note",
@@ -108,12 +133,29 @@ export async function listApplicants(x: Filter & { page: number }) {
   };
 }
 
-/** The list as a spreadsheet, logged before it is handed over (BR-9). */
-export async function exportApplicants(actor: Actor, x: Filter): Promise<Buffer> {
-  const [rows, { timeZone }] = await Promise.all([rowsOf(x, Prisma.empty), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { timeZone: true } })]);
-  await prisma.auditLog.create({ data: { actorId: actor.id, action: "application.export", entity: "opening", entityId: x.openingId, meta: { people: rows.length } } });
-  return writeSheet(["Name", "Email", "Phone", "Applied on", "Source", "Stage", "Reason", "Link", "Note"],
-    rows.map((r) => [r.name, r.email ?? "", r.phone ?? "", todayIn(timeZone, r.createdAt), r.source, STAGE_LABEL[r.stage], r.reason ? REASONS[r.reason] : "", r.link ?? "", r.note ?? ""]));
+const TOLD = ["Fresher or experienced", "Years of experience", "Current title", "Current company", "Current city", "Notice period", ...FIELDS.map((f) => f.label), "Expected salary a year"];
+/** What one of them told, by its column. A question stands under the words it was asked in. */
+function toldBy(a: Parameters<typeof factsOf>[0] & Parameters<typeof openPay>[0] & { kind: string | null; profile: unknown; answers: unknown }, pay: boolean) {
+  const facts = factsOf(a), p = fromKept({ ...a, ...facts, name: "", email: null, phone: null, link: null, note: null, updated: null }, { form: formOf([], null), pay: null, resume: null });
+  const out = new Map<string, string | number | null>([["Fresher or experienced", p.kind && KIND_LABEL[p.kind]], ["Years of experience", facts.years], ["Current title", p.title], ["Current company", p.company], ["Current city", p.city], ["Notice period", p.notice], ["Expected salary a year", pay ? openPay(a) : null]]);
+  for (const s of sectionsOf(p)) if (s.key !== "answers") out.set(s.title, sectionText(s));
+  const asked = new Map<string, string>();
+  for (const q of p.answers) asked.set(q.words, [asked.get(q.words), showAnswer(q)].filter(Boolean).join("; "));
+  return { out, asked };
+}
+
+/** The list as a spreadsheet, logged before it is handed over (BR-9). What nobody told has no column. `pay`: whether the reader may see what people hope to earn. */
+export async function exportApplicants(actor: Actor, x: Filter, pay = false): Promise<Buffer> {
+  const [rows, { timeZone }, kept] = await Promise.all([rowsOf(x, Prisma.empty), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { timeZone: true } }),
+    prisma.application.findMany({ where: { openingId: x.openingId }, select: { id: true, kind: true, years: true, company: true, title: true, city: true, noticeDays: true, profile: true, answers: true, expectedPay: pay } })]);
+  const told = new Map(kept.map((a) => [a.id, toldBy({ ...a, expectedPay: a.expectedPay ?? null }, pay)])), of = rows.map((r) => told.get(r.id));
+  const has = (k: string) => of.some((t) => (t?.out.get(k) ?? "") !== ""), extra = of.flatMap((t) => [...(t?.out.keys() ?? [])]);
+  const columns = [...new Set([...TOLD, ...extra])].filter(has), questions = [...new Set(of.flatMap((t) => [...(t?.asked.keys() ?? [])]))];
+  await prisma.auditLog.create({ data: { actorId: actor.id, action: "application.export", entity: "opening", entityId: x.openingId, meta: { people: rows.length, ...(columns.includes("Expected salary a year") && { expectedPay: true }) } } });
+  return writeBook([{ name: "Sheet1", columns: ["Name", "Email", "Phone", "Applied on", "Source", "Stage", "Reason", "Link", "Note", ...columns, ...questions], rows: rows.map((r, i) => [
+    r.name, r.email ?? "", r.phone ?? "", todayIn(timeZone, r.createdAt), r.source, STAGE_LABEL[r.stage], r.reason ? REASONS[r.reason] : "", r.link ?? "", r.note ?? "",
+    ...columns.map((c) => of[i]?.out.get(c) ?? ""), ...questions.map((q) => of[i]?.asked.get(q) ?? ""),
+  ]) }]);
 }
 
 /* One applicant */
@@ -122,7 +164,7 @@ export async function exportApplicants(actor: Actor, x: Filter): Promise<Buffer>
 export async function applicantFor(id: string, today: Day) {
   const a = isId(id) ? await prisma.application.findUnique({
     where: { id },
-    include: { opening: { select: { state: true, driveId: true, drive: { select: { title: true, movesPausedAt: true } } } }, file: { select: { name: true, size: true } }, sameAs: { select: { id: true, name: true } }, user: { select: { name: true, loginId: true, email: true } } },
+    include: { opening: { select: { state: true, driveId: true, takes: true, drive: { select: { title: true, movesPausedAt: true } } } }, file: { select: { name: true, size: true } }, sameAs: { select: { id: true, name: true } }, user: { select: { name: true, loginId: true, email: true } } },
   }) : null;
   if (!a) return null;
   const [referrer, stages, others, works, staff] = await Promise.all([

@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { PDFDocument, PDFName, PDFString } from "@cantoo/pdf-lib";
 import JSZip from "jszip";
 import { newStatusLink, stagesOf } from "../../src/lib/openings/applicants";
+import { askedFor, search } from "../../src/lib/openings/search";
 import { apply, consentFor, jobFor, openJobs, statusOf, withdraw } from "../../src/lib/openings/apply";
 import { setOpeningState, saveOpening } from "../../src/lib/openings/openings";
 import { saveCompany } from "../../src/lib/company";
@@ -61,17 +62,17 @@ after(async () => { await d?.close(); });
 
 test("the jobs page lists open jobs only, and search finds words, not patterns", opts, async () => {
   const [draft, paused, closed, last] = await asHome(async () => {
-    const all = [await make({ title: "Draft job" }), await make({ title: "Paused job" }), await make({ title: "Closed job" }), await make({ title: "Closing job", locationId: "blr", lastDay: today })];
+    const all = [await make({ title: "Draft job" }), await make({ title: "Paused job" }), await make({ title: "Closed job" }), await make({ title: "Closing job", description: "Mind the shop.", locationId: "blr", lastDay: today })];
     for (const id of all.slice(1)) await setOpeningState(actor, id, "OPEN");
     await setOpeningState(actor, all[1], "PAUSED"); await setOpeningState(actor, all[2], "CLOSED");
     return all;
   });
-  const titles = async (q = "") => (await openJobs("acme", q))!.jobs.map((j) => j.title).sort();
+  const titles = async (q = "") => search((await openJobs("acme"))!.jobs, askedFor({ q }), new Date()).jobs.map((j) => j.title).sort();
   assert.deepEqual(await titles(), ["Accounts Executive", "Closing job"]);
   assert.deepEqual([await titles("PUNE"), await titles("sales exec"), await titles("%"), await titles("_")], [["Accounts Executive"], ["Accounts Executive"], [], []]);
   assert.deepEqual(await titles("account"), ["Accounts Executive"]);
-  assert.equal((await openJobs("ACME", ""))!.company.name, "Acme India");
-  assert.equal(await openJobs("nobody", ""), null);
+  assert.equal((await openJobs("ACME"))!.company.name, "Acme India");
+  assert.equal(await openJobs("nobody"), null);
   const state = async (id: string, slug = "acme") => (await jobFor(slug, id))?.open ?? null;
   assert.deepEqual([await state(job), await state(last), await state(closed)], [true, true, false]);
   for (const id of [draft, paused, theirs, "nothing", "x".repeat(100)]) assert.equal(await state(id), null, "not there");
@@ -80,12 +81,12 @@ test("the jobs page lists open jobs only, and search finds words, not patterns",
   assert.equal(await state(last), false, "past its last day it reads as closed");
   assert.deepEqual(await titles(), ["Accounts Executive"]);
   await d.query(`UPDATE "Company" SET status = 'SUSPENDED' WHERE id = 'home'`);
-  assert.deepEqual([await openJobs("acme", ""), await state(job)], [null, null]);
+  assert.deepEqual([await openJobs("acme"), await state(job)], [null, null]);
   await d.query(`UPDATE "Company" SET status = 'ACTIVE' WHERE id = 'home'`);
 });
 
 test("a visitor is shown the job and nothing else about it", opts, async () => {
-  assert.deepEqual(Object.keys((await jobFor("acme", job))!.job).sort(), ["department", "description", "id", "lastDay", "location", "title", "type"]);
+  assert.deepEqual(Object.keys((await jobFor("acme", job))!.job).sort(), ["department", "description", "education", "id", "lastDay", "left", "location", "pay", "since", "skills", "takes", "title", "type", "workMode", "yearsFrom", "yearsTo"]);
 });
 
 /* Applying (task 5) */

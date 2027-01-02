@@ -321,6 +321,15 @@ Organisation chart (release 20):
 | `GET /api/photos/[id]` | The photo of an employee, for those who may see them on the chart; otherwise 404 |
 | `giveNewManager` (`console/employee-actions.ts`) | Several people, one manager, from a date, with a reason. All or none. HR for each of them, never for themself |
 
+## Applying and leaving a profile (release 35)
+Public, no sign-in:
+- `POST /api/apply/[slug]/[id]` also takes `form`, one JSON text: `{ kind, city, skills, education, answers, ... }`, checked field by field against that job's form (`checkForm` in `src/lib/candidates/form.ts`). What is wrong comes back as `{ error, fields }`, one message for each field. Without `form` it is the short form of before.
+- `POST /api/apply/[slug]`: the same for somebody who leaves a profile for no job in particular. Returns `{ link }`, their private page. 10 an hour per address, 200 per company. Refused while the company takes no profiles.
+- `/c/[slug]/jobs` takes `q`, `place`, `sort` and the filters in the address, so a search can be shared.
+
+For whoever manages that job, or every job for the company's form: `keepForm` (`console/opening-actions.ts`) saves what the form asks. Changed by someone else meanwhile: nothing is saved.
+`GET /api/export/applicants/[id]` has a column for each fact, section and question somebody answered. Expected salary is a column only for who may read it, and the log says so.
+
 ## Candidates with experience (release 34)
 Actions in `src/app/console/candidate-actions.ts`, for whoever manages Openings. With a job: whoever manages that job. With none: whoever manages every job.
 

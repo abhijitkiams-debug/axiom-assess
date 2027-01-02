@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { isHiringAdmin, MANDATE_ROLES } from "@/lib/access";
 import { requireAccess } from "@/lib/auth";
+import { fromField } from "@/lib/candidates/profile";
 import { listed } from "@/lib/field/details";
 import { noNewCases } from "@/lib/field/due";
 import { listExceptions, mayAsk } from "@/lib/field/exceptions";
@@ -18,9 +19,10 @@ import { endOf } from "@/lib/field/visits";
 import { showDay } from "@/lib/people/fields";
 import AskedPapers from "@/components/AskedPapers";
 import ExceptionRows from "@/components/ExceptionRows";
+import CandidateProfile from "@/components/CandidateProfile";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import PersonForm, { LastSalary } from "@/components/PersonForm";
-import { Badge, Card, Facts, Field, fmtDate, PageHeader } from "@/components/ui";
+import { Badge, Card, Facts, Field, fmtDate } from "@/components/ui";
 import { askFor, dropVisit, keepVisit, passPerson, refusePerson, replacePerson } from "../../../mandate-actions";
 
 export const dynamic = "force-dynamic";
@@ -34,23 +36,22 @@ export default async function Person({ params, searchParams: s }: { params: { id
   const [exceptions, items, end, papers, stopped] = await Promise.all([listExceptions(u, today, p.id), fieldLists(), hr ? viewerFor(u).then((v) => endOf(v, p.id)) : null, papersOf(u, p.id), noNewCases([p.id], today)]), out = p.stage === "OUT", asks = out || !works ? [] : mayAsk(p);
   const on = (kind: string, now: string | null = null) => items.filter((i) => i.kind === kind && (!i.off || i.id === now)).map(({ id, name }) => ({ id, name }));
   const { name, phone, email, stateId, city, birthDate, education, dra, draNumber, monthsAll, monthsCollections, lastOrg, lastOrgType, experience, hasSalary, agencyId } = p;
+  // Who doesn't work on the mandate sees how to reach them and where they are, and no more.
+  const all = works && !out, needs = p.required.length, person = fromField({ name, phone, email, place: [city, p.state].filter(Boolean).join(", ") || null, months: all ? monthsAll : null, last: all ? lastOrg : null, share: needs ? Math.round((100 * (needs - p.missing.length)) / needs) : 100 });
   return (
     <>
-      <PageHeader kicker={<Link href={`/console/mandates/${m.id}`} className="hover:underline">{m.lender}, {m.city}</Link>} title={<span className="break-words">{p.name}</span>}
-        subtitle={p.withdrew ? "They withdrew." : out ? `Out${p.reason ? `: ${REASONS[p.reason].toLowerCase()}` : ""}. ${p.note ?? ""}` : `${stageName(p.stage, p.round?.title ?? null)} since ${showDay(p.since)}.`}
-        actions={<>{stopped.size > 0 && <Badge tone="red">No new cases: verification expired</Badge>}{p.lateBy > 0 && <Badge tone="red">{p.lateBy} {p.lateBy === 1 ? "day" : "days"} late</Badge>}</>} />
+      <p className="kicker mb-4"><Link href={`/console/mandates/${m.id}`} className="hover:underline">{m.lender}, {m.city}</Link></p>
       {s.saved === "1" && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
       {p.missing.length > 0 && !out && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Needed before round 1: {listed(p.missing)}.</p>}
       {!p.inRounds && !p.missing.length && !out && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Nothing more is needed, but they aren’t in round 1 yet. {!works ? "Whoever works on the mandate moves them." : m.status === "OPEN" ? "Press Save to move them, or to see what is in the way." : m.status === "HOLD" ? "The mandate is on hold. Press Save once it is open again." : `The mandate is ${m.status.toLowerCase()}.`}</p>}
-      <div className="grid items-start gap-6 xl:grid-cols-[1fr_360px]">
-        <div className="min-w-0 space-y-6">
+      <CandidateProfile p={person}
+        under={<><span className="min-w-0 break-words">{p.withdrew ? "They withdrew." : out ? `Out${p.reason ? `: ${REASONS[p.reason].toLowerCase()}` : ""}. ${p.note ?? ""}` : `${stageName(p.stage, p.round?.title ?? null)} since ${showDay(p.since)}.`}</span>{stopped.size > 0 && <Badge tone="red">No new cases: verification expired</Badge>}{p.lateBy > 0 && <Badge tone="red">{p.lateBy} {p.lateBy === 1 ? "day" : "days"} late</Badge>}</>}
+        main={<>
           {papers && <AskedPapers p={papers} today={today} />}
-          {p.inRounds && <Card title="Rounds" pad={false}><ol className="divide-y divide-ink-100">{p.rounds.map((q) => <Round key={q.id} q={q} />)}</ol></Card>}
-          {out || !works ? <Card title="Details"><Facts rows={[["Phone", phone], ["Email", email], ["City", city], ["State", p.state]]} /></Card>
-            : <PersonForm mandateId={m.id} id={p.id} was={{ name, phone, email, stateId, city, birthDate, education, dra, draNumber, monthsAll, monthsCollections, lastOrg, lastOrgType, experience, hasSalary, agencyId }}
+          {works && !out && <PersonForm mandateId={m.id} id={p.id} was={{ name, phone, email, stateId, city, birthDate, education, dra, draNumber, monthsAll, monthsCollections, lastOrg, lastOrgType, experience, hasSalary, agencyId }}
               required={p.required} states={on("STATE", stateId)} agencies={on("AGENCY", agencyId)} cities={[...new Set(on("CITY").map((c) => c.name))]} nameFixed={p.inRounds && !hr} inRounds={p.inRounds} />}
-        </div>
-        <div className="min-w-0 space-y-6">
+        </>}
+        side={<>
           {end?.state === "JOINED" && end.joinedOn && <Visit id={p.id} name={p.name} end={end} today={today} />}
           {end && (end.mayReplace || end.replaced) && (
             <Card title="Backed out">
@@ -58,6 +59,7 @@ export default async function Person({ params, searchParams: s }: { params: { id
             </Card>
           )}
           {works && !out && p.stage !== "FIRST_VISIT" && p.stage !== "DONE" && <Decide mandateId={m.id} p={p} open={m.status === "OPEN"} />}
+          {p.inRounds && <Card title="Rounds" pad={false}><ol className="divide-y divide-ink-100">{p.rounds.map((q) => <Round key={q.id} q={q} />)}</ol></Card>}
           <Card title="About them">
             <Facts rows={[["Brought by", p.broughtBy], ["Added", fmtDate(p.addedOn, false)], ["Age", p.age], ...(readsSalary(u) && hasSalary ? [["Last salary", <LastSalary key={Date.now()/* hidden again after every save, which may have replaced it */} mandateId={m.id} id={p.id} />] as [string, ReactNode]] : [])]} />
             {hr && p.inRounds && <p className="mt-4 text-sm"><Link href={`/console/openings/${p.openingId}/${p.id}`} className="font-semibold text-brand-700 hover:underline">Scorecards, notes and the offer</Link></p>}
@@ -79,8 +81,7 @@ export default async function Person({ params, searchParams: s }: { params: { id
               )}
             </Card>
           )}
-        </div>
-      </div>
+        </>} />
     </>
   );
 }

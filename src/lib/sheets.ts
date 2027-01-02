@@ -216,8 +216,9 @@ export async function writeBook(sheets: Sheet[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   for (const { name, columns, rows } of sheets) {
     const ws = wb.addWorksheet(name);
-    ws.addRow(columns).font = { bold: true };
-    for (const r of rows) ws.addRow(r.map((c) => (typeof c === "number" ? c : neutralise(String(c ?? "")))));
+    const safe = (c: string | number) => (typeof c === "number" ? c : neutralise(String(c ?? "")).slice(0, 32_767)); // Excel holds no more in a cell
+    ws.addRow(columns.map(safe)).font = { bold: true }; // a column may be named in someone's own words
+    for (const r of rows) ws.addRow(r.map(safe));
     ws.columns.forEach((c) => { c.width = 22; });
   }
   return Buffer.from(await wb.xlsx.writeBuffer());

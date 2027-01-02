@@ -23,7 +23,7 @@ export default async function Openings({ searchParams: s }: { searchParams: { q?
   const label = (x: OpeningState) => `${OPENING_LABEL[x]} ${counts[x] ?? 0}`;
   return (
     <>
-      <PageHeader title="Openings" subtitle="Jobs people outside can apply for. You decide who moves into the rounds." actions={starts && <Link href="/console/openings/new" className="btn-primary">New job</Link>} />
+      <PageHeader title="Openings" subtitle="Jobs people outside can apply for. You decide who moves into the rounds." actions={starts && <><Link href="/console/openings/form" className="btn-ghost">Application form</Link><Link href="/console/openings/new" className="btn-primary">New job</Link></>} />
       {disk >= 0.7 && <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink-900">Storage is {Math.round(disk * 100)}% full. {disk >= FULL ? "Nobody can apply until there is more room." : `At ${FULL * 100}% nobody can apply.`} Add disk space on Railway, then update DATABASE_DISK_GB.</p>}
       <form role="search" className="mb-4 flex gap-2">
         {state !== "all" && <input type="hidden" name="state" value={state} />}

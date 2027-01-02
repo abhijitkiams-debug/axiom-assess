@@ -424,6 +424,12 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `Paper { id, applicationId, askId, name, type, size, sha256, data?, issuedOn?, expiresOn?, state, why?, addedById, addedAt, answeredById?, answeredAt? }`: `state` is `WAITING`, `ACCEPTED` or `AGAIN`. For each paper at most one accepted and one other. `data` is sealed as `paper:<id>`, and empty only on one asked for again. Hangs on `FieldIdentity` and goes with it.
 - `Pack { id, forWhom, picked, files, parts, byId, at }`: what went out, by IDs and fingerprints. The database refuses a change.
 
+### Release 35, migration `9s_apply_form`
+- `Opening` says more about a job, each or none: `takes` (`FRESHER`, `EXPERIENCED`, empty for both), `yearsFrom`, `yearsTo`, `workMode` (`OFFICE`, `HYBRID`, `REMOTE`), `skills[]`, `education`, `payShown` (as HR typed it, for everyone to see).
+- `Application` and `Prospect` have what somebody told about themselves (ADR-018): `kind`, `profile` (one JSON document: headline, skills, jobs, education and so on; its shape is `Profile` in `src/lib/candidates/form.ts`), `answers` (each with its question's words as they were read) and `expectedPay`, sealed (ADR-008) for that one row.
+- `Prospect.statusHash`: the fingerprint of the private link of somebody who left a profile themself. The link is kept nowhere.
+- `FormField { id, openingId?, key, rule, words?, hint?, kind?, choices[], asks?, place, retiredAt? }`: what the form asks. A ready-made field that differs from how it starts, or the company's own question. With `openingId`, for that job only. Under the company lock.
+
 ### Release 34, migration `9r_prospects`
 - `Application` and `Prospect` have five facts, each of which may be empty: `years` (0 to 60, one decimal), `company`, `title`, `city`, `noticeDays` (0 to 365). `title` is the column `jobTitle` in the database: a job has a `title` too, and raw SQL joins the two.
 - `Prospect { id, name, email?, phone?, link?, note?, source, consentText, consentAt, deleteOn, addedById }`: somebody with experience and no job yet (ADR-017). An email or a phone is enough. Gone on `deleteOn`, 12 months after they agreed, or once they go into a job.

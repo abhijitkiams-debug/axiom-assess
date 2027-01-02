@@ -1,5 +1,6 @@
 /** People with experience whom HR added and who have no job here yet (experienced-candidates, ADR-017). Who may see or change them is asked before: reach.ts, `allOpenings`. */
 import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { prisma } from "../db";
 import { sameText } from "../groups";
@@ -14,6 +15,7 @@ import { openBytes, sealBytes } from "../secrets";
 import type { SessionUser } from "../session";
 import { isUniqueViolation } from "../students";
 import { factsOf } from "./facts";
+import { toldOf } from "./told";
 
 export const CONSENT = "Someone in HR added these details, and confirmed that the person agreed to being considered for jobs here and to us keeping them. If they don’t join, it is all deleted: within 12 months of the job closing, or 12 months from that day if they have no job yet.";
 const GONE = "This person is no longer here. They were given a job or deleted.";
@@ -26,7 +28,7 @@ export function lastDayOf(agreed: Day): Date {
   return d;
 }
 
-const seal = ({ bytes, ...r }: Resume, id: string) => ({ ...r, data: new Uint8Array(sealBytes(bytes, `prospect-file:${id}`)) });
+export const sealFile = ({ bytes, ...r }: Resume, id: string) => ({ ...r, data: new Uint8Array(sealBytes(bytes, `prospect-file:${id}`)) });
 const unseal = ({ name, type, size, sha256, data }: { name: string; type: string; size: number; sha256: string; data: Uint8Array }, id: string): Resume => ({ name, type: type as ResumeKind, size, sha256, bytes: openBytes(data, `prospect-file:${id}`) });
 const log = (tx: Tx, actor: Actor, action: string, id: string) => tx.auditLog.create({ data: { actorId: actor.id, action: `prospect.${action}`, entity: "prospect", entityId: id } });
 
@@ -45,7 +47,7 @@ export async function addProspect(actor: Actor & { today: Day }, f: FormData): P
   if (before) return before.id;
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.prospect.create({ data: { ...data, id, formKey, consentText: CONSENT, consentAt: new Date(), deleteOn: lastDayOf(actor.today), addedById: actor.id, ...(resume && { file: { create: seal(resume, id) } }) }, select: { id: true } });
+      await tx.prospect.create({ data: { ...data, id, formKey, consentText: CONSENT, consentAt: new Date(), deleteOn: lastDayOf(actor.today), addedById: actor.id, ...(resume && { file: { create: sealFile(resume, id) } }) }, select: { id: true } });
       await log(tx, actor, "create", id);
     });
     return id;
@@ -62,9 +64,10 @@ export const prospectFor = async (id: string) => (isId(id) ? prisma.prospect.fin
 export async function changeProspect(actor: Actor, id: string, f: FormData): Promise<void> {
   const data = detailsFrom(f), resume = await resumeIn(f);
   await prisma.$transaction(async (tx) => {
-    await hold(tx, id);
-    await tx.prospect.update({ where: { id }, data, select: { id: true } });
-    if (resume) await tx.prospectFile.upsert({ where: { prospectId: id }, create: { prospectId: id, ...seal(resume, id) }, update: seal(resume, id), select: { prospectId: true } });
+    const was = await hold(tx, id), { notice, lastDay, ...profile } = (was.profile ?? {}) as Record<string, Prisma.JsonValue>;
+    // Another notice than the one they gave: what they said about it no longer holds.
+    await tx.prospect.update({ where: { id }, data: { ...data, ...(notice && data.noticeDays !== was.noticeDays && { profile }) }, select: { id: true } });
+    if (resume) await tx.prospectFile.upsert({ where: { prospectId: id }, create: { prospectId: id, ...sealFile(resume, id) }, update: sealFile(resume, id), select: { prospectId: true } });
     await log(tx, actor, "change", id);
   });
 }
@@ -93,7 +96,7 @@ export async function putInJob(actor: Actor, prospectId: string, openingId: stri
     const o = await holdOpening(tx, openingId), p = await hold(tx, prospectId);
     if (p.email && (await tx.application.count({ where: { openingId, withdrawnAt: null, email: sameText(p.email) } }))) throw new Refused("Someone with this email is already in that job.");
     const { name, email, phone, link, note, source, consentAt, consentText } = p;
-    await bringIn(tx, actor, o, { id, name, email, phone, link, note, source, ...factsOf(p), consentAt, consentText }, p.file && unseal(p.file, p.id), { waited: p.id });
+    await bringIn(tx, actor, o, { id, name, email, phone, link, note, source, ...factsOf(p), ...toldOf(p, id), statusHash: p.statusHash, consentAt, consentText }, p.file && unseal(p.file, p.id), { waited: p.id });
     await tx.prospect.delete({ where: { id: p.id }, select: { id: true } });
   });
   return id;

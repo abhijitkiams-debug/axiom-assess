@@ -30,5 +30,4 @@ export const factsOf = (x: Omit<Facts, "years"> & { years: Prisma.Decimal | null
 /** When the person's details go but the row stays. */
 export const NO_FACTS = { years: null, company: null, title: null, city: null, noticeDays: null } satisfies Facts;
 
-export const showYears = (n: number | null) => (n === null ? null : n === 0 ? "No experience" : `${n} ${n === 1 ? "year" : "years"}`);
-export const showNotice = (n: number | null) => (n === null ? null : n === 0 ? "Can join at once" : `${n} ${n === 1 ? "day" : "days"}`);
+export { showNotice, showYears } from "./form"; // there, so that the browser may use them too

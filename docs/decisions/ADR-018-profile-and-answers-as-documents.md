@@ -1,6 +1,6 @@
 # ADR-018: An applicant's profile and answers are one document each
 
-Status: Proposed, 2027-01-02
+Status: Accepted, 2027-01-02
 
 ## Context
 The application form (specs/features/apply-page) has about ten sections, several with many entries, and questions each company makes up. They belong to an application or to somebody with no job yet, and move from one to the other.

@@ -99,3 +99,6 @@ regressions. Remove an entry when it is fixed.
 - Two admins who change the same user at the same time: the last one wins. Both are in the log. Roles are checked.
 - A comment's label can show the title of a test that is out of the reader's reach.
 - A made role with Offers at Manage can name any candidate by ID or email on the new-offer page.
+## Apply, or leave a profile (release 35)
+- Requests with nothing in them can use up a company's hourly limit, so nobody else can apply in that hour.
+- Live has no company name yet, so the profile page is closed there until Settings has one.

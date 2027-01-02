@@ -5,6 +5,7 @@ import { candidateWhere } from "@/lib/students";
 import { isHiringAdmin, manages } from "@/lib/access";
 import { requireAccess } from "@/lib/auth";
 import { showNotice, showYears } from "@/lib/candidates/facts";
+import { KIND_LABEL } from "@/lib/candidates/form";
 import { addsOf, listCandidates, seesExperienced, type Tab } from "@/lib/candidates/list";
 import { attemptsIn } from "@/lib/drive-access";
 import { STAGE_LABEL, STAGE_TONE } from "@/lib/openings/state";
@@ -68,7 +69,7 @@ async function Everyone({ u, tab, q, page }: { u: SessionUser; tab: Tab; q: stri
                     {edits && <td className={cx(CELL, "max-md:absolute max-md:right-3 max-md:top-3")}>{r.kind === "account" && <input type="checkbox" name="sel" value={r.id} form="send-sel" aria-label={`Select ${r.name}`} />}</td>}
                     <td className={cx(CELL, "break-words max-md:pr-12")}><Link href={r.href} className="font-semibold hover:underline">{r.name}</Link>{!r.active && <Badge tone="red" className="ml-2">disabled</Badge>}<div className="text-xs text-ink-500">{r.email ?? r.phone ?? ""}</div></td>
                     <Fact>{[r.facts.title, r.facts.company].filter(Boolean).join(", ") || (r.student && r.organisation)}</Fact>
-                    <Fact label="Experience">{showYears(r.facts.years)}</Fact>
+                    <Fact label="Experience">{r.fresher ? KIND_LABEL.FRESHER : showYears(r.facts.years)}</Fact>
                     <Fact label="Notice">{showNotice(r.facts.noticeDays)}</Fact>
                     <td className={cx(CELL, "break-words")}>
                       {r.jobs.length === 0 ? <span className="text-ink-500">{r.student ? "Student" : "No job yet"}</span> : (
