@@ -15,6 +15,12 @@ test("candidateWhere: admins without scope filter by the chosen college, dept an
   assert.deepEqual([w.role, w.collegeId, w.department, w.batch], ["CANDIDATE", "c1", "CSE", "2027"]);
 });
 
+test("a role without Openings finds students only, whatever its reach (experienced-candidates AC-5)", () => {
+  const where = (levels: object) => candidateWhere(sightOf({ id: "x", role: "STAFF", collegeId: null, staff: { levels, organisations: null, openings: null } as never }), {});
+  assert.deepEqual(where({ CANDIDATES: "SEE" }).collegeId, { not: null });
+  assert.equal("collegeId" in where({ CANDIDATES: "SEE", OPENINGS: "SEE" }), false);
+});
+
 test("candidateWhere: blank search adds no OR; a search matches name, email, roll and login ID", () => {
   assert.equal("OR" in candidateWhere(undefined, { q: "  " }), false);
   assert.equal(candidateWhere(undefined, { q: "nitw" }).OR?.length, 4);

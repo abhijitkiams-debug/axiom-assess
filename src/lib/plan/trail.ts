@@ -6,7 +6,7 @@ import { isReason, REASONS } from "../openings/state";
 import { PLAN } from "./rules";
 
 const MOVES = ["create", "move", "decide", "stop", "back", "withdraw", "pause", "goOn", "keep-yes", "keep-no"].map((a) => `application.${a}`);
-type Meta = { roundId?: string; decision?: Decision | "PENDING"; reason?: string; paused?: boolean; byHand?: boolean; keptFrom?: string; rule?: { score?: number; mark?: number; interview?: Recommendation; lowest?: number } };
+type Meta = { roundId?: string; decision?: Decision | "PENDING"; reason?: string; paused?: boolean; byHand?: boolean; waited?: string; keptFrom?: string; rule?: { score?: number; mark?: number; interview?: Recommendation; lowest?: number } };
 export type Step = { id: string; at: Date; what: string; by: string };
 
 const because = (r: Meta["rule"]) =>
@@ -26,7 +26,7 @@ export async function trailOf(applicationId: string): Promise<Step[]> {
     const why = isReason(m.reason) ? `: ${REASONS[m.reason]}` : "";
     const what = (() => {
       switch (l.action) {
-        case "application.create": return m.keptFrom ? "Added, kept from another job" : m.byHand ? "Added" : "Applied";
+        case "application.create": return m.keptFrom ? "Added, kept from another job" : m.byHand || m.waited ? "Added" : "Applied";
         case "application.keep-yes": return "Said yes to being kept for another job";
         case "application.keep-no": return "Took back their yes to being kept";
         case "application.move": return `Into ${rounds[0]?.title ?? "the rounds"}`;

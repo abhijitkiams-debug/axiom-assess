@@ -13,10 +13,11 @@ import { viewerFor } from "@/lib/people/access";
 import { jobsFor } from "@/lib/openings/resume";
 import { REC_LABEL, avgRating, type Recommendation } from "@/lib/interviews";
 import { CONSOLE_ROLES, isSuperAdmin, isTeamRole, manages, sees } from "@/lib/access";
-import { ActionForm, Submit } from "@/components/forms";
+import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import ResetPasswordButton from "@/components/ResetPasswordButton";
 import { HrResumeUpload, JobRolesEditor } from "@/components/StudentHrTools";
 import DeleteForever from "@/components/DeleteForever";
-import { deleteCandidate, saveResumeUrl } from "../../actions";
+import { deleteCandidate, resetPassword, saveResumeUrl, toggleUser } from "../../actions";
 import { loadCandidateView, teamAssessmentIds } from "@/lib/access-server";
 import { loadComments } from "@/lib/comments-server";
 import { CommentThread } from "@/components/CommentThread";
@@ -34,7 +35,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
   const team = isTeamRole(u);
   const tests = u.role !== "STAFF" || may(u, "TESTS", "SEE"); // each part of the page asks its own module
   const [c, row, resume, attempts] = await Promise.all([
-    prisma.user.findUnique({ where: { id: params.id }, select: { name: true, email: true, loginId: true, department: true, batch: true, college: { select: { name: true } }, jobRoles: { select: { roleId: true, role: { select: { name: true } } } } } }),
+    prisma.user.findUnique({ where: { id: params.id }, select: { name: true, email: true, active: true, loginId: true, department: true, batch: true, college: { select: { name: true } }, jobRoles: { select: { roleId: true, role: { select: { name: true } } } } } }),
     prisma.candidateProfile.findUnique({ where: { userId: params.id } }),
     view === "full" ? prisma.resumeFile.findUnique({ where: { userId: params.id }, select: { name: true, size: true, uploadedAt: true } }) : null, // never the bytes
     // Team roles see only attempts on their team assessments; hiring admins and the college admin (already scoped by the view) see all.
@@ -70,7 +71,11 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
       <PageHeader
         kicker="Candidate"
         title={c.name}
-        subtitle={team ? undefined : `${c.email ?? "—"} · ${c.college ? `${c.college.name} · ${c.department ?? "—"} · batch ${c.batch ?? "—"}` : "no organisation"}`}
+        subtitle={team ? undefined : `${c.email ?? "—"} · ${c.college ? `${c.college.name} · ${c.department ?? "—"} · batch ${c.batch ?? "—"}` : "no organisation"}${c.active ? "" : " · disabled"}`}
+        actions={hr && <>
+          <ResetPasswordButton action={resetPassword.bind(null, params.id)} />
+          <ActionButton action={toggleUser.bind(null, params.id)} confirm={c.active ? "Disable this candidate?" : "Re-enable this candidate?"}>{c.active ? "Disable" : "Enable"}</ActionButton>
+        </>}
       />
       <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
         <div className="space-y-6">

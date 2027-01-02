@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
 import { peopleDb } from "../helpers/people";
-import { appUrl, EMPTY_AGENT, EMPTY_ROLES, EMPTY_FIELD_OFFERS, EMPTY_MANDATES, EMPTY_PAPERS, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_AGENT, EMPTY_PROSPECTS, EMPTY_ROLES, EMPTY_FIELD_OFFERS, EMPTY_MANDATES, EMPTY_PAPERS, hasTestDb, prismaCli } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -89,6 +89,8 @@ test("undo is refused while an opening exists, then takes only what this release
   await d.query(`DELETE FROM "Opening"`);
   assert.notEqual(sql("undo").code, 0, "mandates (9l) and referrals (9a) go first");
   await d.query(EMPTY_AGENT);
+  for (const sql of EMPTY_PROSPECTS) await d.query(sql);
+  assert.equal(sql("undo", "9r_prospects").code, 0);
   for (const sql of EMPTY_ROLES) await d.query(sql);
   assert.equal(sql("undo", "9q_roles").code, 0);
   assert.equal(sql("undo", "9o_agent").code, 0);

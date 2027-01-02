@@ -15,6 +15,10 @@ import { hasTestDb } from "../helpers/test-db";
 /** Why a place that narrows to a college needs no such condition. Anything new must use attemptsIn or be explained here. */
 const NEEDS_NONE: Record<string, string> = {
   "app/api/export/drive/[id]/route.ts": "an opening has no colleges, so its board is not found",
+  "app/console/candidates/new/page.tsx": "only the organisations to choose from",
+  "app/console/candidates/upload/page.tsx": "only the organisations to choose from",
+  "lib/candidates/already.ts": "whether somebody is here already, no attempts",
+  "lib/candidates/list.ts": "never an Organisation Admin's, and no attempts",
   "app/console/drives/page.tsx": "lists drives that have the college",
   "app/console/drives/[id]/page.tsx": "an opening has no colleges, so its board is not found",
   "app/console/drives/[id]/rounds/[roundId]/page.tsx": "an opening has no colleges, so its board is not found",

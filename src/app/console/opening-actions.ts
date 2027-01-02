@@ -8,7 +8,6 @@ import { reachesPerson } from "@/lib/access-server";
 import { requireAccess, type SessionUser } from "@/lib/auth";
 import { companyId, prisma } from "@/lib/db";
 import { AT_ONCE, deleteApplicants, newStatusLink, notSamePerson, samePerson, setEmail } from "@/lib/openings/applicants";
-import { addByHand } from "@/lib/openings/apply";
 import { addKept } from "@/lib/openings/closing";
 import { moveIn, turnDown, unanswered, undoTurnDown } from "@/lib/openings/deciding";
 import { saveOpening, setOpeningState } from "@/lib/openings/openings";
@@ -69,11 +68,6 @@ export async function moveOpening(_: ActionResult, f: FormData): Promise<ActionR
 }
 
 /* The people who applied */
-
-export async function addApplicant(_: ActionResult, f: FormData): Promise<ActionResult> {
-  const id = text(f, "id", 64);
-  return change({ opening: id }, async (actor) => `/console/openings/${encodeURIComponent(id)}/${await addByHand(actor, id, f)}`);
-}
 
 const chosen = z.object({ openingId: z.string().max(64), ids: z.array(z.string().max(64)).min(1).max(AT_ONCE), to: z.enum(["down", "back", "delete"]), reason: z.string().max(20).optional(), note: z.string().max(1000).optional() });
 export async function decideApplicants(input: unknown): Promise<ActionResult> {

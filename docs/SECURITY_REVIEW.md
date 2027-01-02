@@ -738,3 +738,24 @@ Remaining:
 - Two admins changing one user at the same time: the last one wins. Both are in the log.
 
 Status: independent reviews done (security, code); what they found is in specs/features/roles-and-users/REVIEW.md. A second security review read the fixes and found three more, two medium and one low. Those are fixed, each with a test; these last three fixes were reviewed by nobody but the author.
+
+## 2027-01-02: Release 34: people with experience, with or without a job
+
+Change: HR keeps details and resumes of people who have no account and maybe no job yet (experienced-candidates SPEC, design approved by the owner 2027-01-02; ADR-017). Migration `9r_prospects`, two tables and five columns.
+
+| Threat | Mitigation |
+|---|---|
+| Somebody sees a person they may not | No job yet: only whoever has every opening. In a job: whoever reaches that job. Asked on the server by every page, action and file. The two-company test covers each |
+| "May be here already" gives a person away | Without the right to see them it says only that the details are in use. 120 people and 10 files in 10 minutes for each user |
+| Kept longer than they agreed | The words and the day are kept with the person. The hourly job deletes on the day, resume included |
+| A resume is read or leaks | Sealed (ADR-008), each opening logged first, always a download |
+| A hostile file or link | Files are read as in the other uploads, 500 rows at most, gone after 7 days; links are http or https only |
+| The log tells who somebody is | Ids and counts only |
+| One company sees another | Both tables have the company lock |
+
+Remaining:
+- HR confirms that the person agreed; Axiom can't check it.
+- A user who may add people can still learn, slowly, whether an email or phone is in use here.
+- After going back to release 32 nobody is deleted on their day (docs/DEPLOYMENT.md).
+
+Status: independent reviews done (security, code); findings in specs/features/experienced-candidates/REVIEW.md. The fixes were reviewed by nobody but the author.

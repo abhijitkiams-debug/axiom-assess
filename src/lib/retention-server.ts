@@ -10,6 +10,7 @@ import { recount } from "./leave/requests";
 import { purgeOffers } from "./offers/offers";
 import { purgeOpenings, purgePapers } from "./openings/cleanup";
 import { companyToday } from "./people/access";
+import { purgeProspects } from "./candidates/prospects";
 import { purgeImports } from "./people/import";
 import { purgePhotos } from "./people/photo";
 import { purgeCutoff } from "./retention";
@@ -94,6 +95,7 @@ export async function purgeEveryCompany() {
     await runAs(id, () => purgePlaces()).catch((e) => console.error(`[retention] old places of attendance were not cleared for ${id}`, e));
     await runAs(id, async () => purgeAgent(await companyToday())).catch((e) => console.error(`[retention] what the agent kept was not cleared for ${id}`, e));
     await runAs(id, async () => purgePapers(await companyToday())).catch((e) => console.error(`[retention] papers were not cleared for ${id}`, e)); // before the applications, which would take them along unsaid
+    await runAs(id, async () => purgeProspects(await companyToday())).catch((e) => console.error(`[retention] people with no job yet were not cleared for ${id}`, e));
     await runAs(id, async () => purgeOpenings(await companyToday())).catch((e) => console.error(`[retention] old applications were not cleared for ${id}`, e));
   }
 }

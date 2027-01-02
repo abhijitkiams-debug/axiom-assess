@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiAccess } from "@/lib/auth";
+import { TEMPLATE as EXPERIENCED } from "@/lib/candidates/import";
 import { writeSheet } from "@/lib/sheets";
 
 const label = (c: string) => c.replace(/\b\w/g, (m) => m.toUpperCase());
@@ -11,6 +12,7 @@ const TEMPLATES = {
     columns: ["name", "roll number", "email", "department", "batch", "roles", "resume link"],
     example: ["Asha Rao", "CSE101", "asha@college.edu", "CSE", "2026", "SDE; Data Analyst", ""],
   },
+  "experienced.xlsx": { module: "OPENINGS" as const, roles: ["SUPER_ADMIN", "HR"] as const, ...EXPERIENCED },
   "questions.xlsx": {
     module: "QUESTIONS" as const,
     roles: ["SUPER_ADMIN", "HR"] as const,

@@ -42,7 +42,7 @@ export function looksOnly(path: string, levels: Levels): boolean {
 }
 
 /** Addresses that are only for changing something, by what they ask for or by their page. */
-const ASKS = ["do", "edit", "ask", "no", "paper", "term"], CHANGES = /\/(new|import|setup|files|opening|sign-ins|close|gaps|structure|groups|templates|ai)(\/|$)/;
+const ASKS = ["do", "edit", "ask", "no", "paper", "term"], CHANGES = /\/(new|import|upload|setup|files|opening|sign-ins|close|gaps|structure|groups|templates|ai)(\/|$)/;
 export const asksToChange = (href: string) => ASKS.some((k) => new URL(href, "http://x").searchParams.has(k));
 const OPEN_TO_ALL = [undefined, "", "to-send", "interviews", "waiting"];
 
@@ -57,13 +57,14 @@ export const panelModule = (page: "employees" | "exits", what: string): Module =
 export function linkOpens(href: string, path: string, u: Pick<Staff, "levels" | "ticks">, looks: boolean): boolean {
   const to = new URL(href, `http://x${path}`), [, area, page, next] = to.pathname.split("/");
   if (to.host !== "x" || (area !== "console" && area !== "api")) return true;
-  const files: Record<string, Module[]> = { "employee-files": ["LETTERS"], "policy-files": ["LETTERS"], "leave-files": ["TIME"], "offer-files": ["OFFERS", "JOINING"] };
+  const files: Record<string, Module[]> = { "employee-files": ["LETTERS"], "policy-files": ["LETTERS"], "leave-files": ["TIME"], "offer-files": ["OFFERS", "JOINING"], "prospect-files": ["OPENINGS"] };
   if (area === "api") return page === "export" ? u.ticks.includes("DOWNLOADS") : !files[page] || files[page].some((m) => !!u.levels[m]);
   const panel = PANELS[page]?.[to.searchParams.get("do") ?? ""];
   if (panel) return u.levels[panel] === "MANAGE";
   if (to.pathname === path) return !(looks && asksToChange(href));
   // One offer is for Offers and Joining alike; its letter templates belong to Letters.
-  const owners: Module[] | undefined = page !== "offers" || !next || next === "new" ? OWNERS.find(([p]) => p === page)?.[1] : next === "templates" ? ["LETTERS"] : ["OFFERS", "JOINING"];
+  // People with experience are for Openings, students for Candidates, and both are added on one page.
+  const owners: Module[] | undefined = page === "candidates" && next === "waiting" ? ["OPENINGS"] : page === "candidates" && (next === "new" || next === "upload") ? ["CANDIDATES", "OPENINGS"] : page !== "offers" || !next || next === "new" ? OWNERS.find(([p]) => p === page)?.[1] : next === "templates" ? ["LETTERS"] : ["OFFERS", "JOINING"];
   if (!owners) return OPEN_TO_ALL.includes(page);
   if (page === "offers" && next === "new" && !u.ticks.includes("SALARY")) return false; // the letter says it
   const need = asksToChange(href) || CHANGES.test(to.pathname) ? "MANAGE" : "SEE";

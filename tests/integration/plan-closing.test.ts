@@ -10,6 +10,7 @@ import { approve, createOffer } from "../../src/lib/offers/offers";
 import { newStatusLink } from "../../src/lib/openings/applicants";
 import { addByHand, apply, jobFor, jobsToday, sealResume, statusOf, withdraw } from "../../src/lib/openings/apply";
 import { purgeOpenings } from "../../src/lib/openings/cleanup";
+import { factsOf } from "../../src/lib/candidates/facts";
 import { addKept, answerKeep, byLink, keepAsks, keepFor, otherJobs, standing } from "../../src/lib/openings/closing";
 import { moveIn, turnDown } from "../../src/lib/openings/deciding";
 import { setOpeningState } from "../../src/lib/openings/openings";
@@ -198,7 +199,9 @@ test("no yes, no other job; with one, the resume is readable there, the consent 
   assert.deepEqual([jobs.includes(`${next}o`), jobs.includes(`${k}o`), jobs.includes(`${full}o`)], [true, false, false]);
   await refused(addKept(ACTOR, a.id, `${full}o`), /filled/);
   await refused(addKept(ACTOR, a.id, `${k}o`), /closed/);
+  await prisma.application.update({ where: { id: a.id }, data: { years: 6.5, company: "Acme", title: "Clerk", city: "Pune", noticeDays: 30 } });
   const id = await addKept(ACTOR, a.id, `${next}o`);
+  assert.deepEqual(factsOf((await app(id))!), { years: 6.5, company: "Acme", title: "Clerk", city: "Pune", noticeDays: 30 }, "nobody asks them again");
   const [was, is] = [(await app(a.id))!, (await app(id))!];
   assert.deepEqual([is.openingId, is.email, is.phone, is.consentText, is.consentAt, is.addedById, is.statusHash, is.source, is.deleteOn], [`${next}o`, was.email, was.phone, was.keepText, was.keepAt, "admin", null, "Kept from another job", null]);
   const f = (await openResume({ id: "admin", role: "SUPER_ADMIN" } as never, id))!;

@@ -183,6 +183,12 @@ throwaway project before the first drive.
   script once more. Nothing is lost; with release 24 back, make them recruiters
   again on Users and open the mandates. `undo.sql` is refused once there is
   anything to lose.
+- **From release 34 (people with experience) back to 32:** first count who has no
+  job yet: `select count(*) from "Prospect"`. Then redeploy `47359b7`; it runs on
+  the new database. Those people stay in the database but are out of sight, and
+  release 32 doesn't delete them on their day (`"deleteOn"`), so go forward again or
+  delete them by hand before then. `9r_prospects/undo.sql` is refused while there is
+  one, or an applicant with one of the five facts.
 - **From release 33 (roles of your own) back to 31:** nobody has a company-made
   role yet: just redeploy release 31, `fdccda5`; it ignores the new tables. Somebody has:
   run `prisma/migrations/9q_roles/before-going-back.sql`, redeploy at once, and

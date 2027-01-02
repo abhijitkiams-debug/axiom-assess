@@ -767,6 +767,11 @@ model Application {
   phone       String?
   link        String?
   note        String?
+  years       Decimal?         @db.Decimal(3, 1) // of experience; this and the next four: src/lib/candidates/facts.ts
+  company     String?
+  title       String?       @map("jobTitle") // "title" alone is the job's in our own SQL
+  city        String?
+  noticeDays  Int?
   source      String
   consentText String // the words they agreed to
   consentAt   DateTime
@@ -836,6 +841,45 @@ model ApplicationFile {
   sha256        String
   data          Bytes
   companyId     String      @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// Somebody HR added who is in no job yet (ADR-017). Put into one, they become an Application and leave here.
+model Prospect {
+  id          String        @id @default(cuid())
+  name        String
+  email       String? // one of email and phone, always
+  phone       String?
+  link        String?
+  note        String?
+  years       Decimal?      @db.Decimal(3, 1)
+  company     String?
+  title       String?       @map("jobTitle") // "title" alone is the job's in our own SQL
+  city        String?
+  noticeDays  Int?
+  source      String
+  consentText String
+  consentAt   DateTime
+  deleteOn    DateTime      @db.Date // 12 months after they agreed
+  addedById   String
+  formKey     String? // one per opened form, so pressing Save twice is one person
+  createdAt   DateTime      @default(now())
+  file        ProspectFile?
+  companyId   String        @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@unique([companyId, formKey])
+  @@index([deleteOn])
+}
+
+/// Their resume, sealed (ADR-008).
+model ProspectFile {
+  prospectId String   @id
+  prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  name       String
+  type       String // pdf | docx
+  size       Int
+  sha256     String
+  data       Bytes
+  companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 }
 
 model DriveCollege {

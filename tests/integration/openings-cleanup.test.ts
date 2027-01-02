@@ -101,12 +101,13 @@ test("so does having joined, or being an employee another way", opts, async () =
 test("an offer that came to nothing keeps only the name until it goes too; the resume goes on the day", opts, async () => {
   const id = await applicant();
   await offer(id, "DECLINED");
+  await d.query(`UPDATE "Application" SET years = 6, company = 'Acme', "jobTitle" = 'Clerk', city = 'Pune', "noticeDays" = 30 WHERE id = 'app-${id}'`);
   await d.query(`INSERT INTO "InterviewBooking"(id, "roundId", "studentId", "interviewerId", "startsAt", minutes, "createdById") VALUES ('b-${id}', '${drive}-1', '${id}', 'admin', now(), 30, 'admin')`);
   await d.query(`INSERT INTO "InterviewProof"("bookingId", data, size, type) VALUES ('b-${id}', '\\x00', 1, 'jpg')`);
   await close(); await purge();
   assert.equal(await one(`SELECT count(*)::int AS n FROM "InterviewProof" WHERE "bookingId" = 'b-${id}'`), 0, "nor the picture of their interview");
   assert.equal(await one(`SELECT count(*)::int AS n FROM "ApplicationFile" WHERE "applicationId" = 'app-${id}'`), 0);
-  assert.equal(await one(`SELECT count(*)::int AS n FROM "Application" WHERE id = 'app-${id}' AND phone IS NULL`), 1);
+  assert.equal(await one(`SELECT count(*)::int AS n FROM "Application" WHERE id = 'app-${id}' AND phone IS NULL AND num_nonnulls(years, company, "jobTitle", city, "noticeDays") = 0`), 1);
   assert.ok(await has("User", id) && await has("Offer", `of-${id}`));
   await d.query(`DELETE FROM "Offer" WHERE id = 'of-${id}'`);
   await purge();
@@ -171,7 +172,9 @@ test("the hourly job does it", opts, async () => {
   const id = await applicant();
   await close();
   await d.query(`UPDATE "Application" SET "deleteOn" = '2026-01-01' WHERE id = 'app-${id}'`);
+  for (const [id, day] of [["past", "current_date - 1"], ["due", "current_date + 30"]]) await d.query(`INSERT INTO "Prospect"(id, name, email, source, "consentText", "consentAt", "deleteOn", "addedById") VALUES ('${id}', 'x', '${id}@example.test', 'x', 'x', now(), ${day}, 'admin')`);
   await purgeEveryCompany();
+  assert.deepEqual(await d.query(`SELECT id FROM "Prospect"`), [{ id: "due" }], "people with no job go on their day (experienced-candidates AC-7)");
   assert.equal(await has("User", id), false);
 });
 

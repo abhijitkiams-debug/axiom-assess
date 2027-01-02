@@ -55,7 +55,7 @@ export const filterFrom = (openingId: string, s: { q?: unknown; stage?: unknown;
 });
 
 /** The last ten digits, so +91 and a leading 0 make no difference. */
-const phoneOf = (t: Prisma.Sql) => Prisma.sql`NULLIF(right(regexp_replace(${t}."phone", '[^0-9]', '', 'g'), 10), '')`;
+export const phoneOf =(t: Prisma.Sql) => Prisma.sql`NULLIF(right(regexp_replace(${t}."phone", '[^0-9]', '', 'g'), 10), '')`;
 const [A, B] = [Prisma.sql`a`, Prisma.sql`b`];
 /** `b` may be the same person as `a`. Only pointed out: a family may share a phone, so HR decides. */
 const alike = Prisma.sql`(lower(b."email") = lower(a."email") OR ${phoneOf(B)} = ${phoneOf(A)})`;

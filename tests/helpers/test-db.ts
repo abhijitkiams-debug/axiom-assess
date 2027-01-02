@@ -78,6 +78,8 @@ export const EMPTY_PAPERS = [`TRUNCATE "FieldIdentity", "Paper", "Pack"`, `UPDAT
 export const EMPTY_AGENT = `TRUNCATE "AgentAsk", "AgentMessage", "WorkReminder"`;
 /** Empties a company's own roles (release 33), so that a test can go on to an undo. Test databases only. */
 export const EMPTY_ROLES = [`DELETE FROM "OpeningPerson"`, `DELETE FROM "StaffAccess"`, `DELETE FROM "StaffRole"`, `UPDATE "User" SET role = 'VIEWER' WHERE role::text = 'STAFF'`];
+/** Empties what a release-34 database refuses to lose (people with no job yet, facts about applicants), so that a test can go on to an undo. Test databases only. */
+export const EMPTY_PROSPECTS = [`TRUNCATE "Prospect", "ProspectFile"`, `UPDATE "Application" SET years = NULL, company = NULL, "jobTitle" = NULL, city = NULL, "noticeDays" = NULL`];
 /** Empties what a release-31 database refuses to lose (promotions, added documents, promotion letters), so that a test can go on to an undo. Test databases only. */
 export const EMPTY_STORY = [`UPDATE "EmploymentChange" SET promotion = false WHERE promotion`, `DELETE FROM "EmployeeFile" WHERE added OR purpose = 'PROMOTION'`, `DELETE FROM "LetterTemplate" WHERE purpose = 'PROMOTION'`];
 /** Empties what a release-17 database refuses to delete row by row (the history of items), so that a test can go on to an undo. */

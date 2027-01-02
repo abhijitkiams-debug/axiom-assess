@@ -17,7 +17,9 @@ import { CATEGORIES, type Category, type QOption } from "@/lib/bank/types";
 import { validateQuestion } from "@/lib/bank";
 import { SubjectInput, SubjectDraftRequest, iqCountOk, sameMix } from "@/lib/subjects";
 import { DEFAULT_PROCTORING, type ProctoringConfig } from "@/lib/engine/config";
-import { readSheet, SheetError } from "@/lib/sheets";
+import { looksExperienced } from "@/lib/candidates/import";
+import { seesExperienced } from "@/lib/candidates/list";
+import { readSheet, SheetError, type SheetData } from "@/lib/sheets";
 import { candidateWhere, collegeCodeOk, collegeRollKey, generatePassword, ID_IN_USE, isRolesOnlySheet, isUniqueViolation, looksLikeUrl, makeLoginId, splitResetEligible, tokenCounterKey, validateRoleRows, validateStudentRows } from "@/lib/students";
 import { saveCompany } from "@/lib/company";
 import { setHelp } from "@/lib/desks/help-setup";
@@ -147,7 +149,7 @@ export async function toggleUser(id: string) {
   if ((await signInsKept(u, [id])).size) return { error: KEPT }; // returned, because what is thrown is hidden on the live site
   await prisma.user.update({ where: { id }, data: { active: !target.active } });
   await audit(u.id, target.active ? "deactivate" : "activate", "user", id);
-  revalidatePath("/console/candidates");
+  revalidatePath("/console/candidates", "layout");
   revalidatePath("/console/admins");
 }
 
@@ -180,21 +182,35 @@ export async function importStudents(_: ActionResult, f: FormData): Promise<Acti
   try { return await runImport(u, f); } finally { importing.delete(u.id); }
 }
 
+/** One student from a form, as the only row of a file (experienced-candidates FR-2). Somebody already here is pointed to, never changed. */
+export async function addStudent(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const u = await anyAdmin("CANDIDATES");
+  if (!await rateLimit(`add-student:u:${u.id}`, 60, 10 * 60_000)) return { error: "That’s a lot of students one by one. Wait a few minutes, or upload a file." };
+  const headers = ["name", "roll number", "email", "department", "batch", "roles"];
+  const r = await runImport(u, f, { headers, rows: [{ row: 1, cells: Object.fromEntries(headers.map((h) => [h, f.getAll(h).map(String).join("; ")])) }] });
+  const d = r?.data as { created?: number; rejected?: { reason: string }[] } | undefined;
+  if (!r?.ok) return r;
+  return d?.created ? { ...r, message: "Added. This is the only time their sign-in is shown." } : { error: d?.rejected?.[0]?.reason ?? "They could not be added. Try again." };
+}
+
 // shortcut: in-flight guard is per process; with several instances use a DB/Redis lock.
 const importing = new Set<string>();
 
-async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
+/** `one`: a single student typed into a form. */
+async function runImport(u: SessionUser, f: FormData, one?: SheetData): Promise<ActionResult> {
   const file = f.get("file");
   const pasted = str(f, "csv");
-  let sheet;
+  let sheet: SheetData;
   try {
-    if (file && typeof file === "object" && "arrayBuffer" in file && (file as File).size > 0) sheet = await readSheet(file as File, (file as File).name || "", { maxRows: MAX_STUDENT_ROWS });
+    if (one) sheet = one;
+    else if (file && typeof file === "object" && "arrayBuffer" in file && (file as File).size > 0) sheet = await readSheet(file as File, (file as File).name || "", { maxRows: MAX_STUDENT_ROWS });
     else if (pasted) sheet = await readSheet(Buffer.from(pasted, "utf8"), "pasted.csv", { maxRows: MAX_STUDENT_ROWS });
     else return { error: "Upload a file or paste CSV." };
   } catch (e) {
     if (e instanceof SheetError) return { error: e.message };
     throw e;
   }
+  if (looksExperienced(sheet.headers)) return { error: "This is a file of people with experience, as it has no roll numbers. Upload it under Experienced." };
   const rolesOnly = isRolesOnlySheet(sheet.headers);
   for (const h of rolesOnly ? [] : ["name", "roll number"]) if (!sheet.headers.includes(h)) return { error: `The sheet needs a "${h}" column.` };
   if (!sheet.rows.length) return { error: "The sheet has no candidate rows. Add them under the header row and upload again." };
@@ -236,6 +252,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
     jobRoles,
     hrFields,
   });
+  if (one && usable[0]?.userId) return { error: `Roll number ${usable[0].rollNumber} is already here.`, data: { here: usable[0].userId } };
   // An upload must not set the email or password of an account someone signs in to work with (see canManageUser).
   const kept = new Set([...inCollege.filter((x) => x.employee).map((x) => x.id), ...(await signInsKept(u, usable.flatMap((r) => r.userId ?? [])))]);
   const valid = usable.filter((r) => !r.userId || !kept.has(r.userId));
@@ -480,7 +497,7 @@ export async function matchingCandidateIds(input: unknown): Promise<ActionResult
   const p = filterSchema.safeParse(input);
   if (!p.success) return { error: "That filter didn’t work. Clear it and try again." };
   const { role, ...rest } = p.data;
-  const ids = await prisma.user.findMany({ where: candidateWhere(sightOf(u),{ ...rest, jobRole: role || undefined }), select: { id: true }, orderBy: { name: "asc" }, take: MAX_SEND + 1 });
+  const ids = await prisma.user.findMany({ where: candidateWhere(sightOf(u), { ...rest, jobRole: role || undefined, students: seesExperienced(u) }), select: { id: true }, orderBy: { name: "asc" }, take: MAX_SEND + 1 });
   if (ids.length > MAX_SEND) return { error: `More than ${MAX_SEND.toLocaleString()} candidates match. Narrow the filter.` };
   return { ok: true, data: { ids: ids.map((x) => x.id) } };
 }

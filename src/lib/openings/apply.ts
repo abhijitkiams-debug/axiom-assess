@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Application } from "@prisma/client";
 import { isId } from "../access";
 import { addedWords, candidateWords } from "../agent/setup";
+import { factsFrom, NO_FACTS } from "../candidates/facts";
 import { clientIp } from "../client-ip";
 import { companyOfSlug, type PublicCompany } from "../company";
 import { prisma, runAs } from "../db";
@@ -181,28 +182,50 @@ async function take(company: PublicCompany, openingId: string, f: FormData): Pro
   });
 }
 
+export const BY_HAND = "Someone in HR added this application, and confirmed that the person agreed to it and to being considered for this job.";
 /** HR adds someone who came another way (FR-A9). The person agreed to HR, not here, so that is what is recorded. Also while the job is paused. */
 export async function addByHand(actor: Actor, openingId: string, f: FormData): Promise<string> {
-  const id = randomUUID();
-  const data = {
-    id, openingId, name: nameFrom(f, "Enter their name."), email: email(f, "email"), phone: phoneFrom(f), link: linkFrom(f), note: text(f, "note", 2000) || null,
-    source: line(need(f, "source", 60, "Say how they came to you, such as “A friend”.")), addedById: actor.id, consentAt: new Date(),
-    consentText: "Someone in HR added this application, and confirmed that the person agreed to it and to being considered for this job.",
-  };
-  if (!data.email && !data.phone) return refuse("Enter an email or a phone number.");
-  if (!text(f, "agreed", 10)) return refuse("Tick the box to confirm that they agreed.");
-  const sent = f.get("file");
-  const file = sent instanceof File && sent.size ? sealResume(await readResume(sent), id) : null;
-  await prisma.$transaction(async (tx) => {
+  const id = randomUUID(), formKey = text(f, "key", 100) || null;
+  const data = { ...detailsFrom(f), formKey, consentAt: new Date(), consentText: BY_HAND };
+  refuseUnagreed(f);
+  const resume = await resumeIn(f);
+  return prisma.$transaction(async (tx) => {
     const o = await holdOpening(tx, openingId);
-    if (o.state !== "OPEN" && o.state !== "PAUSED") throw new Refused(o.state === "CLOSED" ? "This job is closed. Open it again first." : "Open this job first.");
-    refuseMandate(o);
-    refuseFilled(o);
-    await tx.application.create({ data: { ...data, ...(file && { file: { create: file } }) }, select: { id: true } });
-    await tx.opening.update({ where: { id: openingId }, data: { activeAt: new Date() }, select: { id: true } });
-    await tx.auditLog.create({ data: { actorId: actor.id, action: "application.create", entity: "application", entityId: id, meta: { openingId, byHand: true } } });
+    const sent = formKey && (await tx.application.findUnique({ where: { openingId_formKey: { openingId, formKey } }, select: { id: true } }));
+    if (sent) return sent.id;
+    await bringIn(tx, actor, o, { ...data, id }, resume, { byHand: true });
+    return id;
   });
-  return id;
+}
+
+/** What HR types, or uploads, about somebody: for a job, or for none yet. */
+export function detailsFrom(f: FormData) {
+  const d = {
+    name: nameFrom(f, "Enter their name."), email: email(f, "email"), phone: phoneFrom(f), link: linkFrom(f), note: text(f, "note", 2000) || null,
+    source: line(need(f, "source", 60, "Say how they came to you, such as “A friend”.")), ...factsFrom(f),
+  };
+  return d.email || d.phone ? d : refuse("Enter an email or a phone number.");
+}
+export const refuseUnagreed = (f: FormData) => { if (!text(f, "agreed", 10)) refuse("Tick the box to confirm that they agreed."); };
+export const resumeIn = async (f: FormData): Promise<Resume | null> => {
+  const sent = f.get("file");
+  return sent instanceof File && sent.size ? readResume(sent) : null;
+};
+
+type Brought = ReturnType<typeof detailsFrom> & { id: string; formKey?: string | null; consentAt: Date; consentText: string };
+type Held = Awaited<ReturnType<typeof holdOpening>>;
+/** HR adds people to an open job, or a paused one. */
+export function refuseShut(o: Held) {
+  if (o.state !== "OPEN" && o.state !== "PAUSED") throw new Refused(o.state === "CLOSED" ? "This job is closed. Open it again first." : "Open this job first.");
+  refuseMandate(o);
+  refuseFilled(o);
+}
+/** HR puts somebody into an opening that is held. */
+export async function bringIn(tx: Tx, actor: Actor, o: Held, data: Brought, resume: Resume | null, meta: { byHand: true } | { waited: string }) {
+  refuseShut(o);
+  await tx.application.create({ data: { ...data, openingId: o.id, addedById: actor.id, ...(resume && { file: { create: sealResume(resume, data.id) } }) }, select: { id: true } });
+  await tx.opening.update({ where: { id: o.id }, data: { activeAt: new Date() }, select: { id: true } });
+  await tx.auditLog.create({ data: { actorId: actor.id, action: "application.create", entity: "application", entityId: data.id, meta: { openingId: o.id, ...meta } } });
 }
 
 /* Where you stand */
@@ -257,7 +280,7 @@ export async function leave(tx: Tx, a: Application, turnedDown = false): Promise
     await dropPapers(tx, id);
     if (a.userId) await tx.interviewProof.deleteMany({ where: { booking: { studentId: a.userId, round: { drive: { opening: { id: a.openingId } } } } } });
     // Their other applications go below, and a referral may be on one of those.
-    await tx.application.update({ where: { id }, data: { withdrawnAt: new Date(), phone: null, link: null, note: null, referredById: (await creditFor(id, tx))?.id ?? null }, select: { id: true } });
+    await tx.application.update({ where: { id }, data: { withdrawnAt: new Date(), phone: null, link: null, note: null, ...NO_FACTS, referredById: (await creditFor(id, tx))?.id ?? null }, select: { id: true } });
   }
   await tx.application.deleteMany({ where: movedAt ? { sameAsId: id } : { OR: [{ id }, { sameAsId: id }] } });
   await tx.auditLog.create({ data: { action: "application.withdraw", entity: "application", entityId: id, meta: { openingId: a.openingId, inRounds: !!movedAt } } });

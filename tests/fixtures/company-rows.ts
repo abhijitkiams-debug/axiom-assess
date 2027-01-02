@@ -199,6 +199,11 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "User"(id, name, role, "passwordHash", email, "companyId") VALUES (${id("staffer")}, '${m} staffer', 'STAFF', '${passwordHash}', '${c}-staffer@example.test', '${c}')`,
     `INSERT INTO "StaffAccess"("userId", "roleId", "organisationIds", "companyId") VALUES (${id("staffer")}, ${id("staff-role")}, '{${c}-college}', '${c}')`,
     `INSERT INTO "OpeningPerson"("openingId", "userId", "companyId") VALUES (${id("opening")}, ${id("staffer")}, '${c}')`,
+    // Release 34: what an applicant told about their work, and somebody with no job yet.
+    `UPDATE "Application" SET years = 6.5, company = '${m} last employer', "jobTitle" = '${m} last title', city = '${m} town', "noticeDays" = 30 WHERE id = ${id("application")}`,
+    `INSERT INTO "Prospect"(id, name, email, phone, link, note, years, company, "jobTitle", city, "noticeDays", source, "consentText", "consentAt", "deleteOn", "addedById", "formKey", "companyId") VALUES
+      (${id("prospect")}, '${m} waiting person', '${c}-waiting@example.test', '+91 92222 0000${c === "home" ? 1 : 2}', 'https://example.test/${m}-waiting', '${m} waiting note', 4, '${m} employer', '${m} work', '${m} place', 60, '${m} source', '${m} consent', now(), current_date + 365, ${id("hr")}, '${c}-waiting-key', '${c}')`,
+    `INSERT INTO "ProspectFile"("prospectId", name, type, size, sha256, data, "companyId") VALUES (${id("prospect")}, '${m} waiting cv.pdf', 'pdf', 1, 'x', 'x', '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

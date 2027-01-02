@@ -424,6 +424,12 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `Paper { id, applicationId, askId, name, type, size, sha256, data?, issuedOn?, expiresOn?, state, why?, addedById, addedAt, answeredById?, answeredAt? }`: `state` is `WAITING`, `ACCEPTED` or `AGAIN`. For each paper at most one accepted and one other. `data` is sealed as `paper:<id>`, and empty only on one asked for again. Hangs on `FieldIdentity` and goes with it.
 - `Pack { id, forWhom, picked, files, parts, byId, at }`: what went out, by IDs and fingerprints. The database refuses a change.
 
+### Release 34, migration `9r_prospects`
+- `Application` and `Prospect` have five facts, each of which may be empty: `years` (0 to 60, one decimal), `company`, `title`, `city`, `noticeDays` (0 to 365). `title` is the column `jobTitle` in the database: a job has a `title` too, and raw SQL joins the two.
+- `Prospect { id, name, email?, phone?, link?, note?, source, consentText, consentAt, deleteOn, addedById }`: somebody with experience and no job yet (ADR-017). An email or a phone is enough. Gone on `deleteOn`, 12 months after they agreed, or once they go into a job.
+- `ProspectFile`: their resume, sealed (ADR-008) and gone with them.
+- Both are under the company lock.
+
 ### Release 33, migration `9q_roles`
 - `User.role` also `STAFF`: an account whose role the company made. It is on no list in the code, so it opens nothing by itself.
 - `StaffRole { id, name, levels, ticks, revision }`: `levels` is `{ MODULE: "SEE" | "MANAGE" }`; a module that isn't there is shut. Names are unique in a company, capitals aside.

@@ -186,7 +186,7 @@ Actions in `src/app/console/opening-actions.ts`, for Company Admin and HR:
 |---|---|
 | `keepOpening`, `moveOpening` | Create or edit; open, pause, close, reopen |
 | `saveReferrer` | Adds, changes or removes who referred an applicant, with a reason; logged (release 11) |
-| `addApplicant`, `addApplicantEmail`, `giveStatusLink` | Someone who applied elsewhere; their email; a new status link, which ends the old one |
+| `addApplicantEmail`, `giveStatusLink` | The email of someone added without one; a new status link, which ends the old one |
 | `decideApplicants`, `answerEveryone` | Turn down, undo, delete; after closing, turn down everyone still waiting |
 | `markSame` | Two applications are one person's, or not |
 | `moveApplicants` | Into round 1, making accounts where needed. Returns the one-time passwords once |
@@ -320,6 +320,20 @@ Organisation chart (release 20):
 | `POST /api/photos` | The signed-in employee's own photo: a JPEG, cleaned and sealed |
 | `GET /api/photos/[id]` | The photo of an employee, for those who may see them on the chart; otherwise 404 |
 | `giveNewManager` (`console/employee-actions.ts`) | Several people, one manager, from a date, with a reason. All or none. HR for each of them, never for themself |
+
+## Candidates with experience (release 34)
+Actions in `src/app/console/candidate-actions.ts`, for whoever manages Openings. With a job: whoever manages that job. With none: whoever manages every job.
+
+| Action | Does |
+|---|---|
+| `addCandidate` | One person, into a job or with none yet. `data.told` when they may be here already; the same form with `anyway` saves it. 120 in 10 minutes for each user. Replaces `addApplicant` |
+| `changeWaiting`, `deleteWaiting` | Somebody with no job yet |
+| `putWaitingInJob` | Makes them an applicant of that job with everything they have, and removes the waiting record, both or neither |
+| `uploadCandidates`, `saveUpload`, `cancelUpload` | A file of up to 500: read and checked, then saved. Saving is refused when anything changed since the check. 10 uploads in 10 minutes for each user |
+
+- `addStudent` (`actions.ts`): one student from a form, through the same code as a file with one row. 60 in 10 minutes.
+- `GET /api/prospect-files/[id]`: the resume of somebody with no job yet, always as a download, logged first. Otherwise 404.
+- `GET /api/templates/experienced.xlsx`: the sheet for the upload.
 
 ## Roles and users (release 33)
 Actions in `src/app/console/role-actions.ts`; the rules are in `src/lib/roles`. The first three are a Company Admin's alone, and never about themself.

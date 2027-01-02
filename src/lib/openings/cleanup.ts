@@ -24,7 +24,7 @@ const due = (today: Day) => Prisma.sql`a."deleteOn" <= ${today}::date
   AND NOT EXISTS (SELECT 1 FROM "Employee" e WHERE a."userId" IN (e."userId", e."candidateId"))
   AND NOT EXISTS (SELECT 1 FROM "Offer" o WHERE o."candidateId" = a."userId" AND o."state" NOT IN ${OVER})
   AND (NOT EXISTS (SELECT 1 FROM "Offer" o WHERE o."candidateId" = a."userId")
-    OR a."link" IS NOT NULL OR a."note" IS NOT NULL OR (a."phone" IS NOT NULL AND a."email" IS NOT NULL)
+    OR a."link" IS NOT NULL OR a."note" IS NOT NULL OR num_nonnulls(a."years", a."company", a."jobTitle", a."city", a."noticeDays") > 0 OR (a."phone" IS NOT NULL AND a."email" IS NOT NULL)
     OR EXISTS (SELECT 1 FROM "ApplicationFile" f WHERE f."applicationId" = a."id"))`;
 
 export async function purgeOpenings(today: Day): Promise<void> {
@@ -74,7 +74,7 @@ async function purgeOne(tx: Tx, id: string, openingId: string, today: Day) {
     // The offer is kept for its own time, and it needs the account. This row stays to say the account goes with it.
     await tx.applicationFile.deleteMany({ where: { applicationId: id } });
     await tx.interviewProof.deleteMany({ where: { booking: { studentId: userId, round: { driveId } } } });
-    await tx.$executeRaw`UPDATE "Application" SET "link" = NULL, "note" = NULL, "phone" = CASE WHEN "email" IS NULL THEN "phone" END WHERE "id" = ${id}`;
+    await tx.$executeRaw`UPDATE "Application" SET "link" = NULL, "note" = NULL, "years" = NULL, "company" = NULL, "jobTitle" = NULL, "city" = NULL, "noticeDays" = NULL, "phone" = CASE WHEN "email" IS NULL THEN "phone" END WHERE "id" = ${id}`;
     await log({ offerKept: true });
     return;
   }

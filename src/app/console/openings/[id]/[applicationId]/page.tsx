@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HIRING_ROLES, manages } from "@/lib/access";
 import { requireAccess } from "@/lib/auth";
+import { factsOf, showNotice, showYears } from "@/lib/candidates/facts";
 import { loadComments } from "@/lib/comments-server";
 import { prisma } from "@/lib/db";
 import { applicantFor } from "@/lib/openings/applicants";
@@ -34,7 +35,7 @@ export default async function ApplicantPage({ params }: { params: { id: string; 
     loadComments(u, a.userId ? { candidateId: a.userId } : { applicationId: a.id }), yours(u.id, { applications: [a.id] }), trailOf(a.id),
     prisma.driveRound.count({ where: { driveId: a.opening.driveId, moves: { not: null } } }),
   ]);
-  const closed = a.opening.state === "CLOSED";
+  const closed = a.opening.state === "CLOSED", facts = factsOf(a);
   const lead = !a.sameAsId && !a.withdrawnAt;
   const row = { id: a.id, name: a.name, contact: "", on: "", source: a.source, stage: a.stage, reason: null, stopped: !!a.stoppedAt && lead, moved: !!a.movedAt, applied: 1, twin: null };
   return (
@@ -55,6 +56,7 @@ export default async function ApplicantPage({ params }: { params: { id: string; 
           <Card title="Details">
             <Facts rows={[
               ["Email", a.email], ["Phone", a.phone],
+              ...([["Experience", showYears(facts.years)], ["Current title", facts.title], ["Current company", facts.company], ["Current city", facts.city], ["Notice period", showNotice(facts.noticeDays)]] as [string, string | null][]).filter(([, x]) => x),
               ["Link", a.link && <a href={a.link} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-brand-700 hover:underline">{a.link}</a>],
               ["Their note", a.note && <span className="whitespace-pre-wrap font-normal">{a.note}</span>],
               ...(a.addedById ? [["Added by", a.by(a.addedById)] as [string, string]] : []),

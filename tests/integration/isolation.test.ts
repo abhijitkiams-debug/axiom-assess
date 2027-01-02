@@ -83,6 +83,9 @@ const offers = (c: CompanyKey) => {
   const person = (key: string) => `INSERT INTO "User" SELECT (jsonb_populate_record(u, '{"id":"${c}-${key}","name":"${m} ${key}","email":"${c}-${key}@example.test","loginId":"${c.toUpperCase()}-${key.toUpperCase()}"}')).* FROM "User" u WHERE id = '${c}-student2'`;
   return [
     `UPDATE "ApplicationFile" SET data = decode('${sealBytes(letter, `application-file:${c}-application`).toString("hex")}', 'hex') WHERE "applicationId" = '${c}-application'`,
+    `UPDATE "ProspectFile" SET data = decode('${sealBytes(letter, `prospect-file:${c}-prospect`).toString("hex")}', 'hex') WHERE "prospectId" = '${c}-prospect'`,
+    ...[2, 3].map((n) => `INSERT INTO "Prospect"(id, name, phone, source, "consentText", "consentAt", "deleteOn", "addedById", "companyId") VALUES ('${c}-prospect${n}', '${m} waiting ${n}', '+91 92222 ${n}000${c === "home" ? 1 : 2}', 'x', 'x', now(), current_date + 365, '${c}-hr', '${c}')`),
+    ...[["people-file", "PREVIEW"], ["people-gone", "PREVIEW"], ["people-done", "DONE"]].map(([id, status]) => `INSERT INTO "ImportBatch"(id, status, state, file, "createdById", "companyId") VALUES ('${c}-${id}', '${status}', '${JSON.stringify({ kind: "CANDIDATES", name: `${m} ${id}.csv`, openingId: `${c}-opening`, source: "An agency", agreedOn: "2026-12-01", agreedAt: "2026-12-01T00:00:00Z", made: 1, left: 0, refused: 0 })}', ${status === "DONE" ? "NULL" : `decode('${Buffer.from(seal([{ row: 2, cells: { name: `${m} sheet person`, email: `${c}-sheet@example.test` } }, { row: 3, cells: { name: `${m} waiting person`, email: `${c}-waiting@example.test` } }], `import:${c}-${id}`)).toString("hex")}', 'hex')`}, '${c}-hr', '${c}')`),
     `ALTER TABLE "OfferFile" DISABLE TRIGGER USER`, // a stored file can't be changed, and the shared fixture's can't be opened
     ...["letter", "letter2", "signed"].map((id) => `UPDATE "OfferFile" SET data = ${bytes(id)}, sha256 = '${sha}', size = ${letter.length} WHERE id = '${c}-${id}'`),
     `ALTER TABLE "OfferFile" ENABLE TRIGGER USER`,
@@ -497,8 +500,14 @@ const PAGES: Record<string, Page[]> = {
   "/console/assessments/new": [{ url: () => "/console/assessments/new", by: "admin", see: `${H} subject` }],
   "/console/assessments/[id]": ["", "?tab=assignments", "?tab=results", "?tab=team", "?tab=settings"].map((q) => ({ url: (b: Id) => `/console/assessments/${b("test")}${q}`, by: "admin" as const, see: `${H} test` })),
   "/console/attempts/[id]": [{ url: (b) => `/console/attempts/${b("attempt")}`, by: "admin", see: `${H} flag` }],
-  "/console/candidates": [{ url: () => "/console/candidates", by: "admin", see: `${H} student2` }, { url: (b) => `/console/candidates?q=${b("student2")}`, by: "admin", see: `${H} student2` }, { url: (b) => `/console/candidates?college=${b("college")}&role=${b("role")}`, by: "admin", see: `${H} student` }],
+  "/console/candidates": [{ url: () => "/console/candidates", by: "admin", see: `${H} student2` }, { url: (b) => `/console/candidates?q=${b("student2")}`, by: "admin", see: `${H} student2` }, { url: (b) => `/console/candidates?college=${b("college")}&role=${b("role")}`, by: "admin", see: `${H} student` }, { url: () => "/console/candidates?tab=experienced", by: "hr", see: `${H} waiting person` }, { url: () => "/console/candidates?tab=students", by: "admin", see: `${H} student2` }],
   "/console/candidates/[id]": [{ url: (b) => `/console/candidates/${b("student")}`, by: "admin", see: `${H} comment` }],
+  "/console/candidates/new": [{ url: () => "/console/candidates/new", by: "admin", see: `${H} college` }, { url: () => "/console/candidates/new?kind=experienced", by: "hr", see: `${H} job` }, { url: () => "/console/candidates/new", by: "college-admin", see: "Roll number" }],
+  "/console/candidates/upload": [
+    { url: () => "/console/candidates/upload", by: "admin", see: `${H} college` }, { url: () => "/console/candidates/upload?kind=experienced", by: "hr", see: `${H} job` },
+    { url: (b) => `/console/candidates/upload?id=${b("people-file")}`, by: "hr", see: `${H} sheet person` }, { url: (b) => `/console/candidates/upload?id=${b("people-done")}`, by: "hr", see: `${H} people-done.csv` },
+  ],
+  "/console/candidates/waiting/[id]": [{ url: (b) => `/console/candidates/waiting/${b("prospect")}`, by: "hr", see: `${H} waiting note` }, { url: (b) => `/console/candidates/waiting/${b("prospect")}?do=edit`, by: "admin", see: `${H} employer` }],
   "/console/candidates/roles": [{ url: () => "/console/candidates/roles", by: "admin", see: `${H} role` }],
   "/console/candidates/roles/[id]": [{ url: (b) => `/console/candidates/roles/${b("role")}`, by: "hr", see: `${H} plan round` }],
   "/console/colleges": [{ url: () => "/console/colleges", by: "admin", see: `${H} college` }],
@@ -773,7 +782,7 @@ const ROUTES: Record<string, Route[]> = {
   "/api/attendance/mark": [{ method: "POST", url: () => "/api/attendance/mark", body: (b) => json({ marks: [{ who: b("next"), key: "isolation-1", way: "IN", waitedSince: null, place: { lat: 18.5201, lng: 73.8501, accuracy: 10 } }] }), by: "employee", status: 200, see: /"ok":true/ }],
   "/api/export/attendance": [{ url: (b) => `/api/export/attendance?entity=${b("entity")}&month=2026-05`, by: "hr", status: 200, see: `${H} person` }],
   "/api/ping": [{ url: () => "/api/ping", by: "student", status: 200 }],
-  "/api/templates/[kind]": [{ url: () => "/api/templates/students.xlsx", by: "admin", status: 200, see: "Roll Number" }, { url: () => "/api/templates/employees.xlsx", by: "admin", status: 200, see: "Joining Date" }],
+  "/api/templates/[kind]": [{ url: () => "/api/templates/students.xlsx", by: "admin", status: 200, see: "Roll Number" }, { url: () => "/api/templates/experienced.xlsx", by: "hr", status: 200, see: "Notice Period" }, { url: () => "/api/templates/employees.xlsx", by: "admin", status: 200, see: "Joining Date" }],
   "/api/auth/login": [{ method: "POST", url: () => "/api/auth/login", body: (b) => json({ identifier: b("hr") + "@example.test", password: PASSWORD }), by: null, status: 200 }],
   "/api/auth/logout": [{ url: () => "/api/auth/logout", by: "admin", status: 303 }, { method: "POST", url: () => "/api/auth/logout", by: "admin", status: 303 }],
   "/api/google/oauth/start": [{ url: () => "/api/google/oauth/start", by: "interviewer", status: 303 }],
@@ -781,6 +790,7 @@ const ROUTES: Record<string, Route[]> = {
   "/api/export/assessment/[id]": [{ url: (b) => `/api/export/assessment/${b("test")}?college=${b("college")}`, by: "admin", status: 200, see: `${H} student` }],
   "/api/export/combined": [{ url: (b) => `/api/export/combined?tests=${b("test")},${b("test2")}`, by: "admin", status: 200, see: `${H} student` }],
   "/api/application-files/[id]": [{ url: (b) => `/api/application-files/${b("application")}`, by: "hr", status: 200, see: "%PDF" }],
+  "/api/prospect-files/[id]": [{ url: (b) => `/api/prospect-files/${b("prospect")}`, by: "hr", status: 200, see: "%PDF" }],
   "/api/export/applicants/[id]": [{ url: (b) => `/api/export/applicants/${b("opening")}?q=applicant`, by: "hr", status: 200, see: `${H} applicant` }],
   "/api/export/employees": [{ url: () => "/api/export/employees", by: "admin", status: 200, see: `${H} person` }],
   "/api/export/drive/[id]": [{ url: (b) => `/api/export/drive/${b("drive")}`, by: "admin", status: 200, see: `${H} student` }],
@@ -1183,11 +1193,21 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "confirmMarks", args: ({ b }) => form({ id: b("marks-preview"), digest: "x" }), want: /Something has changed since this preview/ },
     { name: "cancelMarks", args: ({ b }) => [b("marks-preview")] },
   ],
+  [`${C}candidate-actions.ts`]: [
+    { name: "addCandidate", by: "hr", args: ({ b, t }) => form({ openingId: b("opening"), name: t, phone: "+91 90000 00099", source: t, agreed: "yes", key: t, anyway: "yes" }) },
+    { name: "addCandidate", args: ({ t }) => form({ openingId: "none", name: t, phone: "+91 90000 00098", source: t, agreed: "yes", key: t, anyway: "yes" }) },
+    { name: "changeWaiting", by: "hr", args: ({ b, t }) => form({ id: b("prospect"), name: t, phone: "+91 90000 00097", source: t }) },
+    { name: "putWaitingInJob", by: "hr", args: ({ a, b }) => form({ id: b("prospect"), openingId: a("opening") }) },
+    { name: "putWaitingInJob", args: ({ a, b }) => form({ id: a("prospect2"), openingId: b("opening") }) },
+    { name: "deleteWaiting", args: ({ b }) => [b("prospect3")] },
+    { name: "uploadCandidates", by: "hr", args: ({ b, t }) => form({ openingId: b("opening"), source: t, agreed: "yes", file: new File([`Name,Email\n${t},u@example.test`], "people.csv") }) },
+    { name: "saveUpload", by: "hr", args: ({ b }) => form({ id: b("people-file"), digest: "x" }), want: /Something has changed since this check/ },
+    { name: "cancelUpload", by: "hr", args: ({ b }) => [b("people-gone")] },
+  ],
   [`${C}opening-actions.ts`]: [
     { name: "keepOpening", by: "hr", args: ({ a, b, t }) => form({ id: b("opening"), title: t, roleId: a("role"), description: t, LOCATION: a("location"), places: "3" }) },
     { name: "keepOpening", args: ({ b, t }) => form({ title: t, roleId: b("role"), LOCATION: b("location"), places: "1" }) },
     { name: "moveOpening", by: "hr", args: ({ b }) => form({ id: b("opening"), to: "PAUSED" }) },
-    { name: "addApplicant", by: "hr", args: ({ b, t }) => form({ id: b("opening"), name: t, phone: "+91 90000 00099", source: t, agreed: "yes" }) },
     { name: "decideApplicants", by: "hr", args: ({ a, b }) => [{ openingId: a("opening"), ids: [b("application2")], to: "down", reason: "SKILLS" }] },
     { name: "decideApplicants", args: ({ a, b }) => [{ openingId: a("opening"), ids: [b("application2")], to: "back" }] },
     { name: "addApplicantEmail", args: ({ b, t }) => form({ id: b("application2"), email: `${t}@example.test` }) },
@@ -1207,6 +1227,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "matchingCandidateIds", args: () => [{}], want: /home-student/, never: /other-student/ },
     { name: "saveMyCollegeContact", by: "college-admin", args: ({ t }) => form({ placementContactName: t, placementContactEmail: "c@example.test" }) },
     { name: "saveCollege", args: ({ b, t }) => form({ id: b("college"), name: `${t} college`, code: "NEWCODE" }) },
+    { name: "addStudent", by: "hr", args: ({ b, t }) => form({ collegeId: b("college"), name: t, "roll number": t }), want: /"created":1/ },
     { name: "importStudents", args: ({ b }) => form({ collegeId: b("college"), csv: "name,roll number\nNew Person,R1" }), want: /"(created|updated)":1/ },
     { name: "resetPassword", args: ({ b }) => [b("student3")] },
     { name: "resetForDownload", args: ({ b }) => [{ userIds: [b("student3")] }] },
@@ -1290,7 +1311,7 @@ const opened: Record<string, Partial<Record<Who, string>>> = {}, seenBy: Record<
 const shut = (r: Reply) => r.status === 404 || /NEXT_NOT_FOUND|NEXT_HTTP_ERROR_FALLBACK;404/.test(r.text);
 // An action answers 404 itself; what its text says can be the page Next draws again around it, and which page that is differs from build to build.
 const note = (place: string, w: Who, r: Reply, detail = true) => {
-  (opened[place] ??= {})[w] = (detail ? shut(r) : r.status === 404) ? "shut" : r.status >= 300 && r.status < 400 ? `to ${r.location.replace(/^http:\/\/(localhost|127\.0\.0\.1):\d+/, "").split("?")[0]}` : "open";
+  (opened[place] ??= {})[w] = (detail ? shut(r) : r.status === 404) ? "shut" : r.status >= 300 && r.status < 400 ? `to ${r.location.replace(/^http:\/\/(localhost|127\.0\.0\.1):\d+/, "").split("?")[0].replace(/\/[0-9a-f]{8}-[0-9a-f-]{27}$/, "/new id")}` : "open";
   if (!detail) return;
   const day = (x: string) => x.replace(/\d{4}-\d\d(-\d\d)?/g, "D"), all = (x: RegExp) => [...new Set([...r.text.matchAll(x)].map((m) => day(m[1])))].sort();
   (seenBy[place] ??= {})[w] = json([r.status, all(/(HOMEMARK(?: [a-z]+\d*)?)/g), all(/href="(\/(?:console|my|me|api)[^"]*)"/g)]);
@@ -1334,7 +1355,7 @@ test("the same pages work with our own ids", opts, async () => {
     const r = await ask(p.url(home, home), p.by ? { as: cookie.home[p.by] } : {});
     const seen = typeof p.see === "string" ? r.text.includes(p.see) : p.see.test(r.text);
     const broken = /E\{\\?"digest/.test(r.text); // a part that failed after the page had started still answers 200
-    if (r.status !== 200 || !seen || broken) failures.push(`${p.by} ${p.url(home, home)} → ${r.status} ${r.location}${seen ? "" : ` without ${p.see}`}${broken ? " with a broken part" : ""}`);
+    if (r.status !== 200 || !seen || broken) failures.push(`${p.by} ${p.url(home, home)} → ${r.status} ${r.location}${seen ? "" : ` without ${p.see}`}${broken ? ` with a broken part\n${log.slice(-800)}` : ""}`);
   }
   report("own pages");
 });
@@ -1900,6 +1921,33 @@ test("the account behind an employee record is out of reach of those who look af
   assert.deepEqual(await d.query(`SELECT "passwordHash", active, name, email FROM "User" WHERE id = 'home-student'`), was);
   assert.match((await ask("/me", { as: cookie.home.student })).text, /href="\/my"/);
   await d.query(`UPDATE "Employee" SET "userId" = NULL WHERE id = 'home-person'`);
+});
+
+test("one student from the form is the same as a file with one row, and one already here is pointed to, not changed (experienced-candidates AC-2)", opts, async () => {
+  const kept = async (roll: string) => (await d.query(`SELECT name, department, batch, active, "mustChangePassword", "collegeId", replace("loginId", '${roll}', '') AS code, (SELECT array_agg("roleId") FROM "StudentJobRole" r WHERE r."userId" = u.id) AS roles FROM "User" u WHERE "rollNumber" = '${roll}'`))[0];
+  const role = (await d.query<{ name: string }>(`SELECT name FROM "JobRole" WHERE id = 'home-role'`))[0].name;
+  const one = await act("actions.ts", "addStudent", form({ collegeId: "home-college", name: "Same Person", "roll number": "FORM-1", department: "Civil", batch: "2027", roles: [role] }), "hr");
+  const file = await act("actions.ts", "importStudents", form({ collegeId: "home-college", csv: `name,roll number,department,batch,roles\nSame Person,FILE-1,Civil,2027,${role}` }), "admin");
+  for (const r of [one, file]) assert.match(r.text, /"created":1.*"credentials":"[^"]{20,}/, r.text.slice(0, 300));
+  assert.ok(await kept("FORM-1"));
+  assert.deepEqual(await kept("FORM-1"), await kept("FILE-1"));
+  const again = await act("actions.ts", "addStudent", form({ collegeId: "home-college", name: "Somebody Else", "roll number": "form-1" }), "hr");
+  assert.match(again.text, /already here/);
+  assert.deepEqual(await kept("FORM-1"), await kept("FILE-1"));
+  assert.match((await act("actions.ts", "addStudent", form({ collegeId: "home-college", name: "", "roll number": "FORM-2" }), "hr")).text, /Name is required/);
+  assert.match((await act("actions.ts", "addStudent", form({ collegeId: "other-college", name: "Same Person", "roll number": "FORM-3" }), "hr")).text, /Choose an organisation/);
+  assert.match((await act("actions.ts", "importStudents", form({ collegeId: "home-college", csv: "name,email,total experience\nA B,a@example.test,4" }), "admin")).text, /Upload it under Experienced/);
+});
+
+test("someone who may be here already is pointed out before anything is saved, and added when HR says so (experienced-candidates AC-3)", opts, async () => {
+  const count = async () => Number((await d.query<{ n: string }>(`SELECT count(*) AS n FROM "Prospect" WHERE "companyId" = 'home'`))[0].n), was = await count();
+  const add = (x: Fields) => act("candidate-actions.ts", "addCandidate", form({ openingId: "none", name: "Twin Person", email: "home-student2@example.test", source: "x", agreed: "yes", key: "twin", ...x }), "hr");
+  const first = await add({});
+  assert.match(first.text, /"told":\[\{"n":0,"text":"HOMEMARK student2","href":"\/console\/candidates\/home-student2"/, first.text.slice(0, 300));
+  assert.equal(await count(), was);
+  await add({ anyway: "yes" }); await add({ anyway: "yes" });
+  assert.equal(await count(), was + 1, "and pressing twice adds one");
+  assert.match((await add({ openingId: "" })).text, /Choose a job/);
 });
 
 test("one person, one account: an employee is given a staff role and goes back to being an employee", opts, async () => {

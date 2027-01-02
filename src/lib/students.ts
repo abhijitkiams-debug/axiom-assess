@@ -192,7 +192,8 @@ export function validateRoleRows(
   return { valid: [...byUser.values()].map(({ row, userId, roleIds }) => ({ row, userId, roleIds })), rejected: rejected.sort((a, b) => a.row - b.row), unchanged };
 }
 
-export type CandidateFilter ={ q?: string; college?: string; dept?: string; batch?: string; jobRole?: string };
+/** `students`: whoever has an organisation, for a reader who finds the others on the Experienced tab. A company-made role without Openings finds nobody else. */
+export type CandidateFilter = { students?: boolean; q?: string; college?: string; dept?: string; batch?: string; jobRole?: string };
 
 /** The Candidates page filter. Whom they reach always wins over the `college` param; an Organisation Admin has one, so theirs is not read. */
 export function candidateWhere(scope: Sight, f: CandidateFilter) {
@@ -200,6 +201,7 @@ export function candidateWhere(scope: Sight, f: CandidateFilter) {
   return {
     role: "CANDIDATE" as const,
     AND: [peopleIn(scope)],
+    ...(f.students || (scope?.me && !scope.jobs) ? { collegeId: { not: null } } : {}),
     ...(f.college && (!scope || scope.me) ? { collegeId: f.college } : {}),
     ...(f.dept ? { department: f.dept } : {}),
     ...(f.batch ? { batch: f.batch } : {}),

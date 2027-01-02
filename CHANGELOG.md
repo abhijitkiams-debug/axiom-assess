@@ -3,6 +3,8 @@
 All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
+### Added
+- Candidates with experience: add one by one or by file, with or without a job, and find them on Candidates beside students. Someone with no job yet can go into one later; otherwise they are deleted after 12 months. Students can be added one by one too (specs/features/experienced-candidates, release 34; ADR-017).
 ### Changed
 - "College" now reads "Organisation" on every screen, message and email, and in the headings of downloads. Addresses, links already sent and rights are as before (specs/features/organisations-not-colleges, release 32).
 - Field hiring has no switch any more: HR always has Mandates, and its two job roles are made when they are first needed. Papers and the agent stay off until switched on (specs/features/field-hiring-always-on, release 31).
@@ -13,6 +15,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 - The site reads the database through a limited login that sees one company only, and refuses to start without that lock. Needs a new variable, `APP_DB_PASSWORD`. "Super Admin" now reads "Company Admin" (specs/features/hrms-foundation, release 3; ADR-007).
 - Checking certificate codes is limited to 60 a minute per address.
 ### Fixed
+- A role your company made, with Candidates at Manage, could not upload students: there was nowhere to choose the organisation (release 33, fixed in 34).
 - A login ID, email, branch or batch with `_` or `%` in it now matches only itself. Before, adding someone to a test could add a person with a similar address, and a test set for `CSE-AI` also reached `CSE_AI` (specs/bugs/ilike-wildcard-match).
 - A crafted spreadsheet could use up the server's memory in any upload; such files are now refused or read safely (specs/features/hrms-foundation, release 6).
 - College Admins no longer see HR's interview notes on a drive's round page or in its CSV (specs/features/hiring-drives).
