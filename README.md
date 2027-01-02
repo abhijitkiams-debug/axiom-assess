@@ -51,7 +51,7 @@ sh scripts/docker-entrypoint.sh  # migrates, switches to the limited login, serv
 | Role | Email |
 |---|---|
 | Company Admin | `admin@axiom.test` |
-| College Admin | `admin@nit.test`, `admin@wcas.test`, `admin@rvu.test` |
+| Organisation Admin | `admin@nit.test`, `admin@wcas.test`, `admin@rvu.test` |
 | Candidate | `student@nit.test`, `student@wcas.test`, `student@rvu.test` |
 
 Demo students also have login IDs of the form `COLLEGECODE-ROLL` (for example `NIT-NIT1000`); sign in with either the email or the login ID. The seed adds a demo subject "Aptitude" with 20 questions. Re-running the seed does not duplicate anything.
@@ -66,9 +66,9 @@ The login page offers one-click demo buttons outside production (`SHOW_DEMO_ACCO
 
 Role-based access is enforced in three layers: the edge middleware (route prefixes `/console`, `/me`, `/api`), server components (`requireRole`), and every server action / API handler (re-checked against the database on each request, so deactivation takes effect immediately).
 
-| Capability | Company Admin | College Admin | Candidate |
+| Capability | Company Admin | Organisation Admin | Candidate |
 |---|---|---|---|
-| Colleges, administrators, platform settings, audit log | ✅ | — | — |
+| Organisations, administrators, platform settings, audit log | ✅ | — | — |
 | Question bank (browse, edit, retire, AI drafting) | ✅ | — | — |
 | Create / schedule assessments | ✅ platform-wide | ✅ own college | — |
 | Assign to colleges / departments / batches | ✅ any | ✅ own college only | — |
@@ -79,7 +79,7 @@ Role-based access is enforced in three layers: the edge middleware (route prefix
 | Rankings, analytics, CSV export | ✅ all | ✅ own college | — |
 | Take assigned tests, view published results, rank, certificate | — | — | ✅ |
 
-College Admins can never read another institution's candidates, attempts, snapshots or exports (pages return 404; actions throw).
+Organisation Admins can never read another institution's candidates, attempts, snapshots or exports (pages return 404; actions throw).
 
 ---
 
@@ -173,7 +173,7 @@ src/lib/bank/               question generators, validator, bank builder
 src/lib/engine/             paper assembly, scoring (IRT), attempt lifecycle, proctoring rules
 src/lib/proctor-client.ts   in-browser proctoring engine
 src/lib/ai.ts               Claude integrations with fallbacks
-src/app/console/            Company Admin + College Admin console (server components + server actions)
+src/app/console/            Company Admin + Organisation Admin console (server components + server actions)
 src/app/me/                 candidate portal, pre-test checks, test room, results, certificate
 src/app/api/                auth, attempt lifecycle, proctoring events, CSV export
 src/app/verify/[code]       public certificate verification

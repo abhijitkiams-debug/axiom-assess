@@ -34,7 +34,7 @@ export default async function Colleges() {
   });
   return (
     <>
-      <PageHeader kicker="Colleges" title="Colleges" subtitle="The colleges you hire from, with their branches, batches and admins." />
+      <PageHeader kicker="Organisations" title="Organisations" subtitle="The organisations you hire from, with their branches, batches and admins." />
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-4">
           {colleges.map((c) => (
@@ -50,16 +50,16 @@ export default async function Colleges() {
               <div className="border-t border-ink-100 p-5">
                 <ActionForm action={saveCollege} className="space-y-3">
                   <CollegeFields c={c} />
-                  <div className="flex gap-2"><Submit>Save college</Submit>{isSuperAdmin(user) && <ActionButton className="btn-outline" action={toggleCollege.bind(null, c.id)} confirm={c.active ? "Deactivate this college?" : "Activate this college?"}>{c.active ? "Deactivate" : "Activate"}</ActionButton>}</div>
+                  <div className="flex gap-2"><Submit>Save organisation</Submit>{isSuperAdmin(user) && <ActionButton className="btn-outline" action={toggleCollege.bind(null, c.id)} confirm={c.active ? "Deactivate this organisation?" : "Activate this organisation?"}>{c.active ? "Deactivate" : "Activate"}</ActionButton>}</div>
                 </ActionForm>
               </div>
             </details>
           ))}
         </div>
-        <Card title="Add college" className="h-fit">
+        <Card title="Add organisation" className="h-fit">
           <ActionForm action={saveCollege} className="space-y-3">
             <CollegeFields />
-            <Submit>Create college</Submit>
+            <Submit>Create organisation</Submit>
           </ActionForm>
         </Card>
       </div>

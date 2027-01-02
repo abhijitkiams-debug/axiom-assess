@@ -31,7 +31,7 @@ export default async function TestOverview({ u }: { u: SessionUser }) {
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Candidates" value={candidates.toLocaleString()} hint={isHiringAdmin(u) ? `${questions.toLocaleString()} active IQ questions in the bank` : ownCollege(scope) ? "At your college" : "That you can open"} />
+        <Stat label="Candidates" value={candidates.toLocaleString()} hint={isHiringAdmin(u) ? `${questions.toLocaleString()} active IQ questions in the bank` : ownCollege(scope) ? "At your organisation" : "That you can open"} />
         <Stat label="Testing now" value={live} tone="mint" hint={<Link className="text-brand-600 hover:underline" href="/console/monitor">Open live monitor →</Link>} />
         <Stat label="Finished, last 7 days" value={doneWeek} tone="ink" hint={`${iqAgg._count} scored attempts in all`} />
         <Stat label="Average IQ" value={iqAgg._avg.iq ? Math.round(iqAgg._avg.iq) : "—"} tone="amber" hint={<Link className="text-brand-600 hover:underline" href="/console/violations">Review {flagged} with integrity under 80 →</Link>} />

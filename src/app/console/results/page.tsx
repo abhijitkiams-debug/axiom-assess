@@ -84,7 +84,7 @@ async function Combined({ tests, sp }: { tests: { id: string; title: string }[];
         <div className="mt-5 space-y-3">
           <form className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="tests" value={picked.join(",")} />
-            <div><label className="label" htmlFor="cr-college">College</label><select id="cr-college" name="college" defaultValue={raw.college ?? ""} className="input"><option value="">All</option>{data.options.colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+            <div><label className="label" htmlFor="cr-college">Organisation</label><select id="cr-college" name="college" defaultValue={raw.college ?? ""} className="input"><option value="">All</option>{data.options.colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
             <div><label className="label" htmlFor="cr-dept">Branch</label><select id="cr-dept" name="dept" defaultValue={raw.dept ?? ""} className="input"><option value="">All</option>{data.options.branches.map((d) => <option key={d}>{d}</option>)}</select></div>
             <div><label className="label" htmlFor="cr-batch">Batch</label><select id="cr-batch" name="batch" defaultValue={raw.batch ?? ""} className="input"><option value="">All</option>{data.options.batches.map((d) => <option key={d}>{d}</option>)}</select></div>
             {roles.length > 0 && <div><label className="label" htmlFor="cr-role">Role</label><select id="cr-role" name="role" defaultValue={raw.role ?? ""} className="input"><option value="">All</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>}
@@ -95,7 +95,7 @@ async function Combined({ tests, sp }: { tests: { id: string; title: string }[];
           {data.rows.length === 0 ? <Empty title="No one matches" body="No finished attempts in these tests match this filter. Widen the filter to see more." /> : (
             <div className="overflow-x-auto">
               <table className="table">
-                <thead><tr><th className="text-right">Rank</th><th>Name</th><th>College</th><th>Roll</th><th>Branch · Batch</th><th>Roles</th><th>Test</th><th className="text-right">Score</th><th className="text-right">Percentile</th><th className="text-right">Test takers</th></tr></thead>
+                <thead><tr><th className="text-right">Rank</th><th>Name</th><th>Organisation</th><th>Roll</th><th>Branch · Batch</th><th>Roles</th><th>Test</th><th className="text-right">Score</th><th className="text-right">Percentile</th><th className="text-right">Test takers</th></tr></thead>
                 <tbody>
                   {data.rows.slice(0, SHOW).map((r) => (
                     <tr key={r.userId}>

@@ -27,12 +27,12 @@ export default async function Drives() {
   return (
     <>
       <PageHeader kicker="Hiring" title="Drives" subtitle="One drive per role: rounds in order, shortlists between them." />
-      <div className={makes ? "grid gap-6 xl:grid-cols-[1fr_380px]" : ""}>
-        {drives.length === 0 ? <Empty title="No drives yet" body={makes ? "Create a drive for a role, then add its rounds." : ownCollege(scope) ? "Drives that include your college show here." : "Drives at the organisations you reach show here."} /> : (
+      <div className={makes ? "grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]" : ""}>
+        {drives.length === 0 ? <Empty title="No drives yet" body={makes ? "Create a drive for a role, then add its rounds." : ownCollege(scope) ? "Drives that include your organisation show here." : "Drives at the organisations you reach show here."} /> : (
           <Card pad={false}>
             <div className="overflow-x-auto">
               <table className="table">
-                <thead><tr><th>Drive</th><th>Role</th><th>Colleges</th><th className="text-right">Rounds</th><th>Status</th><th>Created</th></tr></thead>
+                <thead><tr><th>Drive</th><th>Role</th><th>Organisations</th><th className="text-right">Rounds</th><th>Status</th><th>Created</th></tr></thead>
                 <tbody>
                   {drives.map((d) => (
                     <tr key={d.id}>
@@ -59,7 +59,7 @@ export default async function Drives() {
                 <div><label className="label" htmlFor="d-role">Role</label>
                   <select id="d-role" name="roleId" className="input" required>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
                 <fieldset>
-                  <legend className="label">Colleges</legend>
+                  <legend className="label">Organisations</legend>
                   <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-ink-100 p-2">
                     {colleges.map((c) => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="colleges" value={c.id} /> {c.name}</label>)}
                   </div>

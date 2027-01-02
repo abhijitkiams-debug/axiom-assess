@@ -11,7 +11,7 @@ import type { RoundPlan, RoundSettings } from "./rules";
 const MOST = 10;
 const TEST = { title: true, kind: true, subjectMix: true, published: true, archived: true, _count: { select: { assignments: true } } } as const;
 type Test = { title: string; kind: string; subjectMix: unknown };
-const forColleges = (title: string) => new Refused(`“${title}” is given to colleges, so it can't be a later round: their students could open it at once. Take the colleges off the test, or choose another.`);
+const forColleges = (title: string) => new Refused(`“${title}” is given to organisations, so it can't be a later round: their students could open it at once. Take the organisations off the test, or choose another.`);
 
 /** The settings that fit this kind of round, or why not. `may`: who can interview. */
 function settings(kind: RoundPlan["kind"], test: Test | null, x: RoundSettings, may: Set<string>): RoundSettings {

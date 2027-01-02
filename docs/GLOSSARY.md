@@ -7,21 +7,22 @@ specs, code names and UI text.
 |---|---|---|
 | Company Admin | (Called Super Admin until 2026-12; the code still says `SUPER_ADMIN`.) Runs their company: settings (base URL, SMTP, AI), staff users and deactivating colleges, plus everything HR can do. | `Role.SUPER_ADMIN`, `isSuperAdmin` |
 | HR | Runs day-to-day hiring: students, colleges (create and edit, not deactivate), subjects, questions, assessments, assignments, results, exports, analytics, proctoring review, and assessment teams. No platform settings or staff users. | `Role.HR`; with Super Admin: `HIRING_ROLES`, `isHiringAdmin` |
+| Organisation | A place whose students take tests and drives here, usually a college. Not our own company: that is "Company", and "Organisation chart" is its chart. The code, database and addresses say `college`. | `College` |
 | Branch | A student's branch of study (CSE, ECE, …). Shown as "Branch" in the UI; stored as `department`. | `User.department`, `College.departments`, `AssessmentAssignment.department` |
 | Batch | A student's passing-out year or cohort label (2026, …). | `User.batch`, `College.batches` |
-| Group | College × branch × batch. An assessment is assigned to groups; Results, export and Analytics filter by them. Empty branch or batch means All; branch and batch compare without case. | `GroupRow`, `expandGroups`, `GroupFilter`, `candidateWhere` (src/lib/groups.ts) |
+| Group | Organisation × branch × batch. An assessment is assigned to groups; Results, export and Analytics filter by them. Empty branch or batch means All; branch and batch compare without case. | `GroupRow`, `expandGroups`, `GroupFilter`, `candidateWhere` (src/lib/groups.ts) |
 | Interviewer | Staff user who sees, read-only, only the assessments they are on the team of, those results, and the profiles of those assessments' candidates; reads and adds comments. In phase 2 it differs from Viewer only in its label. | `Role.INTERVIEWER`; with Viewer: `TEAM_ROLES`, `isTeamRole` |
 | Viewer | Same access as Interviewer in phase 2 (for example a hiring manager). | `Role.VIEWER` |
-| College Admin | A college's placement cell. Sees only their own college's students and results; sees candidate profile fields but not resumes or comments. | `Role.COLLEGE_ADMIN`, `collegeScope` |
-| Staff user | Any HR, Interviewer, Viewer or College Admin account managed by the Company Admin on the Users page. Staff roles other than College Admin have no college. | `STAFF_ROLES` (people-actions.ts) |
+| Organisation Admin | The person at an organisation who looks after its students, such as a college's placement cell. Sees only their own organisation's students and results; sees candidate profile fields but not resumes or comments. | `Role.COLLEGE_ADMIN`, `collegeScope` |
+| Staff user | Any HR, Interviewer, Viewer or Organisation Admin account managed by the Company Admin on the Users page. Staff roles other than Organisation Admin have no college. | `STAFF_ROLES` (people-actions.ts) |
 | Assessment team | The Interviewers and Viewers added to one assessment by HR. Membership is what gives a team role access to that assessment and its candidates. | `AssessmentMember`, `isTeamMember`, `teamAssessmentIds` |
 | Held time | An interview time the hiring plan proposed and keeps free until interviewer and candidate have both said yes. Not booked: no scorecard, resume or meeting link yet. | `BookingStatus.HELD` |
 | Interviewer's hours | When someone takes interviews each week, and how many a day at most. Without them the plan never picks them. | `InterviewHours` |
 | Candidate profile | A candidate's phone, links, education, experience, skills and summary. | `CandidateProfile`, `ProfileInput` |
 | Resume | The one PDF or DOCX file a candidate uploads (5 MB max); a new upload replaces it. | `ResumeFile` |
 | AI suggestions | Profile values the AI extracts from the resume; shown to the candidate to confirm, never saved on their own. | `suggestProfile` |
-| Comment | An internal staff note on a candidate, optionally tagged to one attempt. Never shown to candidates or College Admins. | `Comment` |
-| Candidate view | What a user may see of a candidate: `self`, `full` (profile, resume, comments), `fields` (profile only, College Admin) or none (404). | `CandidateView`, `candidateView`, `loadCandidateView` |
+| Comment | An internal staff note on a candidate, optionally tagged to one attempt. Never shown to candidates or Organisation Admins. | `Comment` |
+| Candidate view | What a user may see of a candidate: `self`, `full` (profile, resume, comments), `fields` (profile only, Organisation Admin) or none (404). | `CandidateView`, `candidateView`, `loadCandidateView` |
 | Employee | A person who works, worked or will work here. One record for life; a rehire reopens it. | `Employee`, `EmploymentPeriod` |
 | Change | A value of a record from a date, such as a new grade from 1 April. | `EmploymentChange`, `changeValues` |
 | Correction | A fix to a change that was recorded wrongly. The wrong one stays in the history. | `correctChange` |

@@ -51,7 +51,7 @@ test("what a plan can't be", opts, () => asHome(async () => {
     [[{ ...TEST, mark: null }], /pass mark/], [[{ ...TEST, mark: 54 }], /55 to 160/], [[{ ...TEST, mark: 161 }], /55 to 160/], [[{ ...TEST, mark: 100.5 }], /55 to 160/],
     [[{ ...TEST, assessmentId: "mixed", mark: 101 }], /0 to 100/], [[{ ...TEST, assessmentId: "code", mark: 101 }], /0 to 100/],
     [[{ ...TEST, assessmentId: "gone" }], /Choose a test/], [[{ ...TEST, assessmentId: null }], /Choose a test/], [[TEST, TEST], /only once/],
-    [[TEST, { ...TEST, assessmentId: "given" }], /colleges/],
+    [[TEST, { ...TEST, assessmentId: "given" }], /given to organisations/],
     [[{ ...TALK, criteria: [] }], /criteria/], [[{ ...TALK, minutes: 50 }], /30, 45, 60 or 90/], [[{ ...TALK, interviewerIds: ["left"] }], /interviewers/], [[{ ...TALK, interviewerIds: ["sita"] }], /interviewers/],
     [[{ ...TEST, days: 0 }], /days/], [[{ ...TEST, days: 61 }], /days/], [[{ ...TEST, title: "x".repeat(121) }], /title/], [Array(11).fill(TALK), /10 rounds/],
   ] as [RoundPlan[], RegExp][]) await refused(savePlan(ACTOR, "bare", rs), why);
@@ -88,7 +88,7 @@ test("a job or a campus drive without rounds takes the plan when asked; one with
   // A test for a later round was given to a college since: its students would walk into round 2.
   await savePlan(ACTOR, "bare", [TALK, { ...TEST, assessmentId: "draft" }]);
   await prisma.assessmentAssignment.create({ data: { assessmentId: "draft", collegeId: "c1" } });
-  await refused(open("bare"), /colleges/);
+  await refused(open("bare"), /given to organisations/);
   await prisma.assessmentAssignment.deleteMany({ where: { assessmentId: "draft" } });
   await savePlan(ACTOR, "bare", []);
 }));

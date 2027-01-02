@@ -18,7 +18,7 @@ export default async function Home({ searchParams }: { searchParams: Record<stri
   return (
     <>
       <PageHeader
-        kicker="College overview"
+        kicker="Organisation overview"
         title={`Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${u.name.split(" ")[0]}`}
         subtitle="Who is testing now, how they scored, and what needs review."
         actions={<Link href="/console/assessments/new" className="btn-primary">New assessment</Link>}

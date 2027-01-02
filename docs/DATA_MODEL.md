@@ -10,7 +10,7 @@ Existing entities (College, User, Question, Assessment, AssessmentAssignment, At
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | placementContactName | String? | no | Receives the college credentials email |
-| placementContactEmail | String? | no | Edited by HR, or by the College Admin for their own college |
+| placementContactEmail | String? | no | Edited by HR, or by the Organisation Admin for their own college |
 
 `code` must match `^[A-Z0-9]{2,12}$` for new and edited colleges (no "-": login IDs are `CODE-ROLL`, so a hyphen could make two colleges produce the same ID).
 
@@ -372,7 +372,7 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `InterviewBooking { id, roundId, studentId, interviewerId, startsAt, minutes, status BOOKED|CANCELLED|DONE, eventId?, meetUrl?, createdById, createdAt }`, unique (roundId, studentId): one row per student per interview round, reused on cancel and rebook. Index (interviewerId, startsAt) for clash checks. Cascades with the round and the student.
 - `Scorecard { bookingId PK, ratings Json {criterion: 1-5}, recommendation HIRE|NO_HIRE|HOLD, notes ≤ 2,000, submittedAt, updatedAt }`: the interviewer's feedback; keeps the criteria it was scored on. Cascades with the booking.
 - `DriveRound.criteria String[]` (default empty): the interview round's scorecard criteria, 1-8.
-- Sensitive: refresh tokens (encrypted) and interview feedback (staff only; College Admins never see it).
+- Sensitive: refresh tokens (encrypted) and interview feedback (staff only; Organisation Admins never see it).
 
 ## Companies (hrms-foundation releases 2 and 3; ADR-007)
 - `Company`: id, name, slug (unique), status, timeZone, createdAt. Ours has the fixed id `home`.

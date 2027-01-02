@@ -22,7 +22,8 @@ import { pauseMoves, takeRolePlan } from "../../plan-actions";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["Rounds", "Leaderboard", "Colleges"] as const;
+const TABS = ["Rounds", "Leaderboard", "Organisations"] as const;
+const inAddress = (t: (typeof TABS)[number]) => (t === "Organisations" ? "colleges" : t.toLowerCase()); // links already sent keep working
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : undefined);
 
 /** hiring-drives Parts 2 and 4: rounds, leaderboard and college comparison. College Admins see their college only, read-only. */
@@ -35,8 +36,8 @@ export default async function DrivePage({ params, searchParams }: { params: { id
   const { drive } = b;
   const { opening } = drive;
   const hr = manages(u, opening ? "OPENINGS" : "CAMPUS") && wholeDrive(scope, drive);
-  const tabs = TABS.filter((t) => !opening || t !== "Colleges");
-  const tab = tabs.find((t) => t.toLowerCase() === searchParams.tab) ?? "Rounds";
+  const tabs = TABS.filter((t) => !opening || t !== "Organisations");
+  const tab = tabs.find((t) => inAddress(t) === searchParams.tab) ?? "Rounds";
   const base = `/console/drives/${drive.id}`;
   const viewer = sees(u, "OFFERS") && tab === "Leaderboard" ? await viewerFor(u, undefined, "OFFERS") : null;
   const offers = viewer && (await offersFor(viewer, { driveId: drive.id }));
@@ -54,10 +55,10 @@ export default async function DrivePage({ params, searchParams }: { params: { id
           </div>
         ) : undefined}
       />
-      <Tabs items={tabs.map((t) => ({ href: `${base}?tab=${t.toLowerCase()}`, label: t }))} active={tab} />
+      <Tabs items={tabs.map((t) => ({ href: `${base}?tab=${inAddress(t)}`, label: t }))} active={tab} />
       {tab === "Rounds" && <RoundsTab b={b} hr={hr} shares={tick(u, "DOWNLOADS")} scope={scope} />}
       {tab === "Leaderboard" && <LeaderboardTab b={b} college={college} dept={str(searchParams.dept)} batch={str(searchParams.batch)} offers={offers} makes={!!viewer?.scope && manages(u, "OFFERS")} csv={tick(u, "DOWNLOADS")} />}
-      {tab === "Colleges" && <CollegesTab b={b} sort={str(searchParams.sort) ?? "college"} />}
+      {tab === "Organisations" && <CollegesTab b={b} sort={str(searchParams.sort) ?? "college"} />}
       {tab === "Rounds" && hr && !opening && <SettingsCard id={drive.id} title={drive.title} selected={drive.colleges.map((c) => c.collegeId)} scope={scope} />}
     </>
   );
@@ -125,14 +126,14 @@ async function RoundsTab({ b, hr, shares, scope }: { b: Board; hr: boolean; shar
             <div><label className="label" htmlFor="r-test">Test (for a test round)</label>
               <select id="r-test" name="assessmentId" className="input"><option value="">Choose…</option>{tests.map((t) => <option key={t.id} value={t.id}>{t.title}{t.published ? "" : " (draft)"}</option>)}</select></div>
             <div><label className="label" htmlFor="r-title">Round title (optional)</label><input id="r-title" name="title" className="input" maxLength={120} placeholder="Defaults to the test's title" /></div>
-            {rounds.length > 0 && <p className="text-xs text-ink-500">Round 2 and later: only candidates shortlisted in the previous round take the test{drive.opening ? "." : ", so don’t assign it to colleges."}</p>}
+            {rounds.length > 0 && <p className="text-xs text-ink-500">Round 2 and later: only candidates shortlisted in the previous round take the test{drive.opening ? "." : ", so don’t assign it to organisations."}</p>}
             <Submit>Add round</Submit>
           </ActionForm>
         </Card>
       )}
       {hr && shares && rounds.length > 0 && (
         <Card title="Share the selected list" className="xl:col-start-2">
-          <p className="mb-3 text-sm text-ink-500">A read-only page of the {drive.opening ? "people" : "students"} who passed the last round ({rounds[rounds.length - 1].title}): {drive.opening ? "names only" : "name, college and roll number"}. It is the last round&apos;s link; if you add a round later, share that round&apos;s link instead.</p>
+          <p className="mb-3 text-sm text-ink-500">A read-only page of the {drive.opening ? "people" : "students"} who passed the last round ({rounds[rounds.length - 1].title}): {drive.opening ? "names only" : "name, organisation and roll number"}. It is the last round&apos;s link; if you add a round later, share that round&apos;s link instead.</p>
           <RoundShareLink roundId={rounds[rounds.length - 1].id} token={rounds[rounds.length - 1].shareToken} origin={await getBaseUrl()} />
         </Card>
       )}
@@ -148,11 +149,11 @@ async function SettingsCard({ id, title, selected, scope }: { id: string; title:
         <input type="hidden" name="id" value={id} />
         <div><label className="label" htmlFor="s-title">Title</label><input id="s-title" name="title" className="input" defaultValue={title} required minLength={2} maxLength={120} /></div>
         <fieldset>
-          <legend className="label">Colleges</legend>
+          <legend className="label">Organisations</legend>
           <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-ink-100 p-2">
             {colleges.map((c) => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="colleges" value={c.id} defaultChecked={selected.includes(c.id)} /> {c.name}</label>)}
           </div>
-          <p className="mt-1 text-xs text-ink-500">Removing a college keeps its candidates&apos; decisions. They just stop joining round 1.</p>
+          <p className="mt-1 text-xs text-ink-500">Removing an organisation keeps its candidates&apos; decisions. They just stop joining round 1.</p>
         </fieldset>
         <div><Submit>Save drive</Submit></div>
       </ActionForm>
@@ -174,7 +175,7 @@ function LeaderboardTab({ b, college, dept, batch, offers, makes, csv }: { b: Bo
       <div className="flex flex-wrap items-end justify-between gap-3 p-4">
         {!b.drive.opening && <form method="get" className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="tab" value="leaderboard" />
-          {multi && <div><label className="label" htmlFor="lb-college">College</label>
+          {multi && <div><label className="label" htmlFor="lb-college">Organisation</label>
             <select id="lb-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{b.drive.colleges.map((c) => <option key={c.collegeId} value={c.collegeId}>{c.college.name}</option>)}</select></div>}
           <div><label className="label" htmlFor="lb-dept">Branch</label>
             <select id="lb-dept" name="dept" defaultValue={dept ?? ""} className="input"><option value="">All</option>{branches.map((d) => <option key={d}>{d}</option>)}</select></div>
@@ -188,7 +189,7 @@ function LeaderboardTab({ b, college, dept, batch, offers, makes, csv }: { b: Bo
       {rows.length === 0 ? <div className="p-5"><Empty title={qs ? "No one matches these filters" : "No one has reached a round yet"} body={qs ? "Widen the filters to see more." : "Candidates appear here once they join round 1."} /></div> : (
         <div className="relative overflow-x-auto">
           <table className="table">
-            <thead><tr><th className="text-right">Rank</th><th>Candidate</th>{!b.drive.opening && <th>College</th>}<th>Reached</th>{offers && <th>Offer</th>}{b.rounds.map((r) => <th key={r.id}>{r.order}. {r.title}</th>)}<th className="text-right">Avg %ile</th></tr></thead>
+            <thead><tr><th className="text-right">Rank</th><th>Candidate</th>{!b.drive.opening && <th>Organisation</th>}<th>Reached</th>{offers && <th>Offer</th>}{b.rounds.map((r) => <th key={r.id}>{r.order}. {r.title}</th>)}<th className="text-right">Avg %ile</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.userId}>
@@ -229,12 +230,12 @@ function CollegesTab({ b, sort }: { b: Board; sort: string }) {
       <Link href={`?tab=colleges&sort=${key}`} className={`hover:underline ${sort === key ? "font-semibold text-ink-900" : ""}`}>{label}{sort === key ? (key === "college" ? " ↑" : " ↓") : ""}</Link>
     </th>
   );
-  if (!rows.length) return <Empty title="No candidates yet" body={`Candidates at these colleges with the ${b.drive.role.name} role join round 1 and appear here.`} />;
+  if (!rows.length) return <Empty title="No candidates yet" body={`Candidates at these organisations with the ${b.drive.role.name} role join round 1 and appear here.`} />;
   return (
     <Card pad={false}>
       <div className="overflow-x-auto">
         <table className="table">
-          <thead><tr>{th("college", "College", false)}{th("eligible", "Eligible")}{th("sat1", "Sat round 1")}{b.rounds.map((r, i) => <Fragment key={r.id}>{th(`cleared${i + 1}`, `Cleared ${r.order}`)}</Fragment>)}{th("selected", "Selected")}{th("avgR1", "Avg round-1 score")}</tr></thead>
+          <thead><tr>{th("college", "Organisation", false)}{th("eligible", "Eligible")}{th("sat1", "Sat round 1")}{b.rounds.map((r, i) => <Fragment key={r.id}>{th(`cleared${i + 1}`, `Cleared ${r.order}`)}</Fragment>)}{th("selected", "Selected")}{th("avgR1", "Avg round-1 score")}</tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.college}>

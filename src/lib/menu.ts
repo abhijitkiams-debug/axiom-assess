@@ -36,7 +36,7 @@ export function menuFor(x: MenuFor): MenuSection[] {
       ...item("/offers", "Offers", "✎", people("OFFERS"), { n: x.counts.offers, waits: "to approve" }),
     ] },
     { name: "Tests", items: [
-      ...item("/assessments", "Assessments", "▤", own("TESTS") || isTeamRole(x)), ...item("/questions", "Question bank", "◇", sees(x, "QUESTIONS")), ...item("/subjects", "Subjects", "◈", sees(x, "QUESTIONS")), ...item("/colleges", "Colleges", "▦", hiring),
+      ...item("/assessments", "Assessments", "▤", own("TESTS") || isTeamRole(x)), ...item("/questions", "Question bank", "◇", sees(x, "QUESTIONS")), ...item("/subjects", "Subjects", "◈", sees(x, "QUESTIONS")), ...item("/colleges", "Organisations", "▦", hiring),
       ...item("/monitor", "Live monitor", "●", own("TESTS")), ...item("/violations", "Proctoring review", "⚑", own("TESTS")), ...item("/results", "Results", "▲", own("TESTS")), ...item("/analytics", "Analytics", "◔", own("TESTS")),
     ] },
     { name: "Onboarding", items: item("/joining", "Joining", "⇥", people("JOINING")) },

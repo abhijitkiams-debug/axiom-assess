@@ -7,7 +7,7 @@ import { peopleIn, type Sight } from "./sight";
 export function makeLoginId(collegeCode: string, roll: string): string {
   const code = collegeCode.replace(/\s+/g, "").toUpperCase();
   const r = roll.replace(/\s+/g, "").toUpperCase();
-  if (!code || !r) throw new Error("College code and roll number are required");
+  if (!code || !r) throw new Error("Organisation code and roll number are required");
   const id = `${code}-${r}`;
   if (id.includes("@")) throw new Error("Login ID cannot contain @"); // "@" would be parsed as an email at sign-in
   return id;

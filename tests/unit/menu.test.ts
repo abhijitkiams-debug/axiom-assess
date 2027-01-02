@@ -30,7 +30,7 @@ test("the sections stand in the order a person goes through them, and an empty o
   const all = who("SUPER_ADMIN", { employees: true, allPeople: true, linked: true });
   assert.deepEqual(names(all), [null, "Hiring", "Tests", "Onboarding", "People", "Time and payroll", "Training and performance", "Exit", "Setup"]);
   assert.deepEqual(all.map((s) => s.items.map((i) => i.label).join(", ")), [
-    "Dashboard, My interviews, My record", "Openings, Mandates, Drives, Candidates, Offers", "Assessments, Question bank, Subjects, Colleges, Live monitor, Proctoring review, Results, Analytics", "Joining",
+    "Dashboard, My interviews, My record", "Openings, Mandates, Drives, Candidates, Offers", "Assessments, Question bank, Subjects, Organisations, Live monitor, Proctoring review, Results, Analytics", "Joining",
     "Employees, Organisation chart, Structure, Groups, Policies, Letters, Assets, Desks", "Attendance, Leave", "Probation", "Exits", "Users, Settings, Pilot requests",
   ]);
   assert.deepEqual(names(who("HR")), [null, "Hiring", "Tests"]);

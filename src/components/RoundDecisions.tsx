@@ -62,7 +62,7 @@ export function RoundDecisions({ roundId, kind, rows, canEdit, interviews, openi
           <thead>
             <tr>
               {canEdit && <th><input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.userId)))} /></th>}
-              <th>Candidate</th>{!opening && <th>College</th>}{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{canEdit && kind === "INTERVIEW" && <th>Note</th>}{interviews?.staff && <th><span className="sr-only">Booking</span></th>}
+              <th>Candidate</th>{!opening && <th>Organisation</th>}{kind === "TEST" && <><th>Test</th><th className="text-right">Score</th><th className="text-right">%ile</th></>}{interviews && <><th>Interviewer</th><th>Time (IST)</th><th>Interview</th><th>Recommendation</th></>}<th>Decision</th>{canEdit && kind === "INTERVIEW" && <th>Note</th>}{interviews?.staff && <th><span className="sr-only">Booking</span></th>}
             </tr>
           </thead>
           <tbody>

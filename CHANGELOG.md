@@ -4,6 +4,7 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Changed
+- "College" now reads "Organisation" on every screen, message and email, and in the headings of downloads. Addresses, links already sent and rights are as before (specs/features/organisations-not-colleges, release 32).
 - Field hiring has no switch any more: HR always has Mandates, and its two job roles are made when they are first needed. Papers and the agent stay off until switched on (specs/features/field-hiring-always-on, release 31).
 - A last day is now set by starting an exit on the employee's record. The old Leaving form is gone; imports still bring dates (specs/features/time-and-exit, release 13).
 - Railway deploy settings moved from `railway.json` to `.railway/railway.ts`, with the same values (specs/features/railway-iac).

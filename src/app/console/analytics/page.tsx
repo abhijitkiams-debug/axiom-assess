@@ -79,7 +79,7 @@ export default async function Analytics({ searchParams }: { searchParams: { coll
   const filters = (
     <form method="get" className="mb-6 flex flex-wrap items-end gap-3">
       {!own && (
-        <div><label className="label" htmlFor="f-college">College</label>
+        <div><label className="label" htmlFor="f-college">Organisation</label>
           <select id="f-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{opts.colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
       )}
       <div><label className="label" htmlFor="f-batch">Batch</label>
@@ -132,7 +132,7 @@ export default async function Analytics({ searchParams }: { searchParams: { coll
 
   return (
     <>
-      <PageHeader kicker="Insights" title="Analytics" subtitle={own ? "Your college's scored attempts." : scope ? "The scored attempts you can open." : "All scored attempts across the platform."} />
+      <PageHeader kicker="Insights" title="Analytics" subtitle={own ? "Your organisation's scored attempts." : scope ? "The scored attempts you can open." : "All scored attempts across the platform."} />
       {tests}
       {filters}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -146,7 +146,7 @@ export default async function Analytics({ searchParams }: { searchParams: { coll
         <Card title="Accuracy by domain">
           <HBars rows={CATEGORIES.filter((c) => cat[c]).map((c) => ({ label: CATEGORY_LABEL[c], value: Math.round((cat[c].c / cat[c].t) * 100), sub: `${cat[c].t} items` })).sort((a, b) => b.value - a.value)} />
         </Card>
-        {!own && !college && <Card title="Average IQ by college"><HBars rows={group((a) => a.candidate.college?.code)} unit="" max={145} /></Card>}
+        {!own && !college && <Card title="Average IQ by organisation"><HBars rows={group((a) => a.candidate.college?.code)} unit="" max={145} /></Card>}
         {!batch && <Card title="Average IQ by batch"><HBars rows={group((a) => a.candidate.batch ?? undefined)} unit="" max={145} /></Card>}
         <Card title="Average IQ by branch"><HBars rows={group((a) => a.candidate.department ?? undefined)} unit="" max={145} /></Card>
         {calibration.length > 0 && (

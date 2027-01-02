@@ -37,7 +37,7 @@ export default async function SharedList({ params }: { params: { token: string }
       {rows.length === 0 ? <p className="mt-8 text-sm text-ink-500">Nobody is on this list yet.</p> : (
         <div className="mt-6 overflow-x-auto rounded-xl border border-ink-100 bg-white">
           <table className="table">
-            <thead><tr><th className="text-right">#</th><th>Name</th>{campus && <><th>College</th><th>Roll no</th></>}</tr></thead>
+            <thead><tr><th className="text-right">#</th><th>Name</th>{campus && <><th>Organisation</th><th>Roll no</th></>}</tr></thead>
             <tbody>{rows.map((u, i) => <tr key={i}><td className="text-right tabular-nums">{i + 1}</td><td>{u.name}</td>{campus && <><td>{u.college?.name ?? "—"}</td><td className="font-mono text-xs">{u.rollNumber ?? "—"}</td></>}</tr>)}</tbody>
           </table>
         </div>

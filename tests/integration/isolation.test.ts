@@ -1340,8 +1340,15 @@ test("the same pages work with our own ids", opts, async () => {
 });
 
 test("every role opens what it opened before, and nothing else (roles-and-users AC-2)", opts, async () => {
-  for (const [name, ps] of Object.entries(PAGES)) for (const [i, p] of ps.entries()) await Promise.all(EVERYONE.map(async (w) => note(`page ${name} ${i}`, w, await ask(p.url(home, home), { as: cookie.home[w] }))));
+  const old: string[] = []; // organisations-not-colleges AC-1: also words put together while it runs
+  for (const [name, ps] of Object.entries(PAGES)) for (const [i, p] of ps.entries()) await Promise.all(EVERYONE.map(async (w) => {
+    const r = await ask(p.url(home, home), { as: cookie.home[w] });
+    note(`page ${name} ${i}`, w, r);
+    const said = r.text.replace(/<(style|head|script)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, "|").replaceAll(`${H} college`, "").replace(/[\w-]+@example\.test/g, "");
+    if (name !== "/") old.push(...(said.match(/.{0,40}\bcolleges?\b.{0,40}/gi) ?? []).map((x) => `${name} ${i} for ${w}: ${x}`));
+  }));
   await plans(false);
+  assert.deepEqual(old, [], "a page says college");
   // Reading only: what changes something is asked with their ids, further down.
   for (const [name, rs] of Object.entries(ROUTES)) for (const [i, x] of rs.entries()) if ((x.method ?? "GET") === "GET") await Promise.all(EVERYONE.map(async (w) => note(`route ${name} ${i}`, w, await ask(x.url(home), { as: cookie.home[w] }))));
 });

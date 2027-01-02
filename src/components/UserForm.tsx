@@ -60,7 +60,7 @@ export default function UserForm({ user, roles, organisations, entities, locatio
             {asks.organisations && (
               <div className="space-y-3">
                 <div className="max-w-sm"><Field label="Campus candidates of"><select name="organisations" className="input" value={organisation} onChange={(e) => setOrganisation(e.target.value)}><option value="none">No organisation</option><option value="chosen">Chosen organisations</option><option value="all">All organisations</option></select></Field></div>
-                {organisation === "chosen" && pick("Organisations", "organisation", organisations, user?.organisationIds ?? [], "There are no organisations yet. Add them under Colleges.")}
+                {organisation === "chosen" && pick("Organisations", "organisation", organisations, user?.organisationIds ?? [], "There are no organisations yet. Add them under Organisations.")}
               </div>
             )}
             {asks.openings && <div className="max-w-sm"><Field label="Jobs and the people who apply" hint="Give someone a job on the job’s Details."><select name="openings" className="input" defaultValue={user?.openings ?? "given"}><option value="given">Only jobs given to them</option><option value="all">All jobs</option></select></Field></div>}

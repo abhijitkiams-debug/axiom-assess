@@ -70,7 +70,7 @@ export default async function CandidateProfilePage({ params, searchParams }: { p
       <PageHeader
         kicker="Candidate"
         title={c.name}
-        subtitle={team ? undefined : `${c.email ?? "—"} · ${c.college ? `${c.college.name} · ${c.department ?? "—"} · batch ${c.batch ?? "—"}` : "no college"}`}
+        subtitle={team ? undefined : `${c.email ?? "—"} · ${c.college ? `${c.college.name} · ${c.department ?? "—"} · batch ${c.batch ?? "—"}` : "no organisation"}`}
       />
       <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
         <div className="space-y-6">

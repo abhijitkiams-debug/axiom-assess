@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION
 
-Status: Draft
+Status: Approved
 <!-- Waits for the owner's approval. From the owner's words of 2027-01-02, about a label on Users: "College (for College Admins) - College are also org so rename it". -->
 
 ## 1. Feature Name

@@ -88,7 +88,7 @@ const validEmail = (e: string) => z.string().email().max(200).safeParse(e).succe
 /** FR-011: a College Admin edits only their own college's placement contact; the college comes from the session, never the form. */
 export async function saveMyCollegeContact(_: ActionResult, f: FormData): Promise<ActionResult> {
   const u = await requireRole("COLLEGE_ADMIN");
-  if (!u.collegeId) return { error: "Your account isn’t linked to a college. Ask the Company Admin to link it." };
+  if (!u.collegeId) return { error: "Your account isn’t linked to an organisation. Ask the Company Admin to link it." };
   const data = contactFields(f);
   if (data.placementContactEmail && !validEmail(data.placementContactEmail)) return { error: "That placement contact email isn’t valid. Check it and save again." };
   await prisma.college.update({ where: { id: u.collegeId }, data });
@@ -117,10 +117,10 @@ export async function saveCollege(_: ActionResult, f: FormData): Promise<ActionR
     await audit(u.id, id ? "update" : "create", "college", c.id, data);
     saved = { id: c.id, name: c.name, code: c.code, departments: c.departments, batches: c.batches };
   } catch {
-    return { error: "A college with that code already exists. Choose another code." };
+    return { error: "An organisation with that code already exists. Choose another code." };
   }
   revalidatePath("/console/colleges");
-  return { ok: true, message: id ? "College updated." : "College created.", data: saved };
+  return { ok: true, message: id ? "Organisation updated." : "Organisation created.", data: saved };
 }
 
 export async function toggleCollege(id: string) {
@@ -204,7 +204,7 @@ async function runImport(u: SessionUser, f: FormData): Promise<ActionResult> {
   // The server decides the college: a College Admin's own, never a form value; anyone else must pick an active one within their reach.
   const collegeId = u.role === "COLLEGE_ADMIN" ? u.collegeId : str(f, "collegeId");
   const college = collegeId ? await prisma.college.findFirst({ where: { AND: [collegesIn(sightOf(u))], id: collegeId, ...(u.role === "COLLEGE_ADMIN" ? {} : { active: true }) }, select: { id: true, code: true, departments: true, batches: true } }) : null;
-  if (!college) return { error: u.role === "COLLEGE_ADMIN" ? "Your college was not found." : "Choose a college." };
+  if (!college) return { error: u.role === "COLLEGE_ADMIN" ? "Your organisation was not found." : "Choose an organisation." };
   if (rolesOnly) return updateRolesOnly(u, college.id, sheet.rows);
 
   const wantedIds = new Set<string>();
@@ -658,14 +658,14 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
   if (!id || f.get("groupsChanged") === "1") {
     const colleges = u.role === "COLLEGE_ADMIN" ? (u.collegeId ? [u.collegeId] : []) : [...new Set(f.getAll("colleges").map(String))];
     const reach = sightOf(u)?.organisations;
-    if (reach && colleges.some((c) => !reach.includes(c))) return { error: "Choose at least one college." }; // the form offers only theirs
+    if (reach && colleges.some((c) => !reach.includes(c))) return { error: "Choose at least one organisation." }; // the form offers only theirs
     const opts = colleges.length ? await collegeGroups(colleges) : [];
     // Hiring admins may leave groups empty and name candidates on the Assignments tab instead (dsa-lld FR-9).
     const namedOnly = !colleges.length && u.role !== "COLLEGE_ADMIN";
-    if (!namedOnly && (!opts.length || opts.length !== colleges.length)) return { error: "Choose at least one college." };
+    if (!namedOnly && (!opts.length || opts.length !== colleges.length)) return { error: "Choose at least one organisation." };
     const g = namedOnly ? { rows: [], unknown: [] } : expandGroups(opts, f.getAll("branches").map(String), f.getAll("batches").map(String));
-    if (g.unknown.length) return { error: `${g.unknown.join(", ")} isn't a branch or batch of any chosen college.` };
-    if (!namedOnly && !g.rows.length) return { error: "None of the chosen colleges has those branches and batches." };
+    if (g.unknown.length) return { error: `${g.unknown.join(", ")} isn't a branch or batch of any chosen organisation.` };
+    if (!namedOnly && !g.rows.length) return { error: "None of the chosen organisations has those branches and batches." };
     rows = g.rows;
     if (id) {
       const old = await prisma.assessmentAssignment.findMany({ where: { assessmentId: id, ...own }, select: { collegeId: true, department: true, batch: true } });
@@ -686,7 +686,7 @@ export async function saveAssessment(_: ActionResult, f: FormData): Promise<Acti
   }
 
   // hiring-drives: a test in round 2+ of a drive is drive-only (owner decision); no college assignments.
-  if (id && rows?.length && (await isLaterRoundTest(id))) return { error: "This test is round 2 or later of a hiring drive, so only shortlisted candidates take it. Remove the colleges and save again." };
+  if (id && rows?.length && (await isLaterRoundTest(id))) return { error: "This test is round 2 or later of a hiring drive, so only shortlisted candidates take it. Remove the organisations and save again." };
   const saved = await prisma.$transaction(async (tx) => {
     const s = id
       ? await tx.assessment.update({ where: { id }, data })
@@ -725,7 +725,7 @@ export async function setAssessmentFlag(id: string, flag: "published" | "results
 export async function removeAssignment(id: string) {
   const u = await anyAdmin("TESTS");
   const asg = await prisma.assessmentAssignment.findUniqueOrThrow({ where: { id } });
-  if (u.role === "COLLEGE_ADMIN" ? asg.collegeId !== u.collegeId : !(await mayChangeTest(u, asg.assessmentId))) throw new Error("You can only manage your own college.");
+  if (u.role === "COLLEGE_ADMIN" ? asg.collegeId !== u.collegeId : !(await mayChangeTest(u, asg.assessmentId))) throw new Error("You can only manage your own organisation.");
   await prisma.assessmentAssignment.delete({ where: { id } });
   await audit(u.id, "unassign", "assessment", asg.assessmentId, { collegeId: asg.collegeId });
   revalidatePath(`/console/assessments/${asg.assessmentId}`);

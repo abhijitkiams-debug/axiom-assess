@@ -367,7 +367,7 @@ async function main() {
 
   console.log("\nSeed complete. Demo accounts (password: %s)", DEMO_PASSWORD);
   console.log("  Company Admin admin@axiom.test");
-  for (const c of colleges) console.log(`  College Admin admin@${c.code.toLowerCase()}.test`);
+  for (const c of colleges) console.log(`  Organisation Admin admin@${c.code.toLowerCase()}.test`);
   for (const c of colleges) console.log(`  Candidate     student@${c.code.toLowerCase()}.test`);
   await seedStaff();
 }

@@ -62,6 +62,6 @@ export async function dailyCapError(items: { collegeId: string; email?: string |
   if (o.toCollege) for (const k of planned.keys()) planned.set(k, planned.get(k)! + 1);
   const used = await prisma.emailLog.groupBy({ by: ["collegeId"], where: { collegeId: { in: [...planned.keys()] }, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } }, _count: { _all: true } });
   const usedBy = new Map(used.map((x) => [x.collegeId, x._count._all]));
-  for (const [id, n] of planned) if ((usedBy.get(id) ?? 0) + n > DAILY_COLLEGE_CAP) return `This would pass the daily limit of ${DAILY_COLLEGE_CAP.toLocaleString()} emails for a college. Try again tomorrow.`;
+  for (const [id, n] of planned) if ((usedBy.get(id) ?? 0) + n > DAILY_COLLEGE_CAP) return `This would pass the daily limit of ${DAILY_COLLEGE_CAP.toLocaleString()} emails for an organisation. Try again tomorrow.`;
   return null;
 }

@@ -8,7 +8,7 @@ const DEMO = [
   { label: "HR", email: "hr@axiom.test" },
   { label: "Interviewer", email: "interviewer@axiom.test" },
   { label: "Viewer", email: "viewer@axiom.test" },
-  { label: "College Admin", email: "admin@nit.test" },
+  { label: "Organisation Admin", email: "admin@nit.test" },
   { label: "Candidate", email: "student@nit.test" },
 ];
 

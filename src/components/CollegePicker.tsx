@@ -16,7 +16,7 @@ type Props = {
 
 const ADD = "__add__";
 const FIELDS = [
-  ["name", "College name"],
+  ["name", "Organisation name"],
   ["code", "Code (capitals and digits)"],
   ["city", "City"],
   ["departments", "Branches (comma separated)"],
@@ -46,13 +46,13 @@ export default function CollegePicker({ name, mode, colleges, value, onChange, c
     try {
       const r = await saveCollege(undefined, fd);
       const c = r?.ok ? (r.data as AddedCollege) : undefined;
-      if (!c) return setError(r?.error ?? "Couldn’t add the college. Try again.");
+      if (!c) return setError(r?.error ?? "Couldn’t add the organisation. Try again.");
       setAdded((p) => [...p, c]);
       set(mode === "single" ? [c.id] : [...selected, c.id], c);
       setOpen(false);
       setFields({});
     } catch {
-      setError("Couldn’t add the college. Try again.");
+      setError("Couldn’t add the organisation. Try again.");
     } finally {
       setBusy(false);
     }
@@ -70,17 +70,17 @@ export default function CollegePicker({ name, mode, colleges, value, onChange, c
       {mode === "single" ? (
         <select
           className="input"
-          aria-label="College"
+          aria-label="Organisation"
           value={selected[0] ?? ""}
           onChange={(e) => (e.target.value === ADD ? setOpen(true) : set(e.target.value ? [e.target.value] : []))}
         >
-          <option value="">Choose a college</option>
+          <option value="">Choose an organisation</option>
           {all.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
-          {canAdd && <option value={ADD}>+ Add college</option>}
+          {canAdd && <option value={ADD}>+ Add organisation</option>}
         </select>
       ) : (
         <details className="card p-0">
-          <summary className="cursor-pointer px-3 py-2 text-sm">{selected.length ? `${selected.length} selected` : "Choose colleges"}</summary>
+          <summary className="cursor-pointer px-3 py-2 text-sm">{selected.length ? `${selected.length} selected` : "Choose organisations"}</summary>
           <div className="max-h-56 space-y-1 overflow-y-auto p-3">
             {all.map((c) => (
               <label key={c.id} className="flex items-center gap-2 text-sm">
@@ -92,7 +92,7 @@ export default function CollegePicker({ name, mode, colleges, value, onChange, c
                 {c.name} ({c.code})
               </label>
             ))}
-            {canAdd && <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(true)}>+ Add college</button>}
+            {canAdd && <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(true)}>+ Add organisation</button>}
           </div>
         </details>
       )}

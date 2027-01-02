@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const ids = parseTestIds(sp.get("tests") ?? undefined);
   if (ids.length < 2) return NextResponse.json({ error: "Pick at least two tests." }, { status: 400 });
   const { rows, tests } = await combinedRanking(ids, parseGroupFilter({ college: sp.get("college"), batch: sp.get("batch"), dept: sp.get("dept"), role: sp.get("role") }));
-  const header = ["Rank", "Name", "Login ID", "Email", "Roll number", "College", "Branch", "Batch", "Roles", "Test", "Score", "Percentile in own test", "Test takers"];
+  const header = ["Rank", "Name", "Login ID", "Email", "Roll number", "Organisation", "Branch", "Batch", "Roles", "Test", "Score", "Percentile in own test", "Test takers"];
   const lines = rows.map((r) => [r.rank, r.name, r.loginId ?? "", r.email ?? "", r.rollNumber ?? "", r.college?.code ?? "", r.department ?? "", r.batch ?? "", r.roles.join("; "), r.testTitle, r.score === null ? "" : Math.round(r.score * 10) / 10, r.percentile, r.takers].map(esc).join(","));
   await audit(u.id, "export", "combined-ranking", undefined, { rows: rows.length, tests: tests.map((t) => t.id) });
   return new NextResponse([header.map(esc).join(","), ...lines].join("\n"), {

@@ -34,12 +34,12 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
   const qs = (p: number) => `?${new URLSearchParams({ ...(searchParams as Record<string, string>), page: String(p) })}`;
   return (
     <>
-      <PageHeader kicker="People" title="Candidates" subtitle={`${total.toLocaleString()} candidate(s)${own ? " at your college" : scope ? " that you can open" : " across all colleges"}.`} actions={isHiringAdmin(u) ? <Link href="/console/candidates/roles" className="btn-outline btn-sm">Job roles</Link> : undefined} />
+      <PageHeader kicker="People" title="Candidates" subtitle={`${total.toLocaleString()} candidate(s)${own ? " at your organisation" : scope ? " that you can open" : " across all organisations"}.`} actions={isHiringAdmin(u) ? <Link href="/console/candidates/roles" className="btn-outline btn-sm">Job roles</Link> : undefined} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-4">
           <form className="card flex flex-wrap items-end gap-3 p-4">
             <div className="min-w-[200px] flex-1"><label className="label">Search</label><input name="q" defaultValue={q} className="input" placeholder="Name, email, roll number or login ID" /></div>
-            {!own && <div><label className="label">College</label><select name="college" defaultValue={searchParams.college} className="input"><option value="">All</option>{colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}
+            {!own && <div><label className="label">Organisation</label><select name="college" defaultValue={searchParams.college} className="input"><option value="">All</option>{colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}
             <div><label className="label">Branch</label><select name="dept" defaultValue={searchParams.dept} className="input"><option value="">All</option>{depts.map((d) => <option key={d}>{d}</option>)}</select></div>
             <div><label className="label">Batch</label><select name="batch" defaultValue={searchParams.batch} className="input"><option value="">All</option>{batches.map((d) => <option key={d}>{d}</option>)}</select></div>
             {jobRoles.length > 0 && <div><label className="label">Role</label><select name="role" defaultValue={searchParams.role} className="input"><option value="">All</option>{jobRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>}
@@ -50,7 +50,7 @@ export default async function Candidates({ searchParams }: { searchParams: { q?:
             <Card pad={false}>
               <div className="overflow-x-auto">
                 <table className="table">
-                  <thead><tr>{edits && <th className="w-8"><SelectPage /></th>}<th>Name</th><th>College</th><th>Roles</th><th>Branch · Batch</th><th>Login ID</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
+                  <thead><tr>{edits && <th className="w-8"><SelectPage /></th>}<th>Name</th><th>Organisation</th><th>Roles</th><th>Branch · Batch</th><th>Login ID</th><th>Roll</th><th className="text-right">Attempts</th><th>Status</th><th /></tr></thead>
                   <tbody>
                     {rows.map((c) => (
                       <tr key={c.id}>

@@ -4,7 +4,7 @@ import { exportHeader } from "../../src/lib/export-columns";
 
 test("export header is pinned (no comment column, same order as before)", () => {
   assert.deepEqual(exportHeader([]), [
-    "Rank", "Name", "Login ID", "Email", "Roll number", "College", "Branch", "Batch", "Correct", "Total", "Accuracy %", "IQ", "Norm percentile", "Cohort percentile",
+    "Rank", "Name", "Login ID", "Email", "Roll number", "Organisation", "Branch", "Batch", "Correct", "Total", "Accuracy %", "IQ", "Norm percentile", "Cohort percentile",
     "Integrity", "Violations", "Status", "Started", "Submitted", "Certificate",
     "Numerical Series %", "Quantitative Reasoning %", "Logical Deduction %", "Abstract Matrices %", "Verbal Reasoning %", "Coding & Decoding %", "Spatial Reasoning %", "Pattern Recognition %",
   ]);

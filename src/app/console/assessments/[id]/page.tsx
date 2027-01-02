@@ -104,7 +104,7 @@ export default async function AssessmentDetail({ params, searchParams: raw }: { 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Stat label="Status" value={<span className="text-2xl">{a.published ? w : "draft"}</span>} hint={`${fmtDate(a.startsAt)} → ${fmtDate(a.endsAt)}`} />
             <Stat label="Format" value={`${questionBreakdown(a.questionCount, a.subjectMix)} Q`} hint={`${a.durationMinutes} minutes · negative marking ${a.negativeMarking}`} tone="ink" />
-            <Stat label="Attempts" value={attemptsCount} tone="mint" hint={ownCollege(scope) ? "from your college" : scope ? "that you can open" : "all colleges"} />
+            <Stat label="Attempts" value={attemptsCount} tone="mint" hint={ownCollege(scope) ? "from your organisation" : scope ? "that you can open" : "all organisations"} />
             <Stat label="Results" value={<span className="text-2xl">{a.resultsPublished ? "Published" : "Withheld"}</span>} tone="amber" hint={a.certificateEnabled ? "Certificates enabled" : "No certificates"} />
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
@@ -255,10 +255,10 @@ function Assignments({ a, scope, canEdit, origin }: { a: { id: string; assignmen
   return (
     <Card title="Who can take this assessment" action={edit} pad={false}>
       {visible.length === 0 ? (
-        <div className="p-5"><Empty title="Not assigned yet" body={canEdit ? "Choose colleges, branches and batches under Who takes this in Settings." : "Colleges, branches and batches appear here once HR assigns them."} /></div>
+        <div className="p-5"><Empty title="Not assigned yet" body={canEdit ? "Choose organisations, branches and batches under Who takes this in Settings." : "Organisations, branches and batches appear here once HR assigns them."} /></div>
       ) : (
         <table className="table">
-          <thead><tr><th>College</th><th>Branch</th><th>Batch</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th>Organisation</th><th>Branch</th><th>Batch</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {visible.map((x) => (
               <tr key={x.id}>
@@ -285,7 +285,7 @@ async function NamedCandidates({ assessmentId, dsa, origin, scope }: { assessmen
     <div className="mt-6 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
       <Card title="Named candidates" pad={false} action={named.length ? <CopyLink url={testLinkUrl(origin, assessmentId)} /> : undefined}>
         {named.length === 0 ? (
-          <div className="p-5"><Empty title="No one named yet" body="Add a candidate by login ID or email to give them this test, with or without a college." /></div>
+          <div className="p-5"><Empty title="No one named yet" body="Add a candidate by login ID or email to give them this test, with or without an organisation." /></div>
         ) : (
           <table className="table">
             <thead><tr><th>Candidate</th>{dsa && <th>Variant</th>}<th>Added</th><th><span className="sr-only">Remove</span></th></tr></thead>
@@ -362,7 +362,7 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, ro
         <input type="hidden" name="tab" value="results" />
         {sortKey !== "overall" && <input type="hidden" name="sort" value={sortKey} />}
         {!own && (
-          <div><label className="label" htmlFor="f-college">College</label>
+          <div><label className="label" htmlFor="f-college">Organisation</label>
             <select id="f-college" name="college" defaultValue={college ?? ""} className="input"><option value="">All</option>{opts.colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
         )}
         <div><label className="label" htmlFor="f-batch">Batch</label>
@@ -393,7 +393,7 @@ async function Results({ assessmentId, scope, negative, college, batch, dept, ro
         ) : (
           <div className="overflow-x-auto">
             <table className="table">
-              <thead><tr><th>Rank</th><th>Candidate</th><th>College</th><th>Roles</th><th>Branch · Batch</th>{dsa && <th>Variant</th>}<th className="text-right">Correct</th>{negative > 0 && <th className="text-right">Raw score</th>}{!dsa && <th className="text-right">IQ</th>}{subjects.map((s) => <th key={s.id} className="text-right">{s.name}</th>)}{subjects.length > 0 && <th className="text-right">{dsa ? "Total" : "Overall"}</th>}<th className="text-right">Cohort %ile</th><th>Integrity</th><th /></tr></thead>
+              <thead><tr><th>Rank</th><th>Candidate</th><th>Organisation</th><th>Roles</th><th>Branch · Batch</th>{dsa && <th>Variant</th>}<th className="text-right">Correct</th>{negative > 0 && <th className="text-right">Raw score</th>}{!dsa && <th className="text-right">IQ</th>}{subjects.map((s) => <th key={s.id} className="text-right">{s.name}</th>)}{subjects.length > 0 && <th className="text-right">{dsa ? "Total" : "Overall"}</th>}<th className="text-right">Cohort %ile</th><th>Integrity</th><th /></tr></thead>
               <tbody>
                 {rows.map((r) => {
                   const ids = iqIds(r);

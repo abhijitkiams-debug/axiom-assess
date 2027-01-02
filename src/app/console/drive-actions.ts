@@ -31,7 +31,7 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 /** A company-made role too, so each action asks mayRunDrive before it says or changes anything. */
 const hiring = () => requireRole(...HIRING_ROLES, "STAFF");
 const refresh = (driveId: string) => { revalidatePath("/console/drives"); revalidatePath(`/console/drives/${driveId}`); };
-const LATER_ROUND_ASSIGNED = "Tests in round 2 or later are for shortlisted candidates only, so they can't be assigned to colleges. Remove its colleges first, or pick another test.";
+const LATER_ROUND_ASSIGNED = "Tests in round 2 or later are for shortlisted candidates only, so they can't be assigned to organisations. Remove its organisations first, or pick another test.";
 
 const OF_A_JOB = "This drive belongs to a job. Change it under Openings."; // it runs from the first person moved in
 
@@ -46,7 +46,7 @@ export async function createDrive(_: ActionResult, f: FormData): Promise<ActionR
   const colleges = [...new Set(f.getAll("colleges").map(String).filter(isId))];
   if (title.length < 2 || title.length > 120) return { error: "Enter a title of 2–120 characters." };
   if (!isId(roleId) || !(await prisma.jobRole.findFirst({ where: { id: roleId, active: true } }))) return { error: "Choose a role." };
-  if (!colleges.length || (await prisma.college.count({ where: { AND: [{ id: { in: colleges } }, collegesIn(sightOf(u))] } })) !== colleges.length) return { error: "Choose at least one college." };
+  if (!colleges.length || (await prisma.college.count({ where: { AND: [{ id: { in: colleges } }, collegesIn(sightOf(u))] } })) !== colleges.length) return { error: "Choose at least one organisation." };
   const d = await prisma.drive.create({ data: { title, roleId, createdById: u.id, colleges: { create: colleges.map((collegeId) => ({ collegeId })) } } });
   await audit(u.id, "create", "drive", d.id, { roleId, colleges: colleges.length });
   revalidatePath("/console/drives");
@@ -62,7 +62,7 @@ export async function updateDrive(_: ActionResult, f: FormData): Promise<ActionR
   if (!drive || !(await mayRunDrive(u, id))) return { error: "Drive not found." };
   if (drive.opening) return { error: OF_A_JOB };
   if (title.length < 2 || title.length > 120) return { error: "Enter a title of 2–120 characters." };
-  if (!colleges.length || (await prisma.college.count({ where: { AND: [{ id: { in: colleges } }, collegesIn(sightOf(u))] } })) !== colleges.length) return { error: "Choose at least one college." };
+  if (!colleges.length || (await prisma.college.count({ where: { AND: [{ id: { in: colleges } }, collegesIn(sightOf(u))] } })) !== colleges.length) return { error: "Choose at least one organisation." };
   // Removing a college keeps its students' history (their decisions stay); it only stops new round-1 entries.
   await prisma.$transaction([
     prisma.drive.update({ where: { id }, data: { title } }),

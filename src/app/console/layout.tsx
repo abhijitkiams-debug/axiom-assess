@@ -32,7 +32,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const roleLabel = {
     SUPER_ADMIN: "Company Admin",
     HR: "HR",
-    COLLEGE_ADMIN: `College Admin · ${college?.name ?? ""}`,
+    COLLEGE_ADMIN: `Organisation Admin · ${college?.name ?? ""}`,
     INTERVIEWER: "Interviewer",
     VIEWER: "Viewer",
     RECRUITER: "Recruiter",

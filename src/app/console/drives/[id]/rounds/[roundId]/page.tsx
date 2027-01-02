@@ -95,9 +95,9 @@ export default async function RoundPage({ params }: { params: { id: string; roun
         title={`Round ${r.order}: ${r.title}`}
         subtitle={`${r.kind === "INTERVIEW" ? "Interview · Pass / Fail" : `Test: ${r.assessment?.title ?? "removed"}`} · ${b.students.filter((s) => s.cells[i].admitted).length} in round · ${cleared} ${r.kind === "TEST" ? "shortlisted" : "passed"}`}
       />
-      <div className={hr ? "grid gap-6 xl:grid-cols-[1fr_320px]" : ""}>
+      <div className={hr ? "grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]" : ""}>
         <Card pad={false} className="min-w-0">
-          {rows.length === 0 ? <p className="p-5 text-sm text-ink-500">{i === 0 ? (b.drive.opening ? "Nobody yet. People you move in from the applicants list join this round." : `No students yet. Students of the drive's colleges with the ${b.drive.role.name} role join this round.`) : "No one has been moved on from the previous round yet."}</p>
+          {rows.length === 0 ? <p className="p-5 text-sm text-ink-500">{i === 0 ? (b.drive.opening ? "Nobody yet. People you move in from the applicants list join this round." : `No students yet. Students of the drive's organisations with the ${b.drive.role.name} role join this round.`) : "No one has been moved on from the previous round yet."}</p>
             : <RoundDecisions roundId={r.id} kind={r.kind} rows={rows} canEdit={decides} opening={!!b.drive.opening} interviews={iv ? { staff: manages(u, "INTERVIEWS") ? staff : null, enabled: googleConfigured() } : undefined} />}
         </Card>
         {hr && (
@@ -117,7 +117,7 @@ export default async function RoundPage({ params }: { params: { id: string; roun
           )}
           {rows.length > 0 && <NotifyRoundCard roundId={r.id} />}
           {tick(u, "DOWNLOADS") && <Card title="Share the list">
-            <p className="mb-3 text-sm text-ink-500">A read-only page with {b.drive.opening ? `the names of the people ${r.kind === "TEST" ? "shortlisted" : "passed"}` : `the ${r.kind === "TEST" ? "shortlisted" : "passed"} students: name, college and roll number`}. No sign-in needed.</p>
+            <p className="mb-3 text-sm text-ink-500">A read-only page with {b.drive.opening ? `the names of the people ${r.kind === "TEST" ? "shortlisted" : "passed"}` : `the ${r.kind === "TEST" ? "shortlisted" : "passed"} students: name, organisation and roll number`}. No sign-in needed.</p>
             <RoundShareLink roundId={r.id} token={r.shareToken} origin={await getBaseUrl()} />
           </Card>}
           </div>

@@ -112,7 +112,7 @@ export default async function ResultPage({ params, searchParams }: { params: { i
                 {hasIq && <div><dt className="text-ink-400">Percentile</dt><dd className="mt-1 font-display text-2xl font-semibold">{at.normPercentile}</dd></div>}
                 {hasIq && <div><dt className="text-ink-400">Correct</dt><dd className="mt-1 font-display text-2xl font-semibold">{at.correctCount}/{total}</dd></div>}
                 {mine && <div><dt className="text-ink-400">Overall rank</dt><dd className="mt-1 font-display text-2xl font-semibold">{mine.rank}<span className="text-base text-ink-400"> / {mine.cohortSize}</span></dd></div>}
-                {myCollegeRank && <div><dt className="text-ink-400">College rank</dt><dd className="mt-1 font-display text-2xl font-semibold">{myCollegeRank.rank}<span className="text-base text-ink-400"> / {myCollegeRank.cohortSize}</span></dd></div>}
+                {myCollegeRank && <div><dt className="text-ink-400">Organisation rank</dt><dd className="mt-1 font-display text-2xl font-semibold">{myCollegeRank.rank}<span className="text-base text-ink-400"> / {myCollegeRank.cohortSize}</span></dd></div>}
               </dl>
             </div>
           </div>

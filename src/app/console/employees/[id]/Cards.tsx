@@ -60,7 +60,7 @@ export function ItemsCard({ held, before, link }: { held: Held[]; before: Had[];
   );
 }
 
-const ACCOUNT = { SUPER_ADMIN: "Company Admin", HR: "HR", INTERVIEWER: "Interviewer", VIEWER: "Viewer", COLLEGE_ADMIN: "College Admin", RECRUITER: "Recruiter", STAFF: "work", CANDIDATE: "candidate", EMPLOYEE: "employee" };
+const ACCOUNT = { SUPER_ADMIN: "Company Admin", HR: "HR", INTERVIEWER: "Interviewer", VIEWER: "Viewer", COLLEGE_ADMIN: "Organisation Admin", RECRUITER: "Recruiter", STAFF: "work", CANDIDATE: "candidate", EMPLOYEE: "employee" };
 
 export async function SignInCard({ person: p, base }: { person: Person; base: string }) {
   const s = (await signInsOf([p])).get(p.id)!;

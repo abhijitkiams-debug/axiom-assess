@@ -40,7 +40,7 @@ export function RetestPanel({ assessmentId, rows, defaultUntil, minUntil, maxUnt
       {shown.length === 0 ? <p className="p-5 text-sm text-ink-500">{status ? "No candidates with this status. Choose another status." : "No candidates yet. Assigned candidates appear here."}</p> : (
         <div className="max-h-[28rem] overflow-auto">
           <table className="table">
-            <thead><tr><th><input type="checkbox" aria-label="Select all shown" checked={allShown} onChange={() => setSel((s) => { const n = new Set(s); shown.forEach((r) => (allShown ? n.delete(r.userId) : n.add(r.userId))); return n; })} /></th><th>Candidate</th><th>College</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th><input type="checkbox" aria-label="Select all shown" checked={allShown} onChange={() => setSel((s) => { const n = new Set(s); shown.forEach((r) => (allShown ? n.delete(r.userId) : n.add(r.userId))); return n; })} /></th><th>Candidate</th><th>Organisation</th><th>Status</th><th /></tr></thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.userId}>
