@@ -1,6 +1,6 @@
 # ADR-019: An employee's papers stand apart from a mandate's
 
-Status: Proposed, 2027-01-02
+Status: Accepted, 2027-01-02
 
 ## Context
 PAN, Aadhaar and papers exist for people in a mandate (ADR-014) and hang on their application. Now every employee gives them, also those who never applied here.

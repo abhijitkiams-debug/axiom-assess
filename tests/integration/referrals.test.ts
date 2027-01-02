@@ -36,7 +36,7 @@ const link = async (employeeId: string, to = job) => (await asHome(() => linksFo
 /** Someone applies on the public page. Returns their application. */
 async function applies(name: string, x: { ref?: string; email?: string; from?: string } = {}) {
   const f = new FormData();
-  for (const [k, v] of Object.entries({ name, email: x.email ?? `p${++n}@example.test`, phone: "+91 98765 43210", consent: "yes", key: randomBytes(32).toString("base64url"), from: x.from ?? "", ref: x.ref ?? "" })) f.set(k, v);
+  for (const [k, v] of Object.entries({ name, email: x.email ?? `p${++n}@example.test`, phone: "+91 98765 43210", consent: "yes", form: JSON.stringify({ kind: "FRESHER", city: "Pune", skills: ["Excel"], education: [{ level: "Graduate", institute: "Some Institute" }] }), key: randomBytes(32).toString("base64url"), from: x.from ?? "", ref: x.ref ?? "" })) f.set(k, v);
   f.set("file", new File([new Uint8Array(pdf)], "cv.pdf"));
   const r = new Response(f), body = await r.arrayBuffer();
   const said = await apply("acme", job, new Request("http://localhost/api/apply", { method: "POST", body, headers: { "content-type": r.headers.get("content-type")!, "content-length": String(body.byteLength), "x-real-ip": "10.1.0.1" } }));

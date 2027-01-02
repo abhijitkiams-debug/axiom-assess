@@ -778,3 +778,21 @@ Change: anyone may leave a profile without a job at `POST /api/apply/[slug]`; an
 | Keeping it too long | 12 months without a job, then deleted with the resume; withdrawn, at once |
 
 Accepted: requests with nothing in them can use up a company's hour for everyone; the limits are there to protect the server. The short form from before is taken for one release (TECH_DEBT 21). No outside test has been done.
+
+## 2027-01-02: The employee's page and papers (release 36)
+
+Design approved by the owner on 2027-01-02 (ADR-019), with the database changes. Findings and fixes: `specs/features/employee-profile/REVIEW.md`.
+
+Change: a company may keep PAN, the last four digits of the Aadhaar, and papers of every employee; a profile they write themselves; further private details. Papers and details start switched off.
+
+| Threat | Mitigation |
+|---|---|
+| Somebody opens papers that aren't theirs to see | One function decides, asked again at every call: the person, and HR who look after them and have Personal papers. Never a manager, a colleague, or HR for themself. Everyone else gets "not found". A line in the log before each opening |
+| A whole Aadhaar number is kept | Covered in the browser before it is sent; HR's check behind it, and a picture that isn't covered is deleted at once. Only four digits are stored. Every text field refuses a whole number. A test tries one at every door and searches every table, file and log |
+| The database is stolen | Numbers, files and further details are sealed, each for its own row |
+| Somebody else's PAN | Refused without saying whose. HR reads whose, as far as they may see that person. Tries are limited |
+| Kept without a yes | Nothing is taken before they agree, here or on paper. The words they read are the words kept. HR deletes everything when they take it back |
+| Kept too long | Gone the set months after the last day. Papers and details can't be switched on before the months are set |
+| Another company | The company lock on all three tables; the two-company test on every new page, action and route |
+
+Accepted: About is kept after somebody leaves until the company sets the months. What a picture shows is for HR to check. After going back to release 35 nothing of this is deleted on its day (docs/DEPLOYMENT.md). No outside test has been done; it is advised before papers go on.

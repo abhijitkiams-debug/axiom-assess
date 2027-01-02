@@ -152,8 +152,8 @@ export async function door(slug: string, req: Request, x: { name: string; limit:
 export const formKeyIn = (f: FormData) => { const key = text(f, "key", 100); return /^[\w-]{43}$/.test(key) ? key : refuse(RELOAD); };
 
 const MOST_TYPED = 150_000; // everything a form can hold, filled to its limits, is half of this
-/** What somebody sent about themselves, checked against the form as it is now. `older`: also from a page opened before release 35, which has no `form` and shows one line. */
-export async function sentBy(f: FormData, form: Form, today: Day, { older }: { older: boolean }): Promise<{ typed: { name: string; email: string; phone: string; link: string | null; note: string | null }; told: Sent | null; resume: Resume }> {
+/** What somebody sent about themselves, checked against the form as it is now. */
+export async function sentBy(f: FormData, form: Form, today: Day): Promise<{ typed: { name: string; email: string; phone: string; link: null; note: string | null }; told: Sent; resume: Resume }> {
   const name = () => nameFrom(f, "Enter your name."), mail = () => email(f, "email") ?? refuse("Enter your email address."), phone = () => phoneFrom(f) ?? refuse("Enter your phone number.");
   const agreed = () => text(f, "consent", 10) || refuse("Tick the box to agree, then send it.");
   const resume = () => {
@@ -161,10 +161,6 @@ export async function sentBy(f: FormData, form: Form, today: Day, { older }: { o
     checking++;
     return readResume(f.get("file"), 8_000).finally(() => checking--);
   };
-  if (older && !f.has("form")) {
-    agreed();
-    return { typed: { name: name(), email: mail(), phone: phone(), link: linkFrom(f), note: text(f, "note", 2000) || null }, told: null, resume: await resume() };
-  }
   const raw = f.get("form"), fields: Errors = {};
   if (typeof raw !== "string" || raw.length > MOST_TYPED) return refuse(RELOAD);
   let said: unknown;
@@ -198,7 +194,7 @@ async function take(company: PublicCompany, openingId: string, f: FormData): Pro
 
   const today = await companyToday(), job = await prisma.opening.findUniqueOrThrow({ where: { id: openingId }, select: { id: true, takes: true, state: true, lastDay: true, places: true, mandate: OF_MANDATE, drive: { select: { _count: COUNTS } } } });
   if (!takesApplications(job, today)) throw new Closed(SHUT);
-  const { typed, told, resume } = await sentBy(f, formOf(await settingsOf(openingId), job), today, { older: true }), id = randomUUID();
+  const { typed, told, resume } = await sentBy(f, formOf(await settingsOf(openingId), job), today), id = randomUUID();
   // An employee's own link, or one of someone who has left, counts for nothing, and nobody is told (BR-2).
   const referredBy = await referrerOf(openingId, f.get("ref"), today, typed.email);
   const data = {

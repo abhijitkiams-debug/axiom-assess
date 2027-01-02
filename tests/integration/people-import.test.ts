@@ -356,6 +356,17 @@ test("nobody undoes someone else's import of their own record (BR-5)", opts, asy
   assert.equal(await count(`"Employee" WHERE number = 'O1'`), 0);
 });
 
+test("employee-profile: undo stops when someone it added has an About or has agreed to give papers", opts, async () => {
+  for (const [number, table, cols] of [["ZK1", "EmployeeProfile", `profile, "updatedAt") VALUES ('{}', now(), `], ["ZK2", "EmployeeIdentity", `"consentText", "consentAt") VALUES ('x', now(), `]] as const) {
+    const { id } = await moveIn([`${number},Zoya Khan,,2021-01-01,Acme India,Pune,Risk,Permanent,`]), zoya = await employee(number);
+    const [names, values] = cols.split(") VALUES (");
+    await d.query(`INSERT INTO "${table}"(${names}, "employeeId") VALUES (${values}'${zoya.id}')`);
+    await refused(asHome(() => undoImport(v, ACTOR, id)), /can no longer be undone.*filled in/);
+    await d.query(`DELETE FROM "${table}" WHERE "employeeId" = '${zoya.id}'`);
+    await asHome(() => undoImport(v, ACTOR, id));
+  }
+});
+
 test("undo stops when putting things back would break the rules", opts, async () => {
   const row = (n: string, name: string, boss = "", mail = "") => `${n},${name},${mail},2021-01-01,Acme India,Pune,Risk,Permanent,${boss}`;
   await moveIn([row("Q1", "Arun Sen"), row("Q2", "Meera Pal"), row("Q3", "Priya Das", "Q1", "priya.das@example.test")]);

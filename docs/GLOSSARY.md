@@ -45,6 +45,9 @@ specs, code names and UI text.
 | Applicant | Someone who applied and has no account yet. A candidate once HR moves them into round 1. | `Application` |
 | Person with no job yet | Someone with experience whom HR added before there was a job for them. Goes into a job later, or is deleted after 12 months. | `Prospect` |
 | Profile | What somebody told about themselves on the public form: headline, skills, jobs, education and so on. HR reads it on the candidate's page. | `Application.profile`, `Prospect.profile` |
+| About | What an employee tells about themselves, for HR and them alone: headline, skills, earlier jobs, education, links. Copied from their application when they join. | `EmployeeProfile` |
+| Employee papers | PAN, Aadhaar (covered, last four digits) and what else a company asks of every employee, after they agree. Apart from mandate papers. Off until a Company Admin switches them on. | `EmployeeIdentity`, `EmployeePaper` |
+| Further private details | Gender, marital status and the like. Each one off until a Company Admin ticks it; nobody has to fill one in. | `EmployeePrivate.more` |
 | Fresher, Experienced | The two kinds of person the form asks. Each is asked what fits. | `kind` |
 | Question | Something a company adds to its form, for every job or for one. Retired, it is asked no more; earlier answers stay. | `FormField` |
 | Expected salary | What a person hopes to earn in a year. Off until HR asks for it; read by HR and by roles with the salary tick. | `expectedPay` |

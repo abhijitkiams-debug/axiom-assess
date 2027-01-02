@@ -8,11 +8,14 @@ import { showDay } from "@/lib/people/fields";
 import { requireEmployee } from "@/lib/people/guard";
 import { isOpen, policiesFor, type MyPolicy } from "@/lib/policies/policies";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
-import AskedPapers from "@/components/AskedPapers";
+import { papersOfStaff } from "@/lib/people/papers";
+import AskedPapers, { Consent } from "@/components/AskedPapers";
+import { askedOf, missingPapers, PapersTop } from "@/components/StaffPapers";
 import Documents from "@/components/Documents";
 import Opened from "@/components/Opened";
 import { Badge, Card, Empty, Field, fmtDate, PageHeader, Search } from "@/components/ui";
 import { askForLetter, takeBackAsk } from "../document-actions";
+import { agreeToStaffPapers } from "../profile-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "My documents" };
@@ -23,7 +26,8 @@ export default async function MyDocuments({ searchParams: s }: { searchParams: {
   const { user, viewer, id } = await requireEmployee();
   const q = typeof s.q === "string" ? s.q.slice(0, 120) : "";
   const agency = viewer.employed && (await offRole([await personOn(id, viewer.today)])).size > 0;
-  const [all, found, asks, kinds, papers] = await Promise.all([policiesFor(viewer), q.trim() ? policiesFor(viewer, q) : null, myAsks(viewer), viewer.employed && !agency ? askable() : [], papersOfEmployee(user, id)]);
+  const [all, found, asks, kinds, papers, staff] = await Promise.all([policiesFor(viewer), q.trim() ? policiesFor(viewer, q) : null, myAsks(viewer), viewer.employed && !agency ? askable() : [], papersOfEmployee(user, id), papersOfStaff(user, id)]);
+  const asked = askedOf(staff, viewer.today), owed = staff?.consent ? missingPapers(staff) : [];
   const docs = await documentsOf(id, "own", papers);
   const open = all.filter(isOpen), list = found ?? all.filter((p) => !isOpen(p));
   const pending = asks.filter((a) => a.state !== "DONE");
@@ -31,7 +35,7 @@ export default async function MyDocuments({ searchParams: s }: { searchParams: {
     <>
       <PageHeader title="My documents" subtitle="Letters and papers about you, and your company’s policies." />
       {(s.accepted || s.asked) && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{s.accepted ? "Accepted." : "Asked. HR’s answer will be here."}</p>}
-      <div className="space-y-6">
+      <div role="group" aria-label="My documents" data-stay tabIndex={-1} className="space-y-6 focus:outline-none">
         {open.length > 0 && (
           <Card title={`To accept (${open.length})`} pad={false}>
             <ul className="divide-y divide-ink-100">
@@ -57,8 +61,11 @@ export default async function MyDocuments({ searchParams: s }: { searchParams: {
             </Card>
           </Opened>
         )}
+        {staff?.asking && !staff.consent && <Consent p={staff} agree={agreeToStaffPapers.bind(null, id, staff.words)} />}
         <Card title="About you" action={kinds.length > 0 && !s.ask && <Link href={`${HERE}?ask=1`} scroll={false} className="btn-outline btn-sm">Ask for a letter</Link>} pad={false}>
-          {docs.length + pending.length === 0 && <p className="p-5 text-sm text-ink-500">{agency ? "You are on an agency’s payroll, so your letters come from the agency." : "Nothing yet. A letter appears here when HR releases it."}</p>}
+          {owed.length > 0 && <p className="border-b border-ink-100 px-5 py-4 text-sm font-semibold text-ink-900">Still to send: {owed.join("; ")}.</p>}
+          {staff && <PapersTop p={staff} />}
+          {docs.length + pending.length + Object.keys(asked).length === 0 && <p className="p-5 text-sm text-ink-500">{agency ? "You are on an agency’s payroll, so your letters come from the agency." : "Nothing yet. A letter appears here when HR releases it."}</p>}
           {pending.length > 0 && (
             <ul className="divide-y divide-ink-100 border-b border-ink-100 last:border-0">
               {pending.map((a) => (
@@ -73,7 +80,7 @@ export default async function MyDocuments({ searchParams: s }: { searchParams: {
               ))}
             </ul>
           )}
-          <Documents docs={docs} />
+          <Documents docs={docs} asked={asked} />
         </Card>
         {papers.map((p) => <AskedPapers key={p.id} p={p} today={viewer.today} title="Your papers" />)}
         <section aria-label="Policies">

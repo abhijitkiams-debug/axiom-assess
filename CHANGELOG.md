@@ -4,9 +4,11 @@ All notable changes to this project. Newest first. Format: Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- One page for everything about an employee, for HR and, in their own version, for them: photo, LinkedIn, About (copied from their application), work, letters, identity papers, timeline, leave and private details. A Company Admin may ask every employee for PAN, covered Aadhaar and other papers; they agree first, send them from a phone, and HR accepts or asks again. A list shows who still owes what and what runs out. Papers start switched off (specs/features/employee-profile, release 36; ADR-019).
 - Anyone can find a job and apply without signing in: search by words and place with filters, then a form in four steps with the resume required, for freshers and for experienced people. Or leave a profile with no job in mind. HR chooses what the form asks, for all jobs or for one, and can add questions. Every candidate now opens as one clean profile, and the list of applicants can be filtered by what they said (specs/features/apply-page, release 35; ADR-018).
 - Candidates with experience: add one by one or by file, with or without a job, and find them on Candidates beside students. Someone with no job yet can go into one later; otherwise they are deleted after 12 months. Students can be added one by one too (specs/features/experienced-candidates, release 34; ADR-017).
 ### Changed
+- The short application form from before release 35 is no longer taken (TECH_DEBT 21). On an employee's page, Leave is now under Time and leave.
 - "College" now reads "Organisation" on every screen, message and email, and in the headings of downloads. Addresses, links already sent and rights are as before (specs/features/organisations-not-colleges, release 32).
 - Field hiring has no switch any more: HR always has Mandates, and its two job roles are made when they are first needed. Papers and the agent stay off until switched on (specs/features/field-hiring-always-on, release 31).
 - A last day is now set by starting an exit on the employee's record. The old Leaving form is gone; imports still bring dates (specs/features/time-and-exit, release 13).

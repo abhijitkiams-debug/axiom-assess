@@ -160,7 +160,7 @@ async function peopleHere(db: Db): Promise<(Here & { token: string | null })[]> 
       id: true, number: true, name: true, workEmail: true, version: true, knownFrom: true, imported: true,
       periods: { orderBy: { joinedOn: "asc" }, select: { id: true, joinedOn: true, noticeFrom: true, lastDay: true, reason: true } },
       changes: { where: { current: true }, orderBy: { startsOn: "asc" }, select: { id: true, field: true, itemId: true, managerId: true, employmentType: true, startsOn: true } },
-      private: { omit: { employeeId: true, updatedAt: true, companyId: true } },
+      private: { omit: { employeeId: true, updatedAt: true, companyId: true, more: true } },
     },
   });
   return all.map(({ imported, changes, private: priv, ...p }) => ({
@@ -327,6 +327,7 @@ export function undoImport(v: Viewer, actor: Actor, id: string): Promise<void> {
     if ((await tx.mark.count(marked)) || (await tx.dayFix.count(marked)) || (await tx.sheetDay.count(marked)) || (await tx.rosterDay.count(marked)) || (await tx.overtime.count(marked))) throw new Refused("This import can no longer be undone: someone it added has attendance recorded.");
     if ((await tx.policyAcceptance.count({ where: { period: theirs } })) || (await tx.letterRequest.count(marked))) throw new Refused("This import can no longer be undone: someone it added has accepted a policy or asked for a letter.");
     if (await tx.assetEntry.count({ where: { holderId: { in: u.created } } })) throw new Refused("This import can no longer be undone: someone it added has or had an item.");
+    if ((await tx.employeeProfile.count(marked)) || (await tx.employeeIdentity.count(marked))) throw new Refused("This import can no longer be undone: someone it added has filled in their profile or agreed to give papers.");
     const them = { in: u.created };
     if ((await tx.helpQuestion.count({ where: { OR: [{ askerId: them }, { answererId: them }] } })) || (await tx.helpEntry.count({ where: { toId: them } }))) throw new Refused("This import can no longer be undone: someone it added has a part in a question for a desk.");
     if (await tx.deskMember.count(marked)) throw new Refused("This import can no longer be undone: someone it added is on a desk.");

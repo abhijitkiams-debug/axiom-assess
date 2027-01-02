@@ -41,7 +41,7 @@ export const leaveProfile = (slug: string, req: Request): Promise<Answer> => doo
     if (await sent()) return code;
     const rows = await settingsOf(null), today = await companyToday();
     if (!taken(rows, company)) throw new Closed("We aren’t taking profiles at the moment. Look at the open jobs instead.");
-    const { typed, told, resume } = await sentBy(f, formOf(rows, null), today, { older: false }), id = randomUUID();
+    const { typed, told, resume } = await sentBy(f, formOf(rows, null), today), id = randomUUID();
     try {
       await prisma.$transaction(async (tx) => {
         await tx.prospect.create({

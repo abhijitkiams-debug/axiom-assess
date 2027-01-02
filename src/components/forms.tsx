@@ -1,6 +1,6 @@
 "use client";
 import { useFormState, useFormStatus } from "react-dom";
-import { useEffect, useTransition, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useTransition, type ReactNode } from "react";
 import type { ActionResult } from "@/app/console/actions";
 import { useReadOnly } from "./ReadOnly";
 
@@ -35,10 +35,15 @@ export function ActionForm({
   render?: (s: ActionResult) => ReactNode;
   encType?: string;
 }) {
-  const [state, formAction] = useFormState(action, undefined);
+  const [state, formAction] = useFormState(action, undefined), at = useRef<HTMLFormElement>(null);
+  // As with ActionButton below: where the form goes away with what it did, the keyboard stays at the marked card around it.
+  useLayoutEffect(() => {
+    const form = at.current;
+    return () => { if (form?.contains(document.activeElement) || document.activeElement === document.body) form?.closest<HTMLElement>("[data-stay]")?.focus({ preventScroll: true }); };
+  }, []);
   if (useReadOnly()) return null;
   return (
-    <form action={formAction} className={className} encType={encType}>
+    <form ref={at} action={formAction} className={className} encType={encType}>
       {children}
       <div className="mt-4 space-y-3">
         <Notice state={state} />

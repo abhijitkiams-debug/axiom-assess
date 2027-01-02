@@ -177,6 +177,7 @@ test("tasks: owners see five facts about their own, moving the date moves each o
 
 test("Joined makes the whole employee from the offer and the person's own entries, on the day and not before (FR-B9, AC-B1)", opts, async () => {
   const o = await accepted();
+  await d.query(`INSERT INTO "CandidateProfile"("userId", summary, "updatedAt") VALUES ('${o.to}', 'Likes numbers', now())`);
   await asHome(async () => { await saveDetails(o.me, o.id, DETAILS); await addDocument(o.me, o.id, "photo-id", pdf()); });
   await refused(join(o.id, {}, omar), /12 Jan/);
   await refused(join(o.id, {}, on(pune)), /not found/i);
@@ -186,6 +187,7 @@ test("Joined makes the whole employee from the offer and the person's own entrie
     ["E-900", "Priya Nair", "priya.nair@acme.test", DAY, "acme", "blr", "risk", "g3", manager, "PERMANENT", "active"]);
   const [priv] = await d.query<Record<string, unknown>>(`SELECT "personalEmail", phone, "birthDate"::text, address, "emergencyName", "emergencyPhone" FROM "EmployeePrivate" WHERE "employeeId" = '${id}'`);
   assert.deepEqual(priv, DETAILS);
+  assert.deepEqual((await d.query(`SELECT profile FROM "EmployeeProfile" WHERE "employeeId" = '${id}'`))[0], { profile: { summary: "Likes numbers" } }, "what they told us about themselves comes along (employee-profile FR-5)");
   assert.deepEqual(await state(o.id), { state: "JOINED", employeeId: id });
   assert.equal((await d.query<{ candidateId: string }>(`SELECT "candidateId" FROM "Employee" WHERE id = '${id}'`))[0].candidateId, o.to);
   assert.equal((await d.query(`SELECT 1 FROM "Joining" WHERE "offerId" = '${o.id}' AND num_nonnulls("personalEmail", phone, "birthDate", address, "emergencyName", "emergencyPhone") > 0`)).length, 0, "kept once, on the record");

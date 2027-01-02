@@ -8,6 +8,7 @@ import { isId } from "../access";
 import { prisma } from "../db";
 import { desksOf } from "../desks/desks";
 import { inLetter } from "../field/pay-parts";
+import { fillAbout } from "../people/about";
 import { inScope, mayManage, PAGE, personOn, type Person, type Viewer } from "../people/access";
 import { addEmployeeIn, peopleWrite, Refused, rehireIn, savePrivateIn, Stale, type Private, type Tx, type Values } from "../people/changes";
 import { addDays, FIELD_LABEL, isDay, NUMBER_RULE, showDay, toDay, type Day, type Field } from "../people/fields";
@@ -328,6 +329,7 @@ export async function joined(v: Viewer, id: string, revision: number, x: FirstDa
     const told = DETAIL_KEYS.filter((k) => j[k] !== null).map((k) => [k, k === "birthDate" ? toDay(j.birthDate!) : j[k]]);
     if (told.length) await savePrivateIn(tx, by, employeeId, Object.fromEntries(told) as Partial<Private>);
     await tx.employee.updateMany({ where: { id: employeeId, candidateId: null }, data: { candidateId: o.candidateId } });
+    await fillAbout(tx, by, employeeId, o.candidateId, o.driveId);
     await tx.offer.update({ where: { id }, data: { state: "JOINED", endedAt: new Date(), employeeId }, select: { id: true } });
     await tx.joining.update({ where: { id: j.id }, data: Object.fromEntries(DETAIL_KEYS.map((k) => [k, null])), select: { id: true } }); // on the record now, and only there
     await log(tx, by.id, "join", id, { version: o.live });

@@ -5,7 +5,10 @@ import { findEntry, reportsTo } from "@/lib/people/record";
 import { isId } from "@/lib/access";
 import { WHAT } from "@/lib/people/documents";
 import { addDays, ALWAYS, COLUMN, FIELD_LABEL, FIELDS, isDay, showDay, toDay, type Field as FieldName } from "@/lib/people/fields";
+import type { aboutOf } from "@/lib/people/about";
+import AboutForm from "@/components/AboutForm";
 import ChangeForm from "@/components/ChangeForm";
+import PhotoForm from "@/components/PhotoForm";
 import { ManagerList, ValueInput } from "@/components/EmployeeFields";
 import { ActionForm, Submit } from "@/components/forms";
 import { Card, Field } from "@/components/ui";
@@ -17,14 +20,14 @@ import { listTemplates } from "@/lib/offers/templates";
 import { changeEmployee, correctEntry, moveTeam, rehireEmployee, saveEmployeeDetails } from "../../employee-actions";
 import { decideProbation, removeDocument, startExit, startProbation } from "../../exit-actions";
 
-const PANELS = ["change", "details", "exit", "probation", "letter", "write", "promotion", "add", "off", "rehire", "team", "correct"] as const;
+const PANELS = ["change", "details", "exit", "probation", "letter", "write", "promotion", "add", "off", "rehire", "team", "correct", "photo", "about"] as const;
 type PanelName = (typeof PANELS)[number];
 export const isPanel = (x: unknown): x is PanelName => (PANELS as readonly unknown[]).includes(x);
 
 const Why = ({ value }: { value?: string }) => <Field label="Why"><input name="reason" className="input" maxLength={300} defaultValue={value} required /></Field>;
 
 /** One thing at a time, opened above the record. `period` is the latest one, which is what details and probation belong to. */
-export default async function Panel({ panel, person: p, period, version, viewer, entry, on, file, base, ends }: { /** They may open an exit. */ ends: boolean; panel: PanelName; person: Person; period: { joinedOn: Date }; version: number; viewer: Viewer; entry?: string; /** A promotion's day. */ on?: string; file?: string; base: string }) {
+export default async function Panel({ panel, person: p, period, version, viewer, entry, on, file, base, ends, photo, about }: { /** They may open an exit. */ ends: boolean; photo: boolean; about: Awaited<ReturnType<typeof aboutOf>>; panel: PanelName; person: Person; period: { joinedOn: Date }; version: number; viewer: Viewer; entry?: string; /** A promotion's day. */ on?: string; file?: string; base: string }) {
   const { today } = viewer;
   const needsChoices = panel === "change" || panel === "rehire" || panel === "correct" || panel === "team";
   const [items, people] = needsChoices ? await Promise.all([structureChoices(), managerChoices(viewer)]) : [{}, []];
@@ -34,6 +37,12 @@ export default async function Panel({ panel, person: p, period, version, viewer,
 
   if (panel === "change") {
     return <Card title="Make a change" action={cancel} className="mb-6"><ChangeForm action={changeEmployee} id={p.id} version={version} name={p.name} today={today} from={toDay(period.joinedOn) > today ? toDay(period.joinedOn) : today} choices={choices} /></Card>;
+  }
+
+  if (panel === "photo") return <Card title={`${p.name}’s photo`} action={<Link href={base} className="btn-ghost btn-sm" scroll={false}>Done</Link>}><PhotoForm hr id={p.id} name={p.name} photo={photo} /></Card>;
+
+  if (panel === "about") {
+    return <Card title={`About ${p.name}`}>{about?.edits ? <AboutForm key={about.version} id={p.id} version={about.version} about={about.about} back={base} /> : <p className="text-sm text-ink-700">You can’t change this.</p>}</Card>;
   }
 
   if (panel === "details") {

@@ -48,6 +48,21 @@ test("everyone who works here sees it, HR for their places, nobody else", opts, 
   assert.deepEqual([await sees("cat", cat), await sees("cat", ada)], [true, false], "one’s own from the start");
 });
 
+test("employee-profile FR-6: HR sets and removes it for those they look after, and for nobody else", opts, async () => {
+  const at = async (u: string, r: "HR" | "EMPLOYEE" | "SUPER_ADMIN", id: string) => asHome(async () => savePhoto(await as(u, r), JPEG, id));
+  await asHome(async () => removePhoto(await as("pune", "HR"), ben));
+  assert.equal(await sees("ben", ben), false);
+  await at("pune", "HR", ben);
+  assert.equal(await sees("ben", ben), true);
+  const [l] = await d.query<{ actorId: string; entityId: string }>(`SELECT "actorId", "entityId" FROM "AuditLog" WHERE action = 'employee.photo.add' ORDER BY "createdAt" DESC LIMIT 1`);
+  assert.deepEqual([l.actorId, l.entityId], ["pune", ben]);
+  await refused(at("pune", "HR", ada), /not found/i);
+  await refused(at("ada", "EMPLOYEE", ben), /not found/i);
+  await refused(at("admin", "SUPER_ADMIN", "nobody"), /not found/i);
+  await refused(at("admin", "SUPER_ADMIN", cat), /first day/i);
+  await refused(asHome(async () => removePhoto(await as("ada", "EMPLOYEE"), ben)), /not found/i);
+});
+
 test("it goes once its owner has left, not before", opts, async () => {
   await asHome(() => setLeaving(ACTOR, ben, 1, { noticeFrom: null, lastDay: TODAY, reason: "x" }));
   assert.equal(await asHome(() => purgePhotos(TODAY)), 0, "the last day is still a day here");

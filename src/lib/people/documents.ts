@@ -20,8 +20,9 @@ import { companyZone, type Person, type Viewer } from "./access";
 import { log, peopleWrite, Refused } from "./changes";
 import { isDay, toDay, todayIn, type Day } from "./fields";
 import { offRole } from "./ours";
+import { PAPER_GROUPS, TO_BEGIN_WITH } from "./paper-list";
 
-export const GROUPS = { joining: "Offer and joining", probation: "Probation", promotions: "Promotions", letters: "Letters", leaving: "Leaving", papers: "Mandate papers", older: "Older documents" } as const;
+export const GROUPS = { identity: PAPER_GROUPS.identity, joining: "Offer and joining", background: PAPER_GROUPS.background, probation: "Probation", promotions: "Promotions", letters: "Letters", leaving: "Leaving", older: "Other" } as const;
 export type Group = keyof typeof GROUPS;
 /** What HR may add. */
 export const WHAT = { OFFER: "Offer letter", APPOINTMENT: "Appointment letter", CONFIRMATION: "Letter confirming probation", PROMOTION: "Promotion letter", OTHER: "Something else" } as const;
@@ -55,7 +56,7 @@ export async function documentsOf(employeeId: string, version: "own" | "hr", pap
   const all: HrDocument[] = [
     ...offers.flatMap((o) => o.files.map((f) => ({ ...given, id: f.id, name: f.label, href: `/api/offer-files/${f.id}`, group: "joining" as const, day: todayIn(zone, f.at), kind: f.kind }))),
     ...letters,
-    ...papers.flatMap((p) => p.asks.flatMap((a) => a.papers.flatMap((x) => (x.id && x.state === "ACCEPTED" ? [{ ...given, id: x.id, name: x.name, href: `/api/papers/${x.id}`, group: "papers" as const, day: todayIn(zone, x.addedAt), kind: "PAPER" }] : [])))),
+    ...papers.flatMap((p) => p.asks.flatMap((a) => a.papers.flatMap((x) => (x.id && x.state === "ACCEPTED" ? [{ ...given, id: x.id, name: x.name, href: `/api/papers/${x.id}`, group: a.id === "marksheet" ? ("background" as const) : TO_BEGIN_WITH.find((q) => q.id === a.id)?.group ?? ("older" as const), day: todayIn(zone, x.addedAt), kind: "PAPER" }] : [])))),
   ];
   const order = Object.keys(GROUPS);
   all.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));

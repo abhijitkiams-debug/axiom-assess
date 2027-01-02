@@ -85,7 +85,7 @@ test("without a resume, or something required, nobody gets in, and each mistake 
     for (const form of ["{", "null", "5", "x".repeat(200_000)]) assert.ok("error" in (await go({ form })));
     assert.ok("error" in (await go({ trap: "http://spam.test" })), "only a robot fills that");
   }
-  assert.ok("error" in (await leave({ form: null })), "a profile has no older form");
+  for (const go of [send, leave]) assert.ok("error" in (await go({ form: null })), "the short form from before release 35 is taken no more");
   assert.equal((await asHome(() => prisma.application.count())) + (await waiting()).length, 0);
 });
 
@@ -98,14 +98,6 @@ test("the form as it is now counts, and comes back with what is missing", opts, 
   no(await send({}, job2), ["kind"]);
   assert.deepEqual((await jobFor("acme", job2))!.form.kinds, ["FRESHER"]);
   await asHome(() => prisma.opening.update({ where: { id: job2 }, data: { takes: null } }));
-});
-
-test("the form from before this release is still taken, and the rest is not asked (AC-8)", opts, async () => {
-  ok(await send({ form: null, link: "linkedin.com/in/ravi", note: "Hello" }));
-  const a = await last();
-  assert.deepEqual([a.kind, a.profile, a.answers, a.link, a.note], [null, null, null, "https://linkedin.com/in/ravi", "Hello"]);
-  const r = await send({ form: null, phone: "" });
-  assert.ok("error" in r && /phone/.test(r.error), "an old page shows only this line");
 });
 
 test("a profile without a job is kept a year, seen and withdrawn by its link alone (AC-3, AC-7)", opts, async () => {

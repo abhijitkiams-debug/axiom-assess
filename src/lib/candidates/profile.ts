@@ -65,7 +65,7 @@ const item = (e: Entry, title: unknown, sub: string, when: string): Item => ({ t
 const yesNo = (x: unknown) => (x === true ? "Yes" : "–");
 
 /** Only those with something in them, in the order of the form. */
-export function sectionsOf(p: Person): Section[] {
+export function sectionsOf(p: Pick<Person, "profile" | "pay" | "note" | "answers">): Section[] {
   const { profile: x } = p, wanted = (x.wanted ?? {}) as Entry, out: Section[] = [];
   const add = (key: string, body: object, full: boolean, title = fieldOf(key)!.label) => { if (full) out.push({ key, title, ...body } as Section); };
   const entries = (key: string, of: unknown, show: (e: Entry) => Item) => { const all = list(of).map(show).filter((i) => i.title); add(key, { entries: all }, all.length > 0); };

@@ -1,6 +1,6 @@
 # DESIGN: the employee's full profile (release 36)
 
-Status: Draft, for the owner's yes. Stands on release 35 (apply-page): the profile's shape, its sections and its look.
+Status: Approved by the owner, 2027-01-02. Stands on release 35 (apply-page): the profile's shape, its sections and its look.
 
 ## 1. What is kept where
 

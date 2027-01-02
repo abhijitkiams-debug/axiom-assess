@@ -88,7 +88,7 @@ export type Setting = {
   id: string; openingId: string | null; key: string; rule: string; words: string | null; hint: string | null; kind: string | null; choices: string[]; asks: string | null; place: number; retiredAt: Date | null;
 };
 export type Question = { key: string; words: string; hint: string | null; kind: QuestionKind; choices: string[]; asks: Kind | null; rule: Rule };
-export type Form = { kinds: Kind[]; fields: Record<Kind, { key: string; rule: Rule }[]>; questions: Question[] };
+export type Form = { kinds: Kind[]; fields: Record<Kind, { key: string; rule: Rule }[]>; questions: Question[]; /** Needed parts that may be left empty here. */ spare?: string[] };
 export type Job = { id: string; takes: string | null };
 
 /** The form for a job, or without one. What is off is not in it. */
@@ -180,7 +180,7 @@ function part(p: Part, x: unknown, today: Day): Value | null {
 }
 
 /** One entry of a list, or a group. Null: nothing in it. */
-function entry(parts: readonly Part[], x: unknown, at: string, today: Day, errors: Errors): Entry | null {
+function entry(parts: readonly Part[], x: unknown, at: string, today: Day, errors: Errors, spare: string[] = []): Entry | null {
   if (x === undefined) return null;
   if (!isObject(x)) { errors[at] = ODD; return null; }
   const out: Entry = {}, wrong: Errors = {};
@@ -188,7 +188,7 @@ function entry(parts: readonly Part[], x: unknown, at: string, today: Day, error
     try { const v = part(p, x[p.key], today); if (v !== null) out[p.key] = v; } catch (e) { if (!(e instanceof Bad)) throw e; wrong[`${at}.${p.key}`] = e.message; }
   }
   if (!Object.keys(out).length && !Object.keys(wrong).length) return null;
-  for (const p of parts) if (p.needed && out[p.key] === undefined && !wrong[`${at}.${p.key}`]) wrong[`${at}.${p.key}`] = `Add ${p.label.toLowerCase()}, or remove this one.`;
+  for (const p of parts) if (p.needed && !spare.includes(p.key) && out[p.key] === undefined && !wrong[`${at}.${p.key}`]) wrong[`${at}.${p.key}`] = `Add ${p.label.toLowerCase()}, or remove this one.`;
   const { from, to } = out;
   if (typeof from === "string" && from > today.slice(0, 7)) wrong[`${at}.from`] = "This month hasn’t come yet.";
   else if (from !== undefined && to !== undefined && to < from) wrong[`${at}.to`] = "This is before the start.";
@@ -267,7 +267,7 @@ export function checkForm(form: Form, sent: unknown, today: Day): { data: Sent }
         if (v === undefined || v === null) return false;
         const all = Array.isArray(v) ? v : bad(ODD);
         if (all.length > f.max!) return bad(`Keep this to ${f.max}.`);
-        const some = all.map((e, i) => entry(f.parts!, e ?? null, `${f.key}.${i}`, today, errors)).filter((e): e is Entry => !!e).sort(newest(f.key));
+        const some = all.map((e, i) => entry(f.parts!, e ?? null, `${f.key}.${i}`, today, errors, form.spare)).filter((e): e is Entry => !!e).sort(newest(f.key));
         if (some.length) profile[f.key] = some;
         return some.length > 0 || Object.keys(errors).some((k) => k.startsWith(`${f.key}.`));
       }

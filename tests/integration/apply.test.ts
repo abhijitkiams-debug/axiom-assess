@@ -24,7 +24,8 @@ const actor = { ...ACTOR, today };
 
 const file = (bytes: Uint8Array, name = "resume.pdf") => new File([new Uint8Array(bytes)], name);
 type Form = Record<string, string | File | null>;
-const FORM = (): Form => ({ name: "Meera Joshi", email: "meera@example.test", phone: "+91 98765 43210", link: "", note: "", consent: "yes", key: randomBytes(32).toString("base64url"), from: "linkedin", file: file(pdf) });
+const TOLD = { kind: "FRESHER", city: "Pune", skills: ["Excel"], education: [{ level: "Graduate", institute: "Some Institute" }] };
+const FORM = (): Form => ({ name: "Meera Joshi", email: "meera@example.test", phone: "+91 98765 43210", form: JSON.stringify(TOLD), consent: "yes", key: randomBytes(32).toString("base64url"), from: "linkedin", file: file(pdf) });
 let ip = 0;
 /** As the browser sends it: the size is known before the body is read. */
 async function request(x: Form = {}, from = `10.0.${ip >> 8}.${ip++ & 255}`, headers: Record<string, string> = {}) {
@@ -36,7 +37,7 @@ async function request(x: Form = {}, from = `10.0.${ip >> 8}.${ip++ & 255}`, hea
 }
 const send = async (x: Form = {}, to = job, slug = "acme") => apply(slug, to, await request(x));
 const ok = (r: Awaited<ReturnType<typeof apply>>) => { assert.ok("link" in r, JSON.stringify(r)); assert.match(r.link, /^\/c\/acme\/application\/[\w-]{43}$/); return r.link.split("/").pop()!; };
-const no = async (r: ReturnType<typeof apply> | Awaited<ReturnType<typeof apply>>, why: RegExp, status = 400) => { const x = await r; assert.ok("error" in x, "it was taken"); assert.match(x.error, why); assert.equal(x.status, status); };
+const no = async (r: ReturnType<typeof apply> | Awaited<ReturnType<typeof apply>>, why: RegExp, status = 400) => { const x = await r; assert.ok("error" in x, "it was taken"); assert.match([x.error, ...Object.values(x.fields ?? {})].join("\n"), why); assert.equal(x.status, status); };
 const count = () => asHome(() => prisma.application.count());
 const make = (x: object = {}) => saveOpening(actor, null, { title: "Accounts Executive", roleId: "acc", description: "Look after the books.\n\nIn Pune.", entityId: "acme", locationId: "pune", departmentId: "sales", employmentType: "PERMANENT", places: 2, lastDay: null, ...x });
 
@@ -93,9 +94,9 @@ test("a visitor is shown the job and nothing else about it", opts, async () => {
 
 test("applying saves what was typed, the consent and a sealed resume, and makes no account (AC-A4, AC-A8)", opts, async () => {
   const users = await d.query(`SELECT count(*)::int n FROM "User"`);
-  const code = ok(await send({ name: "  Meera   Joshi ", link: "linkedin.com/in/meera", note: " I can start in May. " }));
+  const code = ok(await send({ name: "  Meera   Joshi ", form: JSON.stringify({ ...TOLD, note: " I can start in May. " }) }));
   const a = await asHome(() => prisma.application.findFirstOrThrow({ orderBy: { createdAt: "desc" }, include: { file: true } }));
-  assert.deepEqual([a.name, a.email, a.phone, a.link, a.note, a.source, a.userId, a.addedById], ["Meera Joshi", "meera@example.test", "+91 98765 43210", "https://linkedin.com/in/meera", "I can start in May.", "LinkedIn", null, null]);
+  assert.deepEqual([a.name, a.email, a.phone, a.note, a.source, a.userId, a.addedById], ["Meera Joshi", "meera@example.test", "+91 98765 43210", "I can start in May.", "LinkedIn", null, null]);
   assert.equal(a.consentText, consentFor("Acme India"));
   assert.match(a.consentText, /Acme India.*12 months/s);
   assert.deepEqual([a.file!.name, a.file!.type, a.file!.size], ["resume.pdf", "pdf", pdf.length]);
@@ -153,7 +154,7 @@ test("what is missing or wrong is said plainly, and nothing is saved", opts, asy
   const was = await count();
   for (const [x, why] of [
     [{ name: " " }, /name/], [{ name: "x".repeat(121) }, /name|long/], [{ email: "" }, /email/], [{ email: "meera" }, /email/], [{ phone: "" }, /phone/], [{ phone: "call me" }, /phone/], [{ phone: "12345" }, /phone/],
-    [{ link: "javascript:alert(1)" }, /link/], [{ link: "http://user:pw@site.test" }, /link/], [{ note: "x".repeat(2001) }, /long/], [{ consent: null }, /tick/i], [{ consent: "" }, /tick/i], [{ key: "short" }, /reload/i], [{ key: null }, /reload/i],
+    [{ consent: null }, /tick/i], [{ consent: "" }, /tick/i], [{ key: "short" }, /reload/i], [{ key: null }, /reload/i],
   ] as [Form, RegExp][]) await no(send(x), why);
   assert.equal(await count(), was);
 });
@@ -256,7 +257,7 @@ test("withdrawing before the rounds deletes it at once; in the rounds, the resum
   assert.deepEqual([await stage(early), await withdraw("acme", early)], [null, false]);
   assert.deepEqual(await d.query(`SELECT id FROM "Application" WHERE id = '${a.id}' UNION ALL SELECT "applicationId" FROM "ApplicationFile" WHERE "applicationId" = '${a.id}'`), []);
 
-  const [code, twin] = [ok(await send({ email: "late@example.test", note: "Hello", link: "a.test" })), ok(await send({ email: "late@example.test" }))];
+  const [code, twin] = [ok(await send({ email: "late@example.test", form: JSON.stringify({ ...TOLD, note: "Hello" }) })), ok(await send({ email: "late@example.test" }))];
   const second = await last();
   const first = await asHome(() => prisma.application.findFirstOrThrow({ where: { email: "late@example.test", id: { not: second.id } } }));
   await d.query(`INSERT INTO "User"(id, name, role, "passwordHash") VALUES ('late', 'Late', 'CANDIDATE', 'x')`);

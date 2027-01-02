@@ -1177,6 +1177,8 @@ model Employee {
   handedTo    HelpEntry[]        @relation("HelpTo")
   heads       OrgItem[]          @relation("DepartmentHead")
   photo       EmployeePhoto?
+  about       EmployeeProfile?
+  identity    EmployeeIdentity?
   companyId  String             @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@unique([companyId, number])
@@ -1239,8 +1241,60 @@ model EmployeePrivate {
   address        String?
   emergencyName  String?
   emergencyPhone String?
+  more           String? // the further details a company switched on, sealed for "employee-more:<employeeId>"
   updatedAt      DateTime  @updatedAt
   companyId      String    @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// What an employee tells about themselves, in the shape of the application form (ADR-018).
+model EmployeeProfile {
+  employeeId String   @id
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  profile    Json
+  fromId     String? // the application it was copied from; no link, since that one goes on its own day
+  version    Int      @default(1) // every save names the version it started from
+  updatedAt  DateTime @updatedAt
+  companyId  String   @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+}
+
+/// An employee's yes, and their two numbers (ADR-019). Without the row there are no papers. Opening it is logged.
+model EmployeeIdentity {
+  employeeId  String          @id
+  employee    Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  consentText String
+  consentAt   DateTime
+  onPaperById String? // who in HR says that they agreed on paper; empty: they did it here
+  pan         String? // sealed for "employee-pan:<employeeId>" (ADR-008)
+  panPrint    String? // the same fingerprint as in FieldIdentity
+  aadhaar     String? // the last four digits, sealed for "employee-aadhaar:<employeeId>"
+  papers      EmployeePaper[]
+  companyId   String          @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([panPrint])
+}
+
+/// Sealed for "employee-paper:<id>" (ADR-008). At most one accepted and one other for each of the list.
+model EmployeePaper {
+  id           String           @id @default(cuid())
+  employeeId   String
+  identity     EmployeeIdentity @relation(fields: [employeeId], references: [employeeId], onDelete: Cascade)
+  askId        String // StaffAsk in src/lib/people/paper-list.ts
+  name         String
+  type         String // pdf | jpg
+  size         Int
+  sha256       String
+  data         Bytes? // empty once an uncovered Aadhaar was deleted
+  issuedOn     DateTime?        @db.Date
+  expiresOn    DateTime?        @db.Date
+  state        String           @default("WAITING") // WAITING | ACCEPTED | AGAIN
+  why          String?
+  addedById    String
+  addedAt      DateTime         @default(now())
+  answeredById String?
+  answeredAt   DateTime?
+  companyId    String           @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
+
+  @@index([employeeId])
 }
 
 /// A role a company makes (specs/features/roles-and-users). A module that isn't in "levels" is shut.

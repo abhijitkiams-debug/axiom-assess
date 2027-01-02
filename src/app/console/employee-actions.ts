@@ -5,11 +5,13 @@ import { redirect } from "next/navigation";
 import { isId } from "@/lib/access";
 import { bossFrom, findPeople, findPerson, managerFrom, mayManage, notBack, notUnder, pickLabel, type Person, type Viewer } from "@/lib/people/access";
 import {
-  addEmployee, changeValues, correctChange, editDetails, giveManager, markPromotion, moveReports, openPrivate, Refused, rehire, retireItem, saveItem, savePrivate, Stale, undoChange,
-  type Private, type Values,
+  addEmployee, changeValues, correctChange, editDetails, giveManager, markPromotion, moveReports, Refused, rehire, retireItem, saveItem, savePrivate, Stale, undoChange,
+  type Values,
 } from "@/lib/people/changes";
 import { ALWAYS, FIELD_LABEL, FIELDS, isKind, NUMBER_RULE, showDay, type Field } from "@/lib/people/fields";
-import { contact, day, email, need, optionalDay, refuse, text, version } from "@/lib/people/form";
+import { contact, day, email, moreFrom, need, optionalDay, refuse, text, version } from "@/lib/people/form";
+import { openDetails, staffPapers } from "@/lib/people/paper-list";
+import { removePhoto } from "@/lib/people/photo";
 import { recount } from "@/lib/leave/requests";
 import { deleteGroup, groupUses, leaveByDepartment, membersOf, readRules, RULES, saveGroup } from "@/lib/people/groups";
 import { movedBy } from "@/lib/time/setup";
@@ -189,10 +191,19 @@ export async function giveNewManager(_: ActionResult, f: FormData): Promise<Acti
 /* ------------------------------ Private details ------------------------------ */
 
 /** Logged before anything is returned (FR-B14). */
-export async function showPrivate(id: string): Promise<{ error: string } | { details: Private | null }> {
+export async function showPrivate(id: string): Promise<{ error: string } | Awaited<ReturnType<typeof openDetails>>> {
   const { viewer: v, actor } = await requirePeople("EMPLOYEES");
   const p = await findPerson(v, id, "full");
-  return p ? { details: await openPrivate(actor, p.id) } : { error: "Employee not found." };
+  return p ? openDetails(actor, p.id) : { error: "Employee not found." };
+}
+
+export async function removeTheirPhoto(id: string): Promise<ActionResult> {
+  const { viewer: v } = await requirePeople("EMPLOYEES");
+  return answer(v, async () => {
+    await removePhoto(v, (await mine(v, id)).id);
+    revalidatePath("/console/employees", "layout");
+    return { ok: true };
+  });
 }
 
 export async function savePrivateDetails(_: ActionResult, f: FormData): Promise<ActionResult> {
@@ -202,7 +213,7 @@ export async function savePrivateDetails(_: ActionResult, f: FormData): Promise<
     const birthDate = optionalDay(f, "birthDate", "the date of birth");
     if (birthDate && birthDate >= actor.today) throw new Refused("The date of birth must be in the past.");
     try {
-      await savePrivate(actor, p.id, version(f), { ...contact(f), birthDate });
+      await savePrivate(actor, p.id, version(f), { ...contact(f), birthDate, more: moreFrom(f, (await staffPapers()).more) });
     } catch (e) {
       // The form still shows the old details, so saving it again would undo what the other person wrote.
       if (e instanceof Stale) return { error: `${e.message} Reload the page, open the private details again and make your change there.` };

@@ -83,6 +83,8 @@ export const EMPTY_PROSPECTS = [`TRUNCATE "Prospect", "ProspectFile"`, `UPDATE "
 /** Empties what a release-35 database refuses to lose (the form, its answers, facts about jobs), so that a test can go on to an undo. Test databases only. */
 export const EMPTY_FORM = [`TRUNCATE "FormField"`, `UPDATE "Application" SET kind = NULL, profile = NULL, answers = NULL, "expectedPay" = NULL`, `UPDATE "Prospect" SET kind = NULL, profile = NULL, answers = NULL, "expectedPay" = NULL, "statusHash" = NULL`,
   `UPDATE "Opening" SET takes = NULL, "yearsFrom" = NULL, "yearsTo" = NULL, "workMode" = NULL, skills = '{}', education = NULL, "payShown" = NULL`];
+/** Empties what a release-36 database refuses to lose (employees' About, identity, papers and further details), so that a test can go on to an undo. Test databases only. */
+export const EMPTY_EMPLOYEE_PAPERS = [`TRUNCATE "EmployeeProfile"`, `TRUNCATE "EmployeeIdentity", "EmployeePaper"`, `UPDATE "EmployeePrivate" SET more = NULL`];
 /** Empties what a release-31 database refuses to lose (promotions, added documents, promotion letters), so that a test can go on to an undo. Test databases only. */
 export const EMPTY_STORY = [`UPDATE "EmploymentChange" SET promotion = false WHERE promotion`, `DELETE FROM "EmployeeFile" WHERE added OR purpose = 'PROMOTION'`, `DELETE FROM "LetterTemplate" WHERE purpose = 'PROMOTION'`];
 /** Empties what a release-17 database refuses to delete row by row (the history of items), so that a test can go on to an undo. */

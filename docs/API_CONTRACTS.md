@@ -321,6 +321,15 @@ Organisation chart (release 20):
 | `GET /api/photos/[id]` | The photo of an employee, for those who may see them on the chart; otherwise 404 |
 | `giveNewManager` (`console/employee-actions.ts`) | Several people, one manager, from a date, with a reason. All or none. HR for each of them, never for themself |
 
+## An employee's profile and papers (release 36)
+| Call | Does |
+|---|---|
+| `POST /api/employee-papers` | One paper: `id` (whose), `ask`, `file` (PDF or JPEG by content; Aadhaar JPEG only), and `pan`, `last4`, `issuedOn`, `expiresOn` where that paper has them. By the person, or by HR who may change their record and has Personal papers. Only after they agreed. 60 in 10 minutes for each user |
+| `GET /api/employee-papers/[id]` | The same people; logged first. Anyone else gets 404 |
+| `POST /api/photos?of=<employeeId>` | HR sets the photo of somebody they look after. Without `of`, one's own, as before |
+| `my/profile-actions.ts` | Agree, agreed on paper, accept, ask again, not covered, take off, delete all when they take their yes back, correct and show the two numbers, save About (names the version it started from), fill About from the application. Each checks who asks, by itself |
+| `console/paper-setup-actions.ts` | The switch, the words and months, each paper, the further details. Company Admin alone |
+
 ## Applying and leaving a profile (release 35)
 Public, no sign-in:
 - `POST /api/apply/[slug]/[id]` also takes `form`, one JSON text: `{ kind, city, skills, education, answers, ... }`, checked field by field against that job's form (`checkForm` in `src/lib/candidates/form.ts`). What is wrong comes back as `{ error, fields }`, one message for each field. Without `form` it is the short form of before.

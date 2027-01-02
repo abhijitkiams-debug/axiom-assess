@@ -183,6 +183,11 @@ throwaway project before the first drive.
   script once more. Nothing is lost; with release 24 back, make them recruiters
   again on Users and open the mandates. `undo.sql` is refused once there is
   anything to lose.
+- **From release 36 (employee profiles and papers) back to 35:** redeploy `5abcde0`;
+  it runs on the new database. About, employees' papers and further details stay in
+  the database, out of sight, and aren't deleted on their day meanwhile. Count who
+  that is: `select count(*) from "EmployeeIdentity"` and `"EmployeeProfile"`.
+  `9t_employee_profile/undo.sql` is refused while anybody has any of it.
 - **From release 35 (applying and the long form) back to 34:** redeploy `b909646`;
   it runs on the new database. The short form is back, and answers stay in the
   database, out of sight. Release 34 deletes whole people on time, but where it

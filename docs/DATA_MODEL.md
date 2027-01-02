@@ -424,6 +424,14 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `Paper { id, applicationId, askId, name, type, size, sha256, data?, issuedOn?, expiresOn?, state, why?, addedById, addedAt, answeredById?, answeredAt? }`: `state` is `WAITING`, `ACCEPTED` or `AGAIN`. For each paper at most one accepted and one other. `data` is sealed as `paper:<id>`, and empty only on one asked for again. Hangs on `FieldIdentity` and goes with it.
 - `Pack { id, forWhom, picked, files, parts, byId, at }`: what went out, by IDs and fingerprints. The database refuses a change.
 
+### Release 36, migration `9t_employee_profile`
+- `EmployeeProfile { employeeId PK, profile, fromId?, version, updatedAt }`: what an employee tells about themselves, in the shape of the application form (ADR-018), with up to five links. `fromId` names the application it was copied from.
+- `EmployeeIdentity { employeeId PK, consentText, consentAt, onPaperById?, pan?, panPrint?, aadhaar? }`: the row is the yes (ADR-019). `onPaperById` is who in HR says they agreed on paper. `pan` is sealed (ADR-008) as `employee-pan:<employeeId>`; `aadhaar` holds the last four digits, sealed as `employee-aadhaar:<employeeId>`. `panPrint` is made like the one in `FieldIdentity`, so the same PAN is found in either.
+- `EmployeePaper { id, employeeId, askId, name, type, size, sha256, data?, issuedOn?, expiresOn?, state, why?, addedById, addedAt, answeredById?, answeredAt? }`: as `Paper`, and sealed as `employee-paper:<id>`. Goes with the identity.
+- `EmployeePrivate.more`: the further details a company switched on, sealed as `employee-more:<employeeId>`.
+- The company's words, months, list and further details are the setting `people.papers`.
+- All three tables are under the company lock. They and `more` go the set number of months after the last day; while no months are set, nothing goes. When somebody takes their yes back, HR deletes the identity and its papers at once.
+
 ### Release 35, migration `9s_apply_form`
 - `Opening` says more about a job, each or none: `takes` (`FRESHER`, `EXPERIENCED`, empty for both), `yearsFrom`, `yearsTo`, `workMode` (`OFFICE`, `HYBRID`, `REMOTE`), `skills[]`, `education`, `payShown` (as HR typed it, for everyone to see).
 - `Application` and `Prospect` have what somebody told about themselves (ADR-018): `kind`, `profile` (one JSON document: headline, skills, jobs, education and so on; its shape is `Profile` in `src/lib/candidates/form.ts`), `answers` (each with its question's words as they were read) and `expectedPay`, sealed (ADR-008) for that one row.

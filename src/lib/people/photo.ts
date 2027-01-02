@@ -1,19 +1,27 @@
-/** A person's photo: added and removed by them alone (hr-home D9), sealed (ADR-008), gone once they have left. */
+/** A person's photo: added and removed by them (hr-home D9) or by HR who looks after them (employee-profile FR-6), sealed (ADR-008), gone once they have left. */
 import { Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { prisma } from "../db";
 import { openBytes, sealBytes } from "../secrets";
-import type { Viewer } from "./access";
+import { findPerson, mayManage, type Viewer } from "./access";
 import { log, peopleWrite, Refused } from "./changes";
 import { lookedAfter } from "./chart";
 import type { Day } from "./fields";
 import { cleanJpeg } from "./photo-clean";
 
 const purpose = (id: string) => `employee-photo:${id}`;
-const own = (v: Viewer) => { if (!v.employeeId) throw new Refused("A photo goes on your own record, and you have none here."); return v.employeeId; };
+/** Without an `id`, one's own. HR's viewer comes from who may change employees. */
+async function whose(v: Viewer, id?: string): Promise<string> {
+  if (!id && !v.employeeId) throw new Refused("A photo goes on your own record, and you have none here.");
+  if (!id || id === v.employeeId) return v.employeeId!;
+  const p = isId(id) ? await findPerson(v, id, "full") : null;
+  if (!p || !mayManage(v, p)) throw new Refused("Employee not found.");
+  if (p.status !== "active" && p.status !== "notice") throw new Refused("You can add a photo from their first day to their last.");
+  return p.id;
+}
 
-export async function savePhoto(v: Viewer, bytes: Uint8Array): Promise<string> {
-  const id = own(v), clean = cleanJpeg(bytes);
+export async function savePhoto(v: Viewer, bytes: Uint8Array, of?: string): Promise<string> {
+  const id = await whose(v, of), clean = cleanJpeg(bytes);
   if (!clean) throw new Refused("This photo can’t be used. Choose a JPEG of at most 300 KB.");
   const data = { type: "jpg", size: clean.length, data: new Uint8Array(sealBytes(clean, purpose(id))) };
   await peopleWrite(async (tx) => {
@@ -23,8 +31,8 @@ export async function savePhoto(v: Viewer, bytes: Uint8Array): Promise<string> {
   return id;
 }
 
-export async function removePhoto(v: Viewer): Promise<void> {
-  const id = own(v);
+export async function removePhoto(v: Viewer, of?: string): Promise<void> {
+  const id = await whose(v, of);
   await peopleWrite(async (tx) => {
     if ((await tx.employeePhoto.deleteMany({ where: { employeeId: id } })).count) await log(tx, { id: v.userId, today: v.today }, "photo.remove", id, {});
   });

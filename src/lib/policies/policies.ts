@@ -174,7 +174,7 @@ function of(l: Loaded, p: Timeline, today: Day): Mine[] {
 /** `versionId`: the one to read. `applies` false: no longer theirs, and here because they accepted it. */
 export type MyPolicy = { id: string; name: string; versionId: string; number: number; pdf: boolean; applies: boolean; state: Standing["state"]; due: Day | null; accepted: Accepted[] };
 
-async function own(v: Viewer, policyId?: string): Promise<MyPolicy[]> {
+async function own(v: Pick<Viewer, "employeeId" | "today">, policyId?: string): Promise<MyPolicy[]> {
   const l = v.employeeId ? await load([v.employeeId], v.today, policyId) : null, me = l?.people.get(v.employeeId!);
   return !l || !me ? [] : of(l, me, v.today).flatMap(({ policy, is, accepted }) => {
     const shown = policy.versions.find((x) => x.id === (is.version ?? accepted.at(-1)?.versionId));
@@ -203,7 +203,7 @@ export async function policiesAbout(v: Viewer, subject: string): Promise<{ id: s
 }
 
 export const isOpen = (p: Pick<MyPolicy, "state">) => p.state === "waiting" || p.state === "late";
-export const toAccept = async (v: Viewer): Promise<number> => (await own(v)).filter(isOpen).length;
+export const toAccept = async (v: Pick<Viewer, "employeeId" | "today">): Promise<number> => (await own(v)).filter(isOpen).length;
 
 /** The text as it was published, or null: a person reads what applies to them and what they accepted, HR every published one, a publisher drafts too. */
 export async function readPolicy(v: Viewer, id: string, versionId?: string) {

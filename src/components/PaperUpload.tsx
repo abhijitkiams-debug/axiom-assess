@@ -8,8 +8,8 @@ import { Field } from "./ui";
 const SIDE = 1600, PICTURE = 2 * 1024 * 1024, PDF = 5 * 1024 * 1024; // the server checks again
 const COVERED = ["aadhaar-front", "aadhaar-back"];
 
-/** One paper: chosen, made smaller, for Aadhaar covered, and sent (field-hiring FR-B3). `needed`: the form stands open. `has`: what needn't be typed again. */
-export default function PaperUpload({ id, ask, needed, today, own, has }: { id: string; ask: { id: string; name: string }; needed: boolean; today: string; own: boolean; has: { pan: boolean; aadhaar: boolean; dra: boolean } }) {
+/** One paper: chosen, made smaller, for Aadhaar covered, and sent (field-hiring FR-B3). `needed`: the form stands open. `has`: what needn't be typed again. `to`: who keeps it. `first`: none is here yet. */
+export default function PaperUpload({ id, ask, needed, today, own, has, to = "/api/papers", first }: { id: string; ask: { id: string; name: string }; needed: boolean; today: string; own: boolean; has: { pan: boolean; aadhaar: boolean; dra?: boolean }; to?: "/api/papers" | "/api/employee-papers"; first?: boolean }) {
   const router = useRouter(), aadhaar = COVERED.includes(ask.id);
   const [asked, setAsked] = useState(false), [busy, setBusy] = useState(false), [said, setSaid] = useState<{ error?: string; ok?: string }>({});
   const [file, setFile] = useState<{ name: string; pdf?: File; picture?: HTMLCanvasElement } | null>(null), [covers, setCovers] = useState<Cover[]>(TO_COVER), [sure, setSure] = useState(false);
@@ -36,9 +36,9 @@ export default function PaperUpload({ id, ask, needed, today, own, has }: { id: 
     setBusy(true); setSaid({});
     try {
       body.append("file", file.pdf ?? (aadhaar ? await covered(file.picture!, covers, PICTURE) : await asJpeg(file.picture!, PICTURE)), file.pdf ? "paper.pdf" : "paper.jpg");
-      const r = await fetch("/api/papers", { method: "POST", body });
+      const r = await fetch(to, { method: "POST", body });
       if (r.ok) { setFile(null); setSure(false); setAsked(false); setSaid({ ok: `${ask.name} is sent.` }); stay(); router.refresh(); }
-      else setSaid({ error: ((await r.json().catch(() => ({}))) as { error?: string }).error ?? "It wasn’t sent. Try again." });
+      else { setSaid({ error: ((await r.json().catch(() => ({}))) as { error?: string }).error ?? "It wasn’t sent. Try again." }); if (!own) router.refresh(); } // HR sees then whose the PAN is
     } catch {
       setSaid({ error: "It wasn’t sent. Check your connection and try again." });
     }
@@ -55,7 +55,7 @@ export default function PaperUpload({ id, ask, needed, today, own, has }: { id: 
             {ask.id === "pan" && <Field label={`PAN${has.pan ? " (only to change it)" : ""}`}><input name="pan" className="input uppercase" maxLength={10} placeholder="ABCPE1234F" autoComplete="off" autoCapitalize="characters" required={!has.pan} /></Field>}
             {ask.id === "dra" && <Field label={`Certificate number${has.dra ? " (only to change it)" : ""}`}><input name="draNumber" className="input" maxLength={40} autoComplete="off" required={!has.dra} /></Field>}
             {ask.id === "police" && Day({ name: "issuedOn", label: "Issued on", max: today })}
-            {(ask.id === "police" || ask.id === "licence") && Day({ name: "expiresOn", label: "Expires on", min: today })}
+            {["police", "licence", "passport"].includes(ask.id) && Day({ name: "expiresOn", label: "Expires on", min: today })}
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <label className={`btn-outline btn-sm w-fit cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-400 ${busy ? "pointer-events-none opacity-60" : ""}`}>
@@ -72,7 +72,7 @@ export default function PaperUpload({ id, ask, needed, today, own, has }: { id: 
           )}
           {file && <div className="flex flex-wrap gap-2"><button className="btn-primary btn-sm" disabled={busy || (aadhaar && !sure)}>{busy ? "Sending…" : "Send"}</button>{!needed && <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => { setAsked(false); setFile(null); stay(); }}>Cancel</button>}</div>}
         </form>
-      ) : <button type="button" className="btn-ghost btn-sm -ml-3" onClick={() => { setAsked(true); setSaid({}); stay(); }}>{own ? "Send a newer one" : "Add a newer one"}<span className="sr-only"> of {ask.name}</span></button>}
+      ) : <button type="button" className="btn-ghost btn-sm -ml-3" onClick={() => { setAsked(true); setSaid({}); stay(); }}>{own ? "Send" : "Add"} {first ? "it" : "a newer one"}<span className="sr-only">{first ? ":" : " of"} {ask.name}</span></button>}
       <p role="status" className="text-sm text-emerald-800 empty:hidden">{said.ok}</p>
       {said.error && <p role="alert" className="text-sm text-rose-700">{said.error}</p>}
     </div>

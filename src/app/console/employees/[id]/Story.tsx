@@ -1,11 +1,14 @@
 import Documents from "@/components/Documents";
 import Link from "@/components/Link";
 import { ActionButton } from "@/components/forms";
+import { Part } from "@/components/ReadOnly";
+import { askedOf, missingPapers, PapersTop } from "@/components/StaffPapers";
 import Timeline from "@/components/Timeline";
 import { Badge, Card, cx } from "@/components/ui";
 import type { Papers } from "@/lib/offers/joining";
 import type { HrDocument } from "@/lib/people/documents";
-import { showDay } from "@/lib/people/fields";
+import { showDay, type Day } from "@/lib/people/fields";
+import type { StaffPapersSeen } from "@/lib/people/papers";
 import type { HrEntry } from "@/lib/people/story";
 import { setPromotion } from "../../employee-actions";
 import { releaseLetter, removeLetter } from "../../exit-actions";
@@ -44,8 +47,9 @@ export function StoryCard({ id, version, entries, show, letters, base }: { id: s
   );
 }
 
-/** `works`: only someone who works here today can get a new letter. `offers`: where their joining papers come from. */
-export function DocumentsCard({ docs, missing, works, offers, base }: { docs: HrDocument[]; missing: string[]; works: boolean; offers: Papers[]; base: string }) {
+/** `works`: only someone who works here today can get a new letter. `offers`: where their joining papers come from. `staff`: the papers asked of every employee, which are Personal papers and not Letters. */
+export function DocumentsCard({ docs, missing, works, offers, base, staff, today }: { docs: HrDocument[]; missing: string[]; works: boolean; offers: Papers[]; base: string; staff: StaffPapersSeen | null; today: Day }) {
+  const owed = [...missing, ...missingPapers(staff)], asked = askedOf(staff, today);
   return (
     <Card title="Documents" pad={false} action={
       <span className="flex flex-wrap justify-end gap-2">
@@ -53,9 +57,10 @@ export function DocumentsCard({ docs, missing, works, offers, base }: { docs: Hr
         <Link href={`${base}?do=add`} scroll={false} className="btn-outline btn-sm">Add a document</Link>
       </span>
     }>
-      {missing.length > 0 && <p className="border-b border-ink-100 px-5 py-4 text-sm text-ink-700">Not here yet: {missing.join(", ")}.</p>}
-      {docs.length === 0 && <p className="px-5 py-4 text-sm text-ink-500">None yet.</p>}
-      <Documents docs={docs} more={(d) => (
+      {owed.length > 0 && <p className="border-b border-ink-100 px-5 py-4 text-sm text-ink-700">Not here yet: {owed.join("; ")}.</p>}
+      {staff && <Part edits={staff.adds || staff.answers}><PapersTop p={staff} /></Part>}
+      {docs.length === 0 && !Object.keys(asked).length && <p className="px-5 py-4 text-sm text-ink-500">None yet.</p>}
+      <Documents docs={docs} asked={Object.fromEntries(Object.entries(asked).map(([g, x]) => [g, <Part key={g} edits={!!staff && (staff.adds || staff.answers)}>{x}</Part>]))} more={(d) => (
         <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Badge tone={d.seen ? "green" : "gray"}>{d.seen ? "They see it" : "Only HR sees it"}</Badge>
           {d.can.includes("release") && <ActionButton action={releaseLetter.bind(null, d.id)} confirm={`Release ${d.name}? They can download it from then on.${d.can.includes("takeOff") ? "" : " This can’t be taken back."}`}>Release<span className="sr-only"> {d.name}</span></ActionButton>}

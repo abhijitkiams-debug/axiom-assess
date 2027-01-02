@@ -209,6 +209,10 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     ...["Application", "Prospect"].map((t) => `UPDATE "${t}" SET kind = 'EXPERIENCED', profile = '{"headline":"${m} ${t} headline","skills":["${m} ${t} skill"]}', answers = '[{"id":"${c}-question","words":"${m} ${t} question","kind":"TEXT","value":"${m} ${t} answer"}]' WHERE id = ${t === "Application" ? id("application") : id("prospect")}`),
     `INSERT INTO "FormField"(id, key, rule, words, kind, "companyId") VALUES (${id("question")}, ${id("question")}, 'OPTIONAL', '${m} company question', 'TEXT', '${c}')`,
     `INSERT INTO "FormField"(id, "openingId", key, rule, "companyId") VALUES (${id("job-field")}, ${id("opening")}, 'skills', 'OPTIONAL', '${c}')`,
+    // Release 36: what an employee tells about themselves, their yes, and one paper.
+    `INSERT INTO "EmployeeProfile"("employeeId", profile, "updatedAt", "companyId") VALUES (${id("person")}, '{"headline":"${m} employee headline"}', now(), '${c}')`,
+    `INSERT INTO "EmployeeIdentity"("employeeId", "consentText", "consentAt", "companyId") VALUES (${id("person")}, '${m} employee consent', now(), '${c}')`,
+    `INSERT INTO "EmployeePaper"(id, "employeeId", "askId", name, type, size, sha256, data, "addedById", "companyId") VALUES (${id("employee-paper")}, ${id("person")}, 'passport', '${m} passport.jpg', 'jpg', 10, 'x', ${sealed(`${m} employee paper`, `employee-paper:${c}-employee-paper`)}, ${id("hr")}, '${c}')`,
     `INSERT INTO "SupportAccess"(id, "companyId", "requestedById", reason) VALUES (${id("support")}, '${c}', 'x', '${m} reason')`,
   ];
 }

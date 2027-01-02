@@ -51,7 +51,7 @@ async function joins(k: string) {
 let ip = 0;
 async function applies(k: string) {
   const f = new FormData();
-  for (const [key, v] of Object.entries({ name: "Meera Joshi", email: `m${++ip}@example.test`, phone: "+91 98765 43210", consent: "yes", key: randomBytes(32).toString("base64url"), file: new File([new Uint8Array(pdf)], "cv.pdf") })) f.set(key, v);
+  for (const [key, v] of Object.entries({ name: "Meera Joshi", email: `m${++ip}@example.test`, phone: "+91 98765 43210", consent: "yes", form: JSON.stringify({ kind: "FRESHER", city: "Pune", skills: ["Excel"], education: [{ level: "Graduate", institute: "Some Institute" }] }), key: randomBytes(32).toString("base64url"), file: new File([new Uint8Array(pdf)], "cv.pdf") })) f.set(key, v);
   const r = new Response(f), body = await r.arrayBuffer();
   return apply("acme", `${k}o`, new Request("http://localhost/api/apply", { method: "POST", body, headers: { "content-type": r.headers.get("content-type")!, "content-length": String(body.byteLength), "x-real-ip": `10.9.0.${ip}` } }));
 }

@@ -3,6 +3,8 @@ import { isHiringAdmin, isId } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { listPeople, PAGE, type StatusFilter } from "@/lib/people/access";
 import { requirePeople, shapes } from "@/lib/people/guard";
+import { staffPapers } from "@/lib/people/paper-list";
+import { readsPapers } from "@/lib/people/papers";
 import { FIELD_LABEL, isDay, showDay, STATUS_LABEL, toDay } from "@/lib/people/fields";
 import { Badge, Card, cx, Empty, Field, PageHeader, Pager, pageOf, peopleTone } from "@/components/ui";
 
@@ -22,7 +24,8 @@ export default async function Employees({ searchParams: s }: { searchParams: Que
   const status = STATUSES.find(([v]) => v === s.status)?.[0] ?? "current";
   const q = typeof s.q === "string" ? s.q.slice(0, 120) : "";
   const chosen = Object.fromEntries(FILTERS.flatMap((k) => (isId(s[k]) ? [[k, s[k]]] : []))) as Partial<Record<(typeof FILTERS)[number], string>>;
-  const [{ rows, total }, items] = await Promise.all([
+  const [{ on: papers }, { rows, total }, items] = await Promise.all([
+    staffPapers(),
     listPeople(viewer, { asOf, q, status, page, ...chosen }),
     prisma.orgItem.findMany({ orderBy: { name: "asc" }, select: { id: true, kind: true, name: true } }),
   ]);
@@ -36,7 +39,7 @@ export default async function Employees({ searchParams: s }: { searchParams: Que
       <PageHeader
         title="Employees"
         subtitle={`${count}${filtered ? " found" : ""}${asOf !== viewer.today ? `, as of ${showDay(asOf)}` : ""}${viewer.scope === "all" ? "." : ", in the places you look after."}`}
-        actions={<>{admin && total > 0 && <a href="/api/export/employees" className="btn-ghost">Export everyone</a>}{viewer.scope === "all" && <Link href="/console/employees/import" className="btn-outline">Import</Link>}{shapes(user, viewer) && <Link href="/console/structure" className="btn-outline">Structure</Link>}{isHiringAdmin(user) && total > 0 && <Link href="/console/employees/sign-ins" className="btn-outline">Sign-ins</Link>}<Link href="/console/employees/new" className="btn-primary">Add a person</Link></>}
+        actions={<>{admin && total > 0 && <a href="/api/export/employees" className="btn-ghost">Export everyone</a>}{viewer.scope === "all" && <Link href="/console/employees/import" className="btn-outline">Import</Link>}{shapes(user, viewer) && <Link href="/console/structure" className="btn-outline">Structure</Link>}{isHiringAdmin(user) && total > 0 && <Link href="/console/employees/sign-ins" className="btn-outline">Sign-ins</Link>}{readsPapers(user) && (papers || admin) && <Link href={papers ? "/console/employees/papers" : "/console/employees/papers/setup"} className="btn-outline">Papers</Link>}<Link href="/console/employees/new" className="btn-primary">Add a person</Link></>}
       />
       {s.moved && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved. They are now outside the places you look after.</p>}
       <form className="card mb-6 grid grid-cols-2 items-end gap-3 p-4 xl:grid-cols-[1.6fr_repeat(5,1fr)_auto] max-xl:[&>*:first-child]:col-span-2">

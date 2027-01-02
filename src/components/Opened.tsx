@@ -9,5 +9,5 @@ export default function Opened({ children }: { children: ReactNode }) {
     ref.current?.focus({ preventScroll: true });
     ref.current?.scrollIntoView({ block: "start" });
   }, []);
-  return <div ref={ref} tabIndex={-1} className="scroll-mt-20 focus:outline-none">{children}</div>;
+  return <div ref={ref} tabIndex={-1} className="scroll-mt-28 focus:outline-none">{children}</div>;
 }

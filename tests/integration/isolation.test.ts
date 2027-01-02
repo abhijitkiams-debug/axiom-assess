@@ -329,10 +329,15 @@ const field = (c: CompanyKey) => {
 };
 const extras = (c: CompanyKey) => {
   const m = MARK[c];
+  const paper = (ask: string, state: string, type: string) => `INSERT INTO "EmployeePaper"(id, "employeeId", "askId", name, type, size, sha256, data, state, "addedById", "companyId") VALUES ('${c}-staff-${ask}', '${c}-person', '${ask}', '${m} ${ask}.${type}', '${type}', 10, 'x', decode('${Buffer.from(sealBytes(Buffer.from(`%PDF ${m} staff ${ask}`), `employee-paper:${c}-staff-${ask}`)).toString("hex")}', 'hex'), '${state}', '${c}-hr', '${c}')`;
   const fresh = (field: string, column: string, value: string) => `INSERT INTO "EmploymentChange"(id, "employeeId", field, "${column}", "startsOn", reason, "createdById", "companyId") VALUES ('${c}-fresh-${field}', '${c}-fresh', '${field}', '${value}', '2020-01-01', 'Joined', '${c}-hr', '${c}')`;
   const copy = (id: string, title: string) => `INSERT INTO "Assessment" SELECT (jsonb_populate_record(a, '{"id":"${c}-${id}","title":"${m} ${title}","iqWeight":50}')).* FROM "Assessment" a WHERE id = '${c}-test2'`;
   const attempt = (id: string, from: string, over: string) => `INSERT INTO "Attempt" SELECT (jsonb_populate_record(a, '{"id":"${c}-${id}","candidateId":"${c}-student3","certificateCode":null${over}}')).* FROM "Attempt" a WHERE id = '${c}-${from}'`;
   return [
+    // Papers of employees: switched on for us, one accepted and two to check, and both numbers.
+    ...(c === "home" ? [`INSERT INTO "Setting"(key, value, "updatedAt", "companyId") VALUES ('people.papers', '{"on":true,"text":"Home staff words to agree to","months":24,"more":["gender"]}', now(), 'home')`] : []),
+    paper("pan", "ACCEPTED", "pdf"), paper("aadhaar-front", "WAITING", "jpg"),
+    `UPDATE "EmployeeIdentity" SET pan = '${seal("ABCPE5678K", `employee-pan:${c}-person`)}', "panPrint" = '${c}-staff', aadhaar = '${seal("8462", `employee-aadhaar:${c}-person`)}' WHERE "employeeId" = '${c}-person'`,
     `INSERT INTO "Employee"(id, number, name, "workEmail", "updatedAt", "companyId") VALUES ('${c}-fresh', '${c}-004', '${m} fresh', '${c}-fresh@example.test', now(), '${c}')`,
     `INSERT INTO "EmploymentPeriod"(id, "employeeId", "joinedOn", "companyId") VALUES ('${c}-fresh-period', '${c}-fresh', '2020-01-01', '${c}')`,
     fresh("LEGAL_ENTITY", "itemId", `${c}-entity`), fresh("LOCATION", "itemId", `${c}-location`), fresh("EMPLOYMENT_TYPE", "employmentType", "PERMANENT"),
@@ -605,6 +610,8 @@ const PAGES: Record<string, Page[]> = {
     { url: (b) => `/console/employees/import?id=${b("import-preview")}&step=words`, by: "admin", see: `${H} elsewhere` },
   ],
   "/console/employees/sign-ins": [{ url: () => "/console/employees/sign-ins", by: "admin", see: `${H} fresh` }],
+  "/console/employees/papers": [{ url: () => "/console/employees/papers", by: "hr", see: `${H} next` }, { url: (b) => `/console/employees/papers?what=check&LOCATION=${b("location")}`, by: "admin", see: `${H} person` }],
+  "/console/employees/papers/setup": [{ url: () => "/console/employees/papers/setup", by: "admin", see: "Home staff words to agree to" }],
   "/console/employees/[id]": [
     { url: (b) => `/console/employees/${b("field-came-record")}`, by: "hr", see: "an agency (off-role)" }, { url: (b) => `/console/employees/${b("field-came-record")}`, by: "hr", see: "Papers from their mandate" },
     { url: (b) => `/console/employees/${b("person")}`, by: "hr", see: `${H} interview` },
@@ -616,6 +623,7 @@ const PAGES: Record<string, Page[]> = {
     { url: (b) => `/console/employees/${b("settled")}?do=promotion&on=2026-03-01`, by: "hr", see: `${H} promotion` },
     { url: (b) => `/console/employees/${b("settled")}?do=letter`, by: "hr", see: `${H} draft-letter.pdf` },
     { url: (b) => `/console/employees/${b("settled")}?do=write`, by: "hr", see: `<option value="home-general-template2">${H} address letter` }, { url: (b) => `/console/employees/${b("settled")}`, by: "hr", see: `${H} general-draft.pdf` },
+    { url: (b) => `/console/employees/${b("person")}`, by: "hr", see: "/api/employee-papers/home-employee-paper" }, ...["about", "photo"].map((q) => ({ url: (b: Id) => `/console/employees/${b("person")}?do=${q}`, by: "admin" as const, see: `${H} employee headline` })),
   ],
   "/console/probation": [{ url: () => "/console/probation", by: "hr", see: `${H} trial2` }],
   "/console/exits": [
@@ -668,7 +676,7 @@ const PAGES: Record<string, Page[]> = {
   "/my/leave": [{ url: () => "/my/leave", by: "employee", see: `${H} chosen day` }],
   "/my/approvals": [{ url: () => "/my/approvals", by: "interviewer", see: `${H} person` }, { url: () => "/my/approvals", by: "interviewer", see: `${H} exit note` }, { url: () => "/my/approvals", by: "interviewer", see: `${H} trial2` }],
   "/my/calendar": [{ url: () => "/my/calendar", by: "employee", see: `title="${H} next"` }, { url: () => "/my/calendar?who=reports", by: "interviewer", see: `title="${H} person"` }],
-  "/my": [{ url: () => "/my", by: "employee", see: `${H}-TAG-3` }, { url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }],
+  "/my": [{ url: () => "/my", by: "employee", see: `${H}-TAG-3` }, { url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }, { url: () => "/my?edit=about", by: "employee", see: "Save" }, { url: () => "/my?edit=photo", by: "employee", see: "photo" }],
   "/my/documents": [{ url: () => "/my/documents", by: "employee", see: `${H} own-letter.pdf` }, { url: () => "/my/documents", by: "employee", see: `${H} landlord2` }, { url: () => "/my/documents?q=handbook+words", by: "interviewer", see: `${H} handbook` }, { url: () => "/my/documents?ask=1", by: "employee", see: `<option value="home-general-template">${H} proof of employment` }],
   "/my/documents/[policy]": [{ url: (b) => `/my/documents/${b("company-policy")}`, by: "employee", see: `${H} policy text` }, { url: (b) => `/my/documents/${b("company-policy2")}?version=${b("policy-version2")}`, by: "employee", see: `${H} handbook.pdf` }],
   "/my/refer": [{ url: () => "/my/refer", by: "employee", see: `${H} job` }, { url: () => "/my/refer", by: "interviewer", see: `${H} applicant` }],
@@ -743,7 +751,7 @@ const ROUTES: Record<string, Route[]> = {
   ],
   "/api/me/documents": [{ method: "POST", url: () => "/api/me/documents", body: (b) => parts({ ask: b("x") === "home-x" ? "photo-id" : "none", file: signedPdf() }), by: "employee", status: 200, see: /"id":"home-offer8"/ }],
   "/api/offer-files/[id]": [{ url: (b) => `/api/offer-files/${b("appointment8")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("doc6")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter")}`, by: "hr", status: 200, see: "%PDF" }, { url: (b) => `/api/offer-files/${b("letter3")}`, by: "student", status: 200, see: "%PDF" }],
-  "/api/apply/[slug]/[id]": [{ method: "POST", url: (b) => `/api/apply/home-co/${b("opening")}`, body: () => parts({ name: "New", email: "new@example.test", phone: "+91 90000 00009", consent: "yes", key: "k".repeat(43), file: signedPdf() }), by: null, status: 200, see: "/c/home-co/application/" }],
+  "/api/apply/[slug]/[id]": [{ method: "POST", url: (b) => `/api/apply/home-co/${b("opening")}`, body: () => parts({ name: "New", email: "new@example.test", phone: "+91 90000 00009", consent: "yes", key: "k".repeat(43), file: signedPdf(), form: json({ kind: "EXPERIENCED", city: "Pune", years: "3", months: "0", notice: "30", headline: "Books", jobs: [{ title: "Accountant", company: "Old Co", from: "2020-04" }], skills: ["Excel"], education: [{ level: "Graduate", institute: "Some Institute" }] }) }), by: null, status: 200, see: "/c/home-co/application/" }],
   "/api/apply/[slug]": [{ method: "POST", url: (b) => `/api/apply/${b("x") === "home-x" ? "home-co" : "nobody"}`, body: () => parts({ name: "New", email: "new@example.test", phone: "+91 90000 00009", consent: "yes", key: "p".repeat(43), file: signedPdf(), form: json({ kind: "FRESHER", city: "Pune", skills: ["Excel"], education: [{ level: "Graduate", institute: "Some Institute" }] }) }), by: null, status: 200, see: "/c/home-co/application/" }],
   "/api/questions": [
     { method: "POST", url: () => "/api/questions", body: (b) => parts({ kindId: b("help-kind"), subject: "Payslip", text: "Where is it?", formKey: "k1", file: signedPdf() }), by: "employee", status: 200, see: /"id":/ },
@@ -753,9 +761,11 @@ const ROUTES: Record<string, Route[]> = {
   "/api/question-files/[id]": [{ url: (b) => `/api/question-files/${b("help-file2")}`, by: "employee", status: 200, see: "%PDF" }, { url: (b) => `/api/question-files/${b("help-file3")}`, by: "interviewer", status: 200, see: "%PDF" }],
   "/api/papers": [{ method: "POST", url: () => "/api/papers", body: (b) => parts({ id: b("field-came"), ask: "education", file: new File([new Uint8Array(JPEG)], "x.jpg") }), by: "hr", status: 200, see: /"id":/ }],
   "/api/papers/[id]": [{ url: (b) => `/api/papers/${b("paper-licence")}`, by: "hr", status: 200, see: `%PDF ${H} licence` }, { url: (b) => `/api/papers/${b("paper-licence")}`, by: "recruiter", status: 404 }],
+  "/api/employee-papers": [{ method: "POST", url: () => "/api/employee-papers", body: (b) => parts({ id: b("person"), ask: "aadhaar-back", file: new File([new Uint8Array(JPEG)], "x.jpg") }), by: "hr", status: 200, see: /"id":/ }],
+  "/api/employee-papers/[id]": [{ url: (b) => `/api/employee-papers/${b("employee-paper")}`, by: "hr", status: 200, see: `${H} employee paper` }, { url: (b) => `/api/employee-papers/${b("staff-pan")}`, by: "employee", status: 404 }],
   "/api/reminders/[id]/open": [{ url: (b) => `/api/reminders/${b("message12")}/open`, by: "admin", status: 303 }, { url: (b) => `/api/reminders/${b("message11")}/open`, by: "interviewer", status: 303 }, { url: (b) => `/api/reminders/${b("message11")}/open?from=agent`, by: null, status: 401 }],
   "/api/packs/[id]": [{ url: (b) => `/api/packs/${b("pack2")}?part=1`, by: "hr", status: 200, see: `%PDF ${H} licence` }, { url: (b) => `/api/packs/${b("pack2")}?part=1`, by: "admin", status: 404 }],
-  "/api/photos": [{ method: "POST", url: () => "/api/photos", body: () => parts({ file: new File([new Uint8Array(JPEG)], "me.jpg") }), by: "employee", status: 200, see: /"id":"home-next"/ }],
+  "/api/photos": [{ method: "POST", url: () => "/api/photos", body: () => parts({ file: new File([new Uint8Array(JPEG)], "me.jpg") }), by: "employee", status: 200, see: /"id":"home-next"/ }, { method: "POST", url: (b) => `/api/photos?of=${b("boss")}`, body: () => parts({ file: new File([new Uint8Array(JPEG)], "me.jpg") }), by: "hr", status: 200, see: /"id":"home-boss"/ }],
   "/api/photos/[id]": [{ url: (b) => `/api/photos/${b("person")}`, by: "employee", status: 200, see: `${H} face` }, { url: (b) => `/api/photos/${b("person")}`, by: "hr", status: 200, see: `${H} face` }],
   "/api/interview-proof/[id]": [
     { url: (b) => `/api/interview-proof/${b("booking")}`, by: "interviewer", status: 200, see: `${H} proof` }, { url: (b) => `/api/interview-proof/${b("booking")}`, by: "hr", status: 200, see: `${H} proof` },
@@ -852,6 +862,25 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "showMine", by: "employee", page: "/my", args: () => [], want: /"details":/ },
     { name: "removeMyPhoto", by: "employee", page: "/my", args: () => [] },
     { name: "saveMine", by: "employee", page: "/my", args: ({ t }) => form({ version: t.startsWith("own") ? 1 : 0, phone: t, birthDate: "1990-01-01" }) },
+  ],
+  "src/app/my/profile-actions.ts": [
+    { name: "agreeToStaffPapers", by: "employee", page: "/my/documents", args: ({ b }) => [b("next"), "Home staff words to agree to"] },
+    { name: "agreedToThemOnPaper", by: "hr", args: ({ b }) => [b("boss")] },
+    { name: "acceptStaffPaper", by: "hr", args: ({ b }) => [b("staff-aadhaar-front")] },
+    { name: "askStaffPaperAgain", by: "hr", args: ({ b, t }) => form({ id: b("employee-paper"), why: t }) },
+    { name: "staffPaperNotCovered", by: "hr", args: ({ b }) => [b("staff-aadhaar-front")] },
+    { name: "showStaffNumbers", by: "hr", args: ({ b }) => [b("person")], want: /ABCPE5678K.*8462/, never: /ABCPE5678K|8462/ },
+    { name: "keepStaffNumbers", by: "hr", args: ({ b }) => form({ id: b("person"), last4: "1212" }) },
+    { name: "takeOffStaffPaper", by: "hr", args: ({ b, t }) => form({ id: b("staff-pan"), why: t }) },
+    { name: "takeBackPapers", by: "hr", args: ({ b, t }) => form({ id: b("person"), why: t }) },
+    { name: "keepAbout", by: "employee", page: "/my", args: ({ b, t }) => [b("next"), 0, { headline: t }] },
+    { name: "fillAboutFromHiring", by: "hr", args: ({ b }) => [b("person")], want: /something here already, or nothing to copy/ },
+  ],
+  [`${C}paper-setup-actions.ts`]: [
+    { name: "saveStaffPaperWords", args: ({ t }) => form({ words: t.startsWith("own") ? "Home staff words, changed" : "Home staff words to agree to", months: 24 }) },
+    { name: "saveStaffPaperAsk", args: ({ t }) => form({ id: "", name: t, why: "x", need: "OPTIONAL", group: "identity" }) },
+    { name: "saveFurtherDetails", args: () => form({ gender: "on" }), want: /"ok":true/ },
+    { name: "switchStaffPapers", args: ({ t }) => form({ on: t.startsWith("own") ? "no" : "yes" }) },
   ],
   [`${C}offer-actions.ts`]: [ // revisions follow on from the call before; the offer ends, so its drive and person can change again
     { name: "sendOfferBack", by: "hr", args: ({ b, t }) => form({ id: b("offer"), revision: 1, reason: t }) },
@@ -1181,6 +1210,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "previewGroup", args: ({ b }) => [form({ LOCATION: [b("location")] })[1]], want: /HOMEMARK boss/ },
     { name: "removePeopleGroup", args: ({ b }) => [b("group")], want: /used|leave/i },
     { name: "removePeopleGroup", args: ({ b }) => [b("group2")] },
+    { name: "removeTheirPhoto", by: "hr", args: ({ b }) => [b("person")] },
   ],
   [`${C}attendance-actions.ts`]: [ // the correction approved above clears the one unclear day, so the month can close
     { name: "settle", by: "hr", args: ({ a, b, t }) => form({ row: [`${a("fresh")} 2026-06-03`, `${b("person")} 2026-06-03`], as: 100, reason: t }) },

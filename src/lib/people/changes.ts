@@ -6,6 +6,8 @@
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import { open, seal } from "../secrets";
+import { MORE_KEYS, type More } from "./more-details";
 import { ended, FIELD_LABEL, isDay, KINDS, PROMOTABLE, showDay, toDay, TYPE_LABEL, type Day, type EmploymentType, type Field, type Kind, type Past } from "./fields";
 
 export type Tx = Prisma.TransactionClient;
@@ -418,31 +420,35 @@ export function giveManager(actor: Actor, people: Moved, x: NewManager): Promise
 /* ------------------------------ Private details ------------------------------ */
 
 export type Private = { personalEmail: string | null; phone: string | null; birthDate: Day | null; address: string | null; emergencyName: string | null; emergencyPhone: string | null };
-const readPrivate = async (tx: Tx, employeeId: string): Promise<Private | null> => {
+/** With the further ones, switched on or not: openDetails in paper-list.ts leaves out those that are off. */
+export type PrivateAll = Private & { more: More };
+const moreFor = (employeeId: string) => `employee-more:${employeeId}`;
+const readPrivate = async (tx: Tx, employeeId: string): Promise<PrivateAll | null> => {
   const r = await tx.employeePrivate.findUnique({ where: { employeeId }, omit: { employeeId: true, updatedAt: true, companyId: true } });
-  return r && { ...r, birthDate: r.birthDate && toDay(r.birthDate) };
+  return r && { ...r, birthDate: r.birthDate && toDay(r.birthDate), more: r.more ? open<More>(r.more, moreFor(employeeId)) : {} };
 };
 
 /** Private details, with the look logged first (FR-B14). If it cannot be logged, nothing comes back. */
-export const openPrivate = (actor: Actor, id: string): Promise<Private | null> =>
+export const openPrivate = (actor: Actor, id: string): Promise<PrivateAll | null> =>
   prisma.$transaction(async (tx) => {
     await log(tx, actor, "private", id, {});
     return readPrivate(tx, id);
   });
 
 /** Only the details named are set. The log names the fields that changed, never what they say. */
-export function savePrivate(actor: Actor, id: string, version: number, x: Partial<Private>) {
+export function savePrivate(actor: Actor, id: string, version: number, x: Partial<PrivateAll>) {
   return peopleWrite(async (tx) => {
     await claim(tx, id, version);
     if (!(await savePrivateIn(tx, actor, id, x))) throw new Refused("Nothing was changed.");
   });
 }
 /** False when all of it is already so. */
-export async function savePrivateIn(tx: Tx, actor: Actor, id: string, x: Partial<Private>): Promise<boolean> {
-  const was = await readPrivate(tx, id);
-  const fields = (Object.keys(x) as (keyof Private)[]).filter((k) => x[k] !== (was?.[k] ?? null));
+export async function savePrivateIn(tx: Tx, actor: Actor, id: string, { more, ...x }: Partial<PrivateAll>): Promise<boolean> {
+  const was = await readPrivate(tx, id), further = MORE_KEYS.filter((k) => more?.[k] !== undefined && more[k] !== (was?.more[k] ?? ""));
+  const fields = [...(Object.keys(x) as (keyof Private)[]).filter((k) => x[k] !== (was?.[k] ?? null)), ...further];
   if (!fields.length) return false;
-  const data = { ...x, birthDate: x.birthDate && new Date(x.birthDate) };
+  const all = Object.fromEntries(Object.entries({ ...was?.more, ...more }).filter(([, v]) => v));
+  const data = { ...x, birthDate: x.birthDate && new Date(x.birthDate), ...(further.length && { more: Object.keys(all).length ? seal(all, moreFor(id)) : null }) };
   await tx.employeePrivate.upsert({ where: { employeeId: id }, create: { employeeId: id, ...data }, update: data });
   await log(tx, actor, "private.edit", id, { fields });
   return true;

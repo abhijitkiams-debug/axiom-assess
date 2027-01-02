@@ -48,13 +48,15 @@ export const switchPapers = (actor: Actor, on: boolean) => change(actor, "switch
   return { on, since: !on ? null : now.on ? now.since : new Date().toISOString() };
 });
 /** Company Admin alone. Whoever said yes before keeps the words they said yes to. */
-export const savePaperWords = (actor: Actor, x: { text: string; months: number }) => change(actor, "words", () => {
+export const savePaperWords = (actor: Actor, x: { text: string; months: number }) => change(actor, "words", () => wordsFrom(x));
+/** What people agree to, and how long papers are kept. The same for employees (people/paper-list). */
+export function wordsFrom(x: { text: string; months: number }) {
   const text = x.text.trim();
   if (!text || text.length > 3000) throw new Refused("Write what people agree to, in up to 3,000 characters.");
   if (/\[[^\]]*\]/.test(text)) throw new Refused("Fill in what stands in brackets first.");
   if (!Number.isInteger(x.months) || x.months < 1 || x.months > 120) throw new Refused("Enter how many months papers are kept after someone’s last day, from 1 to 120.");
   return { text, months: x.months };
-});
+}
 export const savePaperAsk = (actor: Actor, id: string | null, x: { name: string; why: string; when: string }) => change(actor, "list", (now) => {
   const [name, why] = [x.name.trim().replace(/\s+/g, " "), x.why.trim()];
   if (!name || name.length > 80) throw new Refused("Name the paper, in up to 80 characters.");

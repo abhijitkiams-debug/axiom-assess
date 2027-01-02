@@ -11,7 +11,7 @@ const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database 
 const migrate = (url: string) => run("node", ["scripts/migrate.mjs"], url);
 const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
 /** Tables later releases add. Left out while empty, so a before and after comparison still lines up. */
-const LATER = ["EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "Offer", "OfferVersion", "OfferFile", "LetterTemplate", "Joining", "JoiningTask", "ImportBatch", "Opening", "FormField", "Application", "ApplicationFile", "Referral",
+const LATER = ["EmployeeProfile", "EmployeeIdentity", "EmployeePaper", "EmploymentChange", "EmploymentPeriod", "EmployeePrivate", "EmployeeAccess", "Employee", "OrgItem", "PeopleGroup", "ImportMapping", "Offer", "OfferVersion", "OfferFile", "LetterTemplate", "Joining", "JoiningTask", "ImportBatch", "Opening", "FormField", "Application", "ApplicationFile", "Referral",
   "WorkPattern", "PatternFor", "Holiday", "HolidayPick", "LeavePolicy", "LeaveType", "LeaveRule", "LeaveRequest", "LeaveDay", "LeaveEntry", "LeaveFile", "Probation", "Exit", "ExitTask", "EmployeeFile",
   "Shift", "AttendanceRule", "Site", "Mark", "MarkPlace", "DayFix", "Sheet", "SheetDay", "RosterDay", "Swap", "Overtime",
   "LetterCount", "CompanyPolicy", "PolicyVersion", "PolicyAcceptance", "LetterRequest", "Desk", "DeskMember", "AssetKind", "Asset", "AssetEntry", "HelpKind", "HelpQuestion", "HelpEntry", "HelpFile", "EmployeePhoto", "PlanRound", "InterviewProof", "InterviewHours", "Mandate", "FieldItem", "FieldDetail", "FieldException", "OfferPay", "FirstVisit", "Replacement", "FieldIdentity", "Paper", "Pack", "AgentAsk", "AgentMessage", "WorkReminder", "StaffRole", "StaffAccess", "OpeningPerson", "Prospect", "ProspectFile"];
@@ -105,6 +105,7 @@ test("undo restores release 1 exactly, and it can be applied again", opts, async
   assert.equal(migrate(d.url).code, 0);
   assert.notEqual(undo(d).code, 0, "the lock (3) has to be undone first");
   assert.notEqual(undo(d, "3_lock").code, 0, "and the employee tables (4) before it");
+  assert.equal(undo(d, "9t_employee_profile").code, 0);
   assert.equal(undo(d, "9s_apply_form").code, 0);
   assert.equal(undo(d, "9r_prospects").code, 0);
   assert.equal(undo(d, "9q_roles").code, 0);

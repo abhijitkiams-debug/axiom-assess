@@ -100,3 +100,9 @@ t("what is missing: this time here only, a confirmation once confirmed, nobody o
   await d.query(`UPDATE "EmploymentPeriod" SET "lastDay" = '2027-05-01' WHERE "employeeId" = '${w.ids.pune}'`);
   assert.deepEqual(await missing(w.ids.pune), []);
 });
+
+t("a mandate's papers stand where they belong: what the list of employees' papers doesn't know is under Other", async () => {
+  const asks = ["pan", "resume", "dra", "marksheet", "made-by-hr"].map((id) => ({ id, papers: [{ id: `p-${id}`, name: id, state: "ACCEPTED", addedAt: new Date() }] }));
+  const all = await documentsOf(w.ids.bala, "own", [{ asks }] as unknown as Parameters<typeof documentsOf>[2]);
+  assert.deepEqual(Object.fromEntries(all.filter((x) => x.id.startsWith("p-")).map((x) => [x.name, x.group])), { pan: "identity", marksheet: "background", resume: "older", dra: "older", "made-by-hr": "older" });
+});
