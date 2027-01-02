@@ -762,7 +762,7 @@ Status: independent reviews done (security, code); findings in specs/features/ex
 
 ## 2027-01-02: Apply, or leave a profile (release 35)
 
-Design approved by the owner on 2027-01-02 (ADR-018), with the database changes. Not live: it waits for the lawyer's yes to the consent's words. Findings and fixes: `specs/features/apply-page/REVIEW.md`.
+Design approved by the owner on 2027-01-02 (ADR-018), with the database changes. Live 2027-01-02, after the owner said the lawyer approved the consent's words. Findings and fixes: `specs/features/apply-page/REVIEW.md`.
 
 Change: anyone may leave a profile without a job at `POST /api/apply/[slug]`; an application carries a profile, answers and, if HR asks, the expected salary; HR decides what is asked.
 

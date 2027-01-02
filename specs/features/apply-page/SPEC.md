@@ -1,6 +1,6 @@
 # SPEC: Anyone applies, or leaves a profile, without a sign-in
 
-Status: Approved
+Status: Done
 <!-- From the owner's words of 2027-01-02: "Create a micro page using which anyone can apply for a job post that has opened or may submit there profile without login to axiom. For experienced candidate or Fresheres - Resume is mandatory. Refer to naukri.com for application forms and it has to indepth with config option to add more fields". On the same day, after the first draft: "Check any popular job serach portal and replicate it". Then a picture of a filled Naukri profile: "This is what naukri ask for and see the clean profile. Check it". Then: "When HR will open up any profile it should reflect Naukri UI theme". Approved by the owner on 2027-01-02. Proposed as release 35, after release 34 (experienced-candidates), whose "No job yet" list it fills. -->
 
 ## 1. Problem

@@ -21,4 +21,4 @@
 | 17 | Speed; rehearsal on a copy of live, with the way back | Measured; tables unchanged | [x] |
 | 18 | All tests, security review, code review, documents | REVIEW.md, TESTS.md | [x] |
 | 19 | The lawyer's yes to the consent's words | The owner said so, 2027-01-02 | [x] |
-| 20 | Release 35, with the owner's OK | Live checked | [ ] |
+| 20 | Release 35, with the owner's OK | Live 2027-01-02 | [x] |

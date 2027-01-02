@@ -27,3 +27,7 @@ Every person, company and job in the tests is made up. `two` is `tests/integrati
 | Rehearsal on a copy of live (backup of 2027-01-02 17:36, no way to the internet) | `9s_apply_form` ran in the start, which took 5 s. No value changed in 110 tables. Undo works while unused and is refused once somebody has sent a profile. The live release runs on the new database, 12 pages, and changes nothing; 35 runs again after it, the profile still there |
 
 Not tested: a real phone, Safari, Firefox, a screen reader. After the rehearsal a label in the form ("Where you studied") and the migration's comment were corrected, nothing else.
+
+## Live, 2027-01-02, commit 5abcde0
+
+Backup first (20:06). `9s_apply_form` applied in the start; the sign-in page answered 200 on all 48 tries while it changed over. The same 53,347 rows as before, one new empty table, every company table locked. Only the one opening reads as changed, by its empty list of skills, as in the rehearsal. The job search opens for anyone; the one job is a draft and stays hidden; the profile page is closed until the company has its name. Nobody has looked at it signed in, and nobody has applied there.
