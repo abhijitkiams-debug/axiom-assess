@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION
 
-Status: Approved
+Status: Done
 <!-- Approved by the owner on 2027-01-02. The design, the new ADR and the release each still need the owner's OK. From the owner's words of 2027-01-02: "Create a UMS so that module access can be configurable based on roles within User. Since it will be given to multiple organisations who will use it for both campus drive, walk-in and experienced recruitment. How the user creation should look like". -->
 
 ## 1. Feature Name

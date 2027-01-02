@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION
 
-Status: Approved
+Status: Done
 <!-- Approved by the owner on 2027-01-02, to go with release 31. The release still needs the owner's OK. From the owner's words of 2027-01-02: "Why this need switch off and on. Isn't it part of Hiring module". -->
 
 ## 1. Feature Name

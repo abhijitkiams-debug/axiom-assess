@@ -1,6 +1,6 @@
 # FEATURE SPECIFICATION
 
-Status: Approved
+Status: Done
 <!-- Approved by the owner on 2027-01-02, with the defaults in its open questions. The release still needs the owner's OK. Written 2027-01-02 from the owner's words of 2027-01-01: "employee details should show their document and if any promotional doc, offer letters, probation completion and also a time trail. Employee can see their details as well". -->
 
 Parent: [docs/HRMS_PRD.md](../../../docs/HRMS_PRD.md) (FR-033, FR-036, FR-045, and the record side of promotions in FR-074). Builds on [hrms-foundation](../hrms-foundation/SPEC.md), [offer-and-join](../offer-and-join/SPEC.md), [time-and-exit](../time-and-exit/SPEC.md) and [run-the-day](../run-the-day/SPEC.md).

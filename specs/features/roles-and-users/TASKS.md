@@ -19,4 +19,4 @@ Plan: [PLAN.md](PLAN.md). Results go in TESTS.md.
 | 13 | Roles: list, copy, change, remove | In use; same name; two admins at once; needed modules; how many it touches; log | [x] |
 | 14 | Users: list, add, edit | Each kind of change in design 8; employee's and candidate's email; own account; last Company Admin; the preview is what the server allows | [x] |
 | 15 | Two companies; 1,000 users, 50 roles, 20,000 applicants; browser at 375 px and by keyboard | Nothing of the other company; no page more than 10% slower (AC-5) | [x] |
-| 16 | Security and code review, fixes; rehearsal on a live copy; documents; then release 33 (with your OK) | AC-6; row comparison; both ways | [ ] |
+| 16 | Security and code review, fixes; rehearsal on a live copy; documents; then release 33 (with your OK) | AC-6; row comparison; both ways | [x] |

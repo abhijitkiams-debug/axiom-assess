@@ -184,7 +184,7 @@ throwaway project before the first drive.
   again on Users and open the mandates. `undo.sql` is refused once there is
   anything to lose.
 - **From release 33 (roles of your own) back to 31:** nobody has a company-made
-  role yet: just redeploy release 31; it ignores the new tables. Somebody has:
+  role yet: just redeploy release 31, `fdccda5`; it ignores the new tables. Somebody has:
   run `prisma/migrations/9q_roles/before-going-back.sql`, redeploy at once, and
   run it once more. Those accounts become employees where they are employees,
   and are switched off otherwise; nobody gains anything. Roles and what each was
