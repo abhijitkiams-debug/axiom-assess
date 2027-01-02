@@ -7,4 +7,4 @@
 | 3 | Links with `?college=` | `test-link` and the two-company test pass unchanged (AC-2) | [x] |
 | 4 | Look at the pages, 1280 and 375 px | Nothing wider than the screen, nothing cut off | [x] |
 | 5 | All tests, review, documents | AC-3; REVIEW.md, TESTS.md | [x] |
-| 6 | Release 32, with the owner's OK | Live checked | [ ] |
+| 6 | Release 32, with the owner's OK | Live checked | [x] |

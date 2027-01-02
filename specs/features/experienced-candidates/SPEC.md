@@ -1,6 +1,6 @@
 # SPEC: Candidates with experience, added one by one
 
-Status: Approved
+Status: Done
 <!-- From the owner's words of 2027-01-02: "Candidates addition seems linked with college. What about experienced candidates. They also need to be catered and seems this use case not covered well. Also how to add candidate one by one". Proposed as release 34. Approved by the owner on 2027-01-02. -->
 
 ## 1. Problem

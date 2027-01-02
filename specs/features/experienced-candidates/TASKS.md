@@ -16,4 +16,4 @@
 | 12 | Every screen at 1280 and 375 px, by keyboard | Browser; AC-7 | [x] |
 | 13 | Speed; rehearsal on a copy of live, with the way back | Measured; tables unchanged | [x] |
 | 14 | All tests, security review, code review, documents | REVIEW.md, TESTS.md | [x] |
-| 15 | Release 34, with the owner's OK | Live checked | [ ] |
+| 15 | Release 34, with the owner's OK | Live checked | [x] |

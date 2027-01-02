@@ -24,3 +24,7 @@ Every person, organisation and job in the tests is made up. `two` is `tests/inte
 | Rehearsal on a copy of live (backup of 2027-01-02 15:30, no way to the internet) | `9r_prospects` ran in the start, which took 5 s. No difference in 106 tables. Undo works while unused and is refused once there is somebody. The live release runs on the new database, 14 pages, and changes nothing; 34 runs again after it |
 
 Not tested: a real phone, Safari, Firefox, a screen reader. Nobody has used it signed in on live. The rehearsal was on the code before the review's fixes, which don't touch the migration.
+
+## Live, 2027-01-02, commit b909646
+
+Backup first (17:46). `9r_prospects` applied in the start; the sign-in page answered 200 on all 48 tries while it changed over. The same 53,345 rows as before, two new empty tables, every company table locked. Pages that need a sign-in send you to it. Nobody has looked at it signed in.
