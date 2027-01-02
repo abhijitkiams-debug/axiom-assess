@@ -781,7 +781,7 @@ Accepted: requests with nothing in them can use up a company's hour for everyone
 
 ## 2027-01-02: The employee's page and papers (release 36)
 
-Design approved by the owner on 2027-01-02 (ADR-019), with the database changes. Findings and fixes: `specs/features/employee-profile/REVIEW.md`.
+Design approved by the owner on 2027-01-02 (ADR-019), with the database changes. Live 2027-01-02, papers switched off. Findings and fixes: `specs/features/employee-profile/REVIEW.md`.
 
 Change: a company may keep PAN, the last four digits of the Aadhaar, and papers of every employee; a profile they write themselves; further private details. Papers and details start switched off.
 

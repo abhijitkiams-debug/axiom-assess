@@ -1,6 +1,6 @@
 # SPEC: The employee's full profile
 
-Status: Approved
+Status: Done
 <!-- From the owner's words of 2027-01-02, with a picture of today's employee record: "It should also contain all the profile pic, linkedin, detailed profile details like the applciation one, documents like addhar, pan, offer letter, assigned letter, promotion letters, etc - think as a employer HR and what all the details an employee should be able to see and HR". Read: "assigned letter" as the signed letter and the appointment letter. Approved by the owner on 2027-01-02. Proposed as release 36, after 35 (apply-page), whose profile page and sections it uses. -->
 
 ## 1. Problem

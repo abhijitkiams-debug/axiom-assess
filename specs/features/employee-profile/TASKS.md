@@ -19,4 +19,4 @@
 | 15 | Every screen at 1280 and 375 px, by keyboard | Browser; AC-9 | [x] |
 | 16 | Speed; rehearsal on a copy of live, with the way back | Measured; tables unchanged | [x] |
 | 17 | All tests, security review, code review, documents | REVIEW.md, TESTS.md | [x] |
-| 18 | Release 36, with the owner's OK, papers switched off | Live checked | [ ] |
+| 18 | Release 36, with the owner's OK, papers switched off | Live checked | [x] |

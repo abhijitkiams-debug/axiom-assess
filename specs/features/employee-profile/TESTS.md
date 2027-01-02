@@ -29,3 +29,7 @@ Every person, company and paper in the tests is made up. `two` is `tests/integra
 Two tests in `companies` failed in the first full run: its list of later tables and undos didn't have the new ones. After the rehearsal only the shared form's keyboard handling changed (REVIEW, correctness 10).
 
 Not tested: a real phone, Safari, Firefox, a screen reader, a real PAN or Aadhaar card.
+
+## Live, 2027-01-02, commit d74b5c2
+
+Backup first (22:42). `9t_employee_profile` applied in the start; the sign-in page answered 200 on all 48 tries while it changed over. The same 53,348 rows as before, three new empty tables, every company table locked. Papers and further details are switched off. Nobody has looked at it signed in.
