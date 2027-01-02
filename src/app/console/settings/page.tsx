@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { companyId, prisma } from "@/lib/db";
-import { fieldOn } from "@/lib/field/reach";
 import { agentSetup, answerers, candidateWords } from "@/lib/agent/setup";
 import { showDay } from "@/lib/people/fields";
 import { saveAgentWords, saveAnswerers } from "@/app/agent-actions";
-import { switchFieldHiring } from "../mandate-actions";
 import { requireRole } from "@/lib/auth";
 import { aiEnabled } from "@/lib/ai";
 import SendTestEmailButton from "@/components/SendTestEmailButton";
@@ -27,7 +25,7 @@ export const dynamic = "force-dynamic";
 export default async function Settings() {
   await requireRole("SUPER_ADMIN");
   const s = (await prisma.setting.findFirst({ where: { key: "platform" } }))?.value as { name?: string; supportEmail?: string; certificateSignatory?: string; baseUrl?: string } | undefined;
-  const [agent, people, field, limits, help, smtp, ai, retention, base, company] = await Promise.all([agentSetup(), answerers(), fieldOn(), homeLimits(), getHelp(), getEmailSettings(), getAiSettings(), getRetention(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } })]);
+  const [agent, people, limits, help, smtp, ai, retention, base, company] = await Promise.all([agentSetup(), answerers(), homeLimits(), getHelp(), getEmailSettings(), getAiSettings(), getRetention(), getBaseUrl(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true, slug: true } })]);
   const named = !unnamed(company);
   const due = retention.days ? await previewPurge(retention.days) : null;
   const logs = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
@@ -108,13 +106,6 @@ export default async function Settings() {
               <Field label="Who to contact about harassment" hint="Shown on everyone’s Help page, such as the name, phone and email of your committee. No desk ever gets these."><textarea name="contact" className="input min-h-24" maxLength={500} defaultValue={help.contact} /></Field>
               <Field label="Delete closed questions, with their files"><select name="months" className="input" defaultValue={help.months}>{KEEP_MONTHS.map((m) => <option key={m} value={m}>{m} months after they were closed</option>)}</select></Field>
               <Submit>Save help</Submit>
-            </ActionForm>
-          </Card>
-          <Card title="Field hiring">
-            <ActionForm action={switchFieldHiring}>
-              <input type="hidden" name="on" value={field ? "no" : "yes"} />
-              <p className="mb-4 text-sm text-ink-700">{field ? <>On. Recruiters see only the <Link href="/console/mandates" className="font-semibold text-brand-700 hover:underline">mandates</Link> given to them. Cancel the open ones before you switch it off.</> : "Off. Switch it on to open mandates by city and lender, and to give them to recruiters. It adds two job roles, each with two interview rounds."}</p>
-              <Submit className={field ? "btn-outline" : "btn-primary"} confirm={field ? "Switch field hiring off? Recruiters see nothing until it is on again." : undefined}>{field ? "Switch off" : "Switch on"}</Submit>
             </ActionForm>
           </Card>
           <div id="agent" className="scroll-mt-6">

@@ -7,13 +7,13 @@ import { prisma } from "../db";
 import { companyZone } from "../people/access";
 import type { Day } from "../people/fields";
 import { paperSetup, POLICE } from "./paper-list";
-import { fieldOn, within, type Reach } from "./reach";
+import { within, type Reach } from "./reach";
 import { LAST_OFFER } from "./stage";
 
 /** Days after the offer was accepted in which a verification may follow. */
 const LATER = 7;
 const EXPIRES = 30, NEAR = 7;
-const inUse = async () => (await fieldOn()) && (await paperSetup()).on;
+const inUse = async () => (await paperSetup()).on;
 
 export type Person = { id: string; name: string; mandateId: string; number: number };
 const PERSON = Prisma.sql`a."id", a."name", m."id" AS "mandateId", m."number"`;

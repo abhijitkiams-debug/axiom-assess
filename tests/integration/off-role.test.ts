@@ -48,7 +48,6 @@ before(async () => {
     w = await leaveWorld(d);
     await fieldBasics(d.query);
     await d.query(`INSERT INTO "FieldItem"(id, kind, name) VALUES ('swift', 'AGENCY', 'Swift Staffing'), ('old', 'AGENCY', 'Old Staffing')`);
-    await d.query(`INSERT INTO "Setting"(key, value, "updatedAt") VALUES ('field.on', 'true', now())`);
     const shift = await saveShift(HR, null, { name: "Day", startsAt: 540, endsAt: 1080, breakMinutes: 60, grace: 10 });
     const acme = await saveGroup(HR, null, { name: "Acme", rules: { LEGAL_ENTITY: ["acme"] } });
     await saveAttendance({ ...HR, today: "2027-05-01" }, null, { groupId: acme, way: "APP", shiftId: shift, startsOn: "2027-05-01", endsOn: null });

@@ -1,11 +1,12 @@
+import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { personOn } from "@/lib/people/access";
 import { COLUMN, FIELD_LABEL, FIELDS, showDay, toDay, TYPE_LABEL } from "@/lib/people/fields";
 import { myItems, requireEmployee } from "@/lib/people/guard";
-import { filesOf, missingOf, myJoining } from "@/lib/offers/joining";
+import { missingOf, myJoining } from "@/lib/offers/joining";
 import MyItems from "@/components/MyItems";
 import MyJoining from "@/components/MyJoining";
-import Papers from "@/components/Papers";
+import MyTimeline from "@/components/MyTimeline";
 import PhotoForm from "@/components/PhotoForm";
 import PrivateDetails from "@/components/PrivateDetails";
 import Reminders from "@/components/Reminders";
@@ -18,8 +19,8 @@ export const dynamic = "force-dynamic";
 export default async function MyRecord({ searchParams: s }: { searchParams: { saved?: string } }) {
   const { user, viewer, id } = await requireEmployee();
   const [p, reminders] = await Promise.all([personOn(id, viewer.today), myReminders(user.id)]);
-  const [joining, papers, held, items, manager, { version }, photo] = await Promise.all([
-    myJoining(viewer), filesOf(id), myItems(id),
+  const [joining, held, items, manager, { version }, photo] = await Promise.all([
+    myJoining(viewer), myItems(id),
     prisma.orgItem.findMany({ where: { id: { in: FIELDS.map((f) => p[COLUMN[f]]).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
     p.managerId ? prisma.employee.findUnique({ where: { id: p.managerId }, select: { name: true } }) : null,
     prisma.employee.findUniqueOrThrow({ where: { id }, select: { version: true } }),
@@ -38,9 +39,10 @@ export default async function MyRecord({ searchParams: s }: { searchParams: { sa
           <Facts rows={[...FIELDS.map((f): [string, string | null | undefined] => [FIELD_LABEL[f], value(f)]), ["Work email", p.workEmail], ["Joined", showDay(toDay(p.joinedOn))]]} />
           <p className="mt-5 text-sm text-ink-500">Something wrong here? Tell HR.</p>
         </Card>
+        <MyTimeline id={id} today={viewer.today} joinsOn={toDay(p.joinedOn)} />
+        <p className="text-sm"><Link href="/my/documents" className="font-semibold text-brand-700 hover:underline">All your documents</Link></p>
         <Card title="Your photo"><PhotoForm id={id} name={p.name} photo={photo > 0} /></Card>
         <MyItems items={held} />
-        <Papers papers={papers} />
         <Reminders {...reminders} staff />
         <Card title="Private details"><PrivateDetails key={version} own version={version} canEdit /></Card>
       </div>

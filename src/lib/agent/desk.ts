@@ -4,7 +4,6 @@
  */
 import { isId } from "../access";
 import { prisma } from "../db";
-import { fieldOn } from "../field/reach";
 import { companyZone } from "../people/access";
 import { Refused } from "../people/changes";
 import { addDays, showDay, toDay, todayIn, type Day } from "../people/fields";
@@ -42,8 +41,8 @@ export async function agentPage(u: Sender, page: number, now = new Date()): Prom
   const may = await mayAgent(u);
   if (may === "no") return null;
   const zone = await companyZone(), today = todayIn(zone, now), back = new Date(addDays(today, -MONTH));
-  const [s, field, ran, trouble, boss, asks, unsent, asked, done, n] = await Promise.all([
-    agentSetup(), fieldOn(), agentRan(), agentTrouble(now), answeredBy(today), prisma.agentAsk.findMany({ where: { endedOn: null, why: { not: null } }, orderBy: [{ since: "asc" }, { id: "asc" }] }), notSent(u, today),
+  const [s, ran, trouble, boss, asks, unsent, asked, done, n] = await Promise.all([
+    agentSetup(), agentRan(), agentTrouble(now), answeredBy(today), prisma.agentAsk.findMany({ where: { endedOn: null, why: { not: null } }, orderBy: [{ since: "asc" }, { id: "asc" }] }), notSent(u, today),
     prisma.agentAsk.count({ where: { askedOn: { gte: back } } }), prisma.agentAsk.count({ where: { askedOn: { gte: back }, end: "DONE" } }), prisma.agentMessage.count(),
   ]);
   const used = ORDER.filter((k) => asks.some((a) => a.kind === k)), open = await stillOpen(used, today);
@@ -74,7 +73,7 @@ export async function agentPage(u: Sender, page: number, now = new Date()): Prom
   return {
     may, on: s.on, since: s.since, named: !!s.accountable && !!s.standIn, trouble, unread: used.filter((k) => open.get(k) === null).map((k) => KINDS[k].name),
     ran: ran && { day: ran.day, time: new Date(ran.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: zone }) },
-    kinds: ORDER.filter((k) => field || !KINDS[k].field).map((kind) => { const needs = KINDS[kind].candidates && !s.words ? "WORDS" as const : null; return { kind, name: KINDS[kind].name, on: !needs && s.kinds.includes(kind), needs }; }),
+    kinds: ORDER.map((kind) => { const needs = KINDS[kind].candidates && !s.words ? "WORDS" as const : null; return { kind, name: KINDS[kind].name, on: !needs && s.kinds.includes(kind), needs }; }),
     three: few(lists.three), wrong: few(lists.wrong), yours: few(lists.yours), notSent: { cards: unsent.cards.map((c) => ({ ...c, by: name(unsent.first.get(c.id)!) ?? "Somebody" })) },
     month: { asked, done, not: asked - done },
     log: {

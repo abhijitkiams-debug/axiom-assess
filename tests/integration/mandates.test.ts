@@ -2,7 +2,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/db";
-import { switchField, setRequired } from "../../src/lib/field/lists";
+import { readyField, setRequired } from "../../src/lib/field/lists";
 import { assignMandates, cancelMandate, changeMandate, createMandate, holdMandate, listMandates, mandateFor, type MandateInput } from "../../src/lib/field/mandates";
 import { jobFor, jobsToday } from "../../src/lib/openings/apply";
 import { filled, holdOpening, setOpeningState } from "../../src/lib/openings/openings";
@@ -13,7 +13,7 @@ import { hasTestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
-before(async () => { if (hasTestDb) { d = await peopleDb(); await fieldBasics(d.query); await asHome(async () => { await switchField(ACTOR, true); await setRequired(ACTOR, []); }); } });
+before(async () => { if (hasTestDb) { d = await peopleDb(); await fieldBasics(d.query); await asHome(async () => { await readyField(ACTOR); await setRequired(ACTOR, []); }); } });
 after(async () => { await d?.close(); });
 const HEMA = { id: "hema", role: "HR" } as const, RAVI = { id: "ravi", role: "RECRUITER" } as const, SARA = { id: "sara", role: "RECRUITER" } as const;
 const x = (y: Partial<MandateInput> = {}): MandateInput => ({ kind: "FIELD", cityId: "mumbai", lenderId: "abank", places: 5, assigneeId: "ravi", openOn: "2026-12-10", targetOn: "2027-01-10", priority: "NORMAL", entityId: "acme", locationId: "pune", ...y });

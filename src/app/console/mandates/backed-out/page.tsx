@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { MANDATE_ROLES } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { codeOf } from "@/lib/field/mandates";
-import { fieldOn } from "@/lib/field/reach";
 import { backedOut, LEFT_HOW } from "@/lib/field/visits";
 import { companyToday, PAGE } from "@/lib/people/access";
 import { showDay } from "@/lib/people/fields";
@@ -19,7 +17,6 @@ const HERE = "/console/mandates/backed-out";
 /** Who said yes and left before 30 days, or before their first visit (field-hiring FR-A13). HR opens their place again from here. */
 export default async function BackedOut({ searchParams: s }: { searchParams: { page?: string } }) {
   const u = await requireRole(...MANDATE_ROLES);
-  if (!(await fieldOn())) redirect("/console/mandates");
   const rows = await backedOut(u, await companyToday()), page = pageOf(s.page);
   return (
     <>

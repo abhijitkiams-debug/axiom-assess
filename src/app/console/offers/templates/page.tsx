@@ -10,7 +10,7 @@ import { retireLetterTemplate, saveLetterTemplate } from "../../offer-actions";
 export const dynamic = "force-dynamic";
 
 const HERE = "/console/offers/templates";
-const EXAMPLE: Record<Purpose, string> = { OFFER: "Full-time offer", CONFIRMATION: "Confirmation letter", LEAVING: "Relieving letter", GENERAL: "Proof of employment" };
+const EXAMPLE: Record<Purpose, string> = { OFFER: "Full-time offer", CONFIRMATION: "Confirmation letter", PROMOTION: "Promotion letter", LEAVING: "Relieving letter", GENERAL: "Proof of employment" };
 
 export default async function LetterTemplates({ searchParams: s }: { searchParams: { edit?: string; for?: string; saved?: string } }) {
   await requireMover();

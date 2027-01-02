@@ -16,7 +16,6 @@ import { expiring, takenBack, toCheck, verificationsDue, type Person } from "../
 import { asked } from "../field/exceptions";
 import { codeOf, NOT_GIVEN } from "../field/mandates";
 import { PAPER_NAME } from "../field/paper-list";
-import { fieldOn } from "../field/reach";
 import { latePeople, stageName } from "../field/stage";
 import { withoutTime } from "../interview-times/times";
 import { waitingFor as leaveWaiting } from "../leave/requests";
@@ -104,7 +103,7 @@ const lastLogged = async (c: Context, action: string, ids: string[]) => new Map(
 
 /** An opening that isn't a mandate. Mandates and the people in them have lines of their own, so nobody is counted twice (field-hiring FR-A12). */
 const JOB = (table: "o" | "p") => Prisma.sql`NOT EXISTS (SELECT 1 FROM "Mandate" jm WHERE jm."openingId" = ${Prisma.raw(`${table}."id"`)})`;
-const mandateRows = async (c: Context, only: Prisma.Sql) => (!(await fieldOn()) ? [] : await prisma.$queryRaw<{ id: string; number: number; lender: string; city: string; who: string | null; openOn: Day; targetOn: Day }[]>`
+const mandateRows = async (c: Context, only: Prisma.Sql) => (await prisma.$queryRaw<{ id: string; number: number; lender: string; city: string; who: string | null; openOn: Day; targetOn: Day }[]>`
   SELECT m."id", m."number", l."name" AS lender, t."name" AS city, u."name" AS who, m."openOn"::text AS "openOn", m."targetOn"::text AS "targetOn"
   FROM "Mandate" m JOIN "Opening" p ON p."id" = m."openingId" JOIN "FieldItem" l ON l."id" = m."lenderId" JOIN "FieldItem" t ON t."id" = m."cityId" LEFT JOIN "User" u ON u."id" = m."assigneeId" WHERE ${only} AND ${at("p", c.f)}`)
   .map(({ number, lender, city, ...m }) => ({ ...m, what: `${codeOf(number)}, ${lender}, ${city}`, detail: null, href: `/console/mandates/${m.id}` }));
@@ -126,7 +125,6 @@ const LINES: Line[] = [
     key: "stages", section: "Hiring", one: "person past a stage’s time, in mandates", many: "people past a stage’s time, in mandates", limit: null, people: false,
     about: "Longer in a stage than the working days it may take. Whoever has no interviewer free is on that line instead.",
     rows: async (c) => {
-      if (!(await fieldOn())) return [];
       const [late, nobody] = await Promise.all([latePeople({ mandates: "all" }, c.v.today, at("p", c.f)), withoutTime(at("p", c.f))]), there = new Set(nobody.map((n) => n.applicationId));
       return late.filter((p) => !there.has(p.id)).map((p) => ({ id: p.id, what: p.name, detail: `${codeOf(p.number)}, ${stageName(p.stage, p.round)}`, who: p.assignee ?? "HR", since: p.since, word: "Since", late: true, lateBy: p.lateBy, href: `/console/mandates/${p.mandateId}/${p.id}` }));
     },
@@ -135,7 +133,6 @@ const LINES: Line[] = [
     key: "exceptions", section: "Hiring", one: "exception to answer", many: "exceptions to answer", limit: "exceptions", people: false,
     about: "Someone asks to be let off a rule, for one person in a mandate. Whoever asked can’t answer it.",
     rows: async (c) => {
-      if (!(await fieldOn())) return [];
       const rows = await prisma.$queryRaw<{ id: string; what: string; number: number; rule: string; round: string | null; who: string | null; since: Day; place: string | null }[]>`
         SELECT e."id", a."name" AS what, m."number", e."rule", COALESCE(q."title", ${PAPER_NAME}) AS round, x."name" AS who, ${inZone(Prisma.sql`e."askedAt"`, c)} AS since, p."locationId" AS place
         FROM "FieldException" e JOIN "Application" a ON a."id" = e."applicationId" JOIN "Opening" p ON p."id" = a."openingId" JOIN "Mandate" m ON m."openingId" = p."id" LEFT JOIN "User" x ON x."id" = e."askedById" LEFT JOIN "DriveRound" q ON e."rule" = 'PICTURE:' || q."id"

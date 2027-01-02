@@ -23,7 +23,6 @@ const t = (name: string, fn: () => Promise<void>) => test(name, opts, () => asHo
 before(async () => {
   if (!hasTestDb) return;
   d = await peopleDb(); await fieldBasics(d.query);
-  await d.query(`INSERT INTO "Setting"(key, value, "updatedAt") VALUES ('field.on', 'true', now())`);
   await asHome(() => setEmployeeAccess(ADMIN, "hema", { everyone: true, entityIds: [], locationIds: [] }));
 });
 after(async () => { await d?.close(); });

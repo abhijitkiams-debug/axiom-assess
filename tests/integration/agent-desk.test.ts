@@ -42,7 +42,6 @@ t("the switches say what each kind still waits for", async () => {
   const k = async () => new Map((await page()).kinds.map((x) => [x.kind, x.on ? "on" : x.needs ?? "off"]));
   const a = await k();
   assert.deepEqual([a.size, a.get("policies"), a.get("jobs"), a.get("documents"), a.get("expiring"), a.get("mandates")], [15, "on", "off", "WORDS", "WORDS", "off"]);
-  await during(`UPDATE "Setting" SET value = 'false' WHERE key = 'field.on'`, `UPDATE "Setting" SET value = 'true' WHERE key = 'field.on'`, async () => { const b = await k(); assert.deepEqual([b.has("mandates"), b.has("expiring"), b.size], [false, false, 11], "without field hiring its kinds aren't there (FR-A8)"); });
 });
 
 t("what waits: no answer after three, with its days", async () => {

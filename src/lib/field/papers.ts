@@ -18,7 +18,7 @@ import { keyedPrint, open, openBytes, seal, sealBytes } from "../secrets";
 import type { SessionUser } from "../session";
 import { noAadhaar, PAN } from "./identity";
 import { AADHAAR, forget, owes, paperSetup, POLICE, type PaperAsk, type PaperSetup } from "./paper-list";
-import { fieldOn, reachOf } from "./reach";
+import { reachOf } from "./reach";
 import { excepted } from "./rules";
 import { staged, type Stage } from "./stage";
 
@@ -38,7 +38,7 @@ type About = {
 /** Null: this person isn't the reader's at all, or papers are off. Off, only they themself still reach what they sent, to take it back. */
 async function about(u: Who, id: string, db: Db = prisma): Promise<About | null> {
   if (!isId(id)) return null;
-  const saved = await paperSetup(db), on = saved.on && (await fieldOn(db)), more = await addedWords(db);
+  const saved = await paperSetup(db), { on } = saved, more = await addedWords(db);
   const setup = more ? { ...saved, text: `${saved.text}\n\n${more}` } : saved; // people a recruiter added never see the apply form, so they agree to reminders here
   const v = await viewerFor(u), reach = await reachOf(u);
   // Where they work today decides once they have joined, as it does for their letters (offers/access.ts).
@@ -267,7 +267,7 @@ async function samePan(u: Who, id: string): Promise<{ name: string; applicationI
 
 /** What someone who works here handed in for the mandates they joined from, as far as the reader may know. */
 export async function papersOfEmployee(u: Who, employeeId: string): Promise<Papers[]> {
-  if (!(await paperSetup()).on || !(await fieldOn())) return [];
+  if (!(await paperSetup()).on) return [];
   const from = await prisma.$queryRaw<{ id: string }[]>`
     SELECT a."id" FROM "Offer" o JOIN "Opening" p ON p."driveId" = o."driveId" JOIN "Mandate" m ON m."openingId" = p."id" JOIN "Application" a ON a."openingId" = p."id" AND a."userId" = o."candidateId" AND a."sameAsId" IS NULL
     WHERE o."employeeId" = ${employeeId} AND o."state" = 'JOINED' ORDER BY o."createdAt" DESC, a."id"`;
@@ -276,7 +276,7 @@ export async function papersOfEmployee(u: Who, employeeId: string): Promise<Pape
 
 /** Where the signed-in person is asked for papers, or once said yes and may take it back. Mostly one. */
 export async function myPapers(u: Who): Promise<{ id: string; title: string }[]> {
-  const on = (await paperSetup()).on && (await fieldOn()), v = await viewerFor(u);
+  const { on } = await paperSetup(), v = await viewerFor(u);
   // Their accounts first, so that only their own applications are read.
   const mine = Prisma.sql`a."userId" IN (SELECT ${u.id}::text UNION SELECT o."candidateId" FROM "Offer" o WHERE o."employeeId" = ${v.employeeId})
     AND (a."userId" = ${u.id} OR EXISTS (SELECT 1 FROM "Offer" o WHERE o."employeeId" = ${v.employeeId} AND o."candidateId" = a."userId" AND o."driveId" = p."driveId"))`;

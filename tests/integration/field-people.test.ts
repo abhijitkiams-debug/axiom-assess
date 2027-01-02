@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/db";
 import { answerException, askException, listExceptions } from "../../src/lib/field/exceptions";
-import { switchField } from "../../src/lib/field/lists";
+import { readyField } from "../../src/lib/field/lists";
 import { assignMandates, holdMandate } from "../../src/lib/field/mandates";
 import { decidePerson, lastSalary, peopleIn, personFor, savePerson, type PersonInput, type Saved } from "../../src/lib/field/people";
 import { decideInOpening, matchAccounts, moveIn } from "../../src/lib/openings/deciding";
@@ -23,7 +23,7 @@ type U = typeof HEMA | typeof RAVI | typeof SARA | typeof ADMIN;
 let n = 0;
 const x = (y: Partial<PersonInput> = {}): PersonInput => ({ key: `k${++n}`.padEnd(20, "k"), agreed: true, name: "Asha Rao", phone: `98200${String(n).padStart(5, "0")}`, email: `p${n}@example.test`, stateId: "mh", city: "Thane", birthDate: "1998-02-03", education: "GRADUATE", dra: "CERTIFIED", draNumber: "D-1", monthsAll: 30, monthsCollections: 12, lastOrg: "", lastOrgType: null, experience: null, salary: null, agencyId: null, ...y });
 const save = async (u: U, m: string, id: string | null, y: PersonInput, today = TODAY): Promise<Saved> => { const r = await savePerson(u, m, id, y, today); if ("known" in r) throw new Error(`known: ${r.known.join()}`); return r; };
-before(async () => { if (hasTestDb) { d = await peopleDb(); await fieldBasics(d.query); await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "entityIds", "locationIds", "grantedById", "updatedAt") VALUES ('hema', true, '{}', '{}', 'admin', now())`); await asHome(async () => { await switchField({ id: "admin", today: TODAY }, true); }); } });
+before(async () => { if (hasTestDb) { d = await peopleDb(); await fieldBasics(d.query); await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "entityIds", "locationIds", "grantedById", "updatedAt") VALUES ('hema', true, '{}', '{}', 'admin', now())`); await asHome(async () => { await readyField({ id: "admin", today: TODAY }); }); } });
 after(async () => { await d?.close(); });
 
 test("half-filled it waits in Sourcing; the save with the last detail moves them into round 1 and shows the password once", opts, () => asHome(async () => {

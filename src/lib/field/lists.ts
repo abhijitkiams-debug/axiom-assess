@@ -1,4 +1,4 @@
-/** What HR sets for field hiring: on or off, the lists, the required details and the days (FR-A2, D2). Who may is checked by the caller. */
+/** What HR sets for field hiring: the lists, the required details and the days (FR-A2, D2). Who may is checked by the caller. */
 import type { Prisma } from "@prisma/client";
 import { isId } from "../access";
 import { companyId, prisma } from "../db";
@@ -6,7 +6,6 @@ import { sameText } from "../groups";
 import { Refused, peopleWrite, type Actor, type Tx } from "../people/changes";
 import { isUniqueViolation } from "../students";
 import { ALWAYS_REQUIRED, MAY_REQUIRE, type DetailKey } from "./details";
-import { FIELD_ON } from "./reach";
 import { STAGE_KEY, WAITS, stageDays, type StageDays } from "./stage";
 
 const STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal",
@@ -30,11 +29,15 @@ export async function roleOf(kind: MandateKind, db: Db = prisma): Promise<string
   return id && (await db.jobRole.count({ where: { id } })) ? id : null;
 }
 
-/** On for the first time it makes the states and the two roles. After that it leaves what HR changed alone. */
-export const switchField = (actor: Actor, on: boolean): Promise<void> => peopleWrite(async (tx) => {
-  if (on) {
+const KINDS = Object.keys(MANDATE_KINDS) as MandateKind[];
+const isReady = async (db: Db = prisma) => (await Promise.all(KINDS.map((k) => roleOf(k, db)))).every(Boolean);
+/** The states and the two roles, made the first time HR opens the lists or a new mandate (field-hiring-always-on FR-2). After that it leaves what HR changed alone; only a deleted role comes back, since no mandate opens without it. */
+export async function readyField(actor: Actor): Promise<void> {
+  if (await isReady()) return;
+  await peopleWrite(async (tx) => {
+    if (await isReady(tx)) return; // somebody else opened it first
     const roles = {} as Record<MandateKind, string>;
-    for (const kind of Object.keys(MANDATE_KINDS) as MandateKind[]) {
+    for (const kind of KINDS) {
       const before = await roleOf(kind, tx);
       roles[kind] = before ?? (await tx.jobRole.findFirst({ where: { name: sameText(MANDATE_KINDS[kind]) }, select: { id: true } }))?.id ?? (await tx.jobRole.create({ data: { name: MANDATE_KINDS[kind] }, select: { id: true } })).id;
       if (!before && !(await tx.planRound.count({ where: { roleId: roles[kind] } })))
@@ -42,13 +45,9 @@ export const switchField = (actor: Actor, on: boolean): Promise<void> => peopleW
     }
     await save(tx, ROLES_KEY, roles);
     if (!(await tx.fieldItem.count({ where: { kind: "STATE" } }))) await tx.fieldItem.createMany({ data: STATES.map((name) => ({ kind: "STATE", name })) });
-  } else {
-    const open = await tx.mandate.count({ where: { opening: { state: { not: "CLOSED" } } } });
-    if (open) throw new Refused(`${open} ${open === 1 ? "mandate is" : "mandates are"} still open. Cancel ${open === 1 ? "it" : "them"} first.`);
-  }
-  await save(tx, FIELD_ON, on);
-  await log(tx, actor, "switch", "field", { on });
-});
+    await log(tx, actor, "begin", "field", roles);
+  });
+}
 
 /* Lists */
 

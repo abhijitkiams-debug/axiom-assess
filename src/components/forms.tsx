@@ -72,8 +72,10 @@ export function ActionButton({
       type="button"
       className={className}
       disabled={pending}
-      onClick={() => {
+      onClick={(e) => {
         if (confirmText && !window.confirm(confirmText)) return;
+        // The button goes away with what it did: the keyboard stays at the card around it, where that is marked.
+        e.currentTarget.closest<HTMLElement>("[data-stay]")?.focus({ preventScroll: true });
         start(async () => {
           try {
             const r = await action();

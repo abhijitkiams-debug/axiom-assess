@@ -44,7 +44,7 @@ const added = (r: Reach, zone: string, today: Day) => Prisma.sql`(
 export type Conversion = { id: string | null; name: string } & Record<Step, number>;
 export type FieldFigures = { stages: { stage: Stage; n: number }[]; ages: { label: string; n: number }[]; pastTarget: number; conversion: Record<Cut, Conversion[]> };
 
-/** How many stand at each stage of an open mandate. Null: field hiring is off, or not theirs. */
+/** How many stand at each stage of an open mandate. Null: not theirs to see. */
 export async function fieldStages(u: Reader, today: Day): Promise<FieldFigures["stages"] | null> {
   const r = await reachOf(u);
   if (!r) return null;

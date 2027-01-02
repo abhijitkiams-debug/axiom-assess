@@ -1135,6 +1135,7 @@ model EmploymentChange {
   corrects       EmploymentChange? @relation("Correction", fields: [correctsId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   correctedBy    EmploymentChange? @relation("Correction")
   current        Boolean           @default(true) // counts; false once corrected, and on a row that only takes one back
+  promotion      Boolean           @default(false) // HR calls it one: GRADE and DESIGNATION only
   companyId      String            @default(dbgenerated("COALESCE(app_company(), 'home'::text)"))
 
   @@index([employeeId, field, startsOn])
@@ -1442,7 +1443,7 @@ model LetterTemplate {
   name        String
   body        String
   retired     Boolean  @default(false)
-  purpose     String   @default("OFFER") // OFFER | CONFIRMATION | LEAVING | GENERAL
+  purpose     String   @default("OFFER") // OFFER | CONFIRMATION | LEAVING | GENERAL | PROMOTION
   askable     Boolean  @default(false) // GENERAL only: people may ask for it themselves
   updatedById String
   updatedAt   DateTime @updatedAt
@@ -1531,11 +1532,14 @@ model EmployeeFile {
   employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   exitId      String?
   exit        Exit?     @relation(fields: [exitId], references: [id], onDelete: Cascade)
-  purpose     String // CONFIRMATION | LEAVING | GENERAL
-  number      String? // such as 2026-00042, from LetterCount; none on letters older than release 16
+  purpose     String // CONFIRMATION | LEAVING | GENERAL | PROMOTION; of an added one also OFFER | APPOINTMENT | OTHER
+  number      String? // such as 2026-00042, from LetterCount; none on letters older than release 16, nor on added ones
   madeFrom    String? // a fingerprint of the record it was filled in from; none for an uploaded one
+  added       Boolean   @default(false) // by HR, from before Axiom or from elsewhere; once for a person (EmployeeFile_added_once)
+  datedOn     DateTime? @db.Date // the day on an added one
+  promotedOn  DateTime? @db.Date // the promotion a letter made here is about
   name        String
-  type        String // pdf
+  type        String // pdf; an added one also jpg | png
   size        Int
   sha256      String
   data        Bytes

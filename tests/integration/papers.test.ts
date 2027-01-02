@@ -23,7 +23,6 @@ const t = (name: string, fn: () => Promise<void>) => test(name, opts, () => asHo
 before(async () => {
   if (!hasTestDb) return;
   d = await peopleDb(); await fieldBasics(d.query);
-  await d.query(`INSERT INTO "Setting"(key, value, "updatedAt") VALUES ('field.on', 'true', now())`);
   await d.query(`INSERT INTO "User"(id, name, role, "passwordHash", email) VALUES ('hari', 'Hari', 'HR', 'x', 'hari@example.test')`);
   await asHome(() => setEmployeeAccess(ADMIN, "hema", { everyone: true, entityIds: [], locationIds: [] }));
 });
@@ -108,9 +107,6 @@ t("who adds, who opens, who sees: by direct request, and logged before it is sen
   assert.deepEqual([ravi!.adds, ravi!.opens, hari!.adds, hari!.opens, hema!.adds, hema!.opens], [true, false, false, false, true, true]);
   assert.equal(ravi!.asks.find((a) => a.id === "education")!.papers[0].id, null, "no address to try");
   assert.equal(await papersOf(SARA, app), null);
-  await prisma.setting.updateMany({ where: { key: "field.on" }, data: { value: false } });
-  assert.deepEqual([await openPaper(HR, id), await papersOf(HR, app)], [null, null]);
-  await prisma.setting.updateMany({ where: { key: "field.on" }, data: { value: true } });
 });
 
 t("accepted, asked again with a reason, replaced: of each one stays, and the accepted one until the next is", async () => {

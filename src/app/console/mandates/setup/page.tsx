@@ -1,13 +1,12 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { HIRING_ROLES } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { companyId, prisma } from "@/lib/db";
 import { MAY_REQUIRE, type MayRequire } from "@/lib/field/details";
-import { fieldLists, LISTS, MANDATE_KINDS, required, roleOf, type FieldListItem, type ListKind, type MandateKind } from "@/lib/field/lists";
+import { fieldLists, LISTS, MANDATE_KINDS, readyField, required, roleOf, type FieldListItem, type ListKind, type MandateKind } from "@/lib/field/lists";
 import { paperSetup, POLICE, suggestedWords, WHEN, type PaperAsk, type PaperSetup, type When } from "@/lib/field/paper-list";
-import { fieldOn } from "@/lib/field/reach";
 import { stageDays, WAITS } from "@/lib/field/stage";
+import { companyToday } from "@/lib/people/access";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Badge, Card, Field, PageHeader } from "@/components/ui";
 import { keepItem, keepPaperAsk, keepPaperWords, keepRequired, keepStageDays, switchAskingPapers, takeOffItem } from "../../mandate-actions";
@@ -21,7 +20,7 @@ const DAYS = { SOURCING: "Sourcing", ROUND: "Each round", PAPERS: "Selection for
 /** Lists, what is needed before round 1, and the days each stage may take (field-hiring FR-A1, FR-A6, FR-A12). */
 export default async function Setup() {
   const u = await requireRole(...HIRING_ROLES);
-  if (!(await fieldOn())) redirect("/console/mandates");
+  await readyField({ id: u.id, today: await companyToday() });
   const kinds = Object.keys(MANDATE_KINDS) as MandateKind[];
   const [items, need, days, roles, papers, company] = await Promise.all([fieldLists(), required(), stageDays(), Promise.all(kinds.map((k) => roleOf(k))), paperSetup(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true } })]);
   const states = items.filter((i) => i.kind === "STATE"), waits = WAITS.filter((w) => papers.on || w !== "PAPERS"), admin = u.role === "SUPER_ADMIN";

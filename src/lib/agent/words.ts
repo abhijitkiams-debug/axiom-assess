@@ -6,8 +6,8 @@ import type { LineKey, Row } from "../home/lines";
 import { addDays, type Day } from "../people/fields";
 
 export type Kind = Extract<LineKey, "documents" | "unanswered" | "joining" | "policies" | "items" | "exits" | "signins" | "times" | "scorecards" | "nobody" | "jobs" | "mandates" | "stages" | "verifications" | "expiring">;
-/** `most`: how many messages about one thing. `candidates`: only candidates have it, so it needs the lawyer's yes. `field`: there while field hiring is on. */
-export const KINDS: Record<Kind, { name: string; most: 1 | 3; candidates?: true; field?: true }> = {
+/** `most`: how many messages about one thing. `candidates`: only candidates have it, so it needs the lawyer's yes. */
+export const KINDS: Record<Kind, { name: string; most: 1 | 3; candidates?: true }> = {
   policies: { name: "Policies not accepted", most: 3 },
   items: { name: "Items not confirmed", most: 3 },
   joining: { name: "Joining tasks", most: 3 },
@@ -19,10 +19,10 @@ export const KINDS: Record<Kind, { name: string; most: 1 | 3; candidates?: true;
   jobs: { name: "Jobs past their last day to apply", most: 3 },
   documents: { name: "Joiners’ documents missing", most: 3, candidates: true },
   unanswered: { name: "Offers without an answer", most: 3, candidates: true },
-  mandates: { name: "Mandates past their target date", most: 3, field: true },
-  stages: { name: "People past a stage’s time", most: 3, field: true },
-  verifications: { name: "Police verifications overdue", most: 3, candidates: true, field: true },
-  expiring: { name: "Papers expired or about to", most: 3, candidates: true, field: true },
+  mandates: { name: "Mandates past their target date", most: 3 },
+  stages: { name: "People past a stage’s time", most: 3 },
+  verifications: { name: "Police verifications overdue", most: 3, candidates: true },
+  expiring: { name: "Papers expired or about to", most: 3, candidates: true },
 };
 export const isKind = (k: unknown): k is Kind => typeof k === "string" && Object.hasOwn(KINDS, k);
 

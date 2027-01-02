@@ -7,7 +7,7 @@ import type { Role } from "../../src/lib/session";
 const who = (role: Role, x: Partial<MenuFor> = {}) => menuFor({ role, employees: false, allPeople: false, linked: false, counts: {}, ...x });
 const links = (m: ReturnType<typeof menuFor>) => m.flatMap((s) => s.items.map((i) => i.href.replace("/console", "") || "/")).sort();
 const TESTS = ["/", "/assessments", "/candidates", "/drives", "/monitor", "/violations", "/results", "/analytics"];
-const HIRING = [...TESTS, "/questions", "/subjects", "/colleges", "/openings", "/interviews"];
+const HIRING = [...TESTS, "/questions", "/subjects", "/colleges", "/openings", "/mandates", "/interviews"];
 const PEOPLE = ["/employees", "/leave", "/attendance", "/groups", "/policies", "/letters", "/offers", "/joining", "/exits"];
 const NEW = ["/structure", "/probation", "/chart"]; // pages that existed without a link of their own
 
@@ -29,7 +29,7 @@ test("the sections stand in the order a person goes through them, and an empty o
   const all = who("SUPER_ADMIN", { employees: true, allPeople: true, linked: true });
   assert.deepEqual(names(all), [null, "Hiring", "Tests", "Onboarding", "People", "Time and payroll", "Training and performance", "Exit", "Setup"]);
   assert.deepEqual(all.map((s) => s.items.map((i) => i.label).join(", ")), [
-    "Dashboard, My interviews, My record", "Openings, Drives, Candidates, Offers", "Assessments, Question bank, Subjects, Colleges, Live monitor, Proctoring review, Results, Analytics", "Joining",
+    "Dashboard, My interviews, My record", "Openings, Mandates, Drives, Candidates, Offers", "Assessments, Question bank, Subjects, Colleges, Live monitor, Proctoring review, Results, Analytics", "Joining",
     "Employees, Organisation chart, Structure, Groups, Policies, Letters, Assets, Desks", "Attendance, Leave", "Probation", "Exits", "Users, Settings, Pilot requests",
   ]);
   assert.deepEqual(names(who("HR")), [null, "Hiring", "Tests"]);
@@ -59,12 +59,12 @@ test("an interviewer sees how many times wait for their yes", () => {
   assert.deepEqual([mine.count, mine.waits], [2, "to answer"]);
 });
 
-test("field hiring: a recruiter has mandates and their own record, and nothing else; HR gets the link once it is on", () => {
-  assert.deepEqual(links(who("RECRUITER", { mandates: true, linked: true })), ["/mandates", "/my"]);
-  assert.deepEqual(links(who("RECRUITER", { mandates: true })), ["/mandates"]);
-  assert.deepEqual(links(who("HR", { mandates: true })), [...HIRING, "/mandates"].sort());
-  assert.deepEqual(who("HR", { mandates: true })[1].items.map((i) => i.label), ["Openings", "Mandates", "Drives", "Candidates"]);
-  assert.deepEqual(links(who("INTERVIEWER", { mandates: true })), ["/", "/assessments", "/interviews"], "nobody else's menu changes");
+test("field hiring: a recruiter has mandates and their own record, and nothing else; HR always has the link (field-hiring-always-on AC-1)", () => {
+  assert.deepEqual(links(who("RECRUITER", { linked: true })), ["/mandates", "/my"]);
+  assert.deepEqual(links(who("RECRUITER")), ["/mandates"]);
+  assert.deepEqual(links(who("HR")), [...HIRING].sort());
+  assert.deepEqual(who("HR")[1].items.map((i) => i.label), ["Openings", "Mandates", "Drives", "Candidates"]);
+  assert.deepEqual(links(who("INTERVIEWER")), ["/", "/assessments", "/interviews"], "nobody else's menu changes");
 });
 
 test("agent-chases: To send is there while something is, for a recruiter too; the Agent for those who may open it", () => {

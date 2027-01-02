@@ -16,7 +16,6 @@ import { noAadhaar } from "./identity";
 import { codeOf } from "./mandates";
 import { owes, paperSetup } from "./paper-list";
 import { sealedFor, type Who } from "./papers";
-import { fieldOn } from "./reach";
 import { LAST_OFFER } from "./stage";
 
 type Db = Tx | typeof prisma;
@@ -36,7 +35,7 @@ type Total = { people: number; files: number; bytes: number; parts: number };
 
 /** HR with employees to look after, while papers are on; null to everyone else. */
 async function maker(u: Who): Promise<Viewer | null> {
-  if (!isHiringAdmin(u) || !(await fieldOn()) || !(await paperSetup()).on) return null;
+  if (!isHiringAdmin(u) || !(await paperSetup()).on) return null;
   const v = await viewerFor(u);
   return v.scope === null ? null : v;
 }

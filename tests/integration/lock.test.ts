@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { companyRows } from "../fixtures/company-rows";
-import { appUrl, EMPTY_AGENT, EMPTY_ASSETS, EMPTY_CHART, EMPTY_HELP, EMPTY_ATTENDANCE, EMPTY_FIELD_OFFERS, EMPTY_MANDATES, EMPTY_PAPERS, EMPTY_PLAN, EMPTY_POLICIES, EMPTY_TIMES, hasTestDb, prismaCli, run, testDb, type TestDb } from "../helpers/test-db";
+import { appUrl, EMPTY_AGENT, EMPTY_ASSETS, EMPTY_CHART, EMPTY_HELP, EMPTY_ATTENDANCE, EMPTY_FIELD_OFFERS, EMPTY_MANDATES, EMPTY_PAPERS, EMPTY_PLAN, EMPTY_POLICIES, EMPTY_STORY, EMPTY_TIMES, hasTestDb, prismaCli, run, testDb, type TestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 const NUMBERS = readFileSync("scripts/numbers.sql", "utf8");
@@ -182,6 +182,9 @@ test("undo removes the lock, changes no data, and it can be applied again", opts
   const x = await twoCompanies();
   const undo = (name = "3_lock") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/undo.sql`, "--url", x.url], x.url);
   try {
+    assert.match(undo("9p_story").out, /promotions or added documents exist/, "refused while there is a promotion");
+    for (const sql of EMPTY_STORY) await x.query(sql);
+    assert.equal(undo("9p_story").code, 0);
     assert.match(undo("9o_agent").out, /the agent's records or work numbers exist/, "refused while there is a message");
     await x.query(EMPTY_AGENT);
     assert.equal(undo("9o_agent").code, 0);

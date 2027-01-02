@@ -177,6 +177,7 @@ const attendance = (c: CompanyKey) => {
     ...(["IN", "OUT"] as const).map((way, i) => `INSERT INTO "Mark"(id, "employeeId", at, way, source, place, key, "companyId") VALUES ('${c}-worked-${way}', '${c}-next', (current_date - 3) + time '${i ? "12:30" : "03:30"}', '${way}', 'APP', 'OUTSIDE', 'worked-${way}', '${c}')`),
     `INSERT INTO "DayFix"(id, "employeeId", day, kind, "inAt", "outAt", reason, "createdById", "companyId") VALUES ('${c}-fix2', '${c}-next', current_date - 6, 'TIMES', 540, 1080, '${m} own fix', '${c}-employee', '${c}')`,
     // Rosters: two people under one manager with a swap at each step, a draft, and a day that went past its shift.
+    `INSERT INTO "EmploymentChange"(id, "employeeId", field, "itemId", "startsOn", reason, promotion, "createdById", "companyId") VALUES ('${c}-settled-up', '${c}-settled', 'GRADE', '${c}-grade', '2026-03-01', 'x', true, '${c}-hr', '${c}')`,
     `INSERT INTO "EmploymentChange"(id, "employeeId", field, "managerId", "startsOn", reason, "createdById", "companyId") VALUES ('${c}-next-manager', '${c}-next', 'MANAGER', '${c}-boss', '2026-01-01', 'Joined', '${c}-hr', '${c}')`,
     `INSERT INTO "RosterDay"("employeeId", day, work, "shiftId", "publishedAt", "companyId") SELECT '${c}-' || who, current_date + n, 2, '${c}-' || shift, CASE WHEN who <> 'person' THEN now() END, '${c}' FROM (VALUES ('next', 'shift'), ('trial3', 'shift2'), ('person', 'shift2')) x(who, shift), generate_series(8, 11) n`,
     ...([["mate", "trial3", "next", 8, "ASKED"], ["mine", "next", "trial3", 9, "ASKED"], ["ready", "next", "trial3", 10, "AGREED"]] as const).map(([id, from, to, n, state]) => `INSERT INTO "Swap"(id, "fromId", "toId", day, state, "companyId") VALUES ('${c}-swap-${id}', '${c}-${from}', '${c}-${to}', current_date + ${n}, '${state}', '${c}')`),
@@ -298,7 +299,6 @@ const field = (c: CompanyKey) => {
     ] : []),
   ];
   return [
-    ...(c === "home" ? [`INSERT INTO "Setting"(key, value, "updatedAt", "companyId") VALUES ('field.on', 'true', now(), 'home')`] : []),
     batch("match", "MATCH", {}, { headings: ["Lender", "City", "People", "By", `${m} column`], rows: [{ row: 2, cells: ["x", "y", "2", "31/12/2030", "z"] }] }),
     batch("preview", "PREVIEW", { all: "FIELD", entityId: `${c}-entity`, locationId: `${c}-location`, openOn: "2026-01-01", order: "dmy" }, { rows: [{ row: 2, cells: { lender: `${m} new lender`, city: `${m} new city`, state: `${m} state`, places: "2", targetOn: "31/12/2030" } }] }),
     batch("done", "DONE", { made: 1, skipped: [{ row: 3, what: `${m} left out`, why: "x" }] }),
@@ -590,7 +590,9 @@ const PAGES: Record<string, Page[]> = {
     ...["", "?on=2022-01-01", "?do=change", "?do=details", "?do=exit", "?do=probation", "?do=rehire"].map((q) => ({ url: (b: Id) => `/console/employees/${b("person")}${q}`, by: "admin" as const, see: `${H} why moved` })),
     { url: (b) => `/console/employees/${b("boss")}?do=team`, by: "admin", see: `${H} person` },
     { url: (b, a) => `/console/employees/${a("person")}?do=correct&entry=${b("person-location")}`, by: "admin", see: "Save correction" },
-    { url: (b) => `/console/employees/${b("next")}`, by: "admin", see: "Letters and documents" },
+    { url: (b) => `/console/employees/${b("next")}`, by: "admin", see: "Open offer" }, { url: (b) => `/console/employees/${b("person")}?show=letters`, by: "admin", see: `${H} old offer.pdf` },
+    { url: (b) => `/console/employees/${b("person")}?do=add`, by: "admin", see: "Add a document" }, { url: (b) => `/console/employees/${b("person")}?do=off&file=${b("added-file")}`, by: "hr", see: `${H} old offer.pdf` },
+    { url: (b) => `/console/employees/${b("settled")}?do=promotion&on=2026-03-01`, by: "hr", see: `${H} promotion` },
     { url: (b) => `/console/employees/${b("settled")}?do=letter`, by: "hr", see: `${H} draft-letter.pdf` },
     { url: (b) => `/console/employees/${b("settled")}?do=write`, by: "hr", see: `<option value="home-general-template2">${H} address letter` }, { url: (b) => `/console/employees/${b("settled")}`, by: "hr", see: `${H} general-draft.pdf` },
   ],
@@ -742,6 +744,8 @@ const ROUTES: Record<string, Route[]> = {
   "/api/leave-files/[id]": [{ url: (b) => `/api/leave-files/${b("leave-file")}`, by: "hr", status: 200, see: "%PDF" }],
   "/api/export/leave": ["leave", "waiting", "balances", "entries"].map((what) => ({ url: () => `/api/export/leave?what=${what}&from=2025-01-01&to=${what === "balances" ? week(1).toDay : "2099-12-31"}`, by: "hr" as const, status: 200, see: `${H} person` })),
   "/api/employee-files": [
+    { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ employeeId: b("trial"), what: "OFFER", day: "2020-01-01", seen: "1", file: signedPdf() }), by: "hr", status: 200, see: /"id":/ },
+    { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ employeeId: b("settled"), purpose: "PROMOTION", promotedOn: "2026-03-01", letter: "template", templateId: b("promotion-template") }), by: "hr", status: 200, see: /"id":/ },
     { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ employeeId: b("leaver"), purpose: "LEAVING", letter: "template", templateId: b("leaving-template") }), by: "hr", status: 200, see: /"id":/ },
     { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ employeeId: b("settled"), purpose: "CONFIRMATION", letter: "file", file: signedPdf() }), by: "admin", status: 200, see: /"id":/ },
     { method: "POST", url: () => "/api/employee-files", body: (b) => parts({ ask: b("letter-request"), purpose: "GENERAL", letter: "template", templateId: b("general-template") }), by: "hr", status: 200, see: /"id":/ },
@@ -982,8 +986,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "agreeToPapers", by: "student", page: "/me/papers", args: ({ b }) => [b("field-papers"), "Home words to agree to"] },
     { name: "takeBackPapers", by: "student", page: "/me/papers", args: ({ b }) => [b("field-papers")] },
   ],
-  [`${C}mandate-actions.ts`]: [ // switched on first, as that names the two job roles
-    { name: "switchFieldHiring", args: () => form({ on: "yes" }) },
+  [`${C}mandate-actions.ts`]: [ // the two job roles were made when the pages above were opened
     { name: "keepPaperWords", args: () => form({ words: "Home words to agree to", months: 6 }) },
     { name: "switchAskingPapers", args: () => form({ on: "yes" }) },
     { name: "keepPaperAsk", by: "hr", args: ({ t }) => form({ name: t, why: "x", when: "NO" }) },
@@ -1065,6 +1068,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "dropExitTask", args: ({ a, b }) => [a("exit2"), b("exit-task2c")] },
     { name: "releaseLetter", by: "hr", args: ({ b }) => [b("draft-letter")] },
     { name: "removeLetter", args: ({ b }) => [b("draft-letter2")] },
+    { name: "removeDocument", by: "hr", args: ({ b, t }) => form({ id: b("added-file"), employeeId: b("person"), reason: t }) },
     { name: "releaseLeaving", by: "hr", args: ({ b, t }) => form({ id: b("exit2"), reason: t }) },
     { name: "closeSignIn", by: "hr", args: ({ b }) => form({ id: b("exit2") }), want: /Closed\. They are signed out.*Still open/ },
     { name: "closeSignIn", args: ({ a, b }) => form({ id: a("exit2"), userId: b("leaver-other") }) },
@@ -1134,6 +1138,7 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "saveStructureItem", args: ({ a, b, t }) => form({ kind: "DEPARTMENT", id: a("department"), name: t, head: b("001") }) },
     { name: "giveNewManager", args: ({ a, b }) => form({ person: [`${a("person")} 7`], MANAGER: b("003"), startsOn: "2095-01-01", reason: "x" }) },
     { name: "giveNewManager", args: ({ a, b }) => form({ person: [`${b("person")} 8`], MANAGER: a("001"), startsOn: "2096-01-01", reason: "x" }) },
+    { name: "setPromotion", args: ({ b }) => [b("person"), 9, "2098-01-01", true] },
     { name: "rehireEmployee", args: ({ b }) => form({ id: b("boss"), version: 1, joinedOn: "2030-01-01" }), want: /no last day/ },
     { name: "saveHiredFrom", args: ({ a, b }) => form({ id: a("next"), version: 2, who: `${b("student2")}@example.test` }) },
     { name: "clearHiredFrom", args: ({ b }) => [b("next"), 3] },

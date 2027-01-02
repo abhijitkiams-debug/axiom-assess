@@ -132,21 +132,21 @@ export async function listJoining(v: Viewer, x: JoiningQuery): Promise<{ rows: J
 }
 
 const FILE_LABEL: Record<string, string> = { LETTER: "Offer letter", SIGNED: "Signed offer letter", APPOINTMENT: "Appointment letter", APPOINTMENT_SIGNED: "Signed appointment letter" };
-export type Papers = { offerId: string; title: string; joinOn: Day; files: { id: string; kind: string; label: string }[] };
+export type Papers = { offerId: string; title: string; joinOn: Day; acceptedAt: Date | null; signedAt: Date | null; files: { id: string; kind: string; label: string; at: Date }[] };
 /** The letters and documents that go with an employee's record, latest joining first. For HR who manage them, and for themself (FR-B13). */
 export async function filesOf(employeeId: string): Promise<Papers[]> {
   const offers = await prisma.offer.findMany({
     where: { employeeId }, orderBy: { createdAt: "desc" },
-    select: { id: true, live: true, versions: { select: { number: true, title: true, letterId: true, signedId: true } }, joining: { select: { joinOn: true, documents: true, letterId: true, signedId: true } },
-      files: { where: { data: { not: null } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, kind: true, documentId: true } } },
+    select: { id: true, live: true, versions: { select: { number: true, title: true, letterId: true, signedId: true, answeredAt: true } }, joining: { select: { joinOn: true, documents: true, letterId: true, signedId: true, signedAt: true } },
+      files: { where: { data: { not: null } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, kind: true, documentId: true, createdAt: true } } },
   });
   return offers.flatMap((o) => {
     const [v, j] = [o.versions.find((x) => x.number === o.live)!, o.joining];
     if (!j) return [];
     const shown = [v.letterId, v.signedId, j.letterId, j.signedId];
     const asked = new Map((j.documents as DocumentAsk[]).map((d) => [d.id, d.name]));
-    const files = o.files.filter((f) => f.kind === "DOCUMENT" || shown.includes(f.id)).map((f) => ({ id: f.id, kind: f.kind, label: FILE_LABEL[f.kind] ?? asked.get(f.documentId ?? "") ?? "Document" }));
-    return [{ offerId: o.id, title: v.title, joinOn: toDay(j.joinOn), files }];
+    const files = o.files.filter((f) => f.kind === "DOCUMENT" || shown.includes(f.id)).map((f) => ({ id: f.id, kind: f.kind, label: FILE_LABEL[f.kind] ?? asked.get(f.documentId ?? "") ?? "Document", at: f.createdAt }));
+    return [{ offerId: o.id, title: v.title, joinOn: toDay(j.joinOn), acceptedAt: v.answeredAt, signedAt: j.signedAt, files }];
   });
 }
 

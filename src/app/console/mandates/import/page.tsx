@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { HIRING_ROLES } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { COLUMNS, listMandateImports, mandateImport, neverRead, previewMandates, type Skipped } from "@/lib/field/import";
-import { MANDATE_KINDS } from "@/lib/field/lists";
-import { fieldOn } from "@/lib/field/reach";
+import { MANDATE_KINDS, readyField } from "@/lib/field/lists";
 import { companyToday, structureChoices } from "@/lib/people/access";
 import type { Actor } from "@/lib/people/changes";
 import { showDay } from "@/lib/people/fields";
@@ -27,9 +26,10 @@ type Import = NonNullable<Awaited<ReturnType<typeof mandateImport>>>;
 /** Mandates from a sheet (field-hiring FR-A3): upload, match, look it over, confirm, undo. */
 export default async function ImportMandates({ searchParams: s }: { searchParams: { id?: string } }) {
   const u = await requireRole(...HIRING_ROLES);
-  if (!(await fieldOn())) redirect("/console/mandates");
+  const today = await companyToday();
+  await readyField({ id: u.id, today });
   if (!s.id) return <Start />;
-  const b = await mandateImport(s.id), today = await companyToday();
+  const b = await mandateImport(s.id);
   if (!b || !(b.status in STEP)) notFound();
   const open = b.status === "MATCH" || b.status === "PREVIEW";
   return (

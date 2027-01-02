@@ -6,7 +6,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import { ended, FIELD_LABEL, KINDS, showDay, toDay, TYPE_LABEL, type Day, type EmploymentType, type Field, type Kind, type Past } from "./fields";
+import { ended, FIELD_LABEL, isDay, KINDS, PROMOTABLE, showDay, toDay, TYPE_LABEL, type Day, type EmploymentType, type Field, type Kind, type Past } from "./fields";
 
 export type Tx = Prisma.TransactionClient;
 /** Who is saving, and the company's date today (companyToday in access.ts). */
@@ -63,8 +63,10 @@ type NewRow = { field: Field; value: string | null; startsOn: Day; reason: strin
 async function addRow(tx: Tx, actor: Actor, employeeId: string, r: NewRow) {
   const clash = await tx.employmentChange.findFirst({ where: { employeeId, field: r.field, startsOn: new Date(r.startsOn), current: true }, select: { id: true } });
   if (clash && clash.id !== r.correctsId) throw new Refused(`${FIELD_LABEL[r.field]} already changes on ${showDay(r.startsOn)}. Correct that entry in the history instead.`);
+  // Corrected, a promotion is still one, unless it was corrected to nothing.
+  const promotion = r.value !== null && !!r.correctsId && (await tx.employmentChange.count({ where: { id: r.correctsId, promotion: true } })) > 0;
   await tx.employmentChange.create({
-    data: { employeeId, field: r.field, ...(await valueData(tx, employeeId, r.field, r.value)), startsOn: new Date(r.startsOn), reason: r.reason, createdById: actor.id, correctsId: r.correctsId },
+    data: { employeeId, field: r.field, ...(await valueData(tx, employeeId, r.field, r.value)), startsOn: new Date(r.startsOn), reason: r.reason, createdById: actor.id, correctsId: r.correctsId, promotion },
     select: { id: true },
   });
 }
@@ -217,9 +219,20 @@ export async function addEmployeeIn(tx: Tx, actor: Actor, x: NewEmployee): Promi
   return id;
 }
 
-export function changeValues(actor: Actor, id: string, version: number, x: { values: Values; startsOn: Day; reason: string }) {
+/** What someone joins with, or was brought in with, is where they start and not a promotion. */
+async function checkNotFirst(tx: Tx, id: string, day: Day) {
+  const on = new Date(day);
+  if (await tx.employee.count({ where: { id, OR: [{ knownFrom: on }, { periods: { some: { joinedOn: on } } }] } })) throw new Refused(`${showDay(day)} is the day they join or are first known here, so it can’t be a promotion.`);
+}
+
+/** What moves the job or the grade that day. */
+const movedOn = (employeeId: string, day: Day) => ({ employeeId, current: true, startsOn: new Date(day), field: { in: PROMOTABLE }, itemId: { not: null } });
+
+/** `promotion`: HR calls it one. Only the job and the grade are marked, and one of them has to move (employee-timeline FR-C1). */
+export function changeValues(actor: Actor, id: string, version: number, x: { values: Values; startsOn: Day; reason: string; promotion?: boolean }) {
   return peopleWrite(async (tx) => {
     await claim(tx, id, version);
+    if (x.promotion) await checkNotFirst(tx, id, x.startsOn);
     const saved: Field[] = [];
     for (const [field, value] of given(x.values)) {
       const now = await tx.employmentChange.findFirst({ where: { employeeId: id, field, current: true, startsOn: { lte: new Date(x.startsOn) } }, orderBy: { startsOn: "desc" } });
@@ -228,8 +241,24 @@ export function changeValues(actor: Actor, id: string, version: number, x: { val
       saved.push(field);
     }
     if (!saved.length) throw new Refused("That is already so on that date. Nothing was changed.");
+    if (x.promotion && !saved.some((f) => x.values[f] && PROMOTABLE.includes(f))) throw new Refused("A promotion changes the designation or the grade. Choose the new one, or take the tick away.");
+    // One promotion a day: whatever moves the job or the grade on a marked day belongs to it, also when saved apart.
+    const moved = movedOn(id, x.startsOn);
+    if (x.promotion || (await tx.employmentChange.count({ where: { ...moved, promotion: true } }))) await tx.employmentChange.updateMany({ where: moved, data: { promotion: true } });
     await check(tx, actor, id, x.startsOn);
-    await log(tx, actor, "change", id, { fields: saved, startsOn: x.startsOn });
+    await log(tx, actor, "change", id, { fields: saved, startsOn: x.startsOn, ...(x.promotion && { promotion: true }) });
+  });
+}
+
+/** Calls what moved on a day a promotion, or no longer: the job and the grade together (FR-C2). */
+export function markPromotion(actor: Actor, id: string, version: number, day: Day, yes: boolean) {
+  return peopleWrite(async (tx) => {
+    await claim(tx, id, version);
+    if (!isDay(day)) throw new Refused("There is no change of designation or grade on that day. Reload the page.");
+    if (yes) await checkNotFirst(tx, id, day);
+    const { count } = await tx.employmentChange.updateMany({ where: movedOn(id, day), data: { promotion: yes } });
+    if (!count) throw new Refused("There is no change of designation or grade on that day. Reload the page.");
+    await log(tx, actor, "promotion", id, { startsOn: day, promotion: yes });
   });
 }
 

@@ -21,7 +21,7 @@ const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database 
 const NOW = "2027-02-10", HEMA = { id: "hema", role: "HR" as const }, RAVI = { id: "ravi", role: "RECRUITER" as const }, SARA = { id: "sara", role: "RECRUITER" as const };
 let d: Awaited<ReturnType<typeof peopleDb>>;
 const t = (name: string, fn: () => Promise<void>) => test(name, opts, () => asHome(fn));
-before(async () => { if (hasTestDb) { d = await peopleDb(); await fieldBasics(d.query); await d.query(`INSERT INTO "Setting"(key, value, "updatedAt") VALUES ('field.on', 'true', now())`); await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "entityIds", "locationIds", "grantedById", "updatedAt") VALUES ('hema', true, '{}', '{}', 'admin', now())`); } });
+before(async () => { if (hasTestDb) { d = await peopleDb(); await fieldBasics(d.query); await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "entityIds", "locationIds", "grantedById", "updatedAt") VALUES ('hema', true, '{}', '{}', 'admin', now())`); } });
 after(async () => { await d?.close(); });
 
 const hr = (today = NOW) => viewerFor({ id: "admin", role: "SUPER_ADMIN", email: null }, today);

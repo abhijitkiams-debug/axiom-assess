@@ -2,7 +2,9 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { findPeople, managerChoices, mayManage, pickLabel, structureChoices, type Person, type Viewer } from "@/lib/people/access";
 import { findEntry, reportsTo } from "@/lib/people/record";
-import { addDays, ALWAYS, COLUMN, FIELD_LABEL, FIELDS, showDay, toDay, type Field as FieldName } from "@/lib/people/fields";
+import { isId } from "@/lib/access";
+import { WHAT } from "@/lib/people/documents";
+import { addDays, ALWAYS, COLUMN, FIELD_LABEL, FIELDS, isDay, showDay, toDay, type Field as FieldName } from "@/lib/people/fields";
 import ChangeForm from "@/components/ChangeForm";
 import { ManagerList, ValueInput } from "@/components/EmployeeFields";
 import { ActionForm, Submit } from "@/components/forms";
@@ -13,16 +15,16 @@ import { probationOf } from "@/lib/exit/probation";
 import { EXIT_KINDS, VIEWS } from "@/lib/exit/words";
 import { listTemplates } from "@/lib/offers/templates";
 import { changeEmployee, correctEntry, moveTeam, rehireEmployee, saveEmployeeDetails } from "../../employee-actions";
-import { decideProbation, startExit, startProbation } from "../../exit-actions";
+import { decideProbation, removeDocument, startExit, startProbation } from "../../exit-actions";
 
-const PANELS = ["change", "details", "exit", "probation", "letter", "write", "rehire", "team", "correct"] as const;
+const PANELS = ["change", "details", "exit", "probation", "letter", "write", "promotion", "add", "off", "rehire", "team", "correct"] as const;
 type PanelName = (typeof PANELS)[number];
 export const isPanel = (x: unknown): x is PanelName => (PANELS as readonly unknown[]).includes(x);
 
 const Why = ({ value }: { value?: string }) => <Field label="Why"><input name="reason" className="input" maxLength={300} defaultValue={value} required /></Field>;
 
 /** One thing at a time, opened above the record. `period` is the latest one, which is what details and probation belong to. */
-export default async function Panel({ panel, person: p, period, version, viewer, entry, base }: { panel: PanelName; person: Person; period: { joinedOn: Date }; version: number; viewer: Viewer; entry?: string; base: string }) {
+export default async function Panel({ panel, person: p, period, version, viewer, entry, on, file, base }: { panel: PanelName; person: Person; period: { joinedOn: Date }; version: number; viewer: Viewer; entry?: string; /** A promotion's day. */ on?: string; file?: string; base: string }) {
   const { today } = viewer;
   const needsChoices = panel === "change" || panel === "rehire" || panel === "correct" || panel === "team";
   const [items, people] = needsChoices ? await Promise.all([structureChoices(), managerChoices(viewer)]) : [{}, []];
@@ -123,6 +125,51 @@ export default async function Panel({ panel, person: p, period, version, viewer,
           <LetterChoice templates={await listTemplates("GENERAL")} purpose="GENERAL" source="their record today" />
           <p className="mt-3 text-sm text-ink-500">Only HR sees it until you release it. Read it first.</p>
         </OfferUpload>
+      </Card>
+    );
+  }
+
+  if (panel === "promotion") {
+    const marked = isDay(on) && (await prisma.employmentChange.count({ where: { employeeId: p.id, startsOn: new Date(on), current: true, promotion: true } })) > 0;
+    if (!marked) return <Card title="Make a promotion letter" action={cancel} className="mb-6"><p className="text-sm text-ink-700">That change isn’t marked as a promotion. Mark it on the timeline first.</p></Card>;
+    return (
+      <Card title={`Make a letter for the promotion on ${showDay(on)}`} action={cancel} className="mb-6">
+        <OfferUpload url="/api/employee-files" hidden={{ employeeId: p.id, purpose: "PROMOTION", promotedOn: on }} button="Make letter" to={`${base}?saved=1`}>
+          <LetterChoice templates={await listTemplates("PROMOTION")} purpose="PROMOTION" source="their record from that day" />
+          <p className="mt-3 text-sm text-ink-500">Only HR sees it until you release it. Read it first.{on > today && ` They don’t see this promotion before ${showDay(on)}. If you release the letter now, it tells them.`}</p>
+        </OfferUpload>
+      </Card>
+    );
+  }
+
+  if (panel === "add") {
+    return (
+      <Card title="Add a document" action={cancel} className="mb-6">
+        <p className="mb-5 text-sm text-ink-500">For letters and papers from before Axiom, or from elsewhere.</p>
+        <OfferUpload url="/api/employee-files" hidden={{ employeeId: p.id }} button="Add document" to={`${base}?saved=1`}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="What it is"><select name="what" className="input" defaultValue="" required><option value="">Choose</option>{Object.entries(WHAT).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></Field>
+            <Field label="Its day" hint="The date on the document."><input name="day" type="date" className="input" min="1950-01-01" max={today} required /></Field>
+            <Field label="Name (for “Something else”)"><input name="name" className="input" maxLength={80} autoComplete="off" /></Field>
+            <Field label="PDF, JPG or PNG, up to 5 MB"><input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png" className="block w-full text-sm" required /></Field>
+          </div>
+          <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" name="seen" value="1" className="h-4 w-4 accent-brand-600" />They can see it</label>
+        </OfferUpload>
+      </Card>
+    );
+  }
+
+  if (panel === "off") {
+    const doc = isId(file) ? await prisma.employeeFile.findFirst({ where: { id: file, employeeId: p.id, added: true }, select: { name: true } }) : null;
+    if (!doc) return <Card title="Take a document off" action={cancel} className="mb-6"><p className="text-sm text-ink-700">That document was not found. It may be off already.</p></Card>;
+    return (
+      <Card title={`Take “${doc.name}” off`} action={cancel} className="mb-6">
+        <ActionForm action={removeDocument}>
+          <input type="hidden" name="id" value={file} /><input type="hidden" name="employeeId" value={p.id} />
+          <p className="mb-4 text-sm text-ink-700">Take this document off {p.name}’s record? The file is deleted. This can’t be undone.</p>
+          <div className="max-w-md"><Why /></div>
+          <div className="mt-4"><Submit className="btn-danger">Take it off</Submit></div>
+        </ActionForm>
       </Card>
     );
   }

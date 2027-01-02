@@ -21,7 +21,6 @@ before(async () => {
   if (!hasTestDb) return;
   d = await peopleDb();
   await fieldBasics(d.query);
-  await d.query(`INSERT INTO "Setting"(key, value, "updatedAt") VALUES ('field.on', 'true', now())`);
   await d.query(`INSERT INTO "FieldItem"(id, kind, name) VALUES ('hands', 'AGENCY', 'Hands Agency')`);
   await asHome(async () => {
     const v = await viewerFor({ id: "admin", role: "SUPER_ADMIN", email: null }, NOW);

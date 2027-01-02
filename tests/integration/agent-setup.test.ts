@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { agentSetup, agreeWords, answeredBy, answerers, candidateWords, kindsOn, mayAgent, nameAnswerers, startAgent, stopAgent, switchKind } from "../../src/lib/agent/setup";
 import { MAY_WRITE } from "../../src/lib/agent/words";
 import { prisma } from "../../src/lib/db";
-import { switchField } from "../../src/lib/field/lists";
 import { papersOf, sayYes } from "../../src/lib/field/papers";
 import { consentFor, consentGiven } from "../../src/lib/openings/apply";
 import type { SessionUser } from "../../src/lib/session";
@@ -81,7 +80,7 @@ t("it can't be switched on without two people, a company name and a web address 
   assert.deepEqual([s.on, s.since], [true, NOW]);
 });
 
-t("each kind by itself: candidates' wait for the lawyer's yes, field hiring's for field hiring", async () => {
+t("each kind by itself: candidates' wait for the lawyer's yes", async () => {
   for (const x of [MEERA, HARI]) await refused(switchKind(x, "policies", true, NOW), /not found/);
   await refused(switchKind(HEMA, "pay" as never, true, NOW), /not found/);
   await switchKind(HEMA, "policies", true, NOW); await switchKind(HEMA, "policies", true, NOW); await switchKind(HEMA, "mandates", true, NOW);
@@ -90,11 +89,7 @@ t("each kind by itself: candidates' wait for the lawyer's yes, field hiring's fo
   await agreeWords(ACTOR, true, NOW);
   await switchKind(HEMA, "documents", true, NOW); await switchKind(HEMA, "expiring", true, NOW);
   assert.deepEqual(await kindsOn(), ["policies", "documents", "mandates", "expiring"]);
-  // Field hiring goes off, or the lawyer's yes is taken back: those kinds rest, and the others go on.
-  await w.query(`UPDATE "Setting" SET value = 'false' WHERE key = 'field.on'`);
-  assert.deepEqual(await kindsOn(), ["policies", "documents"]);
-  await refused(switchKind(HEMA, "stages", true, NOW), /field hiring/);
-  await switchField(ACTOR, true);
+  // The lawyer's yes is taken back: those kinds rest, and the others go on.
   await agreeWords(ACTOR, false, NOW);
   assert.deepEqual(await kindsOn(), ["policies", "mandates"]);
   await switchKind(ADMIN, "mandates", false, NOW);

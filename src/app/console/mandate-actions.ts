@@ -8,13 +8,12 @@ import { prisma } from "@/lib/db";
 import { listed, MAY_REQUIRE } from "@/lib/field/details";
 import { answerException, askException } from "@/lib/field/exceptions";
 import { addNames, cancelMandates, confirmMandates, matchMandates, startMandates, undoMandates } from "@/lib/field/import";
-import { retireFieldItem, saveFieldItem, setRequired, setStageDays, switchField, type ListKind, type MandateKind } from "@/lib/field/lists";
+import { retireFieldItem, saveFieldItem, setRequired, setStageDays, type ListKind, type MandateKind } from "@/lib/field/lists";
 import { assignMandates, cancelMandate, changeMandate, createMandate, holdMandate, type MandateInput, type Priority } from "@/lib/field/mandates";
 import { makePack, pickFrom } from "@/lib/field/packs";
 import { savePaperAsk, savePaperWords, switchPapers } from "@/lib/field/paper-list";
 import { answerPaper, openNumbers, saveNumbers } from "@/lib/field/papers";
 import { decidePerson, lastSalary, savePerson } from "@/lib/field/people";
-import { fieldOn } from "@/lib/field/reach";
 import { WAITS } from "@/lib/field/stage";
 import { recordVisit, removeVisit, replace } from "@/lib/field/visits";
 import { signInMessage } from "@/lib/openings/messages";
@@ -41,10 +40,7 @@ async function stay(roles: readonly Role[], work: (u: SessionUser, actor: Actor)
   revalidatePath("/console", "layout"); // the dashboard and the menu too
   return done;
 }
-const hr = (work: (actor: Actor, u: SessionUser) => Promise<ActionResult>) => stay(HIRING_ROLES, async (u, actor) => {
-  if (!(await fieldOn())) throw new Refused("Field hiring is switched off.");
-  return work(actor, u);
-});
+const hr = (work: (actor: Actor, u: SessionUser) => Promise<ActionResult>) => stay(HIRING_ROLES, (u, actor) => work(actor, u));
 async function then(work: (actor: Actor) => Promise<string>): Promise<ActionResult> {
   let to = "";
   const r = await hr(async (actor) => { to = await work(actor); return undefined; });
@@ -202,9 +198,6 @@ export async function makeAuditPack(_: ActionResult, f: FormData): Promise<Actio
   });
   if (r?.error) return r;
   redirect("/console/packs?made=1");
-}
-export async function switchFieldHiring(_: ActionResult, f: FormData): Promise<ActionResult> {
-  return stay(["SUPER_ADMIN"], async (_u, actor) => { const on = f.get("on") === "yes"; await switchField(actor, on); return { ok: true, message: on ? "Field hiring is on." : "Field hiring is off." }; });
 }
 
 /* ------------------------------ From a sheet ------------------------------ */

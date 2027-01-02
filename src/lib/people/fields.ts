@@ -7,6 +7,8 @@ export const FIELDS = [...KINDS, "MANAGER", "EMPLOYMENT_TYPE"] as const;
 export type Field = (typeof FIELDS)[number];
 /** What everyone has. The first two also decide which HR user looks after them. */
 export const ALWAYS: Field[] = ["LEGAL_ENTITY", "LOCATION", "EMPLOYMENT_TYPE"];
+/** What a promotion moves: one of these, or both. */
+export const PROMOTABLE: Field[] = ["DESIGNATION", "GRADE"];
 
 export const FIELD_LABEL: Record<Field, string> = {
   LEGAL_ENTITY: "Legal entity", LOCATION: "Location", DEPARTMENT: "Department", GRADE: "Grade", DESIGNATION: "Designation", COST_CENTRE: "Cost centre",

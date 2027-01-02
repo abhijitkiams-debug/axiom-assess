@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { isHiringAdmin, MANDATE_ROLES } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { fieldLists, MANDATE_KINDS } from "@/lib/field/lists";
@@ -28,12 +29,7 @@ const query = (f: MandateFilter) => ({ q: f.q, status: f.status === "OPEN" ? "" 
 /** Every mandate the reader has, and first who in them has waited too long (field-hiring FR-A2, FR-A4). A recruiter's first page. */
 export default async function Mandates({ searchParams: s }: { searchParams: Record<string, string | string[] | undefined> }) {
   const u = await requireRole(...MANDATE_ROLES), reach = await reachOf(u), hr = isHiringAdmin(u);
-  if (!reach) return (
-    <>
-      <PageHeader title="Mandates" />
-      <Empty title="Field hiring is switched off" body={u.role === "SUPER_ADMIN" ? "Switch it on in Settings to open mandates and give them to recruiters." : "A Company Admin switches it on in Settings."} action={u.role === "SUPER_ADMIN" && <Link href="/console/settings" className="btn-outline">Settings</Link>} />
-    </>
-  );
+  if (!reach) notFound();
   const today = await companyToday(), f = mandateFilter(s), q = query(f), asked = Object.values(q).some(Boolean);
   const [list, late, items, people, papers] = await Promise.all([listMandates(u, f, today), latePeople(reach, today), fieldLists(), hr ? assignees() : [], paperSetup()]);
   const { rows, total } = list ?? { rows: [], total: 0 }, shown = s.people === "all" ? late : late.slice(0, FEW);

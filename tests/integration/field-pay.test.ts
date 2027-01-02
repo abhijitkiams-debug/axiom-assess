@@ -30,7 +30,6 @@ before(async () => {
   if (!hasTestDb) return;
   d = await peopleDb();
   await fieldBasics(d.query);
-  await d.query(`INSERT INTO "Setting"(key, value, "updatedAt") VALUES ('field.on', 'true', now())`);
   await d.query(`INSERT INTO "User"(id, name, role, "passwordHash", email) VALUES ('blrhr', 'Blr', 'HR', 'x', 'blr@example.test')`);
   await d.query(`INSERT INTO "EmployeeAccess"("userId", everyone, "entityIds", "locationIds", "grantedById", "updatedAt") VALUES ('hema', true, '{}', '{}', 'admin', now()), ('blrhr', false, '{}', '{blr}', 'admin', now())`);
   const viewer = (id: string, role: "SUPER_ADMIN" | "HR") => asHome(() => viewerFor({ id, role, email: null }, TODAY));
@@ -155,7 +154,7 @@ test("only whoever may see the offer reads it, never the person themself, and ea
   await prisma.employee.delete({ where: { id: "hema-e" } });
   await refused(savePay(blr, id, await at(id), PAY), /not found/i);
   assert.equal(await opened(), 1, "a refusal opens nothing");
-  const log = JSON.stringify(await prisma.auditLog.findMany());
+  const log = JSON.stringify(await prisma.auditLog.findMany({ omit: { id: true, actorId: true, entityId: true, createdAt: true } })); // an id or a time may hold these digits
   for (const amount of ["18437", "4219", "1873", "8.37", "18,437"]) assert.ok(!log.includes(amount), `${amount} in the log`);
   const told = (await offerHistory((await findOffer(asha, id))!)).map((l) => l.text);
   assert.ok(told.includes("Salary recorded") && told.includes("Opened the salary"), told.join("; "));
@@ -165,7 +164,7 @@ test("the person's own offer, the list of columns and the appointment letter giv
   const { id, who } = await make();
   await savePay(hema, id, 1, PAY);
   await send(id);
-  const seen = JSON.stringify(await candidateOffer(who, TODAY));
+  const seen = JSON.stringify(await candidateOffer(who, TODAY)).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, ""); // a random id may spell "fee"
   assert.ok(!/pay|terms|apart|fee|tds/i.test(seen), seen);
   await onPaper(id);
   const employee = await joined(hema, id, await at(id), { number: "F-1", workEmail: null });

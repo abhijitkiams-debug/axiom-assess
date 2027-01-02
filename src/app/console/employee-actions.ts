@@ -6,7 +6,7 @@ import { isId } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { companyToday, findPeople, findPerson, managerFrom, mayManage, pickLabel, setEmployeeAccess, type Person, type Viewer } from "@/lib/people/access";
 import {
-  addEmployee, changeValues, correctChange, editDetails, giveManager, moveReports, openPrivate, Refused, rehire, retireItem, saveItem, savePrivate, Stale, undoChange,
+  addEmployee, changeValues, correctChange, editDetails, giveManager, markPromotion, moveReports, openPrivate, Refused, rehire, retireItem, saveItem, savePrivate, Stale, undoChange,
   type Private, type Values,
 } from "@/lib/people/changes";
 import { ALWAYS, FIELD_LABEL, FIELDS, isKind, NUMBER_RULE, showDay, type Field } from "@/lib/people/fields";
@@ -93,8 +93,20 @@ export async function changeEmployee(_: ActionResult, f: FormData): Promise<Acti
     const p = await mine(v, f.get("id"));
     const values = await valuesOf(v, f);
     if (Object.values(values).every((x) => x === undefined)) throw new Refused("Choose what changes.");
-    await changeValues(actor, p.id, version(f), { values, startsOn: day(f, "startsOn", "the date it starts"), reason: reason(f) });
+    await changeValues(actor, p.id, version(f), { values, startsOn: day(f, "startsOn", "the date it starts"), reason: reason(f), promotion: f.get("promotion") === "1" });
     return done(v, p.id);
+  });
+}
+
+/** Calls what moved on that day a promotion, or no longer. */
+export async function setPromotion(id: string, atVersion: number, on: string, yes: boolean): Promise<ActionResult> {
+  const { viewer: v, actor } = await requirePeople();
+  return answer(v, async () => {
+    const p = await mine(v, id);
+    if (!Number.isInteger(atVersion)) throw new Refused("That entry was not found. Reload the page.");
+    await markPromotion(actor, p.id, atVersion, String(on), yes === true);
+    for (const path of ["/console/employees", "/my"]) revalidatePath(path, "layout");
+    return { ok: true, message: "Saved." };
   });
 }
 

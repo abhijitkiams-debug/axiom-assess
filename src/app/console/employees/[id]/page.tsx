@@ -11,34 +11,38 @@ import { COLUMN, FIELD_LABEL, FIELDS, isDay, showDay, STATUS_LABEL, toDay, TYPE_
 import { ActionButton } from "@/components/forms";
 import { filesOf } from "@/lib/offers/joining";
 import AskedPapers from "@/components/AskedPapers";
+import MyTimeline from "@/components/MyTimeline";
 import Opened from "@/components/Opened";
-import Papers from "@/components/Papers";
 import PrivateDetails from "@/components/PrivateDetails";
-import { Badge, Card, cx, PageHeader, peopleTone } from "@/components/ui";
+import { Badge, Card, PageHeader, peopleTone } from "@/components/ui";
 import { undoEntry } from "../../employee-actions";
 import { exitsOf } from "@/lib/exit/exits";
-import { lettersOf } from "@/lib/exit/letters";
 import { probationOf } from "@/lib/exit/probation";
 import { hadBy, heldBy } from "@/lib/desks/assets";
-import { ExitsCard, HiringCard, ItemsCard, LettersCard, ProbationCard, SignInCard } from "./Cards";
+import { documentsOf, missingFor } from "@/lib/people/documents";
+import { storyOf } from "@/lib/people/story";
+import { ExitsCard, HiringCard, ItemsCard, ProbationCard, SignInCard } from "./Cards";
 import Panel, { isPanel } from "./Panel";
+import { DocumentsCard, StoryCard } from "./Story";
 
 export const dynamic = "force-dynamic";
 
 const show = (d: Date | null) => showDay(d && toDay(d));
 
-export default async function Employee({ params, searchParams: s }: { params: { id: string }; searchParams: { on?: string; do?: string; entry?: string; saved?: string; joined?: string } }) {
+export default async function Employee({ params, searchParams: s }: { params: { id: string }; searchParams: { on?: string; do?: string; entry?: string; file?: string; show?: string; saved?: string; joined?: string } }) {
   const { viewer, user } = await requirePeople();
   const now = await findPerson(viewer, params.id);
   if (!now) notFound();
   const { today } = viewer;
   const full = seen(viewer, now) === "full"; // HR who only manages this person sees their work today, like any manager
+  const manage = mayManage(viewer, now);
 
-  const on = isDay(s.on) ? s.on : today;
+  const plans = now.id !== viewer.employeeId; // nobody reads ahead on their own record
+  const on = isDay(s.on) && s.do !== "promotion" && (plans || s.on <= today) ? s.on : today; // there it is the promotion's day
   const [p, { version, periods, knownFrom, candidateId }, history] = await Promise.all([
     on === today ? now : personOn(now.id, on),
     prisma.employee.findUniqueOrThrow({ where: { id: now.id }, select: { version: true, candidateId: true, knownFrom: true, periods: { orderBy: { joinedOn: "desc" } } } }),
-    full ? historyOf(now.id, today) : [],
+    manage ? historyOf(now.id, today) : [],
   ]);
   const used = [p, now].flatMap((x) => FIELDS.map((f) => x[COLUMN[f]])).filter((x): x is string => !!x);
   const agencyId = periods.find((x) => x.joinedOn.getTime() === p.joinedOn.getTime())?.employerId;
@@ -50,21 +54,21 @@ export default async function Employee({ params, searchParams: s }: { params: { 
   ]);
   const structure = new Map(items.map((i) => [i.id, i.name]));
   const value = (f: Field) => (f === "MANAGER" ? manager?.name : f === "EMPLOYMENT_TYPE" ? p.employmentType && TYPE_LABEL[p.employmentType] : structure.get(p[COLUMN[f]] ?? ""));
-  const manage = mayManage(viewer, now);
   const latest = periods[0];
   const back = now.status === "left" && latest.joinedOn > now.joinedOn; // already rehired, from a later date
   const gone = now.status === "left" && !back;
-  const [exits, probation, letters] = manage ? await Promise.all([exitsOf(now.id), probationOf(now.id), lettersOf(now.id, false)]) : [[], null, []];
-  const papers = manage ? await papersOfEmployee(user, now.id) : [], stopped = await noNewCases(papers.map((x) => x.id), today);
+  const own = viewer.selves.includes(now.id);
+  const [exits, probation, papers] = manage ? await Promise.all([exitsOf(now.id), probationOf(now.id), papersOfEmployee(user, now.id)]) : [[], null, []];
+  const docs = manage ? await documentsOf(now.id, "hr", papers) : [], stopped = await noNewCases(papers.map((x) => x.id), today);
   const exit = exits.find((x) => x.open && x.joinedOn.getTime() === latest.joinedOn.getTime());
+  const works = (now.status === "active" || now.status === "notice") && !latest.employerId; // an agency's people get their letters from the agency
   const panel = manage && isPanel(s.do) ? s.do : null;
-  const From = panel === "probation" || panel === "letter" || panel === "write" ? Opened : Fragment; // opened from a card further down
+  const From = panel && ["probation", "letter", "write", "promotion", "add", "off"].includes(panel) ? Opened : Fragment; // opened from a card further down
   const base = `/console/employees/${now.id}`;
   const planned = history.filter((g) => g.state === "planned").reverse();
   // Moved in from another system: before the first thing we were told, we say so rather than guess.
   const unknown = knownFrom && on < toDay(knownFrom) ? "Not known here" : "—";
-  const first = history.filter((g) => g.state === "past" || g.state === "planned").at(-1)?.startsOn;
-  const before = knownFrom && first && first > toDay(periods[periods.length - 1].joinedOn) ? first : null;
+  const itemsCard = <ItemsCard held={held.get(now.id) ?? []} before={had.filter((h) => h.until && !held.get(now.id)?.some((x) => x.id === h.id && x.since === h.from))} link={viewer.scope === "all"} />;
   return (
     <>
       <PageHeader
@@ -80,10 +84,10 @@ export default async function Employee({ params, searchParams: s }: { params: { 
           </>
         }
       />
-      {s.saved && !panel && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
+      {s.saved && !panel && <Opened><p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p></Opened>}
       {s.joined && !panel && <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{now.name} has joined. Next, give them a sign-in below. Their appointment letter is on the offer.</p>}
-      {viewer.selves.includes(now.id) &&<p className="mb-6 text-sm text-ink-500">This is your own record. Someone else has to change it.</p>}
-      {panel && <From key={`${panel} ${s.entry ?? ""}`}><Panel panel={panel} person={now} period={latest} version={version} viewer={viewer} entry={s.entry} base={base} /></From>}
+      {own && <p className="mb-6 text-sm text-ink-500">This is your own record. Someone else has to change it. {now.id === viewer.employeeId && <Link href="/my/documents" className="font-semibold text-brand-700 hover:underline">All your documents</Link>}</p>}
+      {panel && <From key={`${panel} ${s.entry ?? s.file ?? ""}`}><Panel panel={panel} person={now} period={latest} version={version} viewer={viewer} entry={s.entry} on={s.on} file={s.file} base={base} /></From>}
 
       {planned.length > 0 && (
         <Card title="Planned" className="mb-6" pad={false}>
@@ -91,14 +95,14 @@ export default async function Employee({ params, searchParams: s }: { params: { 
             {planned.flatMap((g) => g.lines.map((l) => (
               <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                 <span><span className="font-semibold">{showDay(g.startsOn)}</span> {FIELD_LABEL[l.field]}: {l.from && `${l.from} to `}{l.to ?? "none"}</span>
-                {manage && <ActionButton action={undoEntry.bind(null, now.id, version, l.id)} confirm="Undo this planned change? It stays in the history.">Undo<span className="sr-only"> {FIELD_LABEL[l.field]} on {showDay(g.startsOn)}</span></ActionButton>}
+                <ActionButton action={undoEntry.bind(null, now.id, version, l.id)} confirm="Undo this planned change? It stays on the timeline.">Undo<span className="sr-only"> {FIELD_LABEL[l.field]} on {showDay(g.startsOn)}</span></ActionButton>
               </li>
             )))}
           </ul>
         </Card>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
         <Card title={on === today ? "Work" : `Work on ${showDay(on)}`}>
           <form className="mb-5 flex items-end gap-2">
             <label className="min-w-0 flex-1"><span className="label">As of</span><input key={on} type="date" name="on" defaultValue={on} className="input" /></label>
@@ -112,48 +116,28 @@ export default async function Employee({ params, searchParams: s }: { params: { 
             <Row label="Work email">{now.workEmail ?? "—"}</Row>
             <Row label="Joined">{show(p.joinedOn)}</Row>
             {employer && <Row label="Employed by">{employer}, an agency (off-role)</Row>}
-            {full && p.noticeFrom && <Row label="Notice from">{show(p.noticeFrom)}</Row>}
-            {full && p.lastDay && <Row label="Last day">{show(p.lastDay)}</Row>}
-            {full && p.lastDay && <Row label="Why">{periods.find((x) => x.joinedOn.getTime() === p.joinedOn.getTime())?.reason ?? "—"}</Row>}
-            {full && periods.length > 1 && <Row label="All periods">{periods.map((x) => <div key={x.id}>{x.lastDay ? `${show(x.joinedOn)} to ${show(x.lastDay)}` : `From ${show(x.joinedOn)}`}</div>)}</Row>}
+            {manage && p.noticeFrom && <Row label="Notice from">{show(p.noticeFrom)}</Row>}
+            {manage && p.lastDay && <Row label="Last day">{show(p.lastDay)}</Row>}
+            {manage && p.lastDay && <Row label="Why">{periods.find((x) => x.joinedOn.getTime() === p.joinedOn.getTime())?.reason ?? "—"}</Row>}
+            {manage && periods.length > 1 && <Row label="All periods">{periods.map((x) => <div key={x.id}>{x.lastDay ? `${show(x.joinedOn)} to ${show(x.lastDay)}` : `From ${show(x.joinedOn)}`}</div>)}</Row>}
           </dl>
         </Card>
 
-        {full && <Card title="History">
-          <ol className="space-y-5">
-            {history.map((g, i) => {
-              const dropped = g.state === "corrected" || g.state === "undone";
-              return (
-                <li key={i} className="text-sm">
-                  <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{showDay(g.startsOn)}</span>{g.state !== "past" && <Badge tone={g.state === "planned" ? "brand" : "gray"}>{{ planned: "Planned", corrected: "Corrected since", undone: "Undone" }[g.state]}</Badge>}</div>
-                  <ul className="mt-1">
-                    {g.lines.map((l) => (
-                      <li key={l.id} className="flex items-baseline justify-between gap-3 py-0.5">
-                        <span className={cx("min-w-0 break-words", dropped && "text-ink-500 line-through")}>{FIELD_LABEL[l.field]}: {l.from && `${l.from} to `}{l.to ?? "none"}</span>
-                        {manage && !dropped && <Link href={`${base}?do=correct&entry=${l.id}`} className="shrink-0 text-xs font-semibold text-brand-600 hover:underline">Correct<span className="sr-only"> {FIELD_LABEL[l.field]} from {showDay(g.startsOn)}</span></Link>}
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-0.5 break-words text-xs text-ink-500">{g.reason} · {g.by}</p>
-                </li>
-              );
-            })}
-          </ol>
-          {before && <p className="mt-5 text-sm text-ink-500">Before {showDay(before)}: not known here.</p>}
-          {history.length === 0 && <p className="text-sm text-ink-500">Nothing is recorded yet.</p>}
-        </Card>}
-        <ItemsCard held={held.get(now.id) ?? []} before={had.filter((h) => h.until && !held.get(now.id)?.some((x) => x.id === h.id && x.since === h.from))} link={viewer.scope === "all"} />
+        {manage && <div role="group" aria-label="Timeline" data-stay tabIndex={-1} className="min-w-0 focus:outline-none lg:row-span-2"><StoryCard id={now.id} version={version} entries={await storyOf(now.id, today, "hr")} show={s.show} letters={works} base={base} /></div>}
+        {manage && <div role="group" aria-label="Documents" data-stay tabIndex={-1} className="min-w-0 focus:outline-none"><DocumentsCard docs={docs} missing={await missingFor(now, docs)} works={works} offers={await filesOf(now.id)} base={base} /></div>}
+        {/* On their own record HR reads what anyone reads on theirs: no remarks, and no plans. */}
+        {own && <MyTimeline id={now.id} today={today} joinsOn={toDay(latest.joinedOn)} />}
+        {!manage && itemsCard}
       </div>
 
       {manage && (
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+          {itemsCard}
           <SignInCard person={now} base={base} />
           <HiringCard person={now} candidateId={candidateId} version={version} />
-          {/* An agency's people get their probation and letters from the agency. Whatever we gave them while they were ours stays. */}
-          <ProbationCard probation={probation} letters={letters.filter((l) => l.purpose === "CONFIRMATION")} leaving={!!latest.lastDay || !!exit || !!latest.employerId} today={today} base={base} />
-          <LettersCard letters={letters.filter((l) => l.purpose === "GENERAL")} works={(now.status === "active" || now.status === "notice") && !latest.employerId} base={base} />
+          {/* An agency's people get their probation and letters from the agency. */}
+          <ProbationCard probation={probation} leaving={!!latest.lastDay || !!exit || !!latest.employerId} today={today} base={base} />
           <ExitsCard exits={exits} />
-          <Papers papers={await filesOf(now.id)} hr />
           {papers.map((x) => <AskedPapers key={x.id} p={x} today={today} title="Papers from their mandate" />)}
         </div>
       )}

@@ -696,3 +696,23 @@ Remaining:
 - Somebody who takes back their number after WhatsApp was opened may still get that message.
 
 Status: independent reviews done (security, code); what they found is in specs/features/agent-chases/REVIEW.md. The fixes were reviewed by nobody but the author.
+
+## 2027-01-02: Release 31: people read more about themselves, HR adds files, field hiring without a switch
+
+Change: one timeline and one list of documents, for HR and for the person; HR adds documents from before Axiom; promotion letters (employee-timeline SPEC, approved by the owner 2027-01-02). Field hiring has no switch (field-hiring-always-on SPEC, approved the same day).
+
+| Threat | Mitigation |
+|---|---|
+| People read what was only meant for HR | Their version is made on the server without reasons, names of who recorded it, corrections, plans or the manager's view. A test plants a remark in each and searches for it. HR on their own record gets the same version |
+| A letter reaches someone too early, or the wrong person | An added document is HR's alone until released, and can be taken off. A promotion letter can't go out once its change was corrected, unmarked or undone |
+| A harmful file is added | The type is read from the content: PDF, JPG or PNG, 5 MB. Sealed (ADR-008), always a download, 100 a person, limited in number per minute |
+| Somebody opens another's file by its address | HR in scope and the person once released; anyone else gets 404. Logged first |
+| HR rewrites the past | The history still refuses it. Only the mark "promotion" can change, and each time is in the log |
+| One company sees another | No new table; the company lock covers the new columns. The two-company test covers each new page, route and action |
+| Without the switch more people see field hiring | Who may do what is unchanged: HR, and recruiters their own mandates. Papers and the agent stay off |
+
+Remaining:
+- Files aren't scanned for viruses. They are served as downloads only.
+- Axiom can't tell whether an added letter is about the right person; HR has to look.
+
+Status: independent reviews done (security, code); what they found is in specs/features/employee-timeline/REVIEW.md. The fixes were reviewed by nobody but the author.

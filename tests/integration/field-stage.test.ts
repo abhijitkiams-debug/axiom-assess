@@ -10,7 +10,7 @@ import { hasTestDb } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
-before(async () => { if (hasTestDb) { d = await peopleDb(); await fieldBasics(d.query); await d.query(`INSERT INTO "Setting"(key, value, "updatedAt") VALUES ('field.on', 'true', now())`); } });
+before(async () => { if (hasTestDb) { d = await peopleDb(); await fieldBasics(d.query); } });
 after(async () => { await d?.close(); });
 const at = async (id: string) => { const [r] = await prisma.$queryRaw<{ stage: string; roundId: string | null; since: string }[]>`SELECT s.stage, s."roundId", s.since FROM (${staged("Asia/Kolkata")}) s WHERE s."id" = ${`${id}a`}`; return r && [r.stage, r.roundId, r.since]; };
 const as = (id: string, role: string) => reachOf({ id, role } as never);
@@ -50,9 +50,6 @@ test("HR sees all, a recruiter those assigned to them, and nobody else anything"
   assert.deepEqual(await seen(await as("ravi", "RECRUITER")), [ravis]);
   assert.deepEqual(await seen(await as("sara", "RECRUITER")), [saras]);
   for (const role of ["INTERVIEWER", "VIEWER", "COLLEGE_ADMIN", "CANDIDATE", "EMPLOYEE"]) assert.equal(await as("neha", role), null, role);
-  await prisma.setting.updateMany({ where: { key: "field.on" }, data: { value: false } });
-  assert.equal(await as("hema", "HR"), null, "switched off, there are none");
-  await prisma.setting.updateMany({ where: { key: "field.on" }, data: { value: true } });
 }));
 
 test("late people: past the days of their stage or of their round, in open mandates only, and only the reader's", opts, () => asHome(async () => {

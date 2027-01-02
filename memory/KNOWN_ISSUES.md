@@ -90,5 +90,8 @@ regressions. Remove an entry when it is fixed.
 - A number opens for the person's own manager only. While somebody else sends, they pick the person in WhatsApp.
 - "This is wrong" takes all things of one kind in that message together, since they read alike.
 
-## Tests
-- `field-pay.test.ts` "only whoever may see the offer reads it" failed once in a full run and passed three times after: it searches the whole log for "4219", and an id or a time can hold those digits by chance. Not fixed (not part of release 30).
+## The employee timeline (release 31)
+- Files HR adds aren't scanned for viruses; they are only ever downloaded.
+- The two field hiring job roles come back after being deleted, the next time HR opens New mandate, Setup or Import.
+- Gone back to release 30, field hiring is off until its old switch in Settings is on.
+

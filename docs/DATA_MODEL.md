@@ -424,6 +424,13 @@ Additive (`db push`, ADR-001); design in specs/features/interview-scheduling/DES
 - `Paper { id, applicationId, askId, name, type, size, sha256, data?, issuedOn?, expiresOn?, state, why?, addedById, addedAt, answeredById?, answeredAt? }`: `state` is `WAITING`, `ACCEPTED` or `AGAIN`. For each paper at most one accepted and one other. `data` is sealed as `paper:<id>`, and empty only on one asked for again. Hangs on `FieldIdentity` and goes with it.
 - `Pack { id, forWhom, picked, files, parts, byId, at }`: what went out, by IDs and fingerprints. The database refuses a change.
 
+### Release 31, migration `9p_story`
+- `EmploymentChange.promotion`: HR calls this change a promotion. Only on a grade or a designation; the one column of the history that may change later.
+- `EmployeeFile.added`, `datedOn`, `promotedOn`: added by HR from elsewhere, the day on it, and the promotion a letter is about. Only an added one may be a JPG or PNG; it has no number. The same file once for a person.
+- `EmployeeFile.purpose` also `PROMOTION`, and for added ones `OFFER`, `APPOINTMENT`, `OTHER`. `LetterTemplate.purpose` also `PROMOTION`.
+- The timeline and what is missing are worked out, never stored.
+- The setting `field.on` is no longer read.
+
 ### Release 30, migration `9o_agent`
 - `AgentAsk { id, kind, ref, userId?, since, times, askedOn?, why?, endedOn?, end? }`: one open thing asked of one person, and how often. One open row for each thing and person. `why` says why it waits for the accountable person instead.
 - `AgentMessage { id, toId, senderId, firstSenderId, askIds, writtenOn, since, state, byId?, at? }`: one message to send; never its text. One waiting message from a sender to a person. `senderId` differs from `firstSenderId` once nobody sent it in time.

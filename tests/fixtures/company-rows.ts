@@ -147,6 +147,9 @@ export function companyRows(c: CompanyKey, passwordHash = "x"): string[] {
     `INSERT INTO "LetterTemplate"(id, name, body, purpose, askable, "updatedById", "updatedAt", "companyId") VALUES (${id("general-template")}, '${m} proof of employment', '${m} works here: {{name}}', 'GENERAL', true, ${id("admin")}, now(), '${c}')`,
     `INSERT INTO "LetterRequest"(id, "employeeId", "templateId", "forWhom", "companyId") VALUES (${id("letter-request")}, ${id("person")}, ${id("general-template")}, '${m} bank', '${c}')`,
     `INSERT INTO "EmployeeFile"(id, "employeeId", purpose, name, number, type, size, sha256, data, "releasedAt", "createdById", "companyId") VALUES (${id("general-letter")}, ${id("person")}, 'GENERAL', '${m} proof.pdf', '2026-00001', 'pdf', 1, 'x', 'x', now(), ${id("hr")}, '${c}')`,
+    // A document HR added from before Axiom, and the wording of a promotion letter.
+    `INSERT INTO "EmployeeFile"(id, "employeeId", purpose, name, type, size, sha256, data, added, "datedOn", "createdById", "companyId") VALUES (${id("added-file")}, ${id("person")}, 'OFFER', '${m} old offer.pdf', 'pdf', 1, 'added', 'x', true, '2020-01-01', ${id("hr")}, '${c}')`,
+    `INSERT INTO "LetterTemplate"(id, name, body, purpose, "updatedById", "updatedAt", "companyId") VALUES (${id("promotion-template")}, '${m} promotion', '${m} promoted: {{name}}, {{new grade}}', 'PROMOTION', ${id("admin")}, now(), '${c}')`,
     `INSERT INTO "LetterCount"(year, last, "companyId") VALUES (2026, 1, '${c}')`,
     // Assets: a desk the boss leads, and one item the person has and confirmed.
     `INSERT INTO "Desk"(id, name, "locationId", "companyId") VALUES (${id("desk")}, '${m} desk', ${id("location")}, '${c}')`,

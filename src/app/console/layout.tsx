@@ -6,7 +6,6 @@ import { swapsFor } from "@/lib/attendance/rosters";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { waitingFor as leaveWaiting } from "@/lib/leave/requests";
-import { fieldOn } from "@/lib/field/reach";
 import { resignationsWaiting } from "@/lib/exit/exits";
 import { letterAsks } from "@/lib/exit/requests";
 import { toAnswer } from "@/lib/interview-times/mine";
@@ -25,7 +24,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const linked = (await prisma.employee.count({ where: { userId: user.id } })) > 0;
   const calendarLink = isHiringAdmin(user) || user.role === "INTERVIEWER";
   const menu = menuFor({
-    role: user.role, employees, allPeople: viewer?.scope === "all", linked, mandates: await fieldOn(), agent: (await mayAgent(user)) !== "no",
+    role: user.role, employees, allPeople: viewer?.scope === "all", linked, agent: (await mayAgent(user)) !== "no",
     counts: { toSend: await countToSend(user.id),interviews: calendarLink ? await toAnswer(user.id) : 0, offers, exits, leave: leave.length, attendance: corrections.length + swaps.length, letters: letters.length },
   });
   const roleLabel = {

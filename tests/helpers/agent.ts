@@ -6,7 +6,7 @@ import type { SessionUser } from "../../src/lib/session";
 import { dbStore } from "../../src/lib/settings";
 import { addItem, record } from "../../src/lib/desks/assets";
 import { putMember, saveDesk, saveKind } from "../../src/lib/desks/desks";
-import { switchField } from "../../src/lib/field/lists";
+import { readyField } from "../../src/lib/field/lists";
 import { sayYes } from "../../src/lib/field/papers";
 import { setEmployeeAccess, viewerFor } from "../../src/lib/people/access";
 import { setLeaving } from "../../src/lib/people/changes";
@@ -35,7 +35,7 @@ export async function agentWorld() {
 
   const ids = await asHome(async () => {
     await setEmployeeAccess(ACTOR, "hema", { everyone: true, entityIds: [], locationIds: [] });
-    await switchField(ACTOR, true); await papersOn();
+    await readyField(ACTOR); await papersOn();
     const admin = await viewerFor({ id: "admin", role: "SUPER_ADMIN", email: null }, NOW);
     // Dev leads the desk. Rahul hasn't confirmed his laptop, Gone hasn't given hers back.
     const desk = await saveDesk(admin, null, { name: "IT", locationId: null, lettersWait: false });

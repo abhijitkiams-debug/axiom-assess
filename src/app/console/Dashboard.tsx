@@ -135,7 +135,7 @@ function OneFigure({ x, f }: { x: Figure; f: Places }) {
 
 /** Mandates are counted apart from other jobs, and for every place: they go by lender and city. */
 async function FieldHiring({ u, today }: { u: SessionUser; today: string }) {
-  const stages = await fieldStages(u, today).catch((e) => { console.error("[home] a figure failed", "field", e instanceof Error ? e.name : ""); return "failed" as const; });
+  const stages = await prisma.mandate.count().then((any) => (any ? fieldStages(u, today) : null)).catch((e) => { console.error("[home] a figure failed", "field", e instanceof Error ? e.name : ""); return "failed" as const; });
   return stages && <Card title="Field hiring, every place" action={<Link href="/console/mandates/figures" className="btn-outline btn-sm">All figures</Link>} className="mt-6">{stages === "failed" ? <Failed /> : <StageCounts stages={stages} />}</Card>;
 }
 

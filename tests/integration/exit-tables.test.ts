@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { peopleWrite, setLeavingIn } from "../../src/lib/people/changes";
 import { companyRows } from "../fixtures/company-rows";
 import { asHome, peopleDb } from "../helpers/people";
-import { appUrl, EMPTY_ASSETS, EMPTY_HELP, EMPTY_ATTENDANCE, EMPTY_POLICIES, hasTestDb, prismaCli } from "../helpers/test-db";
+import { appUrl, EMPTY_ASSETS, EMPTY_HELP, EMPTY_ATTENDANCE, EMPTY_POLICIES, EMPTY_STORY, hasTestDb, prismaCli } from "../helpers/test-db";
 
 const opts = { skip: hasTestDb ? false : "set TEST_DATABASE_URL to run database tests" };
 let d: Awaited<ReturnType<typeof peopleDb>>;
@@ -58,7 +58,7 @@ test("links stay inside the company, and the other company's exits are not there
   await assert.rejects(app.$executeRawUnsafe(`UPDATE "Exit" SET "periodId" = 'other-person-period' WHERE id = 'home-exit'`), /not found in this company/);
   await assert.rejects(app.$executeRawUnsafe(`UPDATE "ExitTask" SET "ownerId" = 'other-boss'`), /not found in this company/);
   await assert.rejects(app.$executeRawUnsafe(`UPDATE "EmployeeFile" SET "employeeId" = 'other-person'`), /not found in this company/);
-  assert.deepEqual([await app.exit.count(), await app.exitTask.count(), await app.probation.count(), await app.employeeFile.count()], [1, 1, 1, 2]);
+  assert.deepEqual([await app.exit.count(), await app.exitTask.count(), await app.probation.count(), await app.employeeFile.count()], [1, 1, 1, 3]);
 });
 
 test("leaving saved inside another save goes with it, or not at all", opts, async () => {
@@ -73,6 +73,8 @@ test("leaving saved inside another save goes with it, or not at all", opts, asyn
 
 test("undo is refused while there is an exit, then takes only what this release added, and it can be run again", opts, async () => {
   const sql = (file: string, name = "9c_exit") => prismaCli(["db", "execute", "--file", `prisma/migrations/${name}/${file}.sql`, "--url", d.url], d.url);
+  for (const q of EMPTY_STORY) await d.query(q);
+  assert.equal(sql("undo", "9p_story").code, 0, "the timeline (9p) comes after it");
   await d.query(EMPTY_HELP);
   assert.equal(sql("undo", "9h_helpdesk").code, 0, "the helpdesk (9h) comes after it");
   for (const q of EMPTY_ASSETS) await d.query(q);

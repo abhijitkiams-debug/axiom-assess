@@ -9,7 +9,6 @@ export type MenuFor = {
   employees: boolean; // may open employee pages
   allPeople: boolean; // looks after every employee
   linked: boolean; // has a record of their own
-  mandates?: boolean; // field hiring is on
   agent?: boolean; // may open the Agent page
   counts: Partial<Record<"toSend" | "interviews" | "offers" | "exits" | "leave" | "attendance" | "letters", number>>;
 };
@@ -28,7 +27,7 @@ export function menuFor(x: MenuFor): MenuSection[] {
       ...toSend, ...agent, ...record,
     ] },
     { name: "Hiring", items: [
-      ...item("/openings", "Openings", "⊕", hiring), ...mandates(hiring && !!x.mandates), ...item("/drives", "Drives", "⇶", !team), ...item("/candidates", "Candidates", "☰", !team),
+      ...item("/openings", "Openings", "⊕", hiring), ...mandates(hiring), ...item("/drives", "Drives", "⇶", !team), ...item("/candidates", "Candidates", "☰", !team),
       ...item("/offers", "Offers", "✎", x.employees, { n: x.counts.offers, waits: "to approve" }),
     ] },
     { name: "Tests", items: [

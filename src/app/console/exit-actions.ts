@@ -12,6 +12,7 @@ import { whole } from "@/lib/leave/form";
 import { taskInput } from "@/lib/offers/form";
 import { findPeople } from "@/lib/people/access";
 import { Refused } from "@/lib/people/changes";
+import { takeOff } from "@/lib/people/documents";
 import type { EmploymentType } from "@/lib/people/fields";
 import { day, optionalDay, text, version } from "@/lib/people/form";
 import { requireMover, requirePeople } from "@/lib/people/guard";
@@ -104,6 +105,10 @@ export async function releaseLetter(fileId: string): Promise<ActionResult> {
 }
 export async function removeLetter(fileId: string): Promise<ActionResult> {
   return answer(await requirePeople(), async ({ viewer }) => { await removeDraft(viewer, String(fileId)); return "Removed."; });
+}
+/** Takes off a document HR added, with why. */
+export async function removeDocument(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return answer(await requirePeople(), async ({ viewer }) => { await takeOff(viewer, idOf(f), text(f, "reason", 1000)); return record(text(f, "employeeId", 64)); });
 }
 
 /* ------------------------------ Setup, for those who look after everyone (BR-2) ------------------------------ */

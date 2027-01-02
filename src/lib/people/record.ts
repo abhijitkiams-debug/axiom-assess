@@ -3,8 +3,8 @@ import { prisma } from "../db";
 import { toDay, TYPE_LABEL, type Day, type Field } from "./fields";
 
 export type Line = { id: string; field: Field; from: string | null; to: string | null };
-/** Changes saved together: same date, reason and person. */
-export type Group = { startsOn: Day; reason: string; by: string; state: "past" | "planned" | "corrected" | "undone"; lines: Line[] };
+/** Changes saved together: same date, reason and person. `promotion`: HR called it one. */
+export type Group = { startsOn: Day; reason: string; by: string; state: "past" | "planned" | "corrected" | "undone"; lines: Line[]; promotion: boolean };
 
 /** Everything that was ever said about someone's work, newest first. */
 export async function historyOf(employeeId: string, today: Day): Promise<Group[]> {
@@ -27,7 +27,8 @@ export async function historyOf(employeeId: string, today: Day): Promise<Group[]
     if (r.current) last.set(field, to);
     const g = { startsOn: toDay(r.startsOn), reason: r.reason, by: users.get(r.createdById) ?? "Someone no longer here", state } as const;
     const key = JSON.stringify(g);
-    groups.set(key, { ...g, lines: [...(groups.get(key)?.lines ?? []), line] });
+    const held = groups.get(key);
+    groups.set(key, { ...g, lines: [...(held?.lines ?? []), line], promotion: r.promotion || !!held?.promotion });
   }
   return [...groups.values()].reverse().sort((a, b) => (a.startsOn < b.startsOn ? 1 : a.startsOn > b.startsOn ? -1 : 0));
 }

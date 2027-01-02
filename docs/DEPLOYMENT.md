@@ -183,6 +183,11 @@ throwaway project before the first drive.
   script once more. Nothing is lost; with release 24 back, make them recruiters
   again on Users and open the mandates. `undo.sql` is refused once there is
   anything to lose.
+- **From release 31 (the timeline) back to 30:** redeploy `ef3a8a4`; it runs on
+  the new database. Added documents and promotion letters stay, and show there
+  as plain letters. Field hiring is off again there until it is switched on in
+  Settings. `9p_story/undo.sql` is refused once there is a promotion or an added
+  document.
 - **From release 30 (the agent) back to 26:** redeploy `c5f07e7`; it runs on the
   new database and leaves the three new tables alone. `9o_agent/undo.sql` takes
   them away, but refuses once there are messages or work numbers to lose.

@@ -5,7 +5,6 @@
 import { Prisma } from "@prisma/client";
 import { unnamed } from "../company";
 import { companyId, prisma } from "../db";
-import { fieldOn } from "../field/reach";
 import { Refused, type Tx } from "../people/changes";
 import { toDay, type Day } from "../people/fields";
 import type { SessionUser } from "../session";
@@ -68,12 +67,11 @@ const gate = async (u: User, db: Db) => { if ((await mayAgent(u, db)) === "no") 
 
 /* On and off */
 
-/** The kinds it chases now. Those that wait for the lawyer's yes, or for field hiring, rest while that is missing. */
+/** The kinds it chases now. Those that wait for the lawyer's yes rest while that is missing. */
 export async function kindsOn(db: Db = prisma): Promise<Kind[]> {
   const s = await agentSetup(db);
   if (!s.on) return [];
-  const field = await fieldOn(db);
-  return (Object.keys(KINDS) as Kind[]).filter((k) => s.kinds.includes(k) && (!KINDS[k].candidates || s.words) && (!KINDS[k].field || field));
+  return (Object.keys(KINDS) as Kind[]).filter((k) => s.kinds.includes(k) && (!KINDS[k].candidates || s.words));
 }
 
 const end = (tx: Tx, today: Day, kind?: Kind) => tx.agentAsk.updateMany({ where: { endedOn: null, kind }, data: { endedOn: new Date(today), end: "OFF" } });
@@ -105,7 +103,6 @@ export const switchKind = (u: User, kind: Kind, on: boolean, today: Day): Promis
   const s = await agentSetup(tx);
   if (s.kinds.includes(kind) === on) return;
   if (on && KINDS[kind].candidates && !s.words) throw new Refused("Candidates are written to only once your lawyer agreed to the words. Note that in Settings first.");
-  if (on && KINDS[kind].field && !(await fieldOn(tx))) throw new Refused("Switch on field hiring first.");
   if (!on) await end(tx, today, kind);
   await save(tx, u, "kind", { kinds: on ? [...s.kinds, kind] : s.kinds.filter((k) => k !== kind) }, { kind, on });
 });

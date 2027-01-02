@@ -9,18 +9,30 @@ export const GENERAL_BLANKS = [...RECORD_BLANKS.filter((b) => b !== "last day"),
 /** From the salary recorded beside an offer in a mandate (field-hiring FR-A9). Any other letter asks for them, like every blank it doesn't know. */
 export const PAY_BLANKS = ["base pay", "variable pay", "provident fund"] as const;
 export type PayBlank = (typeof PAY_BLANKS)[number];
-export type TermBlank = (typeof TERM_BLANKS)[number] | (typeof RECORD_BLANKS)[number] | "for whom" | PayBlank;
+/** From the promotion a letter is about (employee-timeline FR-C3). What didn't move has neither its old nor its new blank. */
+const PROMOTED = ["promotion date", "old designation", "new designation", "old grade", "new grade"] as const;
+const PROMOTION_BLANKS = [...RECORD_BLANKS.filter((b) => b !== "last day"), ...PROMOTED] as const;
+export type TermBlank = (typeof TERM_BLANKS)[number] | (typeof RECORD_BLANKS)[number] | "for whom" | PayBlank | (typeof PROMOTED)[number];
 
 /** What a template is for, and the blanks it doesn't have to ask for. */
-export const PURPOSES = { OFFER: "Offers and appointments", CONFIRMATION: "Confirming probation", LEAVING: "Leaving", GENERAL: "On request" } as const;
+export const PURPOSES = { OFFER: "Offers and appointments", CONFIRMATION: "Confirming probation", PROMOTION: "Promotions", LEAVING: "Leaving", GENERAL: "On request" } as const;
 export type Purpose = keyof typeof PURPOSES;
-export const knownBlanks = (p: Purpose): readonly string[] => (p === "OFFER" ? TERM_BLANKS : p === "GENERAL" ? GENERAL_BLANKS : RECORD_BLANKS);
+export const knownBlanks = (p: Purpose): readonly string[] => (p === "OFFER" ? TERM_BLANKS : p === "GENERAL" ? GENERAL_BLANKS : p === "PROMOTION" ? PROMOTION_BLANKS : RECORD_BLANKS);
 
 const BLANK = /\{\{([^{}]*)\}\}/g;
 const key = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** The blanks HR has to type, such as salary, in the order they appear. */
 export const blanks = (body: string, known: readonly string[] = TERM_BLANKS): string[] => [...new Set([...body.matchAll(BLANK)].map((m) => key(m[1])))].filter((k) => k && !known.includes(k));
+
+/** A promotion may move only the job, or only the grade. A line about what didn't move is left out, never an empty blank. */
+export const withoutGaps = (body: string, terms: Partial<Record<TermBlank, string>>): string =>
+  body.split("\n").filter((line) => ![...line.matchAll(BLANK)].some((m) => PROMOTED.some((b) => b === key(m[1]) && !terms[b]))).join("\n").replace(/\n{3,}/g, "\n\n");
+/** Does the letter say what is new? */
+export const saysWhatIsNew = (body: string, terms: Partial<Record<TermBlank, string>>): boolean => {
+  const said = blanks(body, []);
+  return (!!terms["new designation"] && ["new designation", "designation", "job title"].some((b) => said.includes(b))) || (!!terms["new grade"] && ["new grade", "grade"].some((b) => said.includes(b)));
+};
 
 /** The letter's text, and the blanks that are still empty. */
 export function fill(body: string, terms: Partial<Record<TermBlank, string>>, typed: Record<string, string>, known: readonly string[] = TERM_BLANKS): { text: string; empty: string[] } {
@@ -62,6 +74,23 @@ export const STARTERS: Record<Purpose, string> = {
 Dear {{name}},
 
 You joined {{legal entity}} on {{joining date}}. We are pleased to confirm your employment, as of {{today}}.
+
+Thank you for your work.
+
+For {{legal entity}}`,
+  PROMOTION: `# Promotion
+
+{{today}}
+
+Dear {{name}},
+
+We are pleased to promote you from {{promotion date}}.
+
+Your new designation: {{new designation}}
+Until then: {{old designation}}
+
+Your new grade: {{new grade}}
+Until then: {{old grade}}
 
 Thank you for your work.
 

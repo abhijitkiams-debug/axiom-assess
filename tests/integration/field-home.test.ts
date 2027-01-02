@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/db";
 import { askException } from "../../src/lib/field/exceptions";
-import { switchField } from "../../src/lib/field/lists";
+import { readyField } from "../../src/lib/field/lists";
 import { linesFor, rowsOf, type LineKey, type Places } from "../../src/lib/home/lines";
 import { viewerFor, type Viewer } from "../../src/lib/people/access";
 import { fieldBasics, mandate, passed, someone } from "../helpers/field";
@@ -20,7 +20,7 @@ before(async () => {
   if (!hasTestDb) return;
   d = await peopleDb();
   await fieldBasics(d.query);
-  await asHome(async () => { await switchField(ACTOR, true); v = await viewerFor({ id: "admin", role: "SUPER_ADMIN", email: null }, TODAY); });
+  await asHome(async () => { await readyField(ACTOR); v = await viewerFor({ id: "admin", role: "SUPER_ADMIN", email: null }, TODAY); });
 });
 after(async () => { await d?.close(); });
 
@@ -55,11 +55,4 @@ t("exceptions wait for HR until they are answered", async () => {
   const [row, ...more] = await rowsOf(v, "exceptions", {});
   assert.deepEqual([row.id, row.what, row.href, more.length], [id, who, "/console/mandates/exceptions", 0]);
   assert.match(row.detail!, /More time/);
-});
-
-t("switched off, the lines are gone", async () => {
-  await prisma.opening.updateMany({ data: { state: "CLOSED", closedAt: new Date() } });
-  await switchField(ACTOR, false);
-  for (const key of ["mandates", "ungiven", "stages", "exceptions"] as const) assert.deepEqual(await ids(key), []);
-  assert.ok(linesFor(v).some((l) => l.key === "mandates"));
 });

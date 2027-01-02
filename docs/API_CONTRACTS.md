@@ -100,7 +100,9 @@ Server actions in `src/app/console/employee-actions.ts`. All need Company Admin 
 | Action | Does |
 |---|---|
 | `createEmployee`, `saveEmployeeDetails` | Add a person; fix name, work email or joining date |
-| `changeEmployee`, `correctEntry`, `undoEntry` | Change values from a date; correct an entry; undo one that has not started |
+| `changeEmployee`, `correctEntry`, `undoEntry` | Change values from a date (`promotion` if HR calls it one); correct an entry; undo one that has not started |
+| `setPromotion` | Calls the grade and designation changes of a day a promotion, or no longer |
+| `removeDocument` (exit-actions) | Takes an added document off, with a reason; never a letter made in Axiom and released |
 | `saveLeaving`, `rehireEmployee`, `moveTeam` | Notice and last day; a new period; a new manager for several people, all or none |
 | `showPrivate`, `savePrivateDetails` | Logged, then shown; saved |
 | `saveStructureItem`, `retireStructureItem` | The structure lists. Once leave goes by departments, only someone who looks after everyone can move one |
@@ -225,7 +227,7 @@ In `src/app/console/leave-actions.ts`:
 | `uploadBalances`, `matchBalances`, `confirmBalances`, `cancelBalances`, `undoBalances` | Opening balances from a file: only those who see everyone |
 
 ## Probation and exit (time-and-exit release 13)
-- `POST /api/employee-files`: `employeeId`, `purpose` (`CONFIRMATION` or `LEAVING`) and a template or a PDF. HR in scope, never for themselves.
+- `POST /api/employee-files`: `employeeId`, `purpose` (`CONFIRMATION`, `LEAVING`, `GENERAL`, or `PROMOTION` with `promotedOn`) and a template or a PDF. Or a document from before Axiom (release 31): `what` (`OFFER`, `APPOINTMENT`, `CONFIRMATION`, `PROMOTION`, `OTHER` with `name`), `day`, `seen`, and a PDF, JPG or PNG up to 5 MB. HR in scope, never for themselves.
 - `GET /api/employee-files/[id]`: one letter, always as a download, logged first. HR in scope; the person once it is released and while the exit stands. Anyone else gets 404.
 - `GET /api/export/exits?from=&to=`: a spreadsheet of joiners, leavers and every exit among the people HR may see, logged.
 

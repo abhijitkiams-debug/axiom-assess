@@ -44,7 +44,6 @@ let full: One, part: One, gone: One, other: One, blr: One;
 before(async () => {
   if (!hasTestDb) return;
   d = await peopleDb(); await fieldBasics(d.query);
-  await d.query(`INSERT INTO "Setting"(key, value, "updatedAt") VALUES ('field.on', 'true', now())`);
   await asHome(async () => {
     await setEmployeeAccess(ADMIN, "hema", { everyone: true, entityIds: [], locationIds: [] });
     await papersOn();

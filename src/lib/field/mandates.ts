@@ -81,7 +81,7 @@ export async function createMandatesIn(tx: Tx, actor: Actor, all: MandateInput[]
   const now = new Date(), once = remembered(), rows = [];
   for (const x of all) {
     const at = await checked(tx, actor, x, undefined, once), roleId = await once(`role ${x.kind}`, () => roleOf(x.kind, tx));
-    if (!roleId) throw new Refused("Switch field hiring on in Settings first.");
+    if (!roleId) throw new Refused(`The job role for ${MANDATE_KINDS[x.kind].toLowerCase()}s is gone. Open Setup under Mandates, which makes it again.`);
     rows.push({ x, at, roleId, number: ++number, id: randomUUID(), openingId: randomUUID(), driveId: randomUUID() });
   }
   // A thousand rows a table at a time, since everyone else who saves about people waits for this.
