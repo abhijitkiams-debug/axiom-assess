@@ -78,14 +78,6 @@ export async function listOffers(v: Viewer, x: OfferQuery): Promise<{ rows: Offe
   return { rows, counts, total: x.state === "all" ? sums.reduce((a, r) => a + r.n, 0) : counts[x.state] };
 }
 
-/** Offers this person could approve now, for the menu. */
-export async function waitingFor(v: Viewer): Promise<number> {
-  if (!v.scope) return 0;
-  const [r] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "Offer" o JOIN "OfferVersion" v ON v."offerId" = o."id" AND v."number" = o."live"
-    WHERE o."state" = 'WAITING' AND NOT ${v.userId} = ANY(v."editorIds") AND ${offerWhere(v)}`;
-  return r.n;
-}
-
 export type OfferBrief = { id: string; candidateId: string; state: OfferState; mayOpen: boolean; /** They joined on it and have left since, so they may get another. */ left: boolean };
 /** For Company Admin and HR only: a candidate's offers, or a drive's, latest first. All HR may know the state; `mayOpen` says whose is more (D6). */
 export function offersFor(v: Viewer, of: { candidateId: string } | { driveId: string }): Promise<OfferBrief[]> {

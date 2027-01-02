@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Role } from "../../src/lib/session";
-import { isId, isSuperAdmin, canManageUser, staffChangeAllowed, isHiringAdmin, isTeamRole, CONSOLE_ROLES, SUPER_ONLY_PAGES, matchesAssignment, candidateView, type CandidateFacts } from "../../src/lib/access";
+import { isId, isSuperAdmin, canManageUser, staffChangeAllowed, isHiringAdmin, isTeamRole, CONSOLE_ROLES, matchesAssignment, candidateView, type CandidateFacts } from "../../src/lib/access";
 
 test("isId: only non-empty bounded strings", () => {
   assert.equal(isId("abc123"), true);
@@ -18,11 +18,6 @@ test("isTeamRole: INTERVIEWER and VIEWER only", () => {
 test("CONSOLE_ROLES does not include CANDIDATE or EMPLOYEE", () => {
   assert.equal((CONSOLE_ROLES as readonly string[]).includes("EMPLOYEE"), false);
   assert.equal((CONSOLE_ROLES as readonly string[]).includes("CANDIDATE"), false);
-});
-
-test("SUPER_ONLY_PAGES is exactly settings, admins, pilots (HR may open colleges)", () => {
-  assert.deepEqual([...SUPER_ONLY_PAGES], ["/console/settings", "/console/admins", "/console/pilots"]);
-  assert.equal((SUPER_ONLY_PAGES as readonly string[]).includes("/console/colleges"), false);
 });
 
 const facts = (over: Partial<CandidateFacts> = {}): CandidateFacts => ({

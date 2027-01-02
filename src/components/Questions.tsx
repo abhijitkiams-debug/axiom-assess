@@ -1,7 +1,7 @@
 import Link from "@/components/Link";
 import { handQuestion } from "@/app/my/help-actions";
 import { getHelp } from "@/lib/desks/help-setup";
-import { deskQuestions, figures, handChoices, helpMenu, SHOWS, type QuestionView, type Show, type State, type Step } from "@/lib/desks/questions";
+import { deskQuestions, figures, handChoices, helpWaits, SHOWS, type QuestionView, type Show, type State, type Step } from "@/lib/desks/questions";
 import { PAGE, type Viewer } from "@/lib/people/access";
 import { showDay } from "@/lib/people/fields";
 import { Files } from "./AskFields";
@@ -28,7 +28,7 @@ export const Standing = ({ q, mine }: { q: { state: State; late: boolean; privat
 
 /** The two halves of My desk. The number is what waits for this person. */
 export async function DeskTabs({ viewer, active }: { viewer: Viewer; active: "Items" | "Questions" }) {
-  const n = await helpMenu(viewer), questions = n ? `Questions (${n})` : "Questions";
+  const n = (await helpWaits(viewer)).length, questions = n ? `Questions (${n})` : "Questions";
   return <Tabs active={active === "Items" ? active : questions} items={[{ href: "/my/desk", label: "Items" }, { href: "/my/desk/questions", label: questions }]} />;
 }
 

@@ -796,3 +796,18 @@ Change: a company may keep PAN, the last four digits of the Aadhaar, and papers 
 | Another company | The company lock on all three tables; the two-company test on every new page, action and route |
 
 Accepted: About is kept after somebody leaves until the company sets the months. What a picture shows is for HR to check. After going back to release 35 nothing of this is deleted on its day (docs/DEPLOYMENT.md). No outside test has been done; it is advised before papers go on.
+
+## 2027-01-02: Easy to use, release 37: search, Inbox, Settings
+
+Approved by the owner with the design, the two wider doors included. Reviewed independently: no critical, high or medium finding; three low ones fixed (specs/features/easy-to-use/REVIEW.md).
+
+| Threat | Mitigation |
+|---|---|
+| Search finds what somebody can't open | It asks each list's own rule (`peopleWhere`, `listDirectory`, `reachOf`, `sees`), in the company's own login. Private questions, cases, papers, salary and PAN are never searched. Tested for every role and across two companies |
+| Names in the address log | Search is a POST, its answers are not kept, a failure logs the kind and never the words |
+| Search used to copy a list, or to load the server | 120 a minute for each person; five of a kind; nothing beyond their own lists |
+| The Inbox shows more than the page it stands for | Each kind comes from that page's own function. A private question shows no subject; a reminder names nobody |
+| Answering in the Inbox goes round a check | The same server actions as before, each asking who may |
+| Settings opens for more people | HR, and made roles with something to set up. It lists only what each may change, and every page under it keeps its own check |
+| A recruiter reaches the HR side | Two pages more in the middleware, `/console/inbox` and `/console/to-send`, both their own; every other is tried in the two-company test |
+| The browser learns of pages that are shut | Menu, New, search and tabs are chosen on the server |

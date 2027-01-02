@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { prisma } from "../../src/lib/db";
 import { agentPage, agentTrouble, askAgain, giveBack } from "../../src/lib/agent/desk";
-import { countToSend, said, toSend } from "../../src/lib/agent/list";
+import { said, toSend, waitingToSend } from "../../src/lib/agent/list";
 import { runAgent } from "../../src/lib/agent/run";
 import { startAgent, stopAgent } from "../../src/lib/agent/setup";
 import type { SessionUser } from "../../src/lib/session";
@@ -64,8 +64,8 @@ t("what nobody sent: who didn't, send it or give it back", async () => {
   assert.deepEqual([x.to, x.by, x.things.length], ["Rahul", "Meera", 2]);
   assert.deepEqual((await page(OTHER, THU)).notSent.cards.length, 1, "Company Admin sees it, and can't send it");
   await giveBack(HEMA, x.id, THU);
-  assert.deepEqual([await countToSend("meera"), (await page(HEMA, THU)).notSent.cards], [1, []]);
-  await run(FRI); assert.equal(await countToSend("meera"), 1, "its 2 days begin again");
+  assert.deepEqual([(await waitingToSend("meera")).length, (await page(HEMA, THU)).notSent.cards], [1, []]);
+  await run(FRI); assert.equal((await waitingToSend("meera")).length, 1, "its 2 days begin again");
   await refused(giveBack(HEMA, x.id, THU), /not found/);
 });
 

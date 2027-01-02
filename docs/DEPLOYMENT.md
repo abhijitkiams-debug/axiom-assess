@@ -183,6 +183,7 @@ throwaway project before the first drive.
   script once more. Nothing is lost; with release 24 back, make them recruiters
   again on Users and open the mandates. `undo.sql` is refused once there is
   anything to lose.
+- **From release 37 (the frame) back to 36:** redeploy `d74b5c2`. No database change, so nothing else.
 - **From release 36 (employee profiles and papers) back to 35:** redeploy `5abcde0`;
   it runs on the new database. About, employees' papers and further details stay in
   the database, out of sight, and aren't deleted on their day meanwhile. Count who

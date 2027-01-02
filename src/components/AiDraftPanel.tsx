@@ -53,7 +53,7 @@ export default function AiDraftPanel({ enabled, subjects }: { enabled: boolean; 
   if (!enabled) {
     return (
       <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-        AI isn’t set up, so drafting is off. Choose a provider and key in <Link href="/console/settings" className="underline">Settings</Link>. Uploading an Excel sheet still works.
+        AI isn’t set up, so drafting is off. Choose a provider and key in <Link href="/console/settings/ai" className="underline">Settings</Link>. Uploading an Excel sheet still works.
       </p>
     );
   }

@@ -19,6 +19,6 @@ test("field hiring: of the console a recruiter reaches the mandates and what the
   const { middleware } = await import("../../src/middleware"), { signSession } = await import("../../src/lib/session"), { NextRequest } = await import("next/server");
   const cookie = `iqp_session=${await signSession({ id: "r", role: "RECRUITER", name: "R", email: null, collegeId: null, companyId: "home" })}`;
   const to = async (path: string) => { const r = await middleware(new NextRequest(`http://localhost${path}`, { headers: { cookie } })); return r.headers.get("location")?.replace("http://localhost", "") ?? null; };
-  for (const p of ["/console/mandates", "/console/mandates/x/y", "/console/to-send", "/my", "/my/leave", "/account/password"]) assert.equal(await to(p), null, p);
-  for (const p of ["/console", "/console/openings", "/console/openings/x", "/console/candidates", "/console/mandatesx", "/console/to-sendx", "/console/agent", "/console/settings", "/me", "/login"]) assert.equal(await to(p), "/console/mandates", p);
+  for (const p of ["/console/mandates", "/console/mandates/x/y", "/console/to-send", "/console/inbox", "/my", "/my/inbox", "/my/leave", "/account/password"]) assert.equal(await to(p), null, p);
+  for (const p of ["/console", "/console/openings", "/console/openings/x", "/console/candidates", "/console/mandatesx", "/console/to-sendx", "/console/inboxx", "/console/agent", "/console/settings", "/me", "/login"]) assert.equal(await to(p), "/console/mandates", p);
 });

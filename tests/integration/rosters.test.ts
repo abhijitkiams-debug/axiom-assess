@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { daysOf } from "../../src/lib/attendance/days";
 import { askLieu } from "../../src/lib/attendance/fixes";
 import { answerOvertime as answerHours, hoursWeek, type Extra } from "../../src/lib/attendance/overtime";
-import { agreeSwap, answerSwaps, askSwap, cancelSwap, fillWeek, myRoster, publishWeek, rosterMenu, rosterTeams, rosterWeek, saveWeek, swapsFor, weekAsked, type Change } from "../../src/lib/attendance/rosters";
+import { agreeSwap, answerSwaps, askSwap, cancelSwap, fillWeek, myRoster, publishWeek, hasRoster, rosterTeams, rosterWeek, saveWeek, swapsAsked, swapsFor, weekAsked, type Change } from "../../src/lib/attendance/rosters";
 import { removeShift, saveAttendance, saveShift } from "../../src/lib/attendance/setup";
 import { closeMonth, monthView, sheetBook } from "../../src/lib/attendance/sheet";
 import { prisma } from "../../src/lib/db";
@@ -226,11 +226,10 @@ home("a week in the address is a Monday, and never past 26 weeks ahead; the menu
   assert.equal(weekAsked(hr, "not a day"), weekAsked(hr, NOW));
   const last = weekAsked(hr, "2099-01-01");
   assert.ok(last > "2027-11-01" && last < "2027-12-31", last);
-  assert.deepEqual(await rosterMenu(await as("top")), { has: false, asked: 0 });
+  assert.equal(await hasRoster(await as("top")), false);
   await prisma.rosterDay.createMany({ data: [w.ids.dev, w.ids.bala].map((employeeId) => ({ employeeId, day: new Date("2027-08-02"), work: 0, publishedAt: new Date() })) });
   await prisma.swap.create({ data: { fromId: w.ids.bala, toId: w.ids.dev, day: new Date("2027-08-02"), state: "ASKED" } });
-  const menu = await rosterMenu(await as("dev"));
-  assert.deepEqual([menu.has, menu.asked], [true, 1]);
+  assert.deepEqual([await hasRoster(await as("dev")), (await swapsAsked(w.ids.dev, NOW)).length], [true, 1]);
 });
 
 /* ------------------------------ From the reviews ------------------------------ */

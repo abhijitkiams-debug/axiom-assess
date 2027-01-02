@@ -78,6 +78,7 @@ export default async function MyRecord({ searchParams: s }: { searchParams: { sa
         held.length > 0 && { key: "items", title: "Items", show: <MyItems items={held} /> },
         { key: "private", title: "Private details", show: <><Card title="Private details"><PrivateDetails key={version} own version={version} canEdit /></Card><Reminders {...reminders} staff /></> },
       ]} />
+      {viewer.employed && <p className="mt-8 text-sm text-ink-500">To resign, or to see your last day, go to <Link href="/my/leaving" className="font-semibold text-brand-700 hover:underline">Leaving</Link>.</p>}
     </>
   );
 }

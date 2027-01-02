@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { putMember, removeMember, saveDesk } from "../../src/lib/desks/desks";
 import { saveHelpKind, setHelp } from "../../src/lib/desks/help-setup";
-import { ask, askChoices, deskQuestions, figures, handChoices, handOn, helpMenu, hidesAsker, myQuestions, openHelpFile, privateWaiting, purgeQuestions, questionFor, questionsBook, say, unread, type Ask, type Say } from "../../src/lib/desks/questions";
+import { ask, askChoices, deskQuestions, figures, handChoices, handOn, helpWaits, hidesAsker, myQuestions, openHelpFile, privateWaiting, purgeQuestions, questionFor, questionsBook, say, unreadReplies, type Ask, type Say } from "../../src/lib/desks/questions";
 import { checked } from "../../src/lib/offers/files";
 import { purgeEveryCompany } from "../../src/lib/retention-server";
 import { readBook } from "../helpers/books";
@@ -200,11 +200,11 @@ test("a note stays with the desk: not in the person's page, count, or in what ma
 });
 
 test("answering: a reply is new to them until they look, waiting stops the clock, an answer closes it", opts, async () => {
-  const was = await asHome(() => unread(id.kiran)), q = await put();
+  const was = (await asHome(() => unreadReplies(id.kiran))).length, q = await put();
   await tell(v.ravi, q);
-  assert.equal(await asHome(() => unread(id.kiran)), was + 1);
+  assert.equal((await asHome(() => unreadReplies(id.kiran))).length, was + 1);
   await see(v.kiran, q);
-  assert.equal(await asHome(() => unread(id.kiran)), was);
+  assert.equal((await asHome(() => unreadReplies(id.kiran))).length, was);
   await tell(v.ravi, q, { text: "Which month?", then: "WAIT" });
   assert.deepEqual([(await see(v.ravi, q))!.state, (await see(v.ravi, q))!.due], ["WAITING", null]);
   const later = await view("kiran", "2026-12-30"), ravi = await view("ravi", "2026-12-30");
@@ -274,7 +274,7 @@ test("late shows to who answers and to the lead; someone away or gone leaves it 
   const day = "2026-12-31", [asha, ravi, meera] = await Promise.all(["asha", "ravi", "meera"].map((w) => view(w, day)));
   const q = await put();
   assert.deepEqual([(await see(ravi, q))!.late, (await list(ravi, { show: "late" })).rows.some((r) => r.id === q), (await list(asha, { show: "late" })).rows.some((r) => r.id === q)], [true, true, true]);
-  const menu = async (who: Viewer) => (await asHome(() => helpMenu(who))), was = await menu(asha), other = await menu(meera);
+  const menu = async (who: Viewer) => (await asHome(() => helpWaits(who))).length, was = await menu(asha), other = await menu(meera);
   await away("ravi", day);
   assert.ok((await list(asha, { show: "hand" })).rows.some((r) => r.id === q));
   assert.equal((await menu(asha)) >= was, true);

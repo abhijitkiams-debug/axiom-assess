@@ -83,8 +83,8 @@ export const notSent = async (u: Sender, today: Day) => {
   const list = (await prisma.agentMessage.findMany({ where: { state: "WAITING" } })).filter(moved), { urls: _, ...r } = await look(u, { id: { in: list.map((m) => m.id) } }, today);
   return { ...r, first: new Map(list.map((m) => [m.id, m.firstSenderId])) };
 };
-/** For the menu. It can be a little high until the list is opened. */
-export const countToSend = (userId: string): Promise<number> => prisma.agentMessage.count({ where: { ...own(userId), state: "WAITING" } });
+/** For the Inbox. To whom isn't said: only the list itself checks each, and hides who is away or no longer theirs to write to. */
+export const waitingToSend = (userId: string) => prisma.agentMessage.findMany({ where: { ...own(userId), state: "WAITING" }, select: { id: true, writtenOn: true, askIds: true } });
 
 /** Theirs to send, or nobody's and they answer for the agent. */
 async function theirs(u: Sender, id: string, db: Tx | typeof prisma = prisma): Promise<AgentMessage | null> {

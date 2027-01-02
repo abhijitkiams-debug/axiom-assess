@@ -53,7 +53,7 @@ type Context = {
   days: (locationId: string | null, since: Day) => Promise<DayKind[]>;
 };
 
-async function contextFor(v: Viewer, f: Places): Promise<Context> {
+export async function contextFor(v: Viewer, f: Places): Promise<Context> {
   const [limits, zone] = await Promise.all([homeLimits(), companyZone()]);
   let people: Promise<Map<string, Looked>> | undefined;
   const calendars = new Map<string, Promise<DayKind[]>>(), ahead = addDays(v.today, 2 * MOST_DAYS); // the longest limit in working days, weekends and holidays included
@@ -81,7 +81,7 @@ export const at = (table: "t" | "o" | "p" | "v", f: Places): Prisma.Sql => Prism
 
 type Bare = Omit<Row, "late" | "lateBy" | "word">;
 /** Late after so many working days of its place. */
-const timed = (c: Context, limit: number, rows: (Bare & { place: string | null })[]): Promise<Row[]> => {
+export const timed =(c: Context, limit: number, rows: (Bare & { place: string | null })[]): Promise<Row[]> => {
   const known = new Map<string, Promise<number>>(); // thousands of applicants share a few days
   const count = (place: string | null, since: Day) => {
     const key = `${place} ${since}`, n = known.get(key) ?? c.days(place, since).then((days) => lateBy(days, since, limit, c.v.today));
@@ -91,7 +91,7 @@ const timed = (c: Context, limit: number, rows: (Bare & { place: string | null }
   return Promise.all(rows.map(async ({ place, ...r }) => { const n = await count(place, r.since); return { ...r, word: "Since", late: n > 0, lateBy: n }; }));
 };
 /** Late the day after its date. */
-const dated = (c: Context, word: string, rows: Bare[]): Row[] => rows.map((r) => { const n = pastBy(r.since, c.v.today); return { ...r, word, late: n > 0, lateBy: n }; });
+export const dated = (c: Context, word: string, rows: Bare[]): Row[] => rows.map((r) => { const n = pastBy(r.since, c.v.today); return { ...r, word, late: n > 0, lateBy: n }; });
 const inZone = (column: Prisma.Sql, c: Context) => Prisma.sql`(${column} AT TIME ZONE 'UTC' AT TIME ZONE ${c.zone})::date::text`;
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -102,7 +102,7 @@ const OWNER = (manager: Prisma.Sql) => Prisma.sql`CASE k."owner" WHEN 'PERSON' T
 type Task = { id: string; task: string; owner: string | null; due: Day; href: string; name: string; employeeId: string };
 
 /** The day the log last says this of each: some things begin to wait later than they were made. */
-const lastLogged = async (c: Context, action: string, ids: string[]) => new Map(!ids.length ? [] : (await prisma.$queryRaw<{ id: string; on: Day }[]>`
+export const lastLogged = async (c: Context, action: string, ids: string[]) => new Map(!ids.length ? [] : (await prisma.$queryRaw<{ id: string; on: Day }[]>`
   SELECT l."entityId" AS id, ${inZone(Prisma.sql`max(l."createdAt")`, c)} AS "on" FROM "AuditLog" l WHERE l."action" = ${action} AND l."entityId" = ANY(${ids}) GROUP BY l."entityId"`).map((l) => [l.id, l.on]));
 
 /** An opening that isn't a mandate. Mandates and the people in them have lines of their own, so nobody is counted twice (field-hiring FR-A12). */
@@ -432,6 +432,9 @@ export const linesFor = (v: Viewer): Line[] => LINES.filter((l) => (!l.people ||
 /** The reader of a dashboard. Whose employees a company-made role looks after is the same in each of its modules, so any that has some will do. */
 export const homeViewer = (u: Pick<SessionUser, "id" | "role" | "email" | "staff">, on?: Day): Promise<Viewer> =>
   viewerFor(u, on, LINES.filter((l) => l.people).flatMap((l) => OF[l.key]).find((m) => may(u, m, "SEE")));
+
+/** One line within a context already made, in no order. None for a reader who doesn't have it. */
+export const lineRows = async (c: Context, key: LineKey): Promise<Row[]> => linesFor(c.v).find((l) => l.key === key)?.rows(c) ?? [];
 
 export async function rowsOf(v: Viewer, key: LineKey, f: Places): Promise<Row[]> {
   const line = linesFor(v).find((l) => l.key === key);

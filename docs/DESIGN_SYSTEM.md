@@ -47,6 +47,13 @@ Define a consistent spacing scale.
 - Sidebar behavior
 - Responsive breakpoints
 
+The frame (release 37): search, New and the person at the top; the menu at the
+left from 1024 px, with sections that open and stay as left; below that a bar of
+up to four places and More. Pages that share an entry of the menu stand beside
+each other as tabs. Everything in it comes from `src/lib/pages.ts`. Icons are
+`src/components/Icon.tsx` (lucide, drawn lines), always beside a word. A page
+inside Settings uses `SettingsPage`, which carries the way back.
+
 ## 8. Interaction States
 Every interactive component must support:
 - Default

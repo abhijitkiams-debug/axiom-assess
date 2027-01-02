@@ -1055,7 +1055,7 @@ export async function saveSettings(_: ActionResult, f: FormData): Promise<Action
   const value = { name: str(f, "name") || "Axiom Assess", supportEmail: str(f, "supportEmail"), certificateSignatory: str(f, "certificateSignatory"), baseUrl: url.data.replace(/\/+$/, "") };
   await dbStore.set("platform", value);
   await audit(u.id, "update", "settings", "platform", value);
-  revalidatePath("/console/settings");
+  revalidatePath("/console/settings", "layout");
   return { ok: true, message: "Settings saved." };
 }
 
@@ -1068,7 +1068,7 @@ export async function saveCompanyName(_: ActionResult, f: FormData): Promise<Act
     if (!(e instanceof Refused)) throw e;
     return { error: e.message };
   }
-  revalidatePath("/console/settings");
+  revalidatePath("/console/settings", "layout");
   return { ok: true, message: "Company saved." };
 }
 
@@ -1092,7 +1092,7 @@ export async function saveEmailSettings(_: ActionResult, f: FormData): Promise<A
   try { await storeEmail(parsed.data); } catch (e) { return { error: (e as Error).message }; }
   const { password, ...meta } = parsed.data;
   await audit(u.id, "update", "settings", "email.smtp", { ...meta, passwordChanged: !!password });
-  revalidatePath("/console/settings");
+  revalidatePath("/console/settings", "layout");
   return { ok: true, message: "Email settings saved." };
 }
 
@@ -1114,7 +1114,7 @@ export async function saveAiSettings(_: ActionResult, f: FormData): Promise<Acti
   if (!parsed.success) return { error: parsed.error.issues[0].path.join(".") + ": " + parsed.error.issues[0].message };
   try { await storeAi({ ...parsed.data, baseUrl: parsed.data.baseUrl || undefined }); } catch (e) { return { error: (e as Error).message }; }
   await audit(u.id, "update", "settings", "ai.provider", { provider: parsed.data.provider, model: parsed.data.model, baseUrl: parsed.data.baseUrl, apiKeyChanged: !!parsed.data.apiKey });
-  revalidatePath("/console/settings");
+  revalidatePath("/console/settings", "layout");
   return { ok: true, message: "AI settings saved." };
 }
 
@@ -1137,7 +1137,7 @@ export async function saveRetention(_: ActionResult, f: FormData): Promise<Actio
   if (days === undefined) return { error: "Pick Off or one of the listed periods." };
   await setRetention({ ...(await getRetention()), days });
   await audit(u.id, "update", "settings", "retention", { days });
-  revalidatePath("/console/settings");
+  revalidatePath("/console/settings", "layout");
   return { ok: true, message: days ? `Saved. Proctoring data is deleted ${days} days after each test ends.` : "Saved. Proctoring data is kept." };
 }
 
@@ -1150,7 +1150,7 @@ export async function saveHelp(_: ActionResult, f: FormData): Promise<ActionResu
     if (!(e instanceof Refused)) throw e;
     return { error: e.message };
   }
-  revalidatePath("/console/settings");
+  revalidatePath("/console/settings", "layout");
   revalidatePath("/my", "layout");
   return { ok: true, message: "Help saved." };
 }
@@ -1174,7 +1174,7 @@ export async function purgeNow(): Promise<ActionResult> {
   if (!days) return { error: "Choose a period first." };
   const r = await purgeProctoring(days);
   await logPurge(u.id, days, r);
-  revalidatePath("/console/settings");
+  revalidatePath("/console/settings", "layout");
   return { ok: true, message: `Deleted proctoring data from ${r.tests} test${r.tests === 1 ? "" : "s"}.` };
 }
 

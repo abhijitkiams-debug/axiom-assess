@@ -302,13 +302,13 @@ export async function swapsFor(v: Viewer, all = false): Promise<SwapWaiting[]> {
 
 /* ------------------------------ One's own ------------------------------ */
 
-/** For the menu: have they a roster, and how many swaps wait for their yes? */
-export async function rosterMenu(v: Viewer): Promise<{ has: boolean; asked: number }> {
-  if (!v.employeeId) return { has: false, asked: 0 };
-  const day = { gte: new Date(v.today) };
-  const [one, asked] = await Promise.all([prisma.rosterDay.findFirst({ where: { employeeId: v.employeeId, publishedAt: { not: null }, day }, select: { day: true } }), prisma.swap.count({ where: { toId: v.employeeId, state: "ASKED", day } })]);
-  return { has: !!one, asked };
-}
+/** For the menu: have they a roster? */
+export const hasRoster = async (v: Viewer): Promise<boolean> =>
+  !!v.employeeId && !!(await prisma.rosterDay.findFirst({ where: { employeeId: v.employeeId, publishedAt: { not: null }, day: { gte: new Date(v.today) } }, select: { day: true } }));
+
+/** Swaps that wait for this person's yes. */
+export const swapsAsked = (employeeId: string, today: Day) =>
+  prisma.swap.findMany({ where: { toId: employeeId, state: "ASKED", day: { gte: new Date(today) } }, select: { id: true, day: true, createdAt: true, from: { select: { name: true } } } });
 
 export type MyDay = { day: Day; says: string; shift: { name: string } | null; holiday?: string; changed: boolean; with: Side[] };
 export type MySwap = { id: string; day: Day; name: string; state: "ASKED" | "AGREED" | "APPROVED" | "DECLINED"; mine: boolean; answer: string | null; gives: string; takes: string };

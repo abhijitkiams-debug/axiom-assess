@@ -284,10 +284,6 @@ export const handOn = (v: Viewer, id: string, to: { employeeId: string } | { kin
 /* ------------------------------ Lists and counts ------------------------------ */
 
 const NEWS = ["REPLY", "WAIT", "ANSWER", "HANDED"];
-/** For the menu: how many of someone's questions have something from the desk they haven't read. */
-export const unread = async (employeeId: string): Promise<number> => (await prisma.$queryRaw<{ n: number }[]>`
-  SELECT count(*)::int AS n FROM "HelpQuestion" q WHERE q."askerId" = ${employeeId} AND EXISTS (SELECT 1 FROM "HelpEntry" e WHERE e."questionId" = q."id" AND e."seq" > q."seen" AND e."step" = ANY(${NEWS}))`)[0].n;
-
 /** What someone asked, open ones first. */
 export async function myQuestions(v: Viewer, page: number) {
   const where = { askerId: v.employeeId ?? "" };
@@ -338,13 +334,18 @@ export async function deskQuestions(v: Viewer, x: { show: Show; q: string; kindI
 /** For the dashboard: every open question this viewer reads for a desk, never what it is about. */
 export const openQuestions = async (v: Viewer) => (await openOnes(v, await mine(v))).map((q) => ({ id: q.id, askerId: q.askerId, private: q.private, kind: q.kind.name, desk: q.kind.desk.name, answerer: q.answerer?.name ?? null, askedOn: toDay(q.askedOn), due: q.due, late: q.late }));
 
-/** For the menu of someone on a desk: open with them, and for the lead also what is late or has nobody to answer it. */
-export async function helpMenu(v: Viewer): Promise<number> {
+/** What waits for someone on a desk: open with them, and for the lead also what is late or has nobody to answer it. Never what it is about. */
+export async function helpWaits(v: Viewer) {
   const m = await mine(v);
-  if (!m.all.length) return 0;
+  if (!m.all.length) return [];
   const more = { OR: [{ answererId: v.employeeId, state: "OPEN" }, { kind: { deskId: { in: m.led } } }] };
-  return (await openOnes({ ...v, scope: null }, m, more)).filter((q) => (q.answererId === v.employeeId && q.state === "OPEN") || (m.led.includes(q.kind.deskId) && (q.late || q.away))).length;
+  return (await openOnes({ ...v, scope: null }, m, more)).filter((q) => (q.answererId === v.employeeId && q.state === "OPEN") || (m.led.includes(q.kind.deskId) && (q.late || q.away)))
+    .map((q) => ({ id: q.id, asker: q.asker.name, kind: q.kind.name, desk: q.kind.desk.name, askedOn: toDay(q.askedOn), due: q.due, late: q.late }));
 }
+/** Someone's questions that have something from the desk they haven't read. */
+export const unreadReplies = (employeeId: string) => prisma.$queryRaw<{ id: string; kind: string; desk: string; at: Date }[]>`
+  SELECT q."id", k."name" AS kind, d."name" AS desk, min(e."createdAt") AS at FROM "HelpQuestion" q JOIN "HelpEntry" e ON e."questionId" = q."id" AND e."seq" > q."seen" AND e."step" = ANY(${NEWS})
+    JOIN "HelpKind" k ON k."id" = q."kindId" JOIN "Desk" d ON d."id" = k."deskId" WHERE q."askerId" = ${employeeId} GROUP BY q."id", k."id", d."id"`;
 
 /** For whoever sets desks up: how many private questions wait at each desk, and nothing else about them (D8). */
 export const privateWaiting = async (v: Viewer) => (maySetUp(v) ? prisma.$queryRaw<{ desk: string; waiting: number }[]>`

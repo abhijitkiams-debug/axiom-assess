@@ -160,7 +160,7 @@ export default async function Employee({ params, searchParams: s }: { params: { 
       <div className="my-5 space-y-5 empty:hidden">
         {s.saved && !panel && <Opened><p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p></Opened>}
         {s.joined && !panel && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{now.name} has joined. {isHiringAdmin(user) ? "Next, give them a sign-in below." : "HR gives them a sign-in."} Their appointment letter is on the offer.</p>}
-        {own && <p className="text-sm text-ink-500">This is your own record. Someone else has to change it. {now.id === viewer.employeeId && <><Link href="/my" className="font-semibold text-brand-700 hover:underline">My record</Link> is where you change what is yours.</>}</p>}
+        {own && <p className="text-sm text-ink-500">This is your own record. Someone else has to change it. {now.id === viewer.employeeId && <><Link href="/my" className="font-semibold text-brand-700 hover:underline">My profile</Link> is where you change what is yours.</>}</p>}
         {panel && <From key={`${panel} ${s.entry ?? s.file ?? ""}`}><Part edits><Panel panel={panel} person={now} period={latest} version={version} viewer={viewer} entry={s.entry} on={s.on} file={s.file} base={base} ends={manages(user, "EXITS")} photo={photo > 0} about={about} /></Part></From>}
       </div>
       <EmployeeParts parts={[

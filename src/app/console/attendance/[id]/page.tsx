@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function PersonAttendance({ params, searchParams: s }: { params: { id: string }; searchParams: { month?: string } }) {
   const { viewer, user } = await requirePeople("TIME", "SEE"); // settling a day answers a correction, which a company-made role never does
   const now = viewer.today.slice(0, 7), month = isMonth(s.month) && s.month <= now ? s.month : now;
-  if (viewer.selves.includes(params.id)) return <Empty title="This is you" body="Your own attendance is under My record. Someone else has to settle your days." action={<a href="/my/attendance" className="btn-outline">My attendance</a>} />;
+  if (viewer.selves.includes(params.id)) return <Empty title="This is you" body="Your own attendance is under My work. Someone else has to settle your days." action={<a href="/my/attendance" className="btn-outline">My attendance</a>} />;
   const m = await personMonth(viewer, params.id, month);
   if (!m?.hr) notFound();
   const { id, name, number } = m.person;

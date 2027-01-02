@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { askOnceMore, switchAgent, switchAgentKind } from "@/app/agent-actions";
+import { askOnceMore, saveAgentWords, saveAnswerers, switchAgent, switchAgentKind } from "@/app/agent-actions";
 import { agentPage, type Waits } from "@/lib/agent/desk";
+import { agentSetup, answerers, candidateWords } from "@/lib/agent/setup";
+import { companyId, prisma } from "@/lib/db";
 import { HIRING_ROLES } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { showDay } from "@/lib/people/fields";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import ToSend from "@/components/ToSend";
 import { ToSendNotes } from "@/components/ToSendList";
-import { Badge, Card, Empty, PageHeader, pageOf, Pager } from "@/components/ui";
+import { Badge, Card, Empty, Field, PageHeader, pageOf, Pager } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Agent" };
@@ -18,17 +20,17 @@ export default async function Agent({ searchParams: s }: { searchParams: { page?
   const u = await requireRole(...HIRING_ROLES), a = await agentPage(u, pageOf(s.page));
   if (!a) notFound();
   const waiting = a.three.n + a.wrong.n + a.yours.n + a.notSent.cards.length, admin = u.role === "SUPER_ADMIN";
-  const settings = admin ? <Link href="/console/settings#agent" className="font-semibold text-brand-700 hover:underline">Settings</Link> : "Settings";
+  const below = (to: string, label: string) => <a href={`#${to}`} className="font-semibold text-brand-700 hover:underline">{label}</a>;
   return (
     <>
-      <PageHeader title="Agent" subtitle={a.on ? `On since ${showDay(a.since)}. ${a.ran ? `Last ran ${showDay(a.ran.day)} at ${a.ran.time}.` : "It first runs at 9:00."}` : "Off. Switched on, it writes a message each morning to everyone who has something open. A person sends each one."} />
+      <PageHeader kicker={<Link href="/console/settings#agent" className="hover:underline">Settings</Link>} title="Agent" subtitle={a.on ? `On since ${showDay(a.since)}. ${a.ran ? `Last ran ${showDay(a.ran.day)} at ${a.ran.time}.` : "It first runs at 9:00."}` : "Off. Switched on, it writes a message each morning to everyone who has something open. A person sends each one."} />
       {a.trouble.map((t) => <p key={t} role="alert" className="mb-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{t}</p>)}
       {(a.named || a.on) ? (
         <ActionForm action={switchAgent} className="mb-8">
           <input type="hidden" name="on" value={a.on ? "no" : "yes"} />
           <Submit className={a.on ? "btn-danger" : "btn-primary"} confirm={a.on ? "Stop the agent? Every list empties now. Started again, it begins at the first message." : "Switch the agent on? From the next 9:00 it writes messages for people here to send."}>{a.on ? "Stop" : "Switch on"}</Submit>
         </ActionForm>
-      ) : <p className="mb-8 text-sm text-ink-700">{admin ? <>First name who answers for it, and a stand-in, in {settings}.</> : "Company Admin first names who answers for it, and a stand-in, in Settings."}</p>}
+      ) : <p className="mb-8 text-sm text-ink-700">{admin ? <>First name {below("people", "who answers for it")}, and a stand-in.</> : "Company Admin first names who answers for it, and a stand-in."}</p>}
 
       <div className="space-y-6">
         {a.on && (
@@ -52,7 +54,7 @@ export default async function Agent({ searchParams: s }: { searchParams: { page?
             {a.kinds.map((k) => (
               <li key={k.kind} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3 text-sm">
                 <span className="min-w-0 font-medium text-ink-900">{k.name}</span>
-                {k.needs ? <span className="text-ink-500">Needs your lawyer’s yes first, in {settings}</span> : (
+                {k.needs ? <span className="text-ink-500">Needs your lawyer’s yes first{admin && <>, {below("words", "below")}</>}</span> : (
                   <ActionForm action={switchAgentKind} className="flex flex-wrap items-center gap-3 [&>div:empty]:hidden [&>div]:mt-0">
                     <input type="hidden" name="kind" value={k.kind} /><input type="hidden" name="on" value={k.on ? "no" : "yes"} />
                     {k.on && <Badge tone="green">On</Badge>}
@@ -63,6 +65,8 @@ export default async function Agent({ searchParams: s }: { searchParams: { page?
             ))}
           </ul>
         </Card>
+
+        {admin && <Setup />}
 
         <Card title="Last 30 days">
           <p className="text-sm text-ink-700">{a.month.asked ? <><b className="tabular-nums text-ink-900">{a.month.asked}</b> asked, <b className="tabular-nums text-ink-900">{a.month.done}</b> done after a message, <b className="tabular-nums text-ink-900">{a.month.not}</b> not.</> : "Nobody was asked yet."}</p>
@@ -82,6 +86,37 @@ export default async function Agent({ searchParams: s }: { searchParams: { page?
               <div className="px-5 pb-4"><Pager page={a.log.page} total={a.log.n} size={a.log.size} link={(n) => `/console/agent?page=${n}`} /></div>
             </>
           )}
+        </Card>
+      </div>
+    </>
+  );
+}
+
+/** Who answers for it, and its words for candidates: for the Company Admin alone, whom both actions ask for. */
+async function Setup() {
+  const [agent, people, company] = await Promise.all([agentSetup(), answerers(), prisma.company.findUniqueOrThrow({ where: { id: companyId() }, select: { name: true } })]), words = candidateWords(company.name);
+  return (
+    <>
+      <div id="people" className="scroll-mt-24">
+        <Card title="Who answers for it">
+          <p className="mb-4 max-w-prose text-sm text-ink-700">What nobody does or sends comes to these two.</p>
+          <ActionForm action={saveAnswerers} className="max-w-md space-y-3">
+            {([["accountable", "Who answers for it", agent.accountable], ["standIn", "Stand-in, while they are away", agent.standIn]] as const).map(([name, label, now]) => (
+              <Field key={name} label={label}><select name={name} className="input" required defaultValue={people.some((p) => p.id === now) ? now! : ""}><option value="">Choose</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+            ))}
+            {people.length < 2 && <p className="text-sm text-ink-700">It takes two people who manage everyone’s records. Give a second person that access first.</p>}
+            <Submit>Save people</Submit>
+          </ActionForm>
+        </Card>
+      </div>
+      <div id="words" className="scroll-mt-24">
+        <Card title="Its words for candidates">
+          <ActionForm action={saveAgentWords}>
+            <input type="hidden" name="yes" value={agent.words ? "no" : "yes"} />
+            <p className="max-w-prose text-sm text-ink-700">{agent.words ? <>Your lawyer’s yes is noted since {showDay(agent.words)}. Candidates agree to these words when they apply:</> : "Candidates are written to only once they agreed to these words. Show them to your lawyer first. From your yes on, they stand where candidates apply:"}</p>
+            <p className="mb-4 mt-2 max-w-prose rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-800">{words}</p>
+            <Submit className="btn-outline" confirm={agent.words ? "Take it back? Candidates are not written to, and new ones aren’t asked." : `Did your lawyer agree to these words?\n\n${words}`}>{agent.words ? "Take it back" : "My lawyer agreed to these words"}</Submit>
+          </ActionForm>
         </Card>
       </div>
     </>

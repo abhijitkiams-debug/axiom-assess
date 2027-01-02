@@ -35,8 +35,9 @@ export async function mine(who: Extract<By, { candidate: string }>, now = new Da
   });
 }
 
-/** How many times wait for this interviewer's yes. */
-export const toAnswer = (userId: string, now = new Date()) => prisma.interviewBooking.count({ where: { interviewerId: userId, status: "HELD", interviewerYesAt: null, startsAt: { gt: now } } });
+/** The times that wait for this interviewer's yes. */
+export const timesToAnswer = (userId: string, now = new Date()) =>
+  prisma.interviewBooking.findMany({ where: { interviewerId: userId, status: "HELD", interviewerYesAt: null, startsAt: { gt: now } }, select: { id: true, startsAt: true, askedAt: true, createdAt: true, student: { select: { name: true } }, round: { select: { title: true, drive: { select: { title: true } } } } } });
 
 /**
  * For whoever holds the private link they got when they applied, about that job alone. Null for a link HR made, or HR could answer for them, and for an

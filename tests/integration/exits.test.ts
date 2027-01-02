@@ -4,11 +4,11 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import { prisma } from "../../src/lib/db";
-import { cancelExit, changeKind, confirmExit, decideAndOpen, exitFor, exitsOf, listExits, myExit, myExitTasks, openExit, removeExitTask, resign, resignationsWaiting, saveExitTask, teamExits, tickExitTask, withdraw } from "../../src/lib/exit/exits";
+import { cancelExit, changeKind, confirmExit, decideAndOpen, exitFor, exitsOf, listExits, myExit, myExitTasks, openExit, removeExitTask, resign, saveExitTask, teamExits, tickExitTask, withdraw } from "../../src/lib/exit/exits";
 import { probationOf, setProbation } from "../../src/lib/exit/probation";
 import { exitSetup, saveExitAsk } from "../../src/lib/exit/setup";
 import { ask } from "../../src/lib/leave/requests";
-import { findPerson, viewerFor } from "../../src/lib/people/access";
+import { findPerson, viewerFor, type Viewer } from "../../src/lib/people/access";
 import { closeAccess } from "../../src/lib/exit/access";
 import { moveReports, rehire } from "../../src/lib/people/changes";
 import { toDay } from "../../src/lib/people/fields";
@@ -32,6 +32,8 @@ const dates = async (id: string) => { const p = await prisma.employmentPeriod.fi
 const letter = (more = {}) => ({ lastDay: "2027-07-15", reason: "ROLE", note: "Thank you all", password: "right-one", ...more });
 const confirm = async (id: string, who: string, lastDay: string, noticeFrom: string | null = null, why = "Agreed", v = admin()) => confirmExit(await v, id, { noticeFrom, lastDay, why, version: await version(who) });
 let x: string;
+
+const asked = async (v: Viewer) => (await listExits(v, { q: "", show: "open", page: 1 })).rows.filter((r) => r.state === "ASKED").length;
 
 t("resigning needs the password, a day ahead and a reason from the list", async () => {
   const dev = await as("dev");
@@ -61,7 +63,7 @@ t("the person, the managers above and HR in scope see it; nobody else does, by p
   assert.equal(await exitFor(await as("mira"), x), null, "the exit itself is HR's");
   const list = await listExits(await admin(), { q: "de", show: "open", page: 1 });
   assert.deepEqual([list.total, list.rows[0].name, list.rows[0].state], [1, "Dev", "ASKED"]);
-  assert.deepEqual([await resignationsWaiting(await admin()), await resignationsWaiting(pune), await resignationsWaiting(await as("mira"))], [1, 0, 0], "the number in the menu");
+  assert.deepEqual([await asked(await admin()), await asked(pune), await asked(await as("mira"))], [1, 0, 0], "whose answer it waits for");
 });
 
 t("Axiom works out the last day from the notice; HR confirms it, or gives a reason for another (FR-B6)", async () => {
@@ -127,7 +129,7 @@ t("cancelling puts the record back; the history stays; they can resign again (FR
   const e = (await exitFor(await admin(), x))!;
   assert.deepEqual([e.state, e.endReason], ["CANCELLED", "They are staying"]);
   await refused(cancelExit(await admin(), x, "x"), /closed/);
-  assert.deepEqual([(await exitsOf(w.ids.dev)).map((e) => [e.id, e.state, e.open]), await resignationsWaiting(await admin())], [[[x, "CANCELLED", false]], 0]);
+  assert.deepEqual([(await exitsOf(w.ids.dev)).map((e) => [e.id, e.state, e.open]), await asked(await admin())], [[[x, "CANCELLED", false]], 0]);
   const again = await resign(await as("dev"), letter());
   await withdraw(await as("dev"), again);
   assert.equal((await prisma.exit.findUniqueOrThrow({ where: { id: again } })).state, "WITHDRAWN");

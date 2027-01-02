@@ -55,14 +55,14 @@ test("a page is for looking only where no module of its address is at Manage; wh
   assert.equal(looksOnly("/console/openings", { OPENINGS: "MANAGE" }), false);
   assert.equal(looksOnly("/console/drives/abc", { OPENINGS: "MANAGE", CAMPUS: "SEE" }), false, "a drive may be an opening's: its page asks further");
   assert.equal(looksOnly("/console/drives/abc", { TESTS: "MANAGE", CAMPUS: "SEE" }), true);
-  for (const own of ["/console", "/console/to-send", "/console/interviews/abc", "/my/leave", "/account/password"]) assert.equal(looksOnly(own, {}), false, own);
+  for (const own of ["/console", "/console/to-send", "/console/inbox", "/console/interviews/abc", "/my/leave", "/account/password"]) assert.equal(looksOnly(own, {}), false, own);
   assert.equal(looksOnly("/console/openingsx", {}), false, "by whole parts of the address");
 });
 
 test("a link goes only where the role may go: changing needs Manage, a download its tick, and what no module has stays shut", () => {
   const u = { levels: { EMPLOYEES: "SEE", LETTERS: "MANAGE", JOINING: "SEE" } as const, ticks: [] as Tick[] };
   const at = (href: string, looks = true) => linkOpens(href, "/console/employees/e1", u, looks);
-  for (const yes of ["/console/employees/e2", "/console/chart?on=2027-01-01", "/console/policies/p?do=draft", "/console/letters", "/console/offers/o1", "/console/offers/templates?for=GENERAL", "/my/leave", "/console", "/console/to-send", "/console/interviews/i1", "https://example.com/x", "mailto:a@b.c", "?show=work", "/api/employee-files/f", "/api/offer-files/f", "/api/photos/e"]) assert.equal(at(yes), true, yes);
+  for (const yes of ["/console/employees/e2", "/console/chart?on=2027-01-01", "/console/policies/p?do=draft", "/console/letters", "/console/offers/o1", "/console/offers/templates?for=GENERAL", "/my/leave", "/console", "/console/to-send", "/console/inbox", "/console/interviews/i1", "https://example.com/x", "mailto:a@b.c", "?show=work", "/api/employee-files/f", "/api/offer-files/f", "/api/photos/e"]) assert.equal(at(yes), true, yes);
   for (const no of ["/console/leave/e1", "/console/employees/new", "/console/employees/import", "/console/employees/e2?do=team", "/console/structure?kind=LOCATION&edit=x", "/console/offers", "/console/offers/new", "/console/joining/setup", "/console/exits/x", "/console/settings", "/console/admins", "/console/chart/gaps", "/api/export/policies", "/api/export/chart?on=x", "/api/leave-files/f"]) assert.equal(at(no), false, no);
   assert.equal(linkOpens("/api/export/policies", "/", { ...u, ticks: ["DOWNLOADS"] }, true), true);
   // Adding candidates is for whoever manages Candidates or Openings; someone with no job yet is Openings' alone.

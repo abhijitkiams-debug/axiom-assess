@@ -6,6 +6,7 @@ import { requireAccess, requireRole } from "../auth";
 import { heldBy } from "../desks/assets";
 import { tick, type Level, type Module, type Tick } from "../modules";
 import { offerModule } from "../offers/reach";
+import type { SessionUser } from "../session";
 import { viewerFor, viewerWith, type Viewer } from "./access";
 
 /**
@@ -32,10 +33,14 @@ export async function requireStructure(level: Level = "MANAGE") {
   return who;
 }
 
+const kept = cache((): { viewer?: Promise<Viewer> } => ({}));
+/** Who is signed in, as their own pages and the frame around every page see them. One request has one; asked once. */
+export const viewerOf = (u: SessionUser): Promise<Viewer> => (kept().viewer ??= viewerFor(u));
+
 /** For /my: whoever signs in to a record of their own, whatever their role. To anyone else those pages don't exist. Asked once per page. */
 export const requireEmployee = cache(async () => {
   const user = await requireRole(...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE");
-  const viewer = await viewerFor(user);
+  const viewer = await viewerOf(user);
   if (!viewer.employeeId) notFound();
   return { user, viewer, actor: { id: user.id, today: viewer.today }, id: viewer.employeeId };
 });

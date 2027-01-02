@@ -328,17 +328,10 @@ export async function teamExits(v: Viewer) {
   });
   return rows.map((r) => ({ ...read(r, v.today), name: r.period.employee.name })).filter((e) => !e.passed && !v.selves.includes(e.employeeId)).map((e) => {
     const own = e.kind === "RESIGNED" && e.askedLastDay;
-    return { id: e.id, employeeId: e.employeeId, name: e.name, state: e.state, askedLastDay: own ? toDay(own) : null, reason: own ? (e.reason as Reason | null) : null, note: own ? e.note : null, lastDay: e.state === "CONFIRMED" ? e.lastDay : null };
+    return { id: e.id, employeeId: e.employeeId, name: e.name, state: e.state, askedAt: e.createdAt, askedLastDay: own ? toDay(own) : null, reason: own ? (e.reason as Reason | null) : null, note: own ? e.note : null, lastDay: e.state === "CONFIRMED" ? e.lastDay : null };
   });
 }
 
-/** How many resignations wait for HR's answer, for the menu. */
-export async function resignationsWaiting(v: Viewer): Promise<number> {
-  if (!v.scope) return 0;
-  const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "Exit" e JOIN "EmploymentPeriod" p ON p."id" = e."periodId" JOIN employees_as_of(${v.today}::date) t ON t."id" = p."employeeId"
-    WHERE e."state" = 'ASKED' AND e."kind" = 'RESIGNED' AND ${peopleWhere({ ...v, reports: [], employeeId: null }, "full")} AND NOT (t."id" = ANY(${v.selves}))`;
-  return n;
-}
 /** Every exit of someone, newest first, for HR who manages them: the caller has checked. */
 export const exitsOf = async (employeeId: string) =>
   (await prisma.exit.findMany({ where: { period: { employeeId } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, kind: true, state: true, createdAt: true, period: { select: { joinedOn: true } } } }))

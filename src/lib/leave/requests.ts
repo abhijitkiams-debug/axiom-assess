@@ -299,6 +299,7 @@ const everyoneHere = (day: Day) => prisma.$queryRaw<Here[]>`SELECT "id", "name",
 export type Waiting = {
   id: string; employeeId: string; name: string; number: string; type: string; note: string | null; fromDay: Day; toDay: Day; fromHalf: boolean; toHalf: boolean; days: number; unpaid: number; after: number | null;
   askedOn: Day; cancelFrom: Day | null; away: { name: string; from: Day; to: Day }[]; needsDocument: boolean; files: { id: string; name: string }[];
+  place: string | null; // where they work today, whose working days decide what is late
   leaving: boolean; agreedBy: string | null; // their manager has said yes, and HR answers next (FR-B14)
 };
 
@@ -350,7 +351,7 @@ export async function waitingFor(v: Viewer, all = false): Promise<Waiting[]> {
       askedOn: todayIn(zone, r.createdAt), cancelFrom: r.cancelFrom && toDay(r.cancelFrom),
       away: others.filter((o) => team.has(o.employeeId) && o.fromDay <= r.toDay && o.toDay >= r.fromDay).map((o) => ({ name: at.get(o.employeeId)!.name, from: toDay(o.fromDay), to: toDay(o.toDay) })),
       needsDocument: (hr || !r.type.private) && r.rule?.documentAfter != null && days > r.rule.documentAfter && !r.files.length,
-      leaving: leaving.has(p.id), agreedBy: r.state === "WAITING" && r.answeredById ? users.find((u) => u.id === r.answeredById)?.name ?? "Their manager" : null,
+      place: p.locationId, leaving: leaving.has(p.id), agreedBy: r.state === "WAITING" && r.answeredById ? users.find((u) => u.id === r.answeredById)?.name ?? "Their manager" : null,
       files: hr ? r.files : [], // documents are for HR, never the manager (BR-9)
     };
   });

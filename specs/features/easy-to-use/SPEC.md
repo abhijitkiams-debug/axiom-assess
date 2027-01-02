@@ -71,7 +71,7 @@ A role with one page. An employee who is also HR. An interviewer or recruiter wi
 - **First: the frame.** Search, New, menu, icons, Inbox, Settings with the Agent, the phone bar.
 - **Second: the pages.** Both homes, lists, empty pages.
 
-**Later, as the owner decided on 2027-01-02.** I had proposed building it before releases 34, 35 and 36. Their screens are now built in the frame of today and move into the new one with this. No design or plan is written yet.
+**Later, as the owner decided on 2027-01-02.** I had proposed building it before releases 34, 35 and 36. Their screens are now built in the frame of today and move into the new one with this. The design and plan were written on 2027-01-02, as releases 37 and 38.
 
 ## 9. For the owner
 When to build it. And who the three people of AC-9 are.

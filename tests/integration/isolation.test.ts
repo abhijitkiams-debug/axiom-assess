@@ -674,6 +674,7 @@ const PAGES: Record<string, Page[]> = {
     { url: (b) => `/console/leave/opening?id=${b("opening-preview")}`, by: "admin", see: "Set these balances on" }, { url: (b) => `/console/leave/opening?id=${b("opening-done")}`, by: "admin", see: "Undo this import" },
   ],
   "/my/leave": [{ url: () => "/my/leave", by: "employee", see: `${H} chosen day` }],
+  "/my/inbox": [{ url: () => "/my/inbox", by: "interviewer", see: `${H} person` }],
   "/my/approvals": [{ url: () => "/my/approvals", by: "interviewer", see: `${H} person` }, { url: () => "/my/approvals", by: "interviewer", see: `${H} exit note` }, { url: () => "/my/approvals", by: "interviewer", see: `${H} trial2` }],
   "/my/calendar": [{ url: () => "/my/calendar", by: "employee", see: `title="${H} next"` }, { url: () => "/my/calendar?who=reports", by: "interviewer", see: `title="${H} person"` }],
   "/my": [{ url: () => "/my", by: "employee", see: `${H}-TAG-3` }, { url: () => "/my", by: "employee", see: `${H} next` }, { url: () => "/my", by: "interviewer", see: `${H} boss` }, { url: () => "/my?edit=about", by: "employee", see: "Save" }, { url: () => "/my?edit=photo", by: "employee", see: "photo" }],
@@ -724,7 +725,10 @@ const PAGES: Record<string, Page[]> = {
   "/console/questions/new": [{ url: () => "/console/questions/new", by: "admin", see: /question/i }],
   "/console/questions/[id]": [{ url: (b) => `/console/questions/${b("question")}`, by: "admin", see: `${H} why` }],
   "/console/results": [{ url: () => "/console/results", by: "admin", see: `${H} test` }, { url: (b) => `/console/results?tests=${b("test")},${b("test2")}&college=${b("college")}`, by: "admin", see: `${H} test` }],
-  "/console/settings": [{ url: () => "/console/settings", by: "admin", see: `${H} name` }],
+  "/console/settings": [{ url: () => "/console/settings", by: "admin", see: "Find a setting" }],
+  "/console/settings/company": [{ url: () => "/console/settings/company", by: "admin", see: "home-co" }],
+  ...Object.fromEntries(Object.entries({ branding: "Support email", email: /SMTP|Mailjet/, ai: /provider/i, proctoring: /proctor/i, help: /harassment/i, late: /working days/i, log: /log/i }).map(([p, see]) => [`/console/settings/${p}`, [{ url: () => `/console/settings/${p}`, by: "admin" as const, see }]])),
+  "/console/inbox": [{ url: () => "/console/inbox", by: "admin", see: `${H} ` }, { url: () => "/console/inbox?view=all", by: "admin", see: `${H} ` }],
   "/console/subjects": [{ url: () => "/console/subjects", by: "admin", see: `${H} subject` }],
   "/console/subjects/[id]": [{ url: (b) => `/console/subjects/${b("subject")}`, by: "admin", see: `${H} subject` }],
   "/console/violations": ["", "?all=1"].map((q) => ({ url: () => `/console/violations${q}`, by: "admin" as const, see: `${H} student` })),
@@ -740,6 +744,7 @@ const parts = (o: Record<string, string | number | File>) => { const f = new For
 const offerParts = (b: Id) => ({ name: "New Joiner", title: "Engineer", LEGAL_ENTITY: b("entity"), LOCATION: b("location"), EMPLOYMENT_TYPE: "PERMANENT", MANAGER: b("001"), joinOn: inDays(30).slice(0, 10), answerBy: inDays(7).slice(0, 10) });
 const signedPdf = () => new File([new Uint8Array(letter)], "letter.pdf");
 const ROUTES: Record<string, Route[]> = {
+  "/api/search": [{ method: "POST", url: () => "/api/search", body: (b) => json({ q: `${b("x") === "home-x" ? MARK.home : MARK.other} person` }), by: "admin", status: 200, see: `${H} person` }],
   "/api/offers": [
     { method: "POST", url: () => "/api/offers", body: (b) => parts({ candidate: b("student5"), ...offerParts(b), letter: "template", templateId: b("template"), "blank salary": "1" }), by: "hr", status: 200, see: /"id":/ },
     { method: "POST", url: () => "/api/offers", body: (b) => parts({ id: b("offer2"), revision: 1, ...offerParts(b), letter: "file", file: signedPdf() }), by: "admin", status: 200, see: /"id":"home-offer2"/ },
@@ -1032,9 +1037,9 @@ const ACTIONS: Record<string, Action[]> = {
     { name: "giveMessageBack", page: "/console/agent", args: ({ b }) => [b("message12")] },
     { name: "askOnceMore", by: "hr", page: "/console/agent", args: ({ b }) => [b("ask13")] },
     { name: "sayWhat", by: "interviewer", page: "/my/to-send", args: ({ a, b }) => [a("message12"), "WRONG", [b("ask12")]] },
-    { name: "saveAnswerers", page: "/console/settings", args: ({ a, b }) => form({ accountable: b("admin"), standIn: a("hr") }) },
-    { name: "saveAgentWords", page: "/console/settings", args: () => form({ yes: "yes" }) },
-    { name: "saveAgentWords", page: "/console/settings", args: () => form({ yes: "no" }) }, // or the words below to agree to aren't the ones shown
+    { name: "saveAnswerers", page: "/console/agent", args: ({ a, b }) => form({ accountable: b("admin"), standIn: a("hr") }) },
+    { name: "saveAgentWords", page: "/console/agent", args: () => form({ yes: "yes" }) },
+    { name: "saveAgentWords", page: "/console/agent", args: () => form({ yes: "no" }) }, // or the words below to agree to aren't the ones shown
     { name: "switchAgentKind", by: "hr", page: "/console/agent", args: ({ t }) => form({ kind: "policies", on: t.startsWith("own") ? "no" : "yes" }) },
     { name: "saveMyNumber", by: "employee", page: "/my", args: () => form({ number: "+91 90000 00011", yes: "on" }) },
     { name: "removeMyNumber", by: "employee", page: "/my", args: () => [] },
@@ -1708,7 +1713,7 @@ const act = (file: string, name: string, args: unknown[], w: Who, page?: string)
 
 test("employees and managers see only what is theirs to see (AC-B7, FR-B9 to B12)", opts, async () => {
   const [mine, directory, team] = await Promise.all([ask("/my", { as: cookie.home.employee }), ask("/my/directory", { as: cookie.home.employee }), ask("/my/team", { as: cookie.home.interviewer })]);
-  for (const [where, r] of Object.entries({ mine, directory, team })) assert.doesNotMatch(r.text, /home address|why moved|scorecard|HOMEMARK (test|student|comment)/, where);
+  for (const [where, r] of Object.entries({ mine, directory, team })) assert.doesNotMatch(r.text, /home address|why moved|scorecard(?!s times)|HOMEMARK (test|student|comment)/, where);
   assert.match(directory.text, /home-person@example\.test/);
   assert.doesNotMatch(directory.text, /home-00[123]|2021/, "what hr-home D8 lists about each person, and no more");
   assert.doesNotMatch(mine.text, /href="\/my\/team"/, "nobody reports to them");
@@ -1728,7 +1733,7 @@ test("a recruiter sees their own mandates and nothing else, never a rating, an a
   const nobodys = (await get(`${at}/home-mandate2`)).text; // the loading state goes first, so the status is 200
   assert.match(nobodys, /NEXT_NOT_FOUND/, "given to nobody");
   assert.doesNotMatch(nobodys, /second lender/);
-  for (const [url, page] of Object.entries(PAGES).filter(([p]) => p.startsWith("/console") && (!p.startsWith(at) || /new$|setup|import/.test(p)) && ![`${at}/[id]/new`, "/console/to-send"].includes(p))) for (const p of page) {
+  for (const [url, page] of Object.entries(PAGES).filter(([p]) => p.startsWith("/console") && (!p.startsWith(at) || /new$|setup|import/.test(p)) && ![`${at}/[id]/new`, "/console/to-send", "/console/inbox"].includes(p))) for (const p of page) {
     const r = await get(p.url(home, home));
     if (r.status === 200 && !/NEXT_REDIRECT|NEXT_NOT_FOUND/.test(r.text)) failures.push(`${url} opened`);
   }

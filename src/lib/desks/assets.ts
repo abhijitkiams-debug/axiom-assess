@@ -209,12 +209,11 @@ export async function unconfirmed(v: Viewer): Promise<{ id: string; tag: string;
   return desks.length ? prisma.$queryRaw`SELECT i."id", i."tag", i.kind, i."holderId", i."on", i.late FROM ${await source(v, desks)} WHERE i."step" = 'GIVEN'` : [];
 }
 
-/** For the menu: is the viewer on a desk, and how much of it waits for them. */
-export async function deskMenu(v: Viewer): Promise<{ on: boolean; waiting: number }> {
+/** What of the viewer's own desks waits for them: to settle, or to get back from someone who leaves. */
+export async function deskWaits(v: Viewer): Promise<ItemRow[]> {
   const desks = v.employed && (await desksOf(v)).length ? await mine({ ...v, scope: null }) : [];
-  if (!desks.length) return { on: false, waiting: 0 };
-  const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM ${await source(v, desks)} WHERE ${ATTENTION} OR ${LEAVING}`;
-  return { on: true, waiting: n };
+  return desks.length ? (await prisma.$queryRaw<Raw[]>`SELECT i."id", i."tag", i.kind, i.desk, i.location, i."state", i."step", i."on", COALESCE(i.late, false) AS late, i."holderId", i."number", i."name", i.job, i.place, i.email, i."lastDay"
+    FROM ${await source(v, desks)} WHERE ${ATTENTION} OR ${LEAVING}`).map(rowOf) : [];
 }
 
 /** One item with its whole line, for the desk. Null when it isn't theirs. */

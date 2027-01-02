@@ -321,6 +321,12 @@ Organisation chart (release 20):
 | `GET /api/photos/[id]` | The photo of an employee, for those who may see them on the chart; otherwise 404 |
 | `giveNewManager` (`console/employee-actions.ts`) | Several people, one manager, from a date, with a reason. All or none. HR for each of them, never for themself |
 
+## Search (release 37)
+
+| Call | What |
+|---|---|
+| `POST /api/search` `{ q }` | 2 to 80 letters. `{ kinds: [{ title, items: [{ href, label, note? }], all?, failed? }] }`: at most five of a kind, `all` is the address of the full list, `failed` says that kind couldn't be read. Only what the person may open. 400 for too few or too many letters, 401 signed out, 429 after 120 in a minute. Never kept |
+
 ## An employee's profile and papers (release 36)
 | Call | Does |
 |---|---|

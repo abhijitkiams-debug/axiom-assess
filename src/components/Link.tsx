@@ -2,6 +2,7 @@
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentProps } from "react";
+import { loadsAfresh } from "@/lib/lit";
 import { asksToChange, linkOpens } from "@/lib/modules";
 import { useReadOnly, useStaff } from "./ReadOnly";
 
@@ -12,7 +13,7 @@ export default function Link({ href, ...rest }: Omit<ComponentProps<typeof NextL
     const { className = "", children } = rest;
     return asksToChange(href) || /\bbtn/.test(className) || href.startsWith("/api/export/") ? null : <span className={className.replace(/\b(hover:underline|text-brand-\d+)\b/g, "")}>{children}</span>;
   }
-  if (!href.startsWith("/api/")) return <NextLink href={href} {...rest} />;
+  if (!href.startsWith("/api/") && !loadsAfresh(path, href)) return <NextLink href={href} {...rest} />;
   const { className, children } = rest;
   return <a href={href} className={className}>{children}</a>;
 }

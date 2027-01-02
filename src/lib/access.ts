@@ -11,9 +11,6 @@ export const MANDATE_ROLES = ["SUPER_ADMIN", "HR", "RECRUITER"] as const;
 /** What lets an employee in is for anyone with a record of their own, so a recruiter or a company-made role may too. Whether they have one is checked there. */
 export const opens = (roles: readonly string[], role: Role) => roles.includes(role) || ((role === "RECRUITER" || role === "STAFF") && roles.includes("EMPLOYEE"));
 
-/** Platform pages only the Super Admin may open. This list drives the nav only; each page gates itself with requireRole("SUPER_ADMIN"). */
-export const SUPER_ONLY_PAGES = ["/console/settings", "/console/admins", "/console/pilots"] as const;
-
 export const isHiringAdmin = (u: { role: Role }) => (HIRING_ROLES as readonly Role[]).includes(u.role);
 /** HR and Company Admin, or a company-made role that has the module. Ask it where a page or an action let only those two in. */
 export const sees = (u: Pick<SessionUser, "role" | "staff">, m: Module) => isHiringAdmin(u) || may(u, m, "SEE");

@@ -32,6 +32,7 @@ const NEEDS_NONE: Record<string, string> = {
   "lib/access-server.ts": "whether they reach one person, test, round or drive, never an attempt",
   "lib/home/lines.ts": "never an Organisation Admin's, and no attempts",
   "lib/openings/reach.ts": "never an Organisation Admin's, and no attempts",
+  "lib/search.ts": "names of students and drives, no attempts",
   "lib/sight.ts": "defines it",
 };
 

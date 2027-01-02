@@ -3,7 +3,7 @@ import "../helpers/server-only.cjs";
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/db";
-import { mine, said, throughLink, toAnswer } from "../../src/lib/interview-times/mine";
+import { mine, said, throughLink, timesToAnswer } from "../../src/lib/interview-times/mine";
 import { fingerprint } from "../../src/lib/openings/applicants";
 import { asHome, peopleDb } from "../helpers/people";
 import { job, person, planBasics } from "../helpers/plan";
@@ -102,8 +102,8 @@ t("through the private link: only that job's, only the link they got when they a
 t("the interviewer: what waits for their yes, and nobody else's", async () => {
   await prisma.interviewBooking.updateMany({ where: { interviewerId: "neha", status: { in: ["HELD", "BOOKED"] } }, data: { status: "DONE" } });
   await talk(); await talk(); await talk({ interviewerYesAt: NOW }); await talk({ startsAt: inHours(-2) }); await talk({ status: "BOOKED" });
-  assert.equal(await toAnswer("neha", NOW), 2);
-  assert.equal(await toAnswer("admin", NOW), 0);
+  assert.equal((await timesToAnswer("neha", NOW)).length, 2);
+  assert.equal((await timesToAnswer("admin", NOW)).length, 0);
 });
 
 test("the words after an answer", () => {

@@ -50,9 +50,9 @@ export default async function Drives() {
           </Card>
         )}
         {makes && (
-          <Card title="New drive">
+          <div id="new" className="scroll-mt-24"><Card title="New drive">
             {roles.length === 0 ? (
-              <p className="text-sm text-ink-500">{isHiringAdmin(u) ? <>Add a job role first under <Link href="/console/candidates/roles" className="font-semibold text-brand-700 hover:underline">Candidates → Job roles</Link>.</> : "There is no job role yet. Ask HR to add one."}</p>
+              <p className="text-sm text-ink-500">{isHiringAdmin(u) ? <>Add a job role first under <Link href="/console/candidates/roles" className="font-semibold text-brand-700 hover:underline">Settings → Job roles</Link>.</> : "There is no job role yet. Ask HR to add one."}</p>
             ) : (
               <ActionForm action={createDrive} className="space-y-3">
                 <div><label className="label" htmlFor="d-title">Title</label><input id="d-title" name="title" className="input" required minLength={2} maxLength={120} placeholder="SDE campus drive 2027" /></div>
@@ -67,7 +67,7 @@ export default async function Drives() {
                 <Submit>Create drive</Submit>
               </ActionForm>
             )}
-          </Card>
+          </Card></div>
         )}
       </div>
     </>

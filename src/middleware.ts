@@ -22,7 +22,7 @@ export async function middleware(req: NextRequest) {
 
   // A company-made role gets as far as the page, which names its module (ADR-016).
   // /my is for anyone linked to an employee record, whatever their role: its pages check that (src/lib/people/guard.ts).
-  const needs: readonly string[] | null = pathname.startsWith("/account") || /^\/my(\/|$)/.test(pathname) ? [...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"] : /^\/console\/mandates(\/|$)/.test(pathname) ? MANDATE_ROLES : pathname === "/console/to-send" ? [...CONSOLE_ROLES, "RECRUITER"] :pathname.startsWith("/console") ? CONSOLE_ROLES : pathname.startsWith("/me") ? ["CANDIDATE"] : null;
+  const needs: readonly string[] | null = pathname.startsWith("/account") || /^\/my(\/|$)/.test(pathname) ? [...CONSOLE_ROLES, "CANDIDATE", "EMPLOYEE"] : /^\/console\/mandates(\/|$)/.test(pathname) ? MANDATE_ROLES : ["/console/inbox", "/console/to-send"].includes(pathname) ? [...CONSOLE_ROLES, "RECRUITER"] : pathname.startsWith("/console") ? CONSOLE_ROLES : pathname.startsWith("/me") ? ["CANDIDATE"] : null;
   if (needs) {
     if (!user) {
       const url = new URL("/login", req.url);

@@ -3,7 +3,7 @@ import "../helpers/server-only.cjs";
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/db";
-import { countToSend, openFor, said, toSend } from "../../src/lib/agent/list";
+import { openFor, said, toSend, waitingToSend } from "../../src/lib/agent/list";
 import { runAgent } from "../../src/lib/agent/run";
 import { stopAgent, startAgent } from "../../src/lib/agent/setup";
 import type { Kind } from "../../src/lib/agent/words";
@@ -38,7 +38,7 @@ t("one card for each person, with the words as agreed", async () => {
     id: "", to: "Rahul", nth: 1, before: null, direct: false, things: ["a policy to read and accept", "an item to confirm"],
     text: "Hi Rahul, 2 things wait for you in Axiom: a policy to read and accept, and an item to confirm.\nPlease open https://axiom.example/my\nMeera, for Acme India",
   });
-  assert.deepEqual([await countToSend("meera"), await countToSend("boss"), (await see(BOSS)).cards], [1, 0, []]);
+  assert.deepEqual([(await waitingToSend("meera")).length, (await waitingToSend("boss")).length, (await see(BOSS)).cards], [1, 0, []]);
 });
 
 t("what was done meanwhile is in no message, and the sender hears why a card went (AC-4)", async () => {
@@ -49,7 +49,7 @@ t("what was done meanwhile is in no message, and the sender hears why a card wen
     assert.match(decodeURIComponent(((await openFor(MEERA, id, NOW)) as { url: string }).url), /1 thing waits/);
     await during(`UPDATE "AssetEntry" SET "holderId" = '${w.e.dev}', step = 'CONFIRMED' WHERE "assetId" = '${w.item.rahul}' AND step = 'GIVEN'`, `UPDATE "AssetEntry" SET "holderId" = '${w.e.rahul}', step = 'GIVEN' WHERE "assetId" = '${w.item.rahul}' AND step = 'CONFIRMED'`, async () => {
       assert.equal(await openFor(MEERA, id, NOW), "gone");
-      assert.deepEqual([await state(id), await countToSend("meera"), (await see(MEERA)).cards], ["GONE", 0, []]);
+      assert.deepEqual([await state(id), (await waitingToSend("meera")).length, (await see(MEERA)).cards], ["GONE", 0, []]);
     });
   });
 });
@@ -139,7 +139,7 @@ t("this is wrong: that one thing stops, the accountable person hears by whom, th
   assert.deepEqual([await asks(), (await only(MEERA)).things.map((x) => x.words)], [["items 0 WRONG", "policies 0 -"], ["a policy to read and accept"]]);
   const log = await prisma.agentMessage.findFirstOrThrow({ where: { state: "WRONG" } }); assert.deepEqual([log.byId, log.askIds], ["meera", [item]]);
   const rest = await only(MEERA); await said(MEERA, rest.id, { wrong: [rest.things[0].id] }, NOW);
-  assert.deepEqual([await state(id), await countToSend("meera"), await asks()], ["WRONG", 0, ["items 0 WRONG", "policies 0 WRONG"]]);
+  assert.deepEqual([await state(id), (await waitingToSend("meera")).length, await asks()], ["WRONG", 0, ["items 0 WRONG", "policies 0 WRONG"]]);
   await runAgent(at(THU)); assert.deepEqual((await toSend(MEERA, THU)).cards, []);
 });
 
@@ -152,7 +152,7 @@ t("somebody else's message isn't there, by page or by direct request (AC-10)", a
 t("not sent: it leaves the sender's list, and either of the two can send it, in their own name", async () => {
   const { id } = await only(MEERA);
   await runAgent(at(THU));
-  assert.deepEqual([(await toSend(MEERA, THU)).cards, await countToSend("meera"), await countToSend("hema"), await openFor(MEERA, id, THU)], [[], 0, 0, null]);
+  assert.deepEqual([(await toSend(MEERA, THU)).cards, (await waitingToSend("meera")).length, (await waitingToSend("hema")).length, await openFor(MEERA, id, THU)], [[], 0, 0, null]);
   await refused(said(MEERA, id, "SENT", THU), /not found/);
   assert.match(decodeURIComponent(((await openFor(ADMIN, id, THU)) as { url: string }).url), /Asha, for Acme India$/);
   await said(HEMA, id, "SENT", THU);
@@ -162,7 +162,7 @@ t("not sent: it leaves the sender's list, and either of the two can send it, in 
 t("stopped while WhatsApp is open: nothing opens, and Sent says it was stopped", async () => {
   const { id } = await only(MEERA);
   await stopAgent(HEMA, NOW);
-  assert.deepEqual([(await see(MEERA)).cards, await countToSend("meera"), await openFor(MEERA, id, NOW)], [[], 0, "gone"]);
+  assert.deepEqual([(await see(MEERA)).cards, (await waitingToSend("meera")).length, await openFor(MEERA, id, NOW)], [[], 0, "gone"]);
   await refused(said(MEERA, id, "SENT", NOW), /stopped/);
   await startAgent(HEMA, NOW);
 });
